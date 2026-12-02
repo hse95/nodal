@@ -21,7 +21,7 @@ import { fmtNum } from '../core/graph';
 /** A text label in the 3D view. `pri` decides which label stays when two would overlap (higher wins). */
 export interface Label { p: THREE.Vector3; text: string; cls: string; size?: number; pri: number; /** World direction in which the label is pushed away from its point (default: straight up on screen). */ off?: THREE.Vector3 }
 export interface Legend { title: string; min: number; max: number; unit: string }
-export interface ViewOptions { caseIndex: number; scale: number; deformed: boolean; undeformed: boolean; diagram: string; contour: string; layer: 'top' | 'mid' | 'bottom'; reactions: boolean; loads: boolean; supports: boolean; utilization: boolean; mode: number; animate: boolean; values: boolean; sections: boolean; localAxes: boolean; principal: boolean }
+export interface ViewOptions { caseIndex: number; scale: number; deformed: boolean; undeformed: boolean; diagram: string; contour: string; layer: 'top' | 'mid' | 'bottom'; reactions: boolean; loads: boolean; supports: boolean; utilization: boolean; mode: number; animate: boolean; values: boolean; sections: boolean; localAxes: boolean; principal: boolean; nodes?: boolean }
 /** Vertex buffers that move with the animation factor: position = base + factor * delta. */
 interface Morph { array: Float32Array; touch: () => void; base: Float32Array; delta: Float32Array }
 
@@ -569,6 +569,7 @@ export class SceneBuilder {
       if (o.loads && cr && !mode) this.loads(m, Math.min(o.caseIndex, m.cases.length - 1), size, o.values);
       if (cr && diagram) this.diagrams(m, cr, o.diagram, size, o.values);
       if (cr && o.reactions) this.reactions(m, cr, size, o.values);
+      if (o.nodes) this.nodeNumbers(m);
       if (o.localAxes) this.localAxes(m, size);
     });
     // The equilibrium check is always in the inspector; it is only repeated here when it is not satisfied.
@@ -684,6 +685,35 @@ export class SceneBuilder {
         const at = this.momentArc(p, v(q[3], q[4], q[5]), C.react, L * 0.5);
         if (values) this.label(at, `${fmtNum(mm / this.u.moment.f, 4)} ${this.u.moment.label}`, 'react', undefined, 2, sub(at, p));
       }
+    }
+  }
+  /**
+   * Node numbers (counted from 1, as in the result tables). Each number sits on the side of its node that is
+   * away from the members meeting there, so it does not cover them: below a beam, outside a frame corner,
+   * beside a column base. Numbers give way to load and reaction values where they would overlap.
+   */
+  private nodeNumbers(m: FEModel): void {
+    const nn = nodeCount(m);
+    if (nn > 400) return; // beyond this they cannot be read anyway
+    const P = Array.from({ length: nn }, (_, i) => this.P(m, i)), away = P.map(() => v()), used = new Array<boolean>(nn).fill(false);
+    for (const b of m.beams) {
+      const [i, j] = b.n, d = sub(P[j], P[i]), L = len(d); if (!(L > 0)) continue;
+      const e = mul(d, 1 / L); away[i] = sub(away[i], e); away[j] = add(away[j], e); used[i] = used[j] = true;
+    }
+    for (const s of m.shells) for (const n of s.n) used[n] = true;
+    let c = v(); for (const p of P) c = add(c, p); c = mul(c, 1 / Math.max(1, nn));
+    const supported = new Set(m.supports.map(s => s.node));
+    for (let i = 0; i < nn; i++) {
+      if (!used[i] && !supported.has(i)) continue;
+      let d = away[i];
+      if (len(d) < 0.3) {
+        // Members in a straight line through the node: go across them, downward for a beam, outward for a column.
+        const s = m.beams.find(b => b.n[0] === i || b.n[1] === i), ax = s ? unit(sub(P[s.n[1]], P[s.n[0]])) : v(1, 0, 0);
+        d = Math.abs(ax.z) > 0.7 ? unit(v(P[i].x - c.x || 1, P[i].y - c.y, 0)) : unit(sub(v(0, 0, -1), mul(ax, -ax.z)));
+      } else d = unit(d);
+      // At a support the symbol sits under the node: move the number to the outer side instead.
+      if (supported.has(i)) { const out = v(P[i].x - c.x, P[i].y - c.y, 0); d = unit(len(out) > 1e-9 ? add(mul(unit(out), 1), mul(d, 0.25)) : v(-1, 0, 0)); }
+      this.label(P[i], String(i + 1), 'node', undefined, 0.5, d);
     }
   }
   /** Move animated geometry: factor in [-1, 1]. */

@@ -136,6 +136,7 @@ p { margin: 6px 0; } .muted { color: var(--muted); } .spacer { flex: 1; } hr { b
 .v-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .v-label { position: absolute; left: 0; top: 0; font: calc(11px * var(--ts)) var(--mono); line-height: 1.35; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--card) 86%, transparent); white-space: nowrap; }
 .v-label.load { color: #b85f06; } [data-theme="dark"] .v-label.load { color: #f0a04a; } .v-label.react { color: #8b47d1; } .v-label.diag { color: var(--ink); } .v-label.strong { font-weight: 700; box-shadow: 0 0 0 1px var(--muted); background: var(--card); } .v-label.tag { font-family: var(--font); background: none; }
+.v-label.node { font: 600 calc(10px * var(--ts)) var(--font); color: #2f4f7a; min-width: 1.7em; text-align: center; padding: 0 4px; border-radius: 999px; background: color-mix(in srgb, var(--card) 90%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, #2f4f7a 28%, transparent); } [data-theme="dark"] .v-label.node { color: #a9c6ec; box-shadow: 0 0 0 1px color-mix(in srgb, #a9c6ec 35%, transparent); } [data-theme="dark"] .v-label.node { color: #9cc0ee; }
 .v-bars { position: absolute; left: 10px; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; }
 .v-toolbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; max-width: 100%; pointer-events: auto; }
 .viewport:focus { outline: none; } .v-toolbar button.fit { font-weight: 600; }

@@ -206,10 +206,11 @@ The display list next to these buttons has four styles. **Realistic** (the defau
   - a node held only sideways has a short bar along each held direction.
 - **Loads** are orange arrows with solid heads. A distributed load is a row of arrows joined by a line, with a light band down to the member; with solid members the arrows end on the member's surface. An applied moment is an arc with an arrowhead. Equal loads on many nodes or members are labelled once.
 - **Reactions** are purple: an arrow for the force, drawn clear of the support symbol, and an arc with its value for a moment.
+- **Node numbers** (the **Nodes** button, off by default) are small blue tags next to the nodes, counted from 1. They are the same numbers as in the result tables, the node inspector and the step-by-step view. Each tag sits on the side of its node away from the members, so it does not cover them; where tags would overlap load or reaction values, the values win. Models with more than 400 nodes are not numbered.
 
 ### Quick controls
 
-The second row of buttons in the 3D view changes the Result View directly: load case or mode, member diagram, shell contour, and what to show (deformed shape, loads, reactions, values, sections, animation). If a result is on screen but there is no Result View yet, that row offers to add one.
+The second row of buttons in the 3D view changes the Result View directly: load case or mode, member diagram, shell contour, and what to show (deformed shape, loads, reactions, values, node numbers, sections, animation). If a result is on screen but there is no Result View yet, that row offers to add one.
 
 ### Components and tables
 

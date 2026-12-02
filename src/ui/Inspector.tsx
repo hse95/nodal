@@ -50,7 +50,7 @@ function PickPanel(): JSX.Element {
   const data = createMemo(() => { runTick(); const pk = ui.pick!; const r = firstResult(pk.nodeId); let model = r?.model ?? null; if (!model) for (const t of engine.outputs(pk.nodeId)) for (const it of t.allItems() as any[]) if (it?.k === 'model') model = it; const viewNode = project.graph.nodes.find(n => n.id === pk.nodeId); return { pk, r, model, ci: Math.min(viewNode?.state.caseIndex ?? 0, (r?.cases.length ?? 1) - 1) }; });
   const row = (k: string, val: string | number) => <tr><th>{k}</th><td>{typeof val === 'number' ? fmtNum(val, 5) : val}</td></tr>;
   return <div class="ins-sec">
-    <div class="ins-head"><h3>{data().pk.kind === 'node' ? 'Node' : data().pk.kind === 'beam' ? 'Line element' : 'Shell element'} {data().pk.index}</h3><button class="link" onClick={() => setUi('pick', null)}>Close</button></div>
+    <div class="ins-head"><h3>{data().pk.kind === 'node' ? 'Node' : data().pk.kind === 'beam' ? 'Line element' : 'Shell element'} {data().pk.index + 1}</h3><button class="link" onClick={() => setUi('pick', null)}>Close</button></div>
     <Show when={data().model} fallback={<p class="muted">The picked item is no longer in the model.</p>}>{m => {
       const cr = () => data().r?.cases[data().ci];
       return <Switch>
@@ -174,7 +174,7 @@ function StatePanel(props: { n: NodeData; setState: (k: string, v: any) => void;
           <div class="row">{check('utilization', 'Color by utilization')}{check('sections', 'Section shapes')}{check('localAxes', 'Local axes')}</div></Show>
         <Show when={r().model.shells.length}><label class="field"><span>Shell contour</span><select value={s().contour} onChange={e => props.setState('contour', e.currentTarget.value)}><option value="none">None</option><For each={Object.entries(CONTOUR_NAMES)}>{([k, name]) => <option value={k}>{name}</option>}</For></select></label>
           <div class="row"><label class="field small"><span>Surface</span><select value={s().layer} onChange={e => props.setState('layer', e.currentTarget.value)}><option value="top">Top (+z)</option><option value="mid">Middle</option><option value="bottom">Bottom (−z)</option></select></label>{check('principal', 'Principal directions')}</div></Show>
-        <div class="row">{check('reactions', 'Reactions')}{check('loads', 'Loads')}{check('supports', 'Supports')}{check('values', 'Values')}</div>
+        <div class="row">{check('reactions', 'Reactions')}{check('loads', 'Loads')}{check('supports', 'Supports')}{check('values', 'Values')}{check('nodes', 'Node numbers')}</div>
       </>}</Show></div></Match>
   </Switch>;
 }

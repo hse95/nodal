@@ -332,3 +332,26 @@ test('the verification report is saved as a PDF, and the app can be installed fo
   const sw = await (await page.request.get('/sw.js')).text(); expect(sw).toContain("addEventListener('fetch'"); expect(sw).toMatch(/assets\/index-[\w-]+\.js/); expect(sw).toMatch(/assets\/index-[\w-]+\.css/);
   expect(errors).toEqual([]);
 });
+
+test('node numbers in the 3D view: off by default, counted from 1, clear of each other', async ({ page }) => {
+  const errors = watch(page);
+  await open(page, 'bench-b13');
+  await expect(page.locator('.v-label.node:visible')).toHaveCount(0);
+  const nodes = page.locator('.v-results button', { hasText: 'Nodes' });
+  await expect(nodes).toHaveAttribute('aria-pressed', 'false');
+  await nodes.click();
+  await expect(nodes).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.v-label.node')).toHaveCount(7);
+  await page.waitForTimeout(300);
+  const boxes = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.v-label')].filter(e => e.style.display !== 'none' && e.style.visibility !== 'hidden').map(e => { const r = e.getBoundingClientRect(); return { node: e.classList.contains('node'), text: e.textContent, r: [r.left, r.top, r.right, r.bottom] }; }));
+  const numbers = boxes.filter(b => b.node).map(b => Number(b.text)).sort((a, b) => a - b);
+  expect(numbers).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  // No two visible labels overlap.
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const a = boxes[i].r, b = boxes[j].r;
+    expect(a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1], `${boxes[i].text} overlaps ${boxes[j].text}`).toBe(false);
+  }
+  await nodes.click();
+  await expect(page.locator('.v-label.node:visible')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

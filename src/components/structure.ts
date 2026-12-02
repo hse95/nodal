@@ -194,7 +194,7 @@ C('fe.sizing', 'Section Sizing', 'Size', 'Structure', 'Picks, for each group of 
 const resIn = () => P('Result', 'result', 'Analysis result', { nick: 'R' });
 const caseIn = () => txt('Case', 'Load case or combination name (empty = first)', '', { opt: true, nick: 'LC' });
 const fromSI = (p: V3, u: UnitSystem): V3 => mul(p, 1 / u.len.f);
-export const VIEW_DEFAULTS = { caseIndex: 0, scale: -1, deformed: true, undeformed: true, diagram: 'none', contour: 'none', layer: 'top', reactions: true, loads: true, supports: true, utilization: false, mode: 0, animate: false, values: true, sections: true, localAxes: false, principal: false };
+export const VIEW_DEFAULTS = { caseIndex: 0, scale: -1, deformed: true, undeformed: true, diagram: 'none', contour: 'none', layer: 'top', reactions: true, loads: true, supports: true, utilization: false, mode: 0, animate: false, values: true, sections: true, localAxes: false, principal: false, nodes: false };
 C('fe.view', 'Result View', 'View', 'Structure', 'Shows a result in the 3D view: deformed shape, member diagrams, shell contours, reactions and utilization. Choose what to show in the inspector.',
   [resIn()], [P('View', 'geometry', 'The display object', { nick: 'V' })], ([r], ctx) => [{ k: 'feview', result: r, opts: { ...VIEW_DEFAULTS, ...ctx.node.state }, summary: `View of ${r.summary}` }], { state: { ...VIEW_DEFAULTS }, example: 'Linear Static -> Result View, then pick "My" diagrams in the inspector' });
 C('fe.res.disp', 'Nodal Displacements', 'Disp', 'Structure', 'Displacements and rotations of all nodes for one load case.', [resIn(), caseIn()],
@@ -229,13 +229,13 @@ export function resultTable(r: FEResult, ci: number, table: number, u: UnitSyste
   const cr = r.cases[ci], m = r.model, g = (x: number) => parseFloat(x.toPrecision(6));
   if (!cr) return [['Mode', r.kind === 'modal' ? 'Frequency [Hz]' : 'Load factor'], ...r.modes.map((md, i) => [i + 1, g(md.value)])];
   if (table === 1) return [['Node', `X [${u.len.label}]`, `Y [${u.len.label}]`, `Z [${u.len.label}]`, `Fx [${u.force.label}]`, `Fy [${u.force.label}]`, `Fz [${u.force.label}]`, `Mx [${u.moment.label}]`, `My [${u.moment.label}]`, `Mz [${u.moment.label}]`],
-    ...m.supports.map(s => { const p = fm.nodeXYZ(m, s.node), q = post.nodeReaction(cr, s.node); return [s.node, g(p.x / u.len.f), g(p.y / u.len.f), g(p.z / u.len.f), ...q.slice(0, 3).map(x => g(x / u.force.f)), ...q.slice(3).map(x => g(x / u.moment.f))]; })];
+    ...m.supports.map(s => { const p = fm.nodeXYZ(m, s.node), q = post.nodeReaction(cr, s.node); return [s.node + 1, g(p.x / u.len.f), g(p.y / u.len.f), g(p.z / u.len.f), ...q.slice(0, 3).map(x => g(x / u.force.f)), ...q.slice(3).map(x => g(x / u.moment.f))]; })];
   if (table === 2) return [['Element', 'ID', 'End', `N [${u.force.label}]`, `Vy [${u.force.label}]`, `Vz [${u.force.label}]`, `T [${u.moment.label}]`, `My [${u.moment.label}]`, `Mz [${u.moment.label}]`, 'Utilization'],
-    ...m.beams.flatMap((b, e) => { const L = post.kinOf(m, e).L, ut = post.memberUtilization(m, cr, e).util; return [0, L].map((x, k) => { const f = post.memberForces(m, cr, e, x); return [e, b.id, k ? 'end' : 'start', ...f.slice(0, 3).map(q => g(q / u.force.f)), ...f.slice(3).map(q => g(q / u.moment.f)), g(ut)]; }); })];
+    ...m.beams.flatMap((b, e) => { const L = post.kinOf(m, e).L, ut = post.memberUtilization(m, cr, e).util; return [0, L].map((x, k) => { const f = post.memberForces(m, cr, e, x); return [e + 1, b.id, k ? 'end' : 'start', ...f.slice(0, 3).map(q => g(q / u.force.f)), ...f.slice(3).map(q => g(q / u.moment.f)), g(ut)]; }); })];
   if (table === 3) return [['Shell', 'ID', `Nx [${u.forcePerLen.label}]`, `Ny [${u.forcePerLen.label}]`, `Nxy [${u.forcePerLen.label}]`, `Mx [${u.momentPerLen.label}]`, `My [${u.momentPerLen.label}]`, `Mxy [${u.momentPerLen.label}]`, `von Mises top [${u.stress.label}]`, `von Mises bottom [${u.stress.label}]`],
-    ...m.shells.map((s, i) => [i, s.id, ...[0, 1, 2].map(k => g(cr.shellS[8 * i + k] / u.forcePerLen.f)), ...[3, 4, 5].map(k => g(cr.shellS[8 * i + k] / u.momentPerLen.f)), g(post.shellElementValue(m, cr, i, 'vonMises', 'top') / u.stress.f), g(post.shellElementValue(m, cr, i, 'vonMises', 'bottom') / u.stress.f)])];
+    ...m.shells.map((s, i) => [i + 1, s.id, ...[0, 1, 2].map(k => g(cr.shellS[8 * i + k] / u.forcePerLen.f)), ...[3, 4, 5].map(k => g(cr.shellS[8 * i + k] / u.momentPerLen.f)), g(post.shellElementValue(m, cr, i, 'vonMises', 'top') / u.stress.f), g(post.shellElementValue(m, cr, i, 'vonMises', 'bottom') / u.stress.f)])];
   return [['Node', `X [${u.len.label}]`, `Y [${u.len.label}]`, `Z [${u.len.label}]`, `ux [${u.dim.label}]`, `uy [${u.dim.label}]`, `uz [${u.dim.label}]`, 'rx [rad]', 'ry [rad]', 'rz [rad]'],
-    ...Array.from({ length: fm.nodeCount(m) }, (_, n) => { const p = fm.nodeXYZ(m, n), d = post.nodeDisp(cr, n); return [n, g(p.x / u.len.f), g(p.y / u.len.f), g(p.z / u.len.f), ...d.slice(0, 3).map(x => g(x / u.dim.f)), ...d.slice(3).map(g)]; })];
+    ...Array.from({ length: fm.nodeCount(m) }, (_, n) => { const p = fm.nodeXYZ(m, n), d = post.nodeDisp(cr, n); return [n + 1, g(p.x / u.len.f), g(p.y / u.len.f), g(p.z / u.len.f), ...d.slice(0, 3).map(x => g(x / u.dim.f)), ...d.slice(3).map(g)]; })];
 }
 
 // ======================================================================= Form-finding

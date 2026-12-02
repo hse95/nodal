@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 (2026-12-01)
+
+- **Node numbers in the 3D view.** A new **Nodes** button in the results bar (and "Node numbers" in the Result View inspector) numbers the nodes. Each number sits on the side of its node away from the members, so it does not cover them, and gives way to load and reaction values where they would overlap.
+- Nodes, members and shells are now counted from 1 everywhere people read them: the result tables (and their CSV export), the node and element inspector, and the step-by-step view, which already did. Component outputs that are lists still count from 0, as before.
+- No change to the solver; all benchmarks give the same values.
+
 ## 0.5.0 (2026-11-22)
 
 Familiar ground for Grasshopper users, design aids, a more realistic view with rendering, teaching and sharing tools. No change to the solver; all 28 benchmarks give the same values as before.
