@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:ui": "playwright test",
     "docs": "tsx scripts/gen-docs.ts",
-    "bench": "tsx scripts/perf.ts"
+    "bench": "tsx scripts/perf.ts",
+    "solver": "node scripts/export-solver.mjs"
   },
   "dependencies": {
     "katex": "^0.16.47",

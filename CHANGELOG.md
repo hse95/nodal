@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `npm run solver` writes the solver as one stand-alone ES module (`dist-solver/nodal-solver.js`) for use by other apps such as Nodal XR. No change to the solver.
+
 ## 0.5.1 (2026-12-01)
 
 - **Node numbers in the 3D view.** A new **Nodes** button in the results bar (and "Node numbers" in the Result View inspector) numbers the nodes. Each number sits on the side of its node away from the members, so it does not cover them, and gives way to load and reaction values where they would overlap.
