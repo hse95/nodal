@@ -1,0 +1,108 @@
+{
+  "id": "B29",
+  "number": 29,
+  "group": "Large displacements",
+  "title": "Cantilever rolled into a circle by an end moment",
+  "description": "Straight cantilever (L = 1 m, EI = 210 kN m²) with an end moment M = 2πEI/L applied in 20 load steps, 20 co-rotational beam elements. Under a constant moment the beam bends to a circular arc of radius EI/M, so at the full moment the tip comes back to the support after one full turn. Quarter and half turns are also checked; the chord of each straight element is slightly shorter than the arc it replaces, an error of order θ²/24 for an element turning through θ.",
+  "source": "Closed form: constant curvature M/EI gives tip x = ρ sin φ, z = ρ(1 − cos φ), rotation φ = ML/EI with ρ = EI/M (Euler-Bernoulli elastica). Used as a test of large rotations by Battini & Pacoste, 'Co-rotational beam elements with warping effects in instability problems', CMAME 191 (2002) 1755-1789, and many others.",
+  "builder": "rollup",
+  "params": {
+    "n": 20,
+    "L": 1,
+    "E": 210000000000.0,
+    "A": 0.001,
+    "I": 1e-06,
+    "frac": 1,
+    "steps": 20
+  },
+  "checks": [
+    {
+      "label": "Full turn: horizontal distance of the tip from the support",
+      "quantity": "tipXPlusL",
+      "tex": "x_{tip}+u_x=0",
+      "tolerance": 1e-06,
+      "abs": 1e-06,
+      "unit": "m",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Full turn: tip vertical displacement",
+      "quantity": "tipZ",
+      "tex": "u_z=0",
+      "tolerance": 1e-06,
+      "abs": 1e-06,
+      "unit": "m",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Full turn: tip rotation",
+      "quantity": "tipRotation",
+      "tex": "\\phi=ML/EI=2\\pi",
+      "tolerance": 1e-06,
+      "unit": "rad",
+      "expected": {
+        "formula": "2*pi"
+      }
+    },
+    {
+      "label": "Half turn: tip vertical displacement",
+      "quantity": "tipZ",
+      "tex": "u_z=2EI/M",
+      "tolerance": 0.002,
+      "unit": "m",
+      "expected": {
+        "reference": "tipZ"
+      },
+      "params": {
+        "frac": 0.5,
+        "steps": 10
+      }
+    },
+    {
+      "label": "Half turn: tip rotation",
+      "quantity": "tipRotation",
+      "tex": "\\phi=\\pi",
+      "tolerance": 1e-06,
+      "unit": "rad",
+      "expected": {
+        "formula": "pi"
+      },
+      "params": {
+        "frac": 0.5,
+        "steps": 10
+      }
+    },
+    {
+      "label": "Quarter turn: tip horizontal displacement",
+      "quantity": "tipX",
+      "tex": "u_x=\\rho\\sin\\phi-L",
+      "tolerance": 0.001,
+      "unit": "m",
+      "expected": {
+        "reference": "tipX"
+      },
+      "params": {
+        "frac": 0.25,
+        "steps": 5
+      }
+    },
+    {
+      "label": "Quarter turn: tip vertical displacement",
+      "quantity": "tipZ",
+      "tex": "u_z=\\rho(1-\\cos\\phi)",
+      "tolerance": 0.001,
+      "unit": "m",
+      "expected": {
+        "reference": "tipZ"
+      },
+      "params": {
+        "frac": 0.25,
+        "steps": 5
+      }
+    }
+  ]
+}

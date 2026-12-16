@@ -4,7 +4,7 @@ Last updated 2026-12-16 (version 0.6.0 in progress). Written so that a new sessi
 
 ## Version 0.6.0 in progress
 
-Work follows the seven phases in PLAN.md section 15; each phase is pushed to `main` only when the type check, all unit tests, all browser tests and all 28 benchmarks pass.
+Work follows the seven phases in PLAN.md section 15; each phase is pushed to `main` only when the type check, all unit tests, all browser tests and all benchmarks pass (28 at the start of the round, 33 after phase 4).
 
 Baseline before 0.6.0 (2026-12-16, this build machine, 2 cores): type check clean; 324 unit tests; 32 browser tests; 28 of 28 benchmarks; `npm run bench`: shell plate 7.0 s (factor 4.8 s), plane frame 2.2 s (factor 1.3 s), 3D building frame 33.9 s (factor 30.2 s). This machine is about 1.5 times slower than the figures recorded for 0.5.0 below.
 
@@ -12,8 +12,8 @@ Baseline before 0.6.0 (2026-12-16, this build machine, 2 cores): type check clea
 |---|---|
 | 1 Assistant conversation kept | Done: `src/ai/session.ts`, `src/ai/chat-cap.ts`; 3 unit tests, 2 browser tests |
 | 2 Visit counter | Done: `src/ui/visits.ts`; 3 unit tests, 3 browser tests (the build served under the live address; GoatCounter answered locally). To confirm after deploy: a visit appears at https://hse95-nodal.goatcounter.com |
-| 3 Solver kernel | Done: `src/fe/supernodal.ts`, `src/fe/wasm/kernel.c` (+ `wasm.ts`), `src/fe/ordering.ts`, `src/fe/factor.ts`; Solver menu; 506 unit tests (benchmarks and cross-check on three kernels), browser test of the kernel choice. Memory limit: measured with `.github/workflows/memory.yml` (see below) |
-| 4 Co-rotational frames, springs, masses | Not started |
+| 3 Solver kernel | Done: `src/fe/supernodal.ts`, `src/fe/kernel/kernel.c` (+ `wasm.ts`), `src/fe/ordering.ts`, `src/fe/factor.ts`; Solver menu; 506 unit tests (benchmarks and cross-check on three kernels), browser test of the kernel choice. Memory limit: measured with `.github/workflows/memory.yml` (see below) |
+| 4 Co-rotational frames, springs, masses | Done: `src/fe/corot.ts`, `solveNonlinear` rewritten for frames (`src/fe/analysis.ts`), springs and masses in `src/fe/model.ts` and `src/fe/system.ts`, components Spring and Point Mass, Monitor input on Nonlinear Analysis; benchmarks B29–B33 (`src/verify/builders-06.ts`); `tests/corot.test.ts` (8 tests); 539 unit tests and 38 browser tests pass |
 | 5 Pushover | Not started |
 | 6 Response spectrum, time history | Not started |
 | 7 Docs and release | Not started |
@@ -28,7 +28,25 @@ Baseline before 0.6.0 (2026-12-16, this build machine, 2 cores): type check clea
 | Plane frame 60 bays × 140 stories | 51,240 | minimum degree, 5.3 M, 1.6 s, 2.2 s | nested dissection, 5.5 M, 0.24 s, 0.97 s | 2.3 × |
 | 3D building frame 12 × 12 × 50 | 50,700 | minimum degree, 22.5 M, 42.8 s, 46.1 s | nested dissection, 20.1 M, 2.8 s, 3.9 s | 12 × |
 
-The TypeScript supernodal kernel (the fallback) with the new ordering: plate 5.2 s, plane frame 2.6 s, 3D frame 29.1 s. The reference times vary by ±25 % between runs on this machine (33.9 s at the baseline, 46.1 s here). The CI runner's figures are printed by the "Solver speed" step of every CI run.
+The TypeScript supernodal kernel (the fallback) with the new ordering: plate 5.2 s, plane frame 2.6 s, 3D frame 29.1 s. The reference times vary by ±25 % between runs on this machine (33.9 s at the baseline, 46.1 s here). The CI runner's figures are printed by the "Solver speed" step of every CI run. First CI run with the new kernel (commit 99963b3, GitHub ubuntu-latest): plate 1.82 s (factor 0.44 s), plane frame 0.84 s (factor 0.22 s), 3D building frame 2.63 s (factor 1.79 s); the target of 5 s for the 3D frame on the CI machine is met.
+
+### New benchmarks (phase 4)
+
+| Benchmark | Check | Reference | Computed | Error | Tolerance |
+|---|---|---|---|---|---|
+| B29 rolled cantilever, 20 elements | full turn: tip back at the support, rotation 2π | 0, 0, 6.283185 | 6e-14 m, 3e-14 m, 6.283185 | 6e-14 m, 3e-14 m, 6e-12 % | 1e-6 m, 1e-6 m, 1e-4 % |
+| | half turn: tip rise 2EI/M | 0.636620 m | 0.637275 m | 0.10 % | 0.2 % (chord error θ²/24 of straight elements) |
+| | quarter turn: tip x, z | −0.363380, 0.636620 m | −0.363217, 0.636783 m | 0.045 %, 0.026 % | 0.1 % |
+| B30 Lee's frame, 20 + 20 elements, 60 arc-length steps | limit load PL²/EI | 18.552 (NAFEMS NL7) | 18.582 | 0.16 % | 0.5 % |
+| | deflection at the limit, uy/L | 0.407 | 0.4072 | 0.05 % | 1 % |
+| B31 Williams toggle, 20 + 20 elements, 120 arc-length steps | limit load | 150.622 N (exact elastica) | 150.932 N | 0.21 % | 0.5 % |
+| | crown deflection at the limit | 5.894 mm | 5.929 mm | 0.59 % | 1.5 % |
+| B32 springs | cantilever tied by a spring: tip deflection, spring force | P/(k+3EI/L³), kδ | same | 2e-13 % | 1e-7 % |
+| | column on a rotational spring: top sway | HL³/3EI + HL²/kr | same | 2e-8 % | 1e-4 % |
+| B33 point masses | tip mass on a massless cantilever: f | √(3EI/mL³)/2π = 3.0752 Hz | 3.0752 Hz | 3e-13 % | 1e-7 % |
+| | disc on a shaft: f | √(GJ/(L·Jm))/2π = 19.0714 Hz | 19.0714 Hz | 0 | 1e-7 % |
+
+Bundle: the main chunk is 1,343 kB (420 kB gzipped) against 1,301 kB (404 kB) for 0.5.1, for phases 1 to 4 together; the kernel bytes (13 kB) load after the page. The solver is in the main chunk because the Verification panel and the benchmark components run it on the main thread; moving it behind a dynamic import is a possible later saving.
 
 ## State of 0.5.x
 

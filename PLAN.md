@@ -37,12 +37,14 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 - [x] Materials, sections, CSV section tables, supports (rotated, prescribed), all listed loads, cases, combinations, envelopes
 - [x] Sparse LDLᵀ solver in a worker; model checks; equilibrium check; statistics
 - [x] Benchmarks 1–16; independent reference solver; randomized cross-check
-- [ ] Two-node spring element (nodal spring supports exist)
+- [x] Two-node spring element (version 0.6.0; nodal spring supports as before)
 
 ## 6 Stability, dynamics, nonlinear
 - [x] Second-order analysis, linear buckling, modal analysis (lumped and consistent mass)
 - [x] Newton–Raphson and arc-length for truss and cable members
-- [~] Large displacements of frames and shells: not implemented; they stay linear in the nonlinear analysis (decision 19)
+- [x] Large displacements of frames: co-rotational formulation (version 0.6.0, decisions 87, 88); benchmarks 29–31
+- [~] Large displacements of shells: not implemented; shells stay linear in the nonlinear analysis (decision 89)
+- [x] Point masses in modal analysis (version 0.6.0, decision 91); benchmark 33
 - [x] Benchmarks 17–21
 
 ## 7 Shells
@@ -118,7 +120,7 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 - [x] Phase 1: the assistant's conversation survives switching panels and reloads (decisions 75, 76); browser tests for both
 - [x] Phase 2: visit counter (GoatCounter, counts and countries only; decisions 77 to 79); unit and browser tests
 - [x] Phase 3: supernodal LDLᵀ and a WebAssembly kernel (decisions 80 to 86); nested dissection; kernel choice and fallback; all benchmarks and the cross-check on three kernels
-- [ ] Phase 4: co-rotational 3D frames, two-node springs, nodal point masses
+- [x] Phase 4: co-rotational 3D frames, two-node springs, nodal point masses (decisions 87 to 93); benchmarks B29–B33; monitored node in the nonlinear analysis
 - [ ] Phase 5: plastic hinges and pushover
 - [ ] Phase 6: response spectrum and linear time history
 - [ ] Phase 7: documentation and release

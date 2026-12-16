@@ -42,7 +42,7 @@ rhino3dm is the MIT-licensed JavaScript/WebAssembly build of the openNURBS toolk
 | vite, vite-plugin-solid, vitest, tsx, @types/three, @types/node | MIT |
 | typescript, @playwright/test | Apache-2.0 |
 | esbuild (bundles `npm run solver`) | MIT |
-| Clang/LLVM 18 with wasm-ld (compiles `src/fe/wasm/kernel.c` to WebAssembly with `npm run wasm`; only the compiled kernel is shipped, which contains no LLVM code: it is freestanding, without libc or compiler runtime, and uses the SIMD intrinsics header `wasm_simd128.h` inline) | Apache-2.0 with LLVM exception |
+| Clang/LLVM 18 with wasm-ld (compiles `src/fe/kernel/kernel.c` to WebAssembly with `npm run wasm`; only the compiled kernel is shipped, which contains no LLVM code: it is freestanding, without libc or compiler runtime, and uses the SIMD intrinsics header `wasm_simd128.h` inline) | Apache-2.0 with LLVM exception |
 
 ## Algorithms re-implemented from the literature
 

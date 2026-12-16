@@ -1,0 +1,39 @@
+{
+  "id": "B30",
+  "number": 30,
+  "group": "Large displacements",
+  "title": "Lee's frame: limit point by arc-length",
+  "description": "Right-angle frame of two members of length L = 120, pinned at both far ends, with a vertical load on the beam at L/5 from the corner (E = 720, A = 6, I = 2 in the consistent units of the benchmark). 20 co-rotational elements per member, cylindrical arc-length method. The first limit point on the load-deflection path is compared with the NAFEMS reference.",
+  "source": "NAFEMS Publication NNB, Rev. 1, 'NAFEMS Non-Linear Benchmarks' (October 1989), test NL7: first limit point PL²/EI = 18.552 at uy/L = 0.407 (as quoted in the Abaqus Benchmarks Guide, NL7). Problem from Lee, Manuel & Rossow, 'Large deflections and stability of elastic frames', J. Eng. Mech. Div. ASCE 94(2) (1968) 521-548.",
+  "builder": "leeFrame",
+  "params": {
+    "n": 20,
+    "L": 120,
+    "E": 720,
+    "A": 6,
+    "I": 2,
+    "steps": 60
+  },
+  "checks": [
+    {
+      "label": "Limit load",
+      "quantity": "limitLoadRatio",
+      "tex": "PL^2/EI",
+      "tolerance": 0.005,
+      "unit": "",
+      "expected": {
+        "value": 18.552
+      }
+    },
+    {
+      "label": "Vertical deflection at the load point at the limit load",
+      "quantity": "limitDeflectionRatio",
+      "tex": "u_y/L",
+      "tolerance": 0.01,
+      "unit": "",
+      "expected": {
+        "value": 0.407
+      }
+    }
+  ]
+}

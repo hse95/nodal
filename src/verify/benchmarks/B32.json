@@ -1,0 +1,56 @@
+{
+  "id": "B32",
+  "number": 32,
+  "group": "Frames and trusses",
+  "title": "Two-node springs: elastic tie and rotational base spring",
+  "description": "Case 1: steel cantilever (L = 3 m, EI = 1680 kN m²) whose tip is tied to a fixed point by a vertical spring k = 2 MN/m (global axes), tip load P = 10 kN. Case 2: a 3 m column on a short spring that is rigid except for rotation about Y (kr = 5 MN m/rad, spring axes), horizontal load H = 10 kN at the top.",
+  "source": "Closed form: case 1, springs in parallel: δ = P/(k + 3EI/L³), spring force kδ. Case 2, springs in series: δ = HL³/3EI + HL²/kr.",
+  "builder": "springs",
+  "params": {
+    "case": 1,
+    "n": 4,
+    "L": 3,
+    "E": 210000000000.0,
+    "I": 8e-06,
+    "A": 0.004,
+    "k": 2000000.0,
+    "P": 10000,
+    "kr": 5000000.0,
+    "H": 10000
+  },
+  "checks": [
+    {
+      "label": "Case 1: tip deflection",
+      "quantity": "tipDeflection",
+      "tex": "\\delta=\\frac{P}{k+3EI/L^3}",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "formula": "P/(k + 3*E*I/L^3)"
+      }
+    },
+    {
+      "label": "Case 1: spring force",
+      "quantity": "springForce",
+      "tex": "F=k\\,\\delta",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "k*P/(k + 3*E*I/L^3)"
+      }
+    },
+    {
+      "label": "Case 2: top sway",
+      "quantity": "tipSway",
+      "tex": "\\delta=\\frac{HL^3}{3EI}+\\frac{HL^2}{k_r}",
+      "tolerance": 1e-06,
+      "unit": "m",
+      "expected": {
+        "formula": "H*L^3/(3*E*I) + H*L^2/kr"
+      },
+      "params": {
+        "case": 2
+      }
+    }
+  ]
+}

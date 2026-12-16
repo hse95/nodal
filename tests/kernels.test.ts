@@ -6,7 +6,7 @@ import { factorSupernodalTS, symbolic } from '../src/fe/supernodal';
 import { factorWasm } from '../src/fe/wasm';
 import { factorize, solverKernel } from '../src/fe/factor';
 import { nestedDissection, orderingCost, chooseOrdering } from '../src/fe/ordering';
-import { KERNEL_SOURCE_SHA256 } from '../src/fe/wasm/kernel-bytes';
+import { KERNEL_SOURCE_SHA256 } from '../src/fe/kernel/kernel-bytes';
 import { v } from '../src/geom/vec';
 import { material, secRect, buildModel, ElementPart, SupportPart } from '../src/fe/model';
 import { beam, shell, support, pressureLoad, pointLoad } from '../src/fe/parts';
@@ -28,7 +28,7 @@ const maxDiff = (a: Float64Array, b: Float64Array) => { let d = 0, m = 0; for (l
 describe('factorization kernels', () => {
   afterEach(() => { solverKernel.choice = 'wasm'; });
   it('the committed WebAssembly file was built from the committed kernel.c (run npm run wasm after editing it)', () => {
-    const sha = createHash('sha256').update(readFileSync(new URL('../src/fe/wasm/kernel.c', import.meta.url))).digest('hex');
+    const sha = createHash('sha256').update(readFileSync(new URL('../src/fe/kernel/kernel.c', import.meta.url))).digest('hex');
     expect(KERNEL_SOURCE_SHA256).toBe(sha);
   });
   it('all three kernels solve random positive definite systems to rounding error, including wide panels', () => {

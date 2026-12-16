@@ -8,6 +8,8 @@ import { FEModel, nodeXYZ, nodeCount } from './model';
 import { FESystem, FEResult, CaseResult, CaseLoads, ModeResult, ModelError, superpose, now } from './system';
 import { SymCSC, Factor, jacobiEigen, denseCholesky } from './sparse';
 import { dist, V3 } from '../geom/vec';
+import { CorotElement, corotForces, corotTangent, localK7, expSO3, mm } from './corot';
+import { matVec, endForces } from './beam';
 
 export interface AnalysisOptions {
   kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear';
@@ -19,6 +21,8 @@ export interface AnalysisOptions {
   maxIter?: number;
   steps?: number;
   arcLength?: boolean;
+  /** Nonlinear: a displacement to record along the load path (node index and DOF 0..5), as a third column of `path`. */
+  monitor?: { node: number; dof: number };
 }
 
 // ---- model checks ---------------------------------------------------------------
@@ -26,7 +30,7 @@ export interface AnalysisOptions {
 export function checkModel(m: FEModel): string[] {
   const warn: string[] = [];
   const nn = nodeCount(m);
-  if (m.beams.length + m.shells.length === 0) throw new ModelError('The model has no elements. Connect line or shell elements to the Assemble component.');
+  if (m.beams.length + m.shells.length + (m.springs ?? []).length === 0) throw new ModelError('The model has no elements. Connect line, shell or spring elements to the Assemble component.');
   if (m.supports.length === 0) throw new ModelError('The model has no supports, so it can move freely. Add at least one Support component.');
   const zero = m.beams.filter(b => b.n[0] === b.n[1]);
   if (zero.length) throw new ModelError(`${zero.length} line element(s) have zero length (start and end merge into one node), e.g. element "${zero[0].id}". Remove them or reduce the merge tolerance.`);
@@ -51,6 +55,7 @@ export function checkModel(m: FEModel): string[] {
   const union = (a: number, b: number) => { parent[find(a)] = find(b); };
   for (const b of m.beams) union(b.n[0], b.n[1]);
   for (const s of m.shells) for (let i = 1; i < s.n.length; i++) union(s.n[0], s.n[i]);
+  for (const k of m.springs ?? []) union(k.n[0], k.n[1]);
   const supported = new Set(m.supports.map(s => find(s.node)));
   const roots = new Set<number>();
   for (let i = 0; i < nn; i++) roots.add(find(i));
@@ -304,31 +309,40 @@ export function solveModal(model: FEModel, opt: AnalysisOptions, cancelled?: () 
  * Large-displacement analysis by Newton–Raphson with load steps, or by the
  * cylindrical arc-length method (Crisfield 1981) when `arcLength` is set.
  *
- * Kinematics: truss, cable and tension/compression-only members use an exact
- * co-rotational bar (engineering strain on the current chord), so cable
- * structures and snap-through of bar assemblies are followed correctly. Frame
- * and shell elements are kept geometrically LINEAR in this analysis; use the
- * second-order analysis for sway and member-buckling effects in frames. This
- * limitation is stated in the theory manual and returned as a message.
+ * Kinematics: frame members are co-rotational 3D beams (corot.ts): their rigid-body
+ * motion, including finite rotations, is followed exactly and the deformation
+ * relative to the moving frame is small and linear. Nodal rotations are kept as
+ * rotation matrices and updated by the rotation increments of each iteration.
+ * Truss, cable and tension/compression-only members use an exact co-rotational
+ * bar (engineering strain on the current chord). Shell elements, two-node springs
+ * and frame members with released translations stay geometrically linear.
  *
  * Robustness: slack cables give a singular tangent. The Newton step is then
  * regularized (K + mu*I, Levenberg–Marquardt style) and accepted only if it
  * lowers the total potential energy, which makes the iteration behave like a
  * safeguarded energy minimization for cable nets.
  */
+interface NLState { u: Float64Array; R: Float64Array }
 export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
   const t0 = now(), warn = checkModel(model);
   const sys = new FESystem(model, cancelled, true);
   sys.messages.push(...warn);
-  const bars: number[] = [], linear: number[] = [];
-  model.beams.forEach((b, e) => (b.type === 'beam' ? linear : bars).push(e));
-  if (linear.length || sys.ns) sys.notes.push('Frame and shell elements are geometrically linear in this analysis; only truss and cable members follow large displacements.');
-  if (bars.length === 0) sys.messages.push('The model has no truss or cable members, so the nonlinear analysis reduces to a linear one.');
+  const bars: number[] = [], corot: number[] = [], linearFrames: number[] = [];
+  model.beams.forEach((b, e) => {
+    if (b.type !== 'beam') bars.push(e);
+    else if (b.rel.some((r, i) => r && i % 6 < 3)) linearFrames.push(e);       // released translations: kept linear
+    else corot.push(e);
+  });
+  if (sys.ns) sys.notes.push('Shell elements are geometrically linear in this analysis; frame, truss and cable members follow large displacements.');
+  if (sys.nk) sys.notes.push('Two-node springs are linear in this analysis: their stiffness acts in fixed axes and does not turn with the structure.');
+  if (linearFrames.length) sys.notes.push(`${linearFrames.length} frame member(s) with released translations (for example an axial release) are kept geometrically linear in this analysis.`);
+  if (bars.length === 0 && corot.length === 0) sys.messages.push('The model has no frame, truss or cable members, so the nonlinear analysis reduces to a linear one.');
   const loads = sys.buildLoads(false);
   const nSteps = Math.max(1, Math.round(opt.steps ?? 10)), tol = opt.tol ?? 1e-8, maxIter = opt.maxIter ?? 200;
-  const ndof = 6 * sys.nn, neq = sys.neq;
-  // Linear part of the stiffness (frames, shells, springs).
-  const Klin = sys.assemble(e => (e >= sys.nb || model.beams[e].type === 'beam' ? sys.Ke[e] : null));
+  const ndof = 6 * sys.nn, neq = sys.neq, nn = sys.nn;
+  const nonlinearSet = new Set([...bars, ...corot]);
+  // Linear part of the stiffness (shells, springs, frames with released translations).
+  const Klin = sys.assemble(e => (nonlinearSet.has(e) ? null : sys.Ke[e]));
   for (let i = 0; i < ndof; i++) if (sys.spring[i] > 0 && sys.eq[i] >= 0) Klin.add(sys.eq[i], sys.eq[i], sys.spring[i]);
   const barData = bars.map(e => {
     const b = model.beams[e], mat = model.materials[b.mat], sec = model.sections[b.sec];
@@ -336,15 +350,34 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
     // Natural (unstressed) length: the drawn length times the slack factor, shortened by any pretension.
     return { e, n: b.n, EA, Ln: L0 * (b.l0 > 0 ? b.l0 : 1) / (1 + b.pre / EA), type: b.type };
   });
+  const corotData = corot.map(e => {
+    const b = model.beams[e], kin = sys.kin[e], R = kin.R;
+    const el: CorotElement = { n: b.n, R0: [0, 1, 2].flatMap(i => [0, 1, 2].map(j => R[3 * j + i])), off: b.off ? [[...b.off[0]], [...b.off[1]]] : [[0, 0, 0], [0, 0, 0]], l0: kin.L, K7: localK7(kin.k, kin.released) };
+    return { e, el, dofs: sys.elementDofs(e) };
+  });
   const X0 = model.nodes;
+  let size = 0;
+  { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let n = 0; n < nn; n++) for (let d = 0; d < 3; d++) { lo[d] = Math.min(lo[d], X0[3 * n + d]); hi[d] = Math.max(hi[d], X0[3 * n + d]); } size = Math.max(Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), 1e-9); }
+  const identity = () => { const R = new Float64Array(9 * nn); for (let n = 0; n < nn; n++) { R[9 * n] = 1; R[9 * n + 4] = 1; R[9 * n + 8] = 1; } return R; };
+  const copyState = (s: NLState): NLState => ({ u: Float64Array.from(s.u), R: Float64Array.from(s.R) });
+  /** Add s times a free-DOF increment: translations add, rotations compose (R ← exp(Δθ) R). */
+  const apply = (st: NLState, x: Float64Array, s: number) => {
+    for (let n = 0; n < nn; n++) {
+      const w = [0, 0, 0];
+      for (let d = 0; d < 6; d++) { const q = sys.eq[6 * n + d]; if (q < 0) continue; const dx = s * x[q]; st.u[6 * n + d] += dx; if (d >= 3) w[d - 3] = dx; }
+      if (w[0] !== 0 || w[1] !== 0 || w[2] !== 0) st.R.set(mm(expSO3(w), Array.from(st.R.subarray(9 * n, 9 * n + 9))), 9 * n);
+    }
+  };
+  const posOf = (st: NLState, n: number) => [X0[3 * n] + st.u[6 * n], X0[3 * n + 1] + st.u[6 * n + 1], X0[3 * n + 2] + st.u[6 * n + 2]];
+  const rotOf = (st: NLState, n: number) => Array.from(st.R.subarray(9 * n, 9 * n + 9));
 
-  /** Internal force (solver axes are assumed global here), bar tangent, strain energy and bar forces at displacement u. */
-  const evaluate = (u: Float64Array, wantK: boolean) => {
-    const fint = new Float64Array(ndof), Kt = wantK ? Klin.axpy(0, Klin) : null, Nbar = new Float64Array(barData.length);
+  /** Internal force (solver axes are taken as global here), tangent, strain energy and member forces at a configuration. */
+  const evaluate = (st: NLState, wantK: boolean) => {
+    const u = st.u, fint = new Float64Array(ndof), Kt = wantK ? Klin.axpy(0, Klin) : null, Nbar = new Float64Array(barData.length);
     let energy = 0;
     // Linear elements: f = Ke u, energy = 0.5 u^T Ke u.
     for (let e = 0; e < sys.elNodes.length; e++) {
-      if (e < sys.nb && model.beams[e].type !== 'beam') continue;
+      if (nonlinearSet.has(e)) continue;
       const dofs = sys.elementDofs(e), Ke = sys.Ke[e];
       for (let i = 0; i < dofs.length; i++) { let s = 0; for (let j = 0; j < dofs.length; j++) s += Ke[i][j] * u[dofs[j]]; fint[dofs[i]] += s; energy += 0.5 * s * u[dofs[i]]; }
     }
@@ -370,25 +403,39 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
         }
       }
     });
-    return { fint, Kt, energy, Nbar };
+    const cr = corotData.map(cd => {
+      const [a, b] = cd.el.n, x1 = posOf(st, a), x2 = posOf(st, b), R1 = rotOf(st, a), R2 = rotOf(st, b);
+      const res = corotForces(cd.el, x1, x2, R1, R2);
+      energy += res.energy;
+      for (let i = 0; i < 12; i++) fint[cd.dofs[i]] += res.f[i];
+      if (Kt) {
+        const K = corotTangent(cd.el, x1, x2, R1, R2), eqs = cd.dofs.map(d => sys.eq[d]);
+        for (let i = 0; i < 12; i++) { if (eqs[i] < 0) continue; for (let j = 0; j < 12; j++) if (eqs[j] >= eqs[i] && K[i][j] !== 0) Kt.add(eqs[i], eqs[j], K[i][j]); }
+      }
+      return res;
+    });
+    return { fint, Kt, energy, Nbar, cr };
   };
-  if (sys.nodeAxes.size && bars.length) sys.messages.push('Rotated supports are treated as global-axis supports for truss and cable members in nonlinear analysis.');
+  if (sys.nodeAxes.size && (bars.length || corot.length)) sys.messages.push('Rotated supports are treated as global-axis supports for frame, truss and cable members in nonlinear analysis.');
 
   const freeOf = (full: Float64Array) => { const b = new Float64Array(neq); for (let i = 0; i < ndof; i++) if (sys.eq[i] >= 0) b[sys.eq[i]] = full[i]; return b; };
   const norm = (a: Float64Array) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * a[i]; return Math.sqrt(s); };
   const cases: CaseResult[] = [];
-  const path: number[][] = [[0, 0]];
+  const mon = opt.monitor && opt.monitor.node >= 0 && opt.monitor.node < nn ? 6 * opt.monitor.node + opt.monitor.dof : -1;
+  const path: number[][] = [mon >= 0 ? [0, 0, 0] : [0, 0]];
+  const record = (lam: number, uu: Float64Array) => path.push(mon >= 0 ? [lam, norm(freeOf(uu)), uu[mon]] : [lam, norm(freeOf(uu))]);
 
   for (const set of loadSets(sys, loads, opt.loadSet)) {
     const Fext = set.loads.F, Ff = freeOf(Fext), fn = Math.max(norm(Ff), 1e-12);
-    const u = new Float64Array(ndof);
+    let state: NLState = { u: new Float64Array(ndof), R: identity() };
     let totalIt = 0, lambda = 0;
-    const addTo = (x: Float64Array, s: number) => { for (let i = 0; i < ndof; i++) if (sys.eq[i] >= 0) u[i] += s * x[sys.eq[i]]; };
-    const trial = (x: Float64Array, s: number) => { const t = Float64Array.from(u); for (let i = 0; i < ndof; i++) if (sys.eq[i] >= 0) t[i] += s * x[sys.eq[i]]; return t; };
+    const trial = (x: Float64Array, s: number) => { const t = copyState(state); apply(t, x, s); return t; };
+    // Rotational load terms use the accumulated rotation increments (exact for rotations about one fixed axis).
     const potential = (uu: Float64Array, lam: number, energy: number) => { let w = 0; for (let i = 0; i < ndof; i++) w += Fext[i] * uu[i]; return energy - lam * w; };
+    const scaleK = Math.max(barData[0]?.EA ?? 0, corotData[0] ? Math.abs(corotData[0].el.K7[0][0]) * corotData[0].el.l0 : 0, 1);
     const factorReg = (Kt: SymCSC, mu0: number): { f: Factor; mu: number } => {
       const dg = Kt.diagonal(); let avg = 0; for (let i = 0; i < neq; i++) avg += Math.abs(dg[i]);
-      avg = Math.max(avg / Math.max(neq, 1), 1e-6 * (barData[0]?.EA ?? 1));
+      avg = Math.max(avg / Math.max(neq, 1), 1e-6 * scaleK);
       let mu = mu0;
       for (let k = 0; k < 60; k++) {
         const A = mu > 0 ? Kt.axpy(0, Kt) : Kt;
@@ -405,11 +452,12 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
     if (!opt.arcLength) {
       let mu = 0;
       for (let step = 1; step <= nSteps; step++) {
+        if (cancelled?.()) throw new Error('Analysis cancelled');
         lambda = step / nSteps;
         let converged = false;
         for (let it = 0; it < maxIter; it++) {
           totalIt++;
-          const st = evaluate(u, true);
+          const st = evaluate(state, true);
           const r = new Float64Array(neq); const fi = freeOf(st.fint);
           for (let i = 0; i < neq; i++) r[i] = lambda * Ff[i] - fi[i];
           if (norm(r) <= tol * fn && it > 0) { converged = true; break; }
@@ -417,26 +465,27 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
           const fr = factorReg(st.Kt!, mu); mu = fr.mu;
           const du = fr.f.solve(r); fr.f.dispose?.();
           // Backtracking on the total potential energy.
-          const P0 = potential(u, lambda, st.energy);
+          const P0 = potential(state.u, lambda, st.energy);
           let alpha = 1, ok = false;
           for (let ls = 0; ls < 30; ls++) {
             const ut = trial(du, alpha), et = evaluate(ut, false);
-            if (potential(ut, lambda, et.energy) <= P0 + 1e-14 * Math.abs(P0)) { ok = true; break; }
+            if (potential(ut.u, lambda, et.energy) <= P0 + 1e-14 * Math.abs(P0)) { ok = true; break; }
             alpha /= 2;
           }
           if (!ok) { mu = mu === 0 ? 1e-8 : mu * 10; continue; }
-          addTo(du, alpha);
+          apply(state, du, alpha);
           if (alpha === 1) mu = mu < 1e-12 ? 0 : mu / 10; else if (alpha < 0.25) mu = mu === 0 ? 1e-8 : mu * 2;
         }
         if (!converged) { sys.messages.push(`Load set "${set.name}": Newton iteration did not converge at load step ${step} of ${nSteps}. Try more load steps.`); break; }
-        path.push([lambda, norm(freeOf(u))]);
+        record(lambda, state.u);
       }
     } else {
       // Cylindrical arc-length: constraint |du_step| = dl, root choice by the angle with the previous step.
       let dl = 0, dl0 = 0; let prevStep: Float64Array | null = null;
       const maxSteps = nSteps * 40;
       for (let step = 1; step <= maxSteps && lambda < 1 - 1e-12; step++) {
-        const st = evaluate(u, true), fr = factorReg(st.Kt!, 0);
+        if (cancelled?.()) throw new Error('Analysis cancelled');
+        const st = evaluate(state, true), fr = factorReg(st.Kt!, 0);
         const ut = fr.f.solve(Ff); fr.f.dispose?.();
         if (step === 1) { dl = norm(ut) / nSteps; dl0 = dl; }
         let dlam = dl / norm(ut);
@@ -445,12 +494,12 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
         dlam *= sgn;
         const dU = ut.map(x => x * dlam) as Float64Array;
         let lam = lambda + dlam, ok = false, its = 0;
-        const uStart = Float64Array.from(u);
+        const start = copyState(state);
         for (let it = 0; it < maxIter; it++) {
           its = it;
           totalIt++;
-          for (let i = 0; i < ndof; i++) if (sys.eq[i] >= 0) u[i] = uStart[i] + dU[sys.eq[i]];
-          const s2 = evaluate(u, true), fi = freeOf(s2.fint);
+          state = copyState(start); apply(state, dU, 1);
+          const s2 = evaluate(state, true), fi = freeOf(s2.fint);
           const r = new Float64Array(neq); for (let i = 0; i < neq; i++) r[i] = lam * Ff[i] - fi[i];
           if (norm(r) <= tol * fn) { ok = true; break; }
           const f2 = factorReg(s2.Kt!, 0).f, dr = f2.solve(r), dt = f2.solve(Ff);
@@ -468,9 +517,9 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
           for (let i = 0; i < neq; i++) dU[i] += dr[i] + x * dt[i];
           lam += x;
         }
-        if (!ok) { for (let i = 0; i < ndof; i++) u[i] = uStart[i]; dl /= 2; if (dl < 1e-12) break; continue; }
+        if (!ok) { state = start; dl /= 2; if (dl < 1e-12 * Math.max(dl0, 1e-300)) break; continue; }
         prevStep = Float64Array.from(dU); lambda = lam;
-        path.push([lambda, norm(freeOf(u))]);
+        record(lambda, state.u);
         // Lengthen the arc when the corrector converges quickly, shorten it when it struggles.
         if (its <= 3) dl = Math.min(dl * 1.5, dl0 * 8); else if (its > 7) dl *= 0.6;
       }
@@ -478,21 +527,29 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
         // The last arc step overshoots the target: finish with plain Newton iterations at exactly the full load.
         for (let it = 0; it < 40; it++) {
           totalIt++;
-          const st = evaluate(u, true), fi = freeOf(st.fint), r = new Float64Array(neq);
+          const st = evaluate(state, true), fi = freeOf(st.fint), r = new Float64Array(neq);
           for (let i = 0; i < neq; i++) r[i] = Ff[i] - fi[i];
           if (norm(r) <= tol * fn) break;
-          const fe = factorReg(st.Kt!, 0).f; addTo(fe.solve(r), 1); fe.dispose?.();
+          const fe = factorReg(st.Kt!, 0).f; apply(state, fe.solve(r), 1); fe.dispose?.();
         }
         lambda = 1;
-        path.push([1, norm(freeOf(u))]);
+        record(1, state.u);
       }
       if (lambda < 1 - 1e-6) sys.messages.push(`Load set "${set.name}": the arc-length path was followed to load factor ${lambda.toPrecision(4)} in ${maxSteps} steps (the full load was not reached). The path may contain a limit point below the applied load; see the load-displacement history.`);
     }
-    // Recover results: linear elements through the standard route, bars from the co-rotational state.
-    const scaled: CaseLoads = { F: Fext.map(x => x * (opt.arcLength ? lambda : 1)) as Float64Array, feq: set.loads.feq.map(x => x * (opt.arcLength ? lambda : 1)) as Float64Array, w: set.loads.w };
+    // Recover results: linear elements through the standard route, bars and co-rotational frames from their own state.
+    const u = state.u;
+    const lf = opt.arcLength ? lambda : 1;
+    const scaled: CaseLoads = { F: Fext.map(x => x * lf) as Float64Array, feq: set.loads.feq.map(x => x * lf) as Float64Array, w: set.loads.w };
     const res = sys.recover(set.name, u, scaled);
-    const fin = evaluate(u, false);
+    const fin = evaluate(state, false);
     barData.forEach((bd, k) => { const o = 12 * bd.e; res.beamQ.fill(0, o, o + 12); res.beamQ[o] = -fin.Nbar[k]; res.beamQ[o + 6] = fin.Nbar[k]; });
+    corotData.forEach((cd, k) => {
+      const kin = sys.kin[cd.e], p = fin.cr[k].p, feq = Array.from(scaled.feq.subarray(12 * cd.e, 12 * cd.e + 12));
+      let d = [0, 0, 0, p[1], p[2], p[3], p[0], 0, 0, p[4], p[5], p[6]];
+      if (kin.Tc) { d = matVec(kin.Tc, d); kin.released.forEach((ci, a) => { let s = 0; kin.released.forEach((cj, bb) => { s += kin.kccInv![a][bb] * feq[cj]; }); d[ci] += s; }); }
+      res.beamQ.set(endForces(kin, d, feq), 12 * cd.e);
+    });
     const react = [0, 0, 0], applied = [0, 0, 0];
     res.reactions.fill(0);
     for (let i = 0; i < ndof; i++) {
@@ -501,7 +558,11 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
       if (i % 6 < 3) { applied[i % 6] += scaled.F[i]; react[i % 6] += res.reactions[i]; }
     }
     const err = Math.hypot(applied[0] + react[0], applied[1] + react[1], applied[2] + react[2]);
-    res.equilibrium = { applied, reactions: react, error: err, relError: err / Math.max(Math.hypot(...applied), 1e-300), maxResidual: 0 };
+    // Relative to the force level in the structure, with moments divided by the size of the model: the applied force
+    // can be zero (a pure moment load), and in pure bending so are the nodal forces.
+    let fLevel = Math.max(Math.hypot(...applied), Math.hypot(...react));
+    for (let i = 0; i < ndof; i++) fLevel = Math.max(fLevel, (Math.abs(fin.fint[i]) + Math.abs(scaled.F[i])) / (i % 6 < 3 ? 1 : size));
+    res.equilibrium = { applied, reactions: react, error: err, relError: err / Math.max(fLevel, 1e-300), maxResidual: 0 };
     res.iterations = totalIt;
     cases.push(res);
   }

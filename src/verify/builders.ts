@@ -266,6 +266,7 @@ const cable: Builder = (p) => {
 };
 
 export const BUILDERS: Record<string, Builder> = { beam: beamBuilder, triangleTruss, tenBarTruss, portal, spaceFrame, curvedBeam, rigidOffset, column, vibration, cable };
+// Builders added in version 0.6 live in builders-06.ts, which adds itself to this table (runner.ts imports it).
 export { shell, pressureLoad, mk, uAt, rAt, steel };
 
 // ---- shell benchmarks ---------------------------------------------------------------

@@ -1,10 +1,10 @@
-// Builds the solver kernel: src/fe/wasm/kernel.c -> kernel.wasm, and kernel-bytes.ts (the same bytes as base64,
+// Builds the solver kernel: src/fe/kernel/kernel.c -> kernel.wasm, and kernel-bytes.ts (the same bytes as base64,
 // so the app, the tests and the exported solver module load it the same way). Needs Clang with the wasm32
 // target and wasm-ld (LLVM 15 or later). The built files are committed, so building the app does not need Clang.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-const dir = new URL('../src/fe/wasm/', import.meta.url);
+const dir = new URL('../src/fe/kernel/', import.meta.url);
 const src = new URL('kernel.c', dir).pathname, out = new URL('kernel.wasm', dir).pathname;
 const clang = process.env.CLANG || 'clang';
 execFileSync(clang, ['--target=wasm32', '-O3', '-msimd128', '-ffreestanding', '-nostdlib', '-fvisibility=hidden', '-fno-math-errno',

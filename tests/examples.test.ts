@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { BENCHMARKS } from '../src/verify/load';
 import '../src/components';
 import { Engine } from '../src/core/graph';
 import { EXAMPLES, Expected } from '../src/examples';
@@ -15,7 +16,8 @@ setScriptRunner(async (code, inputs, outputs) => {
 
 describe('example gallery', () => {
   it('contains the required examples and one entry per benchmark', () => {
-    expect(EXAMPLES.filter(e => e.id.startsWith('bench-')).length).toBe(28);
+    expect(EXAMPLES.filter(e => e.id.startsWith('bench-')).length).toBe(BENCHMARKS.length);
+    expect(BENCHMARKS.length).toBe(33);
     for (const id of ['quick-truss', 'truss-bridge', 'portal-building', 'space-truss', 'gridshell', 'cable-net', 'hypar-shell', 'tower', 'sizing', 'evolve-beam']) expect(EXAMPLES.some(e => e.id === id), id).toBe(true);
   });
   for (const ex of EXAMPLES) {

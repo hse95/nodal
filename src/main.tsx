@@ -3,6 +3,7 @@ import './styles.css';
 import { installRunners } from './ui/workers';
 import { App } from './ui/App';
 import { countVisit } from './ui/visits';
+import { loadWasmKernel } from './fe/wasm';
 
 installRunners();
 render(() => <App />, document.getElementById('root')!);
@@ -15,7 +16,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !navigator.webdriver
 
 // The solver kernel for the few solves made on this thread (the verification panel); analyses run in a worker,
 // which loads its own copy. Loaded after the page is up, as a separate small file.
-window.addEventListener('load', () => { void import('./fe/wasm').then(m => m.loadWasmKernel()); }, { once: true });
+// The kernel's bytes are a separate chunk, fetched after the page has loaded (wasm.ts itself is small and already in the bundle).
+window.addEventListener('load', () => { void loadWasmKernel(); }, { once: true });
 
 // Visit counter: one page view per load, after the page has painted; see src/ui/visits.ts for what is sent.
 countVisit();

@@ -4,7 +4,7 @@
  * through the same code path.
  */
 import { V3, v, lerp, dist } from '../geom/vec';
-import type { BeamPart, ShellPart, SupportPart, LoadPart, Material, Section, MemberType } from './model';
+import type { BeamPart, ShellPart, SupportPart, LoadPart, Material, Section, MemberType, SpringPart, MassPart } from './model';
 import type { Plane } from '../geom/vec';
 import { Mesh, mv } from '../geom/mesh';
 
@@ -51,6 +51,18 @@ export function beamChain(a: V3, b: V3, n: number, mat: Material, sec: Section, 
     out[i].ci = i; out[i].cn = n;
   }
   return out;
+}
+/**
+ * Two-node spring between points a and b: stiffness [kx, ky, kz, krx, kry, krz] (N/m and N·m/rad), in global axes or,
+ * with `local`, in the spring's own axes (x from a to b, y and z as for a member). Its two ends must be different points.
+ */
+export function spring(a: V3, b: V3, stiff: number[], o: { local?: boolean; id?: string } = {}): SpringPart {
+  const k = [0, 1, 2, 3, 4, 5].map(i => stiff[i] ?? 0);
+  return { k: 'element', kind: 'spring', id: o.id ?? 'K', a, b, stiff: k, local: !!o.local, summary: `Spring "${o.id ?? 'K'}" ${o.local ? 'local' : 'global'} k = (${k.slice(0, 3).join(', ')}) N/m, (${k.slice(3).join(', ')}) N·m/rad` };
+}
+/** Point mass m (kg) with rotational inertia I = [Ix, Iy, Iz] (kg·m²) about global axes. Mass only: no weight under gravity loads. */
+export function pointMass(p: V3, m: number, I: number[] = [0, 0, 0]): MassPart {
+  return { k: 'element', kind: 'mass', p, m, I: [0, 1, 2].map(i => I[i] ?? 0), summary: `Point mass ${m} kg at (${+p.x.toFixed(3)}, ${+p.y.toFixed(3)}, ${+p.z.toFixed(3)})${I.some(x => x) ? `, inertia (${I.join(', ')}) kg·m²` : ''}` };
 }
 export function shell(pts: V3[], mat: Material, t: number, id = 'S'): ShellPart {
   return { k: 'element', kind: 'shell', id, pts, mat, t, summary: `Shell "${id}" t=${+(t * 1000).toFixed(1)} mm, ${mat.name}` };

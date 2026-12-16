@@ -3,6 +3,7 @@
  * panel and the verification report generator.
  */
 import { BUILDERS, Params } from './builders';
+import './builders-06';
 import { runAnalysis } from '../fe/analysis';
 import { evalExpr } from '../core/expr';
 import type { FEResult } from '../fe/system';

@@ -224,6 +224,8 @@ const I: Record<string, string> = {
   'fe.truss': 'a M3 18h18L12 6zM7.5 12h9',
   'fe.cable': 'd 3 6|d 21 6|a M3 6c4 13 14 13 18 0',
   'fe.release': 'F M3 10.2h12v3.6H3z|o 18.5 12 2.6',
+  'fe.spring': 'd 3 12|d 21 12|a M3 12h3l1.5-4 3 8 3-8 3 8 1.5-4h3',
+  'fe.mass': 'p M3 12h7|f M14 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z|d 10 12',
   'fe.offset': 'C 4.5 17 2.2|p M4.5 17v-6H8|F M8 9h13v4H8z',
   'fe.shell': 'F M3 14c5-7 13-7 18 0v3.5c-5-7-13-7-18 0z',
   'fe.support': 'a M12 5l6 10H6z|p M4 17.5h16M6 21l2.5-3.5M11 21l2.5-3.5M16 21l2.5-3.5',
@@ -348,6 +350,11 @@ const THUMBS: Record<string, string> = {
   'b:hemisphere': 'F M6 24a18 18 0 0 1 36 0c0 4-36 4-36 0z',
   'b:squarePlate': 'F M6 24l10-12h26l-10 12z|p M26 4v10M24 11.5l2 2.5 2-2.5',
   'b:plateStrip': 'p M6 6v20|F M6 12h34l4 4H10z|p M42 3v8',
+  'b:rollup': 'p M5 6v22|a M5 17h4a10 10 0 1 0 10-10|p M30 4.5a4 4 0 0 1 3 3.5M33 5.5v2.5h-2.5',
+  'b:leeFrame': 'p M8 30h6M38 6v-3M11 30l-3 0|a M11 28V6h27|p M16 1v5M14.5 3.5L16 6l1.5-2.5',
+  'b:toggle': 'p M4 22v8M44 22v8|a M4 26l20-6 20 6|p M24 6v12M22 15.5l2 2.5 2-2.5',
+  'b:springs': 'p M6 5v22|a M6 16h12l2-4 3 8 3-8 3 8 3-8 2 4h4|p M42 10v12',
+  'b:pointMasses': 'p M6 5v22|a M6 16h28|f M38 11a5 5 0 1 1 0 10 5 5 0 0 1 0-10z',
   'b:patchTest': 'a M8 6h32v20H8zM8 6l14 8 18-8M22 14l-4 12M22 14l18 12M8 26l10 0',
 };
 

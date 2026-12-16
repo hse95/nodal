@@ -25,8 +25,20 @@ export interface ViewOptions { caseIndex: number; scale: number; deformed: boole
 /** Vertex buffers that move with the animation factor: position = base + factor * delta. */
 interface Morph { array: Float32Array; touch: () => void; base: Float32Array; delta: Float32Array }
 
-const C = { ink: 0x2b3440, beam: 0x2f3b4a, truss: 0x2f6fd6, cable: 0x8a5a2b, shell: 0xb9c2cc, support: 0x2a9d8f, load: 0xd9730d, react: 0x7b2cbf, hi: 0x19c37d, pos: 0x2f6fd6, neg: 0xd1495b, ghost: 0x9aa4b1 };
+const C = { ink: 0x2b3440, beam: 0x2f3b4a, truss: 0x2f6fd6, cable: 0x8a5a2b, shell: 0xb9c2cc, support: 0x2a9d8f, load: 0xd9730d, react: 0x7b2cbf, hi: 0x19c37d, pos: 0x2f6fd6, neg: 0xd1495b, ghost: 0x9aa4b1, spring: 0x0e7c86, mass: 0x5b3e96 };
 const DIAGRAM_INDEX: Record<string, number> = { N: 0, Vy: 1, Vz: 2, T: 3, My: 4, Mz: 5 };
+
+/** Line segments (pairs of points, flattened) of a zigzag spring symbol from a to b. */
+function zigzag(a: V3, b: V3): number[] {
+  const d = sub(b, a), L = len(d); if (!(L > 0)) return [];
+  const t = mul(d, 1 / L), ref = Math.abs(t.z) < 0.9 ? v(0, 0, 1) : v(1, 0, 0), n = unit(cross(t, ref)), amp = 0.12 * L, k = 8;
+  const pts: V3[] = [a, add(a, mul(d, 0.15))];
+  for (let i = 0; i < k; i++) pts.push(add(add(a, mul(d, 0.15 + 0.7 * (i + 0.5) / k)), mul(n, i % 2 ? -amp : amp)));
+  pts.push(add(a, mul(d, 0.85)), b);
+  const out: number[] = [];
+  for (let i = 0; i + 1 < pts.length; i++) out.push(pts[i].x, pts[i].y, pts[i].z, pts[i + 1].x, pts[i + 1].y, pts[i + 1].z);
+  return out;
+}
 
 let disc: THREE.Texture | null = null;
 /** A small round sprite so that points are drawn as dots instead of squares. */
@@ -251,6 +263,8 @@ export class SceneBuilder {
   private element(e: any, col: number | string): void {
     const f = 1 / this.u.len.f;
     if (e.kind === 'beam') this.polyline([mul(e.a, f), mul(e.b, f)], e.type === 'beam' ? col : e.type === 'cable' ? C.cable : C.truss);
+    else if (e.kind === 'spring') { const a = mul(e.a, f), b = mul(e.b, f); this.track(a); this.track(b); this.lines(zigzag(a, b), C.spring); }
+    else if (e.kind === 'mass') { const p = mul(e.p, f); this.track(p); this.points([p], C.mass, 13); }
     else this.mesh(ms.meshFromPointsFaces(e.pts.map((p: V3) => mul(p, f)), [e.pts.map((_: V3, i: number) => i)]), C.shell, { opacity: 0.9 });
   }
 
@@ -277,12 +291,20 @@ export class SceneBuilder {
       else { const o3 = this.mesh(mesh, hi ? C.hi : C.shell, { opacity: 0.95 }); o3.userData.pick = { kind: 'shell', tri: this.triMap(mesh), nodeId }; this.pickables.push(o3); }
     }
     if (ghost) return;
+    this.springsAndMasses(m);
     this.nodeDots(m, nodeId);
     this.annotate(() => {
       if (o.supports !== false) this.supports(m, size);
       if (o.loads !== false) this.loads(m, o.caseIndex, size, o.values !== false);
       if (o.localAxes) this.localAxes(m, size);
     });
+  }
+  /** Two-node springs as zigzag lines and point masses as large dots, at their undeformed positions. */
+  private springsAndMasses(m: FEModel): void {
+    const seg: number[] = [];
+    for (const k of m.springs ?? []) seg.push(...zigzag(this.P(m, k.n[0]), this.P(m, k.n[1])));
+    if (seg.length) this.lines(seg, C.spring);
+    if (m.masses?.length) this.points(m.masses.map(q => this.P(m, q.node)), C.mass, 13);
   }
   private nodeDots(m: FEModel, nodeId: string): void {
     const nn = nodeCount(m);
@@ -487,9 +509,11 @@ export class SceneBuilder {
     const cr: CaseResult | null = mode ? null : r.cases[Math.min(Math.max(0, o.caseIndex), r.cases.length - 1)] ?? null;
     const U = mode ? mode.shape : cr ? cr.u : new Float64Array(6 * nn);
     let umax = 0; for (let i = 0; i < nn; i++) umax = Math.max(umax, Math.hypot(U[6 * i], U[6 * i + 1], U[6 * i + 2]));
-    // Automatic scale: the largest displacement is drawn as 5 % of the model size.
-    const scale = !o.deformed ? 0 : o.scale > 0 ? o.scale : umax > 0 ? (0.05 * size * this.u.len.f) / umax : 0;
-    this.info.push((mode ? mode.label : cr ? `Case ${cr.name}` : '') + (scale > 0 ? ` · deformation ×${fmtNum(scale, 3)}${mode ? '' : `, largest ${fmtNum(umax / this.u.dim.f, 4)} ${this.u.dim.label}`}` : ''));
+    // Automatic scale: the largest displacement is drawn as 5 % of the model size. A large-displacement result is
+    // drawn at true scale, since its deformed shape is the equilibrium geometry itself.
+    const nl = r.kind === 'nonlinear';
+    const scale = !o.deformed ? 0 : o.scale > 0 ? o.scale : nl ? 1 : umax > 0 ? (0.05 * size * this.u.len.f) / umax : 0;
+    this.info.push((mode ? mode.label : cr ? `Case ${cr.name}` : '') + (scale > 0 ? ` · deformation ${nl && scale === 1 ? 'at true scale' : `×${fmtNum(scale, 3)}`}${mode ? '' : `, largest ${fmtNum(umax / this.u.dim.f, 4)} ${this.u.dim.label}`}` : ''));
     this.animated = !!o.animate && scale > 0;
     const diagram = !!cr && o.diagram !== 'none' && DIAGRAM_INDEX[o.diagram] !== undefined;
     // The structure itself is drawn as it was built (bold lines, or solid sections); the deflected shape is a
@@ -500,6 +524,7 @@ export class SceneBuilder {
       this.lines(seg, C.ghost, 0.35);
     }
 
+    this.springsAndMasses(m);
     // Line elements: sampled deflected curves.
     const nSeg = 8, util = o.utilization && cr ? m.beams.map((_, e) => post.memberUtilization(m, cr, e).util) : null;
     if (m.beams.length) {
@@ -511,8 +536,9 @@ export class SceneBuilder {
         for (let i = 0; i <= nSeg; i++) {
           const t = i / nSeg, p0 = add(mul(a, 1 - t), mul(c, t));
           let d: V3;
-          if (cr) d = sub(post.memberDeflected(m, cr, e, t, 1), p0);
-          else { const n1 = b.n[0], n2 = b.n[1]; d = add(mul(v(U[6 * n1], U[6 * n1 + 1], U[6 * n1 + 2]), 1 - t), mul(v(U[6 * n2], U[6 * n2 + 1], U[6 * n2 + 2]), t)); d = this.hermite(m, b, U, t) ?? d; }
+          // Large-displacement results: straight between the displaced nodes (the small-rotation curve does not apply).
+          if (cr && !nl) d = sub(post.memberDeflected(m, cr, e, t, 1), p0);
+          else { const n1 = b.n[0], n2 = b.n[1]; d = add(mul(v(U[6 * n1], U[6 * n1 + 1], U[6 * n1 + 2]), 1 - t), mul(v(U[6 * n2], U[6 * n2 + 1], U[6 * n2 + 2]), t)); if (!nl) d = this.hermite(m, b, U, t) ?? d; }
           pts.push(mul(p0, f)); dsp.push(mul(d, scale * f));
         }
         if (util) col.set(rampColor(Math.min(1, util[e]))); else col.set(this.memberColor(b.type));

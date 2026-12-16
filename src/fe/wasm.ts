@@ -1,5 +1,5 @@
 /**
- * The WebAssembly kernel (src/fe/wasm/kernel.c): loading it, laying out its memory, and the factor it makes.
+ * The WebAssembly kernel (src/fe/kernel/kernel.c): loading it, laying out its memory, and the factor it makes.
  *
  * One factorization lives in the kernel's memory at a time ("resident"). A new factorization reuses that
  * memory; if the previous factor has not been disposed it is first copied out to ordinary arrays, and its
@@ -31,7 +31,7 @@ export function loadWasmKernel(): Promise<boolean> {
   loading ??= (async () => {
     try {
       if (typeof WebAssembly !== 'object') throw new Error('WebAssembly is not available');
-      const { KERNEL_WASM_BASE64 } = await import('./wasm/kernel-bytes');
+      const { KERNEL_WASM_BASE64 } = await import('./kernel/kernel-bytes');
       const module = await WebAssembly.compile(decode(KERNEL_WASM_BASE64) as BufferSource);
       const instance = await WebAssembly.instantiate(module, {});
       kernel = instance.exports as unknown as Exports;

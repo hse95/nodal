@@ -88,9 +88,19 @@ with the corresponding sign changes in the $x$–$z$ plane, and the twist term $
 
 Consistent mass uses the Hermite cubics for bending ($\rho A L/420$ times the usual $[156, 22L, 54, -13L; \dots]$ matrix), linear functions for axial and torsional motion ($\rho A L/6\,[2,1;1,2]$ and $\rho (I_y+I_z) L/6\,[2,1;1,2]$). Rotary inertia of the cross-section in bending is neglected. Lumped mass places $\rho A L/2$ on the translations of each node and $\rho (I_y+I_z)L/2$ on the twist.
 
+**Point masses** (component Point Mass) add a mass $m$ to the three translations of a node and, optionally, rotational inertias $I_X, I_Y, I_Z$ about global axes to its rotations (turned into the axes of a rotated support where there is one). They add mass only, not weight: a load for their weight is added separately.
+
 ### 2.5 Cross-section properties
 
 Source: `src/fe/model.ts`. $A$, $I_y$, $I_z$ are exact for the idealized shapes (sharp corners, no fillets). Torsion constants: solid rectangle by the series approximation $J = a c^3\left[\tfrac13 - 0.21\tfrac{c}{a}\left(1 - \tfrac{c^4}{12a^4}\right)\right]$ ($a \ge c$); closed hollow sections by Bredt's formula $J = 4A_m^2 t/p_m$; open sections by $\sum b t^3/3$. Shear areas are the usual estimates ($5A/6$ for solid rectangles, $0.9A$ for solid circles, $A/2$ for tubes, web area for I and channel sections). Channel and angle sections ignore the shear-center offset, and the angle ignores the rotation of its principal axes; both are stated in the component help.
+
+### 2.6 Two-node springs
+
+Source: `src/fe/system.ts`. A spring joins two nodes with a stiffness $k_d$ for each of the six relative motions $d$, in global axes or in the axes of the line between its ends (x from start to end, y and z by the same rule as for beams). With $\mathbf{\Lambda}$ the rotation to the spring axes, the element stiffness is
+
+$$\mathbf{K} = \begin{bmatrix}\mathbf{\Lambda}^{\mathsf T}\mathbf{k}\mathbf{\Lambda} & -\mathbf{\Lambda}^{\mathsf T}\mathbf{k}\mathbf{\Lambda}\\ -\mathbf{\Lambda}^{\mathsf T}\mathbf{k}\mathbf{\Lambda} & \mathbf{\Lambda}^{\mathsf T}\mathbf{k}\mathbf{\Lambda}\end{bmatrix}, \qquad \mathbf{k} = \operatorname{diag}(k_1,\dots,k_6).$$
+
+The reported spring force is $\mathbf{k}\,\mathbf{\Lambda}(\mathbf{u}_b - \mathbf{u}_a)$, tension positive. The rotational terms couple the rotations of the two nodes only; a spring does not transfer moment from a force acting across its length (it has no length in this sense). The two ends must be different nodes, so a connection spring is modeled with a short gap. Springs have no mass and no geometric stiffness, and stay linear (in fixed axes) in nonlinear analysis.
 
 ## 3 Shell elements
 
@@ -171,7 +181,7 @@ Source: `src/fe/system.ts`, `src/fe/sparse.ts`.
 
 ### 5.1 Supports
 
-Any of the six degrees of freedom of a node can be fixed, optionally in rotated axes. For a support with axes $\mathbf{Q}$ (rows are its axes) the node's degrees of freedom are carried in those axes, $\mathbf{u} = \mathbf{Q}^{\mathsf T}\mathbf{u}_s$; the rotation is folded into each connected element's $\mathbf{B}$ matrix. Springs add to the diagonal.
+Any of the six degrees of freedom of a node can be fixed, optionally in rotated axes. For a support with axes $\mathbf{Q}$ (rows are its axes) the node's degrees of freedom are carried in those axes, $\mathbf{u} = \mathbf{Q}^{\mathsf T}\mathbf{u}_s$; the rotation is folded into each connected element's $\mathbf{B}$ matrix. Spring supports add to the diagonal; springs between two nodes are elements (Section 2.6).
 
 Degrees of freedom that receive no stiffness from any element (for example the rotations of a node where only truss bars meet, or the out-of-plane translation of a planar truss) are switched off automatically and counted in the solver statistics. If a load acts on such a degree of freedom the analysis stops with a message, because the load cannot be carried.
 
@@ -185,7 +195,7 @@ The stiffness matrix is stored as the upper triangle in compressed-column form. 
 
 The factorization is $\mathbf{K} = \mathbf{L}\mathbf{D}\mathbf{L}^{\mathsf T}$ without pivoting. From version 0.6 it is **supernodal** (`src/fe/supernodal.ts`): consecutive columns whose patterns below the diagonal are the same (at least the free DOFs of one node, and whole chains of nodes near the top of the elimination tree; Liu, Ng and Peyton 1993) form a supernode, stored as one dense, row-major panel. Each panel is factorized in blocks of 48 columns (dense $\mathbf{L}\mathbf{D}\mathbf{L}^{\mathsf T}$ of the diagonal block, then a triangular solve for the rows below), and its contribution $\mathbf{L}_b\mathbf{D}\mathbf{L}_b^{\mathsf T}$ is subtracted from the panels of the later supernodes that own those rows (right-looking; Ng and Peyton 1993). The columns are eliminated in exactly the order of the up-looking factorization of versions 0.1 to 0.5 (Davis 2005), which is kept in `src/fe/sparse.ts` as the reference, so the pivots, the zero-pivot test and the inertia are the same; only the order of the additions differs.
 
-The numeric part runs in **WebAssembly** with 128-bit SIMD (`src/fe/wasm/kernel.c`, compiled with Clang); the same steps in TypeScript serve as a fallback if WebAssembly cannot be loaded or the factor does not fit in its memory, and the reference factorization can also be chosen (Solver menu). All three are run on every benchmark and on the 55 random models of the cross-check. WebAssembly memory is 32-bit, so a factor can use at most 4 GB; the solver is single-threaded. All load cases reuse one factorization.
+The numeric part runs in **WebAssembly** with 128-bit SIMD (`src/fe/kernel/kernel.c`, compiled with Clang); the same steps in TypeScript serve as a fallback if WebAssembly cannot be loaded or the factor does not fit in its memory, and the reference factorization can also be chosen (Solver menu). All three are run on every benchmark and on the 55 random models of the cross-check. WebAssembly memory is 32-bit, so a factor can use at most 4 GB; the solver is single-threaded. All load cases reuse one factorization.
 
 $\mathbf{L}\mathbf{D}\mathbf{L}^{\mathsf T}$ is used instead of Cholesky so that indefinite matrices can be factorized and the number of negative pivots is available (Sylvester's law of inertia); the second-order and nonlinear analyses use it as a stability check.
 
@@ -219,7 +229,7 @@ The smallest positive $\lambda$ are found by subspace iteration (Bathe 1996, sec
 
 ## 7 Modal analysis
 
-$\mathbf{K}\boldsymbol\phi = \omega^2\mathbf{M}\boldsymbol\phi$ is solved by the same subspace iteration. Frequencies are reported in Hz ($f = \omega/2\pi$) with the periods. Mode shapes are scaled to a largest translation of one. The mass comes from the density of the elements only; there is no component yet for converting loads to mass or adding lumped masses.
+$\mathbf{K}\boldsymbol\phi = \omega^2\mathbf{M}\boldsymbol\phi$ is solved by the same subspace iteration. Frequencies are reported in Hz ($f = \omega/2\pi$) with the periods. Mode shapes are scaled to a largest translation of one. The mass comes from the density of the elements and from point masses (Section 2.4). There is no component that converts loads to mass; add the mass of superimposed dead load as point masses.
 
 ## 8 Geometrically nonlinear analysis
 
@@ -231,11 +241,21 @@ $$N = EA\,\frac{l - l_n}{l_n}, \qquad \mathbf{f}_{int} = N\begin{bmatrix}-\mathb
 
 (as $\pm$ blocks on the two nodes). Cables and tension-only members have $N = 0$ and no material stiffness when $l < l_n$.
 
-**Frame and shell elements are kept geometrically linear in this analysis.** A model that mixes them with cables is solved with a linear frame and nonlinear cables. For sway and member-buckling effects in frames use the second-order analysis. This is the main limitation of the nonlinear solver and is returned as a note with every nonlinear result.
+**Frame members: co-rotational formulation.** Frame members follow large displacements and rotations with small strains, by a co-rotational formulation after Crisfield (1990) and Battini & Pacoste (2002). The rotation of each node is stored as a rotation matrix $\mathbf{R}_i$ and updated by spins, $\mathbf{R} \leftarrow \exp(\widetilde{\Delta\boldsymbol\theta})\,\mathbf{R}$. For a member with initial axes $\mathbf{R}_0$, the end triads are $\mathbf{T}_i = \mathbf{R}_i\mathbf{R}_0$. A frame $\mathbf{R}_r = [\mathbf{r}_1, \mathbf{r}_2, \mathbf{r}_3]$ moves with the member: $\mathbf{r}_1$ along the current chord between the member ends (rigid end offsets turn with their nodes), $\mathbf{r}_3 = \mathbf{r}_1\times\mathbf{q}/\lVert\mathbf{r}_1\times\mathbf{q}\rVert$ and $\mathbf{r}_2 = \mathbf{r}_3\times\mathbf{r}_1$, where $\mathbf{q}$ is the mean of the second axes of $\mathbf{T}_1$ and $\mathbf{T}_2$. In this frame the member has seven local deformations,
+
+$$\bar u = l - l_0, \qquad \bar{\boldsymbol\theta}_i = \log\!\left(\mathbf{R}_r^{\mathsf T}\mathbf{T}_i\right), \quad i = 1, 2,$$
+
+and the strain energy $U = \tfrac12\,\mathbf{p}^{\mathsf T}\mathbf{k}_7\,\mathbf{p}$ with $\mathbf{p} = [\bar u, \bar{\boldsymbol\theta}_1, \bar{\boldsymbol\theta}_2]$ and $\mathbf{k}_7$ the linear member stiffness of Section 2.1 for these seven deformations (Euler–Bernoulli or Timoshenko; released end rotations are condensed out). The nodal forces are the exact gradient of $U$ with respect to the nodal translations and spins: the end moments are $\mathbf{J}^{-\mathsf T}(\bar{\boldsymbol\theta}_i)\,\mathbf{m}_i$, with $\mathbf{J}^{-1}$ the inverse of the tangent map of the rotation vector, and the spin of the co-rotated frame adds the terms of the matrix $\mathbf{G}$ of Battini & Pacoste (2002). A unit test compares these forces with finite differences of the energy and checks that a rigid-body motion gives no strain.
+
+The tangent stiffness is computed by central differences of these exact forces (steps $10^{-7}l_0$ and $10^{-7}$ rad) and its symmetric part is used. The exact tangent in spin variables is not symmetric away from equilibrium; the symmetric part keeps the $\mathbf{L}\mathbf{D}\mathbf{L}^{\mathsf T}$ factorization, costs some iterations near large rotations, and does not change the converged solution, which is set by the exact forces. In the undeformed state it equals the linear stiffness (unit test).
+
+*Limitations.* Strains stay small: the material is linear in the local deformations, so the formulation is accurate for large rotations of slender members, not for large stretching. Shear deformation is included only through $\mathbf{k}_7$. Warping and lateral–torsional coupling are not included (Section 2.3). Applied moments keep their direction in space; with rotations about more than one axis such moments do no conservative work, and the energy used by the line search is then approximate (plane problems are exact). Frame members with released translations (an axial release, for example) stay geometrically linear, with a note. Rotated supports are treated as supports in global axes for these members, with a message. **Shells and two-node springs stay geometrically linear in this analysis**, with a note.
+
+Verification: B29 (a cantilever rolled into a full circle by an end moment), B30 (Lee's frame, NAFEMS NL7) and B31 (the Williams toggle against the exact elastica).
 
 **Newton–Raphson with load steps.** At each step the residual $\lambda\mathbf{P} - \mathbf{f}_{int}(\mathbf{u})$ is driven below $10^{-8}\lVert\mathbf{P}\rVert$. Slack cables make the tangent singular, so the iteration is safeguarded: if the tangent is not positive definite it is regularized as $\mathbf{K}_t + \mu\,\bar k\,\mathbf{I}$ ($\bar k$ the mean diagonal, $\mu$ increased tenfold until the factorization succeeds and reduced again after full steps), and a step is accepted only if a backtracking line search finds a decrease of the total potential energy $\Pi = U(\mathbf{u}) - \lambda\mathbf{P}^{\mathsf T}\mathbf{u}$. For cable nets, whose energy is convex, this behaves as a globally convergent minimization. Benchmark B21 starts from a straight, slack chord and converges to the elastic catenary.
 
-**Arc-length method.** Optional cylindrical arc-length control (Crisfield 1981): the load factor is an extra unknown, constrained by $\lVert\Delta\mathbf{u}\rVert = \Delta l$; of the two roots of the constraint equation the one closest to the previous direction is taken; the step is halved on failure. It follows limit points (snap-through) of bar structures and returns the load–displacement path.
+**Arc-length method.** Optional cylindrical arc-length control (Crisfield 1981): the load factor is an extra unknown, constrained by $\lVert\Delta\mathbf{u}\rVert = \Delta l$; of the two roots of the constraint equation the one closest to the previous direction is taken; the step is halved on failure. It follows limit points (snap-through) of bar and frame structures and returns the load–displacement path: the load factor and the displacement norm at each step, and, when a node and direction are given (inputs Monitor and Direction), the displacement of that node. The first limit point is located from the path by a parabola through the largest load factor and its neighbours.
 
 ## 9 Results and sign conventions
 
@@ -288,16 +308,16 @@ Source: `src/geom`. Curves are lines, polylines, circular arcs, rational B-splin
 ## 13 Known limitations
 
 - No B-rep kernel: no trimmed surfaces, no solid fillets or shelling, no STEP or IGES. Solids are meshes.
-- Frames and shells are geometrically linear in the nonlinear analysis (Section 8).
+- Shells and two-node springs are geometrically linear in the nonlinear analysis; frames follow large rotations with small strains (Section 8).
 - No material nonlinearity anywhere.
 - No lateral–torsional or warping-torsion effects in line elements (uniform torsion only); no shear-center offset for channels and angles.
 - Triangular shells use a constant-strain membrane; prefer quadrilaterals.
 - Shell loads are lumped to nodes; shell temperature loads and line loads on shell edges are not implemented.
 - Shell stresses are center values averaged at nodes.
-- Modal analysis uses element mass only; no response-spectrum or time-history analysis.
+- Modal analysis uses element mass and point masses; loads are not converted to mass.
 - Second-order analysis treats tension-/compression-only members as ordinary bars.
 - The utilization is a simplified stress ratio, not a code check. Nodal contains no design-code checks.
-- Performance: the sparse factorization is a scalar (non-supernodal) implementation in TypeScript. Measured times are in `PROGRESS.md`; three-dimensional frames with a large bandwidth are the slowest case.
+- Performance: the factorization is a single-threaded supernodal kernel in WebAssembly (Section 5.2). Measured times and the largest model that fits in a browser are in `PROGRESS.md` and the README.
 
 ## References
 
@@ -305,26 +325,32 @@ Source: `src/geom`. Curves are lines, polylines, circular arcs, rational B-splin
 - Bathe, K. J. (1996). *Finite Element Procedures*. Prentice Hall.
 - Bathe, K. J. & Dvorkin, E. N. (1985). A four-node plate bending element based on Mindlin/Reissner plate theory and a mixed interpolation. *International Journal for Numerical Methods in Engineering* 21, 367–383.
 - Batoz, J. L., Bathe, K. J. & Ho, L. W. (1980). A study of three-node triangular plate bending elements. *International Journal for Numerical Methods in Engineering* 15, 1771–1812.
+- Battini, J.-M. & Pacoste, C. (2002). Co-rotational beam elements with warping effects in instability problems. *Computer Methods in Applied Mechanics and Engineering* 191, 1755–1789.
 - Belytschko, T., Stolarski, H., Liu, W. K., Carpenter, N. & Ong, J. S. J. (1985). Stress projection for membrane and shear locking in shell finite elements. *Computer Methods in Applied Mechanics and Engineering* 51, 221–258.
 - Crisfield, M. A. (1981). A fast incremental/iterative solution procedure that handles "snap-through". *Computers & Structures* 13, 55–62.
+- Crisfield, M. A. (1990). A consistent co-rotational formulation for non-linear, three-dimensional, beam-elements. *Computer Methods in Applied Mechanics and Engineering* 81, 131–150.
 - Davis, T. A. (2005). Algorithm 849: a concise sparse Cholesky factorization package. *ACM Transactions on Mathematical Software* 31(4), 587–591.
 - Dvorkin, E. N. & Bathe, K. J. (1984). A continuum mechanics based four-node shell element for general nonlinear analysis. *Engineering Computations* 1, 77–88.
 - Friedman, Z. & Kosmatka, J. B. (1993). An improved two-node Timoshenko beam finite element. *Computers & Structures* 47, 473–481.
+- George, A. (1973). Nested dissection of a regular finite element mesh. *SIAM Journal on Numerical Analysis*, 10(2), 345–363.
+- George, A., and Liu, J. W. H. (1981). *Computer Solution of Large Sparse Positive Definite Systems*. Prentice-Hall.
 - Hooke, R. & Jeeves, T. A. (1961). "Direct search" solution of numerical and statistical problems. *Journal of the ACM* 8, 212–229.
 - Hughes, T. J. R. & Brezzi, F. (1989). On drilling degrees of freedom. *Computer Methods in Applied Mechanics and Engineering* 72, 105–121.
 - Irvine, H. M. (1981). *Cable Structures*. MIT Press.
+- Jirásek, M., La Malfa Ribolla, E. & Horák, M. (2021). Efficient finite difference formulation of a geometrically nonlinear beam element. *International Journal for Numerical Methods in Engineering*; arXiv:2104.09262.
 - Krysl, P. & Chen, J.-S. (2022). Benchmarking computational shell models. *Archives of Computational Methods in Engineering*.
+- Lee, S.-L., Manuel, F. S. & Rossow, E. C. (1968). Large deflections and stability of elastic frames. *Journal of the Engineering Mechanics Division (ASCE)* 94(2), 521–548.
+- Liu, J. W. H., Ng, E. G., and Peyton, B. W. (1993). On finding supernodes for sparse matrix computations. *SIAM Journal on Matrix Analysis and Applications*, 14(1), 242–252.
 - MacNeal, R. H. (1978). A simple quadrilateral shell element. *Computers & Structures* 8, 175–183.
 - MacNeal, R. H. & Harder, R. L. (1985). A proposed standard set of problems to test finite element accuracy. *Finite Elements in Analysis and Design* 1, 3–20.
 - McGuire, W., Gallagher, R. H. & Ziemian, R. D. (2000). *Matrix Structural Analysis*, 2nd ed. Wiley.
+- NAFEMS (1989). *NAFEMS Non-Linear Benchmarks*, Publication NNB, Rev. 1.
+- Ng, E. G., and Peyton, B. W. (1993). Block sparse Cholesky algorithms on advanced uniprocessor computers. *SIAM Journal on Scientific Computing*, 14(5), 1034–1056.
 - Piegl, L. & Tiller, W. (1997). *The NURBS Book*, 2nd ed. Springer.
 - Przemieniecki, J. S. (1968). *Theory of Matrix Structural Analysis*. McGraw-Hill.
 - Schek, H.-J. (1974). The force density method for form finding and computation of general networks. *Computer Methods in Applied Mechanics and Engineering* 3, 115–134.
 - Taylor, R. L., Beresford, P. J. & Wilson, E. L. (1976). A non-conforming element for stress analysis. *International Journal for Numerical Methods in Engineering* 10, 1211–1219.
 - Timoshenko, S. P. & Gere, J. M. (1961). *Theory of Elastic Stability*, 2nd ed. McGraw-Hill.
 - Timoshenko, S. P. & Woinowsky-Krieger, S. (1959). *Theory of Plates and Shells*, 2nd ed. McGraw-Hill.
+- Williams, F. W. (1964). An approach to the non-linear behaviour of the members of a rigid jointed plane framework with finite deflections. *Quarterly Journal of Mechanics and Applied Mathematics* 17(4), 451–469.
 - Wilson, E. L., Taylor, R. L., Doherty, W. P. & Ghaboussi, J. (1973). Incompatible displacement models. In *Numerical and Computer Methods in Structural Mechanics*, Academic Press, 43–57.
-- George, A. (1973). Nested dissection of a regular finite element mesh. *SIAM Journal on Numerical Analysis*, 10(2), 345–363.
-- George, A., and Liu, J. W. H. (1981). *Computer Solution of Large Sparse Positive Definite Systems*. Prentice-Hall.
-- Liu, J. W. H., Ng, E. G., and Peyton, B. W. (1993). On finding supernodes for sparse matrix computations. *SIAM Journal on Matrix Analysis and Applications*, 14(1), 242–252.
-- Ng, E. G., and Peyton, B. W. (1993). Block sparse Cholesky algorithms on advanced uniprocessor computers. *SIAM Journal on Scientific Computing*, 14(5), 1034–1056.

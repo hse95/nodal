@@ -14,7 +14,7 @@
 Parametric structural design usually needs a CAD package, a visual programming add-on and a finite element plug-in, each with its own license. I wanted one link I could send to a student or a colleague that opens a working parametric model with a real solver behind it, and that shows how far its answers can be trusted.
 
 - **Everything runs on your computer.** The app is a static page. Your models never leave your computer. Visits are counted with GoatCounter, with no cookies and no personal data; it records the page, browser, screen size, country and referring site.
-- **The solver is checked in the open.** 28 benchmarks against closed-form solutions and published reference values run in the test suite and inside the app, with the computed value, the reference, the error and the tolerance shown for each check.
+- **The solver is checked in the open.** 33 benchmarks against closed-form solutions and published reference values run in the test suite and inside the app, with the computed value, the reference, the error and the tolerance shown for each check.
 - **It says what it does not do.** The [theory manual](docs/theory-manual.md) lists every formulation, sign convention and known limitation.
 
 ## See it in action
@@ -39,7 +39,7 @@ The optional assistant builds ordinary components from a description or a sketch
 
 ### See how a verification model is built
 
-Each of the 28 benchmarks can be opened written out with ordinary components, with a check at the end that compares the result with the reference values. Change a number and the check responds.
+Each of the 33 benchmarks can be opened written out with ordinary components, with a check at the end that compares the result with the reference values. Change a number and the check responds.
 
 [![The portal frame benchmark opened as ordinary components: points, lines, sections, beams, supports, a load, the analysis and a table of computed and reference values](docs/media/components.png)](docs/media/components.png)
 
@@ -95,7 +95,7 @@ The evolutionary optimizer changes the width and depth of a beam to minimize its
 - **Verification report**: a PDF of every benchmark, its reference, tolerance and outcome, for the version you are running.
 - **Ribbon**: every component has its own icon, grouped in tabs by family, with search and a hover description. Click or drag to add. The ribbon can be hidden.
 - **Templates**: ten ready-made groups of components (seven complete models and three building blocks) that drop into the open project, each with a thumbnail.
-- **Verification models as components**: any of the 28 benchmarks can be opened written out with ordinary components, so you can see how it is built and change it.
+- **Verification models as components**: any of the 33 benchmarks can be opened written out with ordinary components, so you can see how it is built and change it.
 - **Easy wiring**: drop a wire on a component or on empty canvas and Nodal offers what fits; right-click a wire to delete it.
 - **Readable**: adjustable text size, labels that stay legible when zoomed out, and typeset formulas (KaTeX) in expressions, notes and tables.
 - **Geometry**: lines, polylines, arcs, NURBS curves and surfaces, lofts, sweeps, revolves, meshes, Delaunay triangulation and solid booleans.
@@ -105,10 +105,10 @@ The evolutionary optimizer changes the width and depth of a beam to minimize its
 
 | | |
 |---|---|
-| Elements | 3D frame (Euler–Bernoulli or Timoshenko, St. Venant torsion), truss, tension-only, compression-only, cable, springs, quadrilateral and triangular shells |
+| Elements | 3D frame (Euler–Bernoulli or Timoshenko, St. Venant torsion), truss, tension-only, compression-only, cable, two-node springs, spring supports, point masses, quadrilateral and triangular shells |
 | Modeling | end releases, rigid offsets, section orientation, rotated supports, prescribed displacements, materials, parametric sections and CSV section tables |
 | Loads | point, line (uniform or linear; global, local, projected), self-weight, temperature, area pressure, mesh loads, load cases and combinations |
-| Analyses | linear static, second-order (P-Δ and P-δ), linear buckling, modal, geometrically nonlinear for cables and trusses (Newton–Raphson and arc-length) |
+| Analyses | linear static, second-order (P-Δ and P-δ), linear buckling, modal, geometrically nonlinear for cables, trusses and frames (co-rotational frames: large rotations, small strains; Newton–Raphson and arc-length, with the load–displacement path at a chosen node) |
 | Results | deformed shape with animation, member diagrams, shell contours, reactions, utilization colors, click-to-inspect, sortable result tables with CSV export, an equilibrium check with every analysis |
 | Also | section sizing, dynamic relaxation and force density form-finding, evolutionary optimization |
 
@@ -118,12 +118,13 @@ The solver runs in a Web Worker, so the interface stays responsive and a running
 
 [![The in-app verification panel listing benchmarks with computed and reference values](docs/media/verification.png)](docs/media/verification.png)
 
-All 28 benchmarks pass, in CI and in the in-app Verification panel. A summary (the full table and the convergence plots are in the [verification report](docs/verification-report.md)):
+All 33 benchmarks pass, in CI and in the in-app Verification panel. A summary (the full table and the convergence plots are in the [verification report](docs/verification-report.md)):
 
 | Group | Benchmarks | Result |
 |---|---|---|
-| Frames and trusses (16) | beam and frame closed forms, trusses, thermal load, hinges, offsets, a 3D frame against an independent solver | exact to round-off where the theory is exact; within 0.02 % elsewhere |
-| Stability and dynamics (5) | Euler buckling, natural frequencies, P-Δ amplification, cable catenary | within 0.004 % for buckling and frequencies, 0.3 % for the cable |
+| Frames and trusses (17) | beam and frame closed forms, trusses, thermal load, hinges, offsets, two-node springs, a 3D frame against an independent solver | exact to round-off where the theory is exact; within 0.02 % elsewhere |
+| Stability and dynamics (6) | Euler buckling, natural frequencies (also with point masses), P-Δ amplification, cable catenary | within 0.004 % for buckling and frequencies, 0.3 % for the cable |
+| Large displacements (3) | cantilever rolled into a circle by an end moment, Lee's frame (NAFEMS NL7), Williams toggle | full circle exact to round-off; limit loads within 0.17 % and 0.21 % |
 | Shells (7) | Scordelis–Lo roof, pinched cylinder, pinched hemisphere, plates, patch tests | 0.2 %, 1.1 % and 0.07 % on the three classic shell problems; patch tests exact |
 
 A second, deliberately simple solver (dense matrices, a different derivation, no shared code) cross-checks the main solver on 55 randomly generated frames and trusses in every test run.
@@ -132,16 +133,16 @@ A second, deliberately simple solver (dense matrices, a different derivation, no
 
 Open **Examples** in the top bar. Each example states the key results you should see, and the test suite checks those numbers.
 
-A quick-start truss, a parametric truss bridge, a portal frame building with load combinations, a space truss roof generated by a script, a gridshell found by dynamic relaxation, a cable net by the force density method, a hypar shell roof, a tower with modal analysis, section sizing of a truss, an evolutionary beam optimization, and all 28 verification benchmarks as one-click models.
+A quick-start truss, a parametric truss bridge, a portal frame building with load combinations, a space truss roof generated by a script, a gridshell found by dynamic relaxation, a cable net by the force density method, a hypar shell roof, a tower with modal analysis, section sizing of a truss, an evolutionary beam optimization, and all 33 verification benchmarks as one-click models.
 
 [![Nodal in the dark theme showing a cable net](docs/media/dark.png)](docs/media/dark.png)
 
 ## What Nodal is not
 
-- **Not a design-code checker.** There are no code checks in Nodal. Utilization is `(|N|/A + |My|/Wy + |Mz|/Wz) / strength` and nothing more.
+- **Not a design program.** The code-check components (AISC 360 for W shapes, ACI 318 for rectangular concrete beams, ASCE 7 load combinations) report strengths and demand-over-capacity ratios for single members; they do not design members, connections or a whole structure, and they do not replace an engineer's check. The utilization shown on the model is `(|N|/A + |My|/Wy + |Mz|/Wz) / strength` and nothing more.
 - **Not a CAD kernel.** Surfaces are untrimmed NURBS patches and solids are meshes. STEP and IGES are not supported in this version.
-- **Not a general nonlinear solver.** Large displacements are followed for cables and trusses. Frames and shells are geometrically linear in the nonlinear analysis (use the second-order analysis for frames). There is no material nonlinearity.
-- **Not yet fast for every large model.** About 50,000 degrees of freedom solve in 2 to 5 seconds for plane frames and shells; a 3D building frame of that size takes about 20 seconds. Measurements are in [PROGRESS.md](PROGRESS.md).
+- **Not a general nonlinear solver.** Large displacements are followed for cables, trusses and frames (frames with small strains). Shells and springs are geometrically linear in the nonlinear analysis. There is no material nonlinearity.
+- **Not unlimited in size.** On GitHub's standard Linux runner, models of about 50,000 degrees of freedom solve in about 1 to 3 seconds (plane frame 0.8 s, shell plate 1.8 s, 3D building frame 2.6 s), single-threaded. Measurements are in [PROGRESS.md](PROGRESS.md).
 
 The full list is in the [theory manual](docs/theory-manual.md#13-known-limitations).
 
@@ -169,7 +170,7 @@ npm run preview    # serve the build locally
 ## Build and test
 
 ```bash
-npm test           # unit tests, component tests, examples, and all 28 benchmarks
+npm test           # unit tests, component tests, examples, and all 33 benchmarks
 npm run test:ui    # browser tests against the build (uses the installed Chrome)
 npm run docs       # regenerate the verification report and the component reference
 npm run bench      # solver timings on models of about 50,000 degrees of freedom

@@ -15,7 +15,8 @@
 import { GB, BLUE, GREEN, RED, PURPLE, ORANGE } from '../examples';
 import { registry } from '../core/graph';
 import type { ProjectFile } from '../core/types';
-import type { BeamPart, ShellPart, SupportPart, LoadPart, Material, Section } from '../fe/model';
+import type { BeamPart, ShellPart, SpringPart, MassPart, SupportPart, LoadPart, Material, Section } from '../fe/model';
+import { nodeXYZ } from '../fe/model';
 import { unitSystem } from '../fe/units';
 import { V3, sub, cross, unit, len } from '../geom/vec';
 import { BUILDERS, lastParts } from './builders';
@@ -89,6 +90,27 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
     elementKeys.push(el); ends.push(el);
   }
 
+  // ---- two-node springs: one Spring component per set of equal stiffnesses
+  const springs = parts.els.filter((e): e is SpringPart => e.kind === 'spring');
+  for (const list of runs(springs, k => JSON.stringify([k.stiff, k.local, k.id]))) {
+    const k = list[0];
+    level(0, 1, 3);
+    const line = place('crv.line', 1, { label: 'Spring lines' });
+    geometryKeys.push(points(line, 'A', list.map(e => e.a), 'Spring start points', 0), points(line, 'B', list.map(e => e.b), 'Spring end points', 0), line);
+    const el = place('fe.spring', 3, { consts: { Stiffness: { x: k.stiff[0] / u.spring.f, y: k.stiff[1] / u.spring.f, z: k.stiff[2] / u.spring.f }, Rotational: { x: k.stiff[3] / u.rotSpring.f, y: k.stiff[4] / u.rotSpring.f, z: k.stiff[5] / u.rotSpring.f }, Local: k.local, ID: k.id } });
+    g.w(line, el, 'Curve');
+    elementKeys.push(el); ends.push(el);
+  }
+  // ---- point masses
+  const masses = parts.els.filter((e): e is MassPart => e.kind === 'mass');
+  for (const list of runs(masses, q => JSON.stringify([q.m, q.I]))) {
+    const q = list[0];
+    level(0, 1, 3);
+    const el = place('fe.mass', 3, { consts: { Mass: q.m / u.mass.f, Inertia: { x: q.I[0] / u.massInertia.f, y: q.I[1] / u.massInertia.f, z: q.I[2] / u.massInertia.f } } });
+    geometryKeys.push(points(el, 'Point', list.map(e => e.p), list.length > 1 ? `Mass points (${list.length})` : 'Mass point', 0));
+    elementKeys.push(el); ends.push(el);
+  }
+
   // ---- supports
   const supportKeys: string[] = [], supGroups = new Map<string, SupportPart[]>();
   for (const s of parts.sups) {
@@ -151,7 +173,7 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
     : o.kind === 'second-order' ? place('fe.second', 8, { consts: { 'Load Set': set } })
     : o.kind === 'buckling' ? place('fe.buckling', 8, { consts: { 'Load Set': set, Modes: o.modes ?? 4 } })
     : o.kind === 'modal' ? place('fe.modal', 8, { consts: { Modes: o.modes ?? 6, Consistent: o.consistentMass !== false } })
-    : place('fe.nonlinear', 8, { consts: { 'Load Set': set, Steps: o.steps ?? 5, 'Arc Length': !!o.arcLength } });
+    : place('fe.nonlinear', 8, { consts: { 'Load Set': set, Steps: o.steps ?? 5, 'Arc Length': !!o.arcLength, ...(o.monitor ? { Monitor: (({ x, y, z }) => ({ x: x / u.len.f, y: y / u.len.f, z: z / u.len.f }))(nodeXYZ(built.model, o.monitor.node)), Direction: DOF[o.monitor.dof] } : {}) } });
   g.w(model, analysis, 'Model');
   const hasBeams = beams.length > 0, modes = o.kind === 'buckling' || o.kind === 'modal', frame = beams.some(b => b.type === 'beam');
   const view = place('fe.view', 9, { state: { diagram: !hasBeams || modes ? 'none' : frame ? 'My' : 'N', contour: shells.length ? 'disp' : 'none', reactions: !modes, loads: !modes && !shells.length, values: !shells.length, animate: modes } });

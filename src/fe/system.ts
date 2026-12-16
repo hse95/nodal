@@ -34,6 +34,8 @@ export interface CaseResult {
   beamD: Float64Array;      // 12 local end displacements per line element
   beamW: Float64Array;      // 6 per line element: local distributed load at start (3) and end (3)
   shellS: Float64Array;     // 8 per shell: Nx, Ny, Nxy, Mx, My, Mxy, Qx, Qy (local, center)
+  /** 6 per two-node spring: force and moment carried, in the spring's axes (end b relative to end a: tension positive). */
+  springF?: Float64Array;
   equilibrium: Equilibrium;
   /** 0 where a tension-/compression-only member is slack in this case. */
   active: Uint8Array | null;
@@ -64,6 +66,8 @@ export interface CaseLoads { F: Float64Array; feq: Float64Array; w: Float64Array
 
 export class FESystem {
   readonly nn: number; readonly nb: number; readonly ns: number;
+  /** Two-node springs: element indices nb + ns ... nb + ns + nk - 1. */
+  readonly nk: number;
   readonly kin: BeamKin[] = [];
   readonly sgeom: ShellGeom[] = [];
   /** local <- solver-DOF transformation per element (beams first, then shells). */
@@ -93,7 +97,7 @@ export class FESystem {
    */
   constructor(readonly model: FEModel, readonly cancelled: () => boolean = () => false, keepBarTranslations = false) {
     const t0 = now();
-    this.nn = nodeCount(model); this.nb = model.beams.length; this.ns = model.shells.length;
+    this.nn = nodeCount(model); this.nb = model.beams.length; this.ns = model.shells.length; this.nk = (model.springs ?? []).length;
     const ndof = 6 * this.nn;
     this.fixed = new Uint8Array(ndof); this.presc = new Float64Array(ndof); this.spring = new Float64Array(ndof);
     for (const s of model.supports) {
@@ -117,6 +121,14 @@ export class FESystem {
       const Kl = shellLocalK(g, model.materials[s.mat], s.t), B = this.foldAxes(shellTransform(g), s.n);
       this.B.push(B); this.kl.push(Kl); this.Ke.push(congruence(Kl, B)); this.elNodes.push(s.n);
     });
+    // Two-node springs: k = diag(stiffness) in the spring axes; B takes nodal DOFs to the spring axes.
+    for (const sp of model.springs ?? []) {
+      const kl = zeros(12), Bs = zeros(12), A = sp.axes;
+      for (let d = 0; d < 6; d++) { kl[d][d] = sp.k[d]; kl[6 + d][6 + d] = sp.k[d]; kl[d][6 + d] = -sp.k[d]; kl[6 + d][d] = -sp.k[d]; }
+      for (let e = 0; e < 2; e++) for (const o of [0, 3]) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) Bs[6 * e + o + i][6 * e + o + j] = A[3 * i + j];
+      const B = this.foldAxes(Bs, sp.n);
+      this.B.push(B); this.kl.push(kl); this.Ke.push(congruence(kl, B)); this.elNodes.push(sp.n);
+    }
     // Switch off DOFs without stiffness.
     const diag = new Float64Array(ndof);
     this.Ke.forEach((K, e) => { const nd = this.elNodes[e]; nd.forEach((n, a) => { for (let d = 0; d < 6; d++) diag[6 * n + d] += Math.abs(K[6 * a + d][6 * a + d]); }); });
@@ -192,21 +204,33 @@ export class FESystem {
         const b = this.model.beams[e], kin = this.kin[e];
         return congruence(localGeometric(axial[e], this.model.sections[b.sec], kin.L, kin.axialOnly), this.B[e]);
       }
-      if (!shellN) return null;
+      if (!shellN || e >= this.nb + this.ns) return null;
       const s = e - this.nb, Nm = [shellN[8 * s], shellN[8 * s + 1], shellN[8 * s + 2]];
       if (Nm[0] === 0 && Nm[1] === 0 && Nm[2] === 0) return null;
       return this.rotateShellGlobal(shellGeometric(this.sgeom[s], Nm), this.model.shells[s].n);
     });
   }
   assembleM(consistent: boolean): SymCSC {
-    return this.assemble(e => {
+    const M = this.assemble(e => {
       if (e < this.nb) {
         const b = this.model.beams[e], kin = this.kin[e];
         return congruence(localMass(this.model.materials[b.mat], this.model.sections[b.sec], kin.L, consistent, kin.axialOnly), this.B[e]);
       }
+      if (e >= this.nb + this.ns) return null;       // springs have no mass
       const s = this.model.shells[e - this.nb];
       return this.rotateShellGlobal(shellMass(this.sgeom[e - this.nb], this.model.materials[s.mat], s.t, consistent), s.n);
     });
+    // Point masses: m on the three translations; rotational inertia about global axes (turned into support axes where needed).
+    for (const pm of this.model.masses ?? []) {
+      const Q = this.nodeAxes.get(pm.node), J = [pm.I[0], 0, 0, 0, pm.I[1], 0, 0, 0, pm.I[2]];
+      const Jl = Q ? [0, 1, 2].flatMap(i => [0, 1, 2].map(j => { let s = 0; for (let k = 0; k < 3; k++) s += Q[3 * i + k] * J[3 * k + k] * Q[3 * j + k]; return s; })) : J;
+      for (let i = 0; i < 3; i++) {
+        const q = this.eq[6 * pm.node + i];
+        if (q >= 0 && pm.m) M.add(q, q, pm.m);
+        for (let j = i; j < 3; j++) { const a = this.eq[6 * pm.node + 3 + i], b = this.eq[6 * pm.node + 3 + j]; if (a >= 0 && b >= 0 && Jl[3 * i + j]) M.add(a, b, Jl[3 * i + j]); }
+      }
+    }
+    return M;
   }
   /** Shell matrices that are produced directly in global axes still need the support-axes rotation. */
   private rotateShellGlobal(K: Mat, nodes: number[]): Mat {
@@ -387,6 +411,13 @@ export class FESystem {
       const st = shellStress(this.sgeom[s], m.materials[sh.mat], sh.t, dl);
       shellS.set([...st.N, ...st.M, ...st.Q], 8 * s);
     }
+    const springF = new Float64Array(6 * this.nk);
+    for (let k = 0; k < this.nk; k++) {
+      const e = this.nb + this.ns + k, dofs = this.elementDofs(e), de = dofs.map(i => uS[i]);
+      const dl = matVec(this.B[e], de), q = matVec(this.kl[e], dl), f = tMatVec(this.B[e], q);
+      for (let i = 0; i < 12; i++) r[dofs[i]] += f[i];
+      for (let d = 0; d < 6; d++) springF[6 * k + d] = q[6 + d];       // force on end b = stiffness x (b - a)
+    }
     // External loads applied directly at nodes = F minus the member-load part already inside q.
     const direct = Float64Array.from(loads.F);
     for (let e = 0; e < this.nb; e++) {
@@ -411,7 +442,7 @@ export class FESystem {
     const ref = Math.max(Math.hypot(...applied), Math.hypot(...react), maxF, 1e-300);
     let active: Uint8Array | null = null;
     if (opt.scale) { active = new Uint8Array(this.nb).fill(1); for (const e of this.unilateral) active[e] = opt.scale[e] === 1 ? 1 : 0; }
-    return { name, u, reactions, beamQ, beamD, beamW: Float64Array.from(loads.w), shellS, equilibrium: { applied, reactions: react, error, relError: error / ref, maxResidual: maxRes }, active, iterations: opt.iterations ?? 1 };
+    return { name, u, reactions, beamQ, beamD, beamW: Float64Array.from(loads.w), shellS, springF, equilibrium: { applied, reactions: react, error, relError: error / ref, maxResidual: maxRes }, active, iterations: opt.iterations ?? 1 };
   }
 
   finish(kind: FEResult['kind'], cases: CaseResult[], modes: ModeResult[], t0: number, extra = ''): FEResult {
@@ -430,9 +461,9 @@ export type { FEBeam, V3 };
 
 /** Linear combination of solved cases (valid for linear analyses only). */
 export function superpose(name: string, cases: CaseResult[], factors: number[]): CaseResult {
-  const mix = (key: 'u' | 'reactions' | 'beamQ' | 'beamD' | 'beamW' | 'shellS') => {
-    const out = new Float64Array(cases[0][key].length);
-    factors.forEach((f, i) => { if (f !== 0) { const src = cases[i][key]; for (let j = 0; j < src.length; j++) out[j] += f * src[j]; } });
+  const mix = (key: 'u' | 'reactions' | 'beamQ' | 'beamD' | 'beamW' | 'shellS' | 'springF') => {
+    const out = new Float64Array(cases[0][key]?.length ?? 0);
+    factors.forEach((f, i) => { if (f !== 0) { const src = cases[i][key]; if (src) for (let j = 0; j < src.length; j++) out[j] += f * src[j]; } });
     return out;
   };
   const applied = [0, 0, 0], reactions = [0, 0, 0];
@@ -444,5 +475,5 @@ export function superpose(name: string, cases: CaseResult[], factors: number[]):
   });
   error = Math.hypot(applied[0] + reactions[0], applied[1] + reactions[1], applied[2] + reactions[2]);
   const ref = Math.max(Math.hypot(...applied), Math.hypot(...reactions), 1e-300);
-  return { name, u: mix('u'), reactions: mix('reactions'), beamQ: mix('beamQ'), beamD: mix('beamD'), beamW: mix('beamW'), shellS: mix('shellS'), equilibrium: { applied, reactions, error, relError: error / ref, maxResidual }, active: null, iterations: 1 };
+  return { name, u: mix('u'), reactions: mix('reactions'), beamQ: mix('beamQ'), beamD: mix('beamD'), beamW: mix('beamW'), shellS: mix('shellS'), springF: mix('springF'), equilibrium: { applied, reactions, error, relError: error / ref, maxResidual }, active: null, iterations: 1 };
 }

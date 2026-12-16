@@ -1,0 +1,46 @@
+{
+  "id": "B33",
+  "number": 33,
+  "group": "Stability and dynamics",
+  "title": "Point masses: cantilever with a tip mass and a torsional oscillator",
+  "description": "Case 1: a cantilever with no mass of its own (L = 3 m, EI = 1680 kN m²) carrying a point mass m = 500 kg at the tip; only bending in one plane is free. Case 2: the same member as a shaft (GJ = 1292 kN m²) with a disc of rotational inertia 30 kg m² about the shaft axis at the free end; only twisting is free.",
+  "source": "Closed form for single-degree-of-freedom systems: f = (1/2π)√(3EI/(mL³)) for the tip mass and f = (1/2π)√(GJ/(L·Jm)) for the disc (e.g. Chopra, Dynamics of Structures, ch. 1-2).",
+  "builder": "pointMasses",
+  "params": {
+    "case": 1,
+    "n": 4,
+    "L": 3,
+    "E": 210000000000.0,
+    "nu": 0.3,
+    "I": 8e-06,
+    "A": 0.004,
+    "J": 1.6e-05,
+    "m": 500,
+    "Jm": 30
+  },
+  "checks": [
+    {
+      "label": "Case 1: natural frequency, tip mass on a cantilever",
+      "quantity": "f1",
+      "tex": "f=\\frac{1}{2\\pi}\\sqrt{\\frac{3EI}{mL^3}}",
+      "tolerance": 1e-09,
+      "unit": "Hz",
+      "expected": {
+        "formula": "sqrt(3*E*I/(m*L^3))/(2*pi)"
+      }
+    },
+    {
+      "label": "Case 2: natural frequency, disc on a shaft",
+      "quantity": "f1",
+      "tex": "f=\\frac{1}{2\\pi}\\sqrt{\\frac{GJ}{L\\,J_m}}",
+      "tolerance": 1e-09,
+      "unit": "Hz",
+      "expected": {
+        "formula": "sqrt(E/(2*(1 + nu))*J/(L*Jm))/(2*pi)"
+      },
+      "params": {
+        "case": 2
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "id": "B31",
+  "number": 31,
+  "group": "Large displacements",
+  "title": "Williams toggle: snap-through limit load",
+  "description": "Shallow toggle of two clamped aluminum strips meeting rigidly at a loaded crown: half-span 12.943 in (0.3288 m), rise 0.386 in (9.80 mm), EA = 1.885e6 lb (8.385 MN), EI = 9.27e3 lb in² (26.60 N m²). 20 co-rotational elements per member, arc-length method. The reference is the exact solution of the same plane extensible elastica (no shear deformation), computed by shooting with Runge-Kutta integration from the support, independently of the finite element solver.",
+  "source": "Problem and test data: F. W. Williams, 'An approach to the non-linear behaviour of the members of a rigid jointed plane framework with finite deflections', Q. J. Mech. Appl. Math. 17(4) (1964) 451-469. Section stiffnesses as given by Jirásek, La Malfa Ribolla & Horák, 'Efficient finite difference formulation of a geometrically nonlinear beam element', Int. J. Numer. Methods Eng. (2021), arXiv:2104.09262. Reference values: exact elastica solution (shooting method).",
+  "builder": "toggle",
+  "params": {
+    "n": 20,
+    "a": 0.3287522,
+    "h": 0.0098044,
+    "E": 71000000000.0,
+    "EA": 8384897.7,
+    "EI": 26.60318,
+    "Pref": 200,
+    "steps": 120
+  },
+  "checks": [
+    {
+      "label": "Limit (snap-through) load at the crown",
+      "quantity": "limitLoad",
+      "tex": "P_{max}",
+      "tolerance": 0.005,
+      "unit": "N",
+      "expected": {
+        "reference": "limitLoad"
+      }
+    },
+    {
+      "label": "Crown deflection at the limit load",
+      "quantity": "deflectionAtLimit",
+      "tex": "w(P_{max})",
+      "tolerance": 0.015,
+      "unit": "m",
+      "expected": {
+        "reference": "deflectionAtLimit"
+      }
+    }
+  ]
+}

@@ -13,7 +13,7 @@
  *   3. send the update L_b D L_bᵀ to the later supernodes that own those rows (right-looking, "fan-out").
  *
  * The numeric part exists twice with the same layout: here in TypeScript, and in C compiled to WebAssembly
- * (src/fe/wasm/kernel.c, loaded by wasm.ts). This file also does the symbolic analysis for both.
+ * (src/fe/kernel/kernel.c, loaded by wasm.ts). This file also does the symbolic analysis for both.
  * References: J. W. H. Liu, E. G. Ng and B. W. Peyton, "On finding supernodes for sparse matrix
  * computations", SIAM J. Matrix Anal. Appl. 14(1), 1993; E. Ng and B. W. Peyton, "Block sparse Cholesky
  * algorithms on advanced uniprocessor computers", SIAM J. Sci. Comput. 14(5), 1993.

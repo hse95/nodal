@@ -136,7 +136,11 @@ export interface BeamPart {
   summary: string;
 }
 export interface ShellPart { k: 'element'; kind: 'shell'; id: string; pts: V3[]; mat: Material; t: number; summary: string }
-export type ElementPart = BeamPart | ShellPart;
+/** Two-node spring: translational and rotational stiffness on all six DOFs, in global axes or in its own axes (x from a to b). */
+export interface SpringPart { k: 'element'; kind: 'spring'; id: string; a: V3; b: V3; stiff: number[]; local: boolean; summary: string }
+/** Point mass at a node: translational mass and rotational inertia about global X, Y, Z. Mass only: it adds no weight to gravity loads. */
+export interface MassPart { k: 'element'; kind: 'mass'; p: V3; m: number; I: number[]; summary: string }
+export type ElementPart = BeamPart | ShellPart | SpringPart | MassPart;
 export interface SupportPart {
   k: 'support'; p: V3; fix: boolean[]; axes: Plane | null;
   disp: number[] | null;          // prescribed displacement / rotation for fixed DOFs
@@ -159,6 +163,9 @@ export interface FEBeam {
   part: number;
 }
 export interface FEShell { id: string; n: number[]; mat: number; t: number; part: number }
+/** Two-node spring; `axes` holds the spring axes as rows (identity for global axes). */
+export interface FESpring { id: string; n: [number, number]; k: number[]; axes: number[]; part: number }
+export interface FEMass { node: number; m: number; I: number[] }
 export interface FESupport { node: number; fix: boolean[]; axes: number[] | null; disp: number[] | null; spring: number[] | null }
 export type FELoad = { lc: number } & (
   | { t: 'node'; node: number; f: number[] }
@@ -170,6 +177,8 @@ export interface FEModel {
   k: 'model';
   nodes: number[];                 // flat xyz
   beams: FEBeam[]; shells: FEShell[];
+  /** Two-node springs and point masses (from version 0.6; older saved models have none). */
+  springs: FESpring[]; masses: FEMass[];
   materials: Material[]; sections: Section[];
   supports: FESupport[]; loads: FELoad[];
   cases: string[];
@@ -215,8 +224,15 @@ export function buildModel(elements: ElementPart[], supports: SupportPart[], loa
     if (i < 0) { i = list.length; list.push(item); }
     return i;
   };
-  const beams: FEBeam[] = [], shells: FEShell[] = [];
+  const beams: FEBeam[] = [], shells: FEShell[] = [], springs: FESpring[] = [], masses: FEMass[] = [];
   elements.forEach((e, part) => {
+    if (e.kind === 'mass') return;                 // after all elements, so that its node exists
+    if (e.kind === 'spring') {
+      const n: [number, number] = [merger.find(e.a, true), merger.find(e.b, true)];
+      if (n[0] === n[1]) { warnings.push(`The spring "${e.id}" at ${p3(e.a)} has both ends on the same node and was ignored. Give its ends different points.`); return; }
+      springs.push({ id: e.id, n, k: [...e.stiff], axes: e.local ? memberAxes(e.a, e.b, null, 0) : [1, 0, 0, 0, 1, 0, 0, 0, 1], part });
+      return;
+    }
     if (e.kind === 'beam') {
       const off = e.offA || e.offB ? [toArr(e.offA ?? v()), toArr(e.offB ?? v())] as [number[], number[]] : null;
       beams.push({ id: e.id, n: [merger.find(e.a, true), merger.find(e.b, true)], type: e.type, mat: indexOf(materials, e.mat), sec: indexOf(sections, e.sec), shear: e.shear, ref: e.ref ? toArr(e.ref) : null, angle: e.angle, rel: [...e.rel], off, pre: e.pre, l0: e.l0 || 1, part });
@@ -224,6 +240,12 @@ export function buildModel(elements: ElementPart[], supports: SupportPart[], loa
       shells.push({ id: e.id, n: e.pts.map(p => merger.find(p, true)), mat: indexOf(materials, e.mat), t: e.t, part });
     }
   });
+  for (const e of elements) {
+    if (e.kind !== 'mass') continue;
+    const node = merger.find(e.p, false);
+    if (node < 0) { warnings.push(`A point mass at ${p3(e.p)} does not touch any node of the model and was ignored. Move it onto an element end.`); continue; }
+    masses.push({ node, m: e.m, I: [...e.I] });
+  }
   const fsup: FESupport[] = [];
   for (const s of supports) {
     const node = merger.find(s.p, false);
@@ -280,8 +302,8 @@ export function buildModel(elements: ElementPart[], supports: SupportPart[], loa
   });
   const nn = merger.coords.length / 3;
   return {
-    k: 'model', nodes: merger.coords, beams, shells, materials, sections, supports: fsup, loads: fl, cases, combos, g, warnings,
-    summary: `Model: ${nn} nodes, ${beams.length} line elements, ${shells.length} shell elements, ${fsup.length} supports, ${cases.length} load case${cases.length === 1 ? '' : 's'}`,
+    k: 'model', nodes: merger.coords, beams, shells, springs, masses, materials, sections, supports: fsup, loads: fl, cases, combos, g, warnings,
+    summary: `Model: ${nn} nodes, ${beams.length} line elements, ${shells.length} shell elements${springs.length ? `, ${springs.length} spring${springs.length === 1 ? '' : 's'}` : ''}${masses.length ? `, ${masses.length} point mass${masses.length === 1 ? '' : 'es'}` : ''}, ${fsup.length} supports, ${cases.length} load case${cases.length === 1 ? '' : 's'}`,
   };
 }
 const toArr = (p: V3): number[] => [p.x, p.y, p.z];
