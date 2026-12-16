@@ -117,6 +117,12 @@ export class SceneBuilder {
   animated = false;
   /** Pushover results animate from the undeformed state to the chosen step (0 → 1) instead of oscillating. */
   ramp = false;
+  /** Time history frames: deflected-line offsets for each stored frame, played by the animation. */
+  frameDeltas: Float32Array[] | null = null;
+  private frameMorph: Morph | null = null;
+  frameNames: string[] = [];
+  /** Show frame k of a time history (positions = base + frame offsets). */
+  setFrame(k: number): void { const mo = this.frameMorph, fr = this.frameDeltas?.[k]; if (!mo || !fr) return; const a = mo.array; for (let i = 0; i < a.length; i++) a[i] = mo.base[i] + fr[i]; mo.touch(); }
   /** Hinge markers of a pushover step, shown during the ramp once the deformation passes the step where each formed. */
   private hingeObjs: { obj: THREE.Object3D; at: number }[] = [];
   /** Objects that can be clicked, with the element index per primitive. */
@@ -535,11 +541,15 @@ export class SceneBuilder {
     let umax = 0; for (let i = 0; i < nn; i++) umax = Math.max(umax, Math.hypot(U[6 * i], U[6 * i + 1], U[6 * i + 2]));
     // Automatic scale: the largest displacement is drawn as 5 % of the model size. A large-displacement result is
     // drawn at true scale, since its deformed shape is the equilibrium geometry itself.
-    const nl = r.kind === 'nonlinear';
-    const scale = !o.deformed ? 0 : o.scale > 0 ? o.scale : nl ? 1 : umax > 0 ? (0.05 * size * this.u.len.f) / umax : 0;
+    const nl = r.kind === 'nonlinear', envelope = r.kind === 'spectrum' && o.caseIndex === 0;
+    // A time history animates through its frames: one scale for all of them, from the largest displacement of any.
+    const frames = r.kind === 'history' && o.animate ? r.cases.slice(1) : null;
+    if (frames) for (const c of frames) for (let i = 0; i < nn; i++) umax = Math.max(umax, Math.hypot(c.u[6 * i], c.u[6 * i + 1], c.u[6 * i + 2]));
+    const scale = !o.deformed || envelope ? 0 : o.scale > 0 ? o.scale : nl ? 1 : umax > 0 ? (0.05 * size * this.u.len.f) / umax : 0;
     this.info.push((mode ? mode.label : cr ? `Case ${cr.name}` : '') + (scale > 0 ? ` · deformation ${nl && scale === 1 ? 'at true scale' : `×${fmtNum(scale, 3)}`}${mode ? '' : `, largest ${fmtNum(umax / this.u.dim.f, 4)} ${this.u.dim.label}`}` : ''));
     this.animated = !!o.animate && scale > 0;
     this.ramp = r.kind === 'pushover';
+    if (envelope) this.info.push('Combined values are envelopes of absolute values, so no deformed shape is drawn; pick a mode in the case list to see its shape.');
     const diagram = !!cr && o.diagram !== 'none' && DIAGRAM_INDEX[o.diagram] !== undefined;
     // The structure itself is drawn as it was built (bold lines, or solid sections); the deflected shape is a
     // dashed line on top of it. Shells are the exception: their deflected surface carries the contour colors.
@@ -584,6 +594,12 @@ export class SceneBuilder {
         o3.userData.pick = { kind: 'beam', ids, nodeId }; this.pickables.push(o3);
         const buf = (o3.geometry.getAttribute('instanceStart') as THREE.InterleavedBufferAttribute).data;
         this.morphs.push({ array: buf.array as Float32Array, touch: () => { buf.needsUpdate = true; }, base: Float32Array.from(base), delta: Float32Array.from(delta) });
+        if (frames) {
+          // Each frame of the record: the member lines between the displaced nodes (straight, like the base shape's sampling).
+          this.frameDeltas = frames.map(fc => { const out = new Float32Array(delta.length); let k = 0; m.beams.forEach(bm => { const [n1, n2] = bm.n; for (let i = 0; i < nSeg; i++) for (const j of [i, i + 1]) { const t = j / nSeg; for (let c = 0; c < 3; c++) out[k++] = scale * f * ((1 - t) * fc.u[6 * n1 + c] + t * fc.u[6 * n2 + c]); } }); return out; });
+          this.frameMorph = this.morphs[this.morphs.length - 1];
+          this.frameNames = frames.map(fc => fc.name);
+        }
       }
       if (util) this.legend = { title: 'Utilization (stress-based, simplified)', min: 0, max: 1, unit: '' };
     }

@@ -227,9 +227,47 @@ $$\left[\mathbf{K} + \lambda\,\mathbf{K}_g(\mathbf{N}_{ref})\right]\boldsymbol\p
 
 The smallest positive $\lambda$ are found by subspace iteration (Bathe 1996, section 11.6) on $\mathbf{K}^{-1}(-\mathbf{K}_g)$, with a block of $\min(2p, p+8)$ vectors, Gram–Schmidt orthonormalization and an exact solution of the projected problem (Cholesky reduction and Jacobi rotations), until the first $p$ eigenvalues change by less than $10^{-10}$ relative.
 
-## 7 Modal analysis
+## 7 Dynamics
+
+### 7.1 Modal analysis
 
 $\mathbf{K}\boldsymbol\phi = \omega^2\mathbf{M}\boldsymbol\phi$ is solved by the same subspace iteration. Frequencies are reported in Hz ($f = \omega/2\pi$) with the periods. Mode shapes are scaled to a largest translation of one. The mass comes from the density of the elements and from point masses (Section 2.4). There is no component that converts loads to mass; add the mass of superimposed dead load as point masses.
+
+### 7.2 Response spectrum analysis
+
+Source: `solveSpectrum` in `src/fe/dynamics.ts`. Not a code-compliant seismic design check.
+
+The lowest $p$ modes are found as in Section 7.1. With $\mathbf{r}$ the rigid-body unit translation in the direction of the ground motion (in the axes of each node), each mode has the participation factor and effective mass
+
+$$\Gamma_n = \frac{\boldsymbol\phi_n^{\mathsf T}\mathbf{M}\mathbf{r}}{\boldsymbol\phi_n^{\mathsf T}\mathbf{M}\boldsymbol\phi_n}, \qquad M_n^* = \frac{(\boldsymbol\phi_n^{\mathsf T}\mathbf{M}\mathbf{r})^2}{\boldsymbol\phi_n^{\mathsf T}\mathbf{M}\boldsymbol\phi_n},$$
+
+and the peak modal response is the static response to the displacements $\mathbf{u}_n = \Gamma_n\boldsymbol\phi_n A_n/\omega_n^2$, with $A_n = S_a(T_n)\,g$ times an optional scale factor; its base shear is $V_n = M_n^* A_n$. The total mass is $\mathbf{r}^{\mathsf T}\mathbf{M}\mathbf{r}$ over the free degrees of freedom (mass at supports does not move). A message is given when the modes used carry less than 90 % of it.
+
+Spectrum: the two-period design spectrum of ASCE 7-16 Section 11.4.6,
+
+$$S_a = S_{DS}\left(0.4 + 0.6\frac{T}{T_0}\right)\ (T < T_0), \quad S_{DS}\ (T_0 \le T \le T_S), \quad \frac{S_{D1}}{T}\ (T_S < T \le T_L), \quad \frac{S_{D1}T_L}{T^2}\ (T > T_L),$$
+
+with $T_0 = 0.2S_{D1}/S_{DS}$ and $T_S = S_{D1}/S_{DS}$; or a table of $(T, S_a)$ interpolated linearly (constant beyond its ends). ASCE 7-22 keeps a two-period spectrum (Section 11.4.5.2) that differs from the 7-16 one, and requires the multi-period spectrum (Section 11.4.5.1) for modal response spectrum analysis; enter that as a table.
+
+Combination of every response quantity $R$ (each displacement, member end force, reaction, and the base shear): SRSS, $R = \sqrt{\sum_n R_n^2}$, or CQC, $R = \sqrt{\sum_i\sum_j \rho_{ij}R_iR_j}$ with, for equal damping $\zeta$ and $\beta = \omega_j/\omega_i$ (Der Kiureghian 1981),
+
+$$\rho_{ij} = \frac{8\zeta^2(1+\beta)\beta^{3/2}}{(1-\beta^2)^2 + 4\zeta^2\beta(1+\beta)^2}.$$
+
+The combined case holds absolute values (an envelope): each value is the combination of that quantity alone, so the values are not one equilibrium state and have no sign; the view draws no deformed shape for it. Each mode is also kept as a case with its signed response.
+
+### 7.3 Linear time history analysis
+
+Source: `solveHistory` in `src/fe/dynamics.ts`. Not a code-compliant seismic design check.
+
+$\mathbf{M}\ddot{\mathbf{u}} + \mathbf{C}\dot{\mathbf{u}} + \mathbf{K}\mathbf{u} = \mathbf{p}(t)$ with $\mathbf{p}(t) = -\mathbf{M}\mathbf{r}\,a_g(t)$ for a ground acceleration (relative displacements), or $\mathbf{p}(t) = f(t)\,\mathbf{P}$ for a load set $\mathbf{P}$ scaled by the record. The record is linear between its points. Rayleigh damping $\mathbf{C} = a_0\mathbf{M} + a_1\mathbf{K}$ gives the ratio $\zeta$ at two periods $T_a$, $T_b$: $a_0 = 2\zeta\omega_a\omega_b/(\omega_a+\omega_b)$, $a_1 = 2\zeta/(\omega_a+\omega_b)$. By default these are the periods of the two modes (of the twelve lowest) that respond most to the input: largest effective mass in the direction of a ground motion, or largest $(\boldsymbol\phi^{\mathsf T}\mathbf{P})^2/\boldsymbol\phi^{\mathsf T}\mathbf{M}\boldsymbol\phi$ for a load.
+
+Integration: Newmark's average acceleration method ($\gamma = 1/2$, $\beta = 1/4$; Newmark 1959), unconditionally stable and without numerical damping, with a constant step $\Delta t$ and one factorization of $\mathbf{K} + (2/\Delta t)\mathbf{C} + (4/\Delta t^2)\mathbf{M}$. Its period error is about $(\omega\Delta t)^2/12$; a message is given when $\Delta t$ exceeds a tenth of $T_a$. The analysis starts at rest in static equilibrium with the first value of the record ($\mathbf{K}\mathbf{u}_0 = \mathbf{p}(t_0)$, $\dot{\mathbf{u}}_0 = \ddot{\mathbf{u}}_0 = 0$), which also makes it well defined for degrees of freedom without mass; a free vibration therefore starts from a load at $t_0$ that the record removes. A step in the record inside the first time step acts as a ramp over that step.
+
+Output at every step: the displacement of a monitored node and the base shear, taken as the resultant of the elastic forces $\mathbf{r}^{\mathsf T}\mathbf{K}\mathbf{u}$ in the direction (damping forces not included). The full state (member forces by static recovery from the displacements, with the member loads of a load set at that time) is kept at the peak of the monitored response and at a number of frames spaced by a whole number of steps, for the view and its animation.
+
+*Limitations of 7.2 and 7.3.* Linear elastic only; one horizontal component at a time (combine directions yourself); no accidental torsion, no scaling to the equivalent lateral force base shear, no P-Δ; damping by Rayleigh only; inertia forces on members are lumped at the nodes when member forces are recovered.
+
+Verification: B33 (point masses), B39 (single-degree-of-freedom spectrum, ASCE 7-16 branches and a table), B40 (two-storey shear building, SRSS and CQC against the hand calculation), B41 (harmonic load, closed form within 0.1 %), B42 (damped free vibration, logarithmic decrement within 0.1 %).
 
 ## 8 Nonlinear analysis
 
@@ -342,13 +380,14 @@ Source: `src/geom`. Curves are lines, polylines, circular arcs, rational B-splin
 - Triangular shells use a constant-strain membrane; prefer quadrilaterals.
 - Shell loads are lumped to nodes; shell temperature loads and line loads on shell edges are not implemented.
 - Shell stresses are center values averaged at nodes.
-- Modal analysis uses element mass and point masses; loads are not converted to mass.
+- Modal, response spectrum and time history analyses use element mass and point masses; loads are not converted to mass. The dynamic analyses are linear and are not code-compliant seismic design checks (Section 7).
 - Second-order analysis treats tension-/compression-only members as ordinary bars.
 - The utilization is a simplified stress ratio, not a code check. Nodal contains no design-code checks.
 - Performance: the factorization is a single-threaded supernodal kernel in WebAssembly (Section 5.2). Measured times and the largest model that fits in a browser are in `PROGRESS.md` and the README.
 
 ## References
 
+- ASCE (2017). *Minimum Design Loads and Associated Criteria for Buildings and Other Structures*, ASCE/SEI 7-16. American Society of Civil Engineers.
 - ASCE–WRC (1971). *Plastic Design in Steel: A Guide and Commentary*, 2nd ed. ASCE Manual 41. American Society of Civil Engineers.
 - Barnes, M. R. (1999). Form finding and analysis of tension structures by dynamic relaxation. *International Journal of Space Structures* 14(2), 89–104.
 - Bathe, K. J. (1996). *Finite Element Procedures*. Prentice Hall.
@@ -356,9 +395,11 @@ Source: `src/geom`. Curves are lines, polylines, circular arcs, rational B-splin
 - Batoz, J. L., Bathe, K. J. & Ho, L. W. (1980). A study of three-node triangular plate bending elements. *International Journal for Numerical Methods in Engineering* 15, 1771–1812.
 - Battini, J.-M. & Pacoste, C. (2002). Co-rotational beam elements with warping effects in instability problems. *Computer Methods in Applied Mechanics and Engineering* 191, 1755–1789.
 - Belytschko, T., Stolarski, H., Liu, W. K., Carpenter, N. & Ong, J. S. J. (1985). Stress projection for membrane and shear locking in shell finite elements. *Computer Methods in Applied Mechanics and Engineering* 51, 221–258.
+- Chopra, A. K. (2017). *Dynamics of Structures: Theory and Applications to Earthquake Engineering*, 5th ed. Pearson.
 - Crisfield, M. A. (1981). A fast incremental/iterative solution procedure that handles "snap-through". *Computers & Structures* 13, 55–62.
 - Crisfield, M. A. (1990). A consistent co-rotational formulation for non-linear, three-dimensional, beam-elements. *Computer Methods in Applied Mechanics and Engineering* 81, 131–150.
 - Davis, T. A. (2005). Algorithm 849: a concise sparse Cholesky factorization package. *ACM Transactions on Mathematical Software* 31(4), 587–591.
+- Der Kiureghian, A. (1981). A response spectrum method for random vibration analysis of MDF systems. *Earthquake Engineering and Structural Dynamics* 9(5), 419–435.
 - Dvorkin, E. N. & Bathe, K. J. (1984). A continuum mechanics based four-node shell element for general nonlinear analysis. *Engineering Computations* 1, 77–88.
 - Friedman, Z. & Kosmatka, J. B. (1993). An improved two-node Timoshenko beam finite element. *Computers & Structures* 47, 473–481.
 - George, A. (1973). Nested dissection of a regular finite element mesh. *SIAM Journal on Numerical Analysis*, 10(2), 345–363.
@@ -378,6 +419,7 @@ Source: `src/geom`. Curves are lines, polylines, circular arcs, rational B-splin
 - NAFEMS (1989). *NAFEMS Non-Linear Benchmarks*, Publication NNB, Rev. 1.
 - Neal, B. G. (1977). *The Plastic Methods of Structural Analysis*, 3rd ed. Chapman & Hall.
 - Neal, B. G. & Symonds, P. S. (1952). The rapid calculation of the plastic collapse load for a framed structure. *Proceedings of the Institution of Civil Engineers* 1(2), 58–71.
+- Newmark, N. M. (1959). A method of computation for structural dynamics. *Journal of the Engineering Mechanics Division (ASCE)* 85(EM3), 67–94.
 - Ng, E. G., and Peyton, B. W. (1993). Block sparse Cholesky algorithms on advanced uniprocessor computers. *SIAM Journal on Scientific Computing*, 14(5), 1034–1056.
 - Piegl, L. & Tiller, W. (1997). *The NURBS Book*, 2nd ed. Springer.
 - Przemieniecki, J. S. (1968). *Theory of Matrix Structural Analysis*. McGraw-Hill.

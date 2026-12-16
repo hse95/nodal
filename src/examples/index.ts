@@ -282,6 +282,35 @@ function pushoverFrame() {
   g.group('Geometry', ['c1', 'c2', 'c3', 'c4', 'b1', 'b2'], GREEN); g.group('Pushover', ['push', 'view', 'cap', 'tab'], PURPLE);
   return { project: g.p, expected: [g.exp('Peak base shear', 'cap', 4, 'first', 450.06, 0.005, 'kN'), g.exp('Largest value of the Base Shear list', 'push', 1, 'max', 450.06, 0.005, 'kN'), g.exp('Number of steps', 'push', 1, 'count', 9, 0, '')] };
 }
+function seismicFrame() {
+  const g = new GB('Seismic response of a three-storey frame', 'A three-storey steel frame with floor masses. Response Spectrum combines its modes (CQC) for the ASCE 7-16 two-period spectrum with SDS = 1.0 g and SD1 = 0.6 g; Time History runs it through two cycles of a 1 Hz ground acceleration of 0.1 g and then free vibration, with 5 % damping. Move the Frame slider in the results bar, or press Animate. Not a code-compliant seismic design check.');
+  const L = 6, h = 3.5, joints: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const z0 = i * h, z1 = (i + 1) * h;
+    g.n(`cl${i}`, 'crv.line', 0, i * 2.6, { consts: { A: `0, 0, ${z0}`, B: `0, 0, ${z1}` }, label: `Column, storey ${i + 1}` });
+    g.n(`cr${i}`, 'crv.line', 0, i * 2.6 + 1.3, { consts: { A: `${L}, 0, ${z0}`, B: `${L}, 0, ${z1}` }, label: `Column, storey ${i + 1}` });
+    g.n(`bm${i}`, 'crv.line', 0, 8 + i * 1.3, { consts: { A: `0, 0, ${z1}`, B: `${L}, 0, ${z1}` }, label: `Beam, floor ${i + 1}` });
+    joints.push(`0, 0, ${z1}`, `${L}, 0, ${z1}`);
+  }
+  g.n('sc', 'fe.sec.i', 1, 0, { consts: { Depth: 300, Width: 300, Web: 11, Flange: 19 }, label: 'Column section' });
+  g.n('sb', 'fe.sec.i', 1, 8, { consts: { Depth: 360, Width: 170, Web: 8, Flange: 12.7 }, label: 'Beam section' });
+  g.n('ec', 'fe.beam', 2, 1, { consts: { ID: 'col', Size: 1.75 }, label: 'Beam: columns' }); for (let i = 0; i < 3; i++) g.w(`cl${i}`, 'ec', 'Curve').w(`cr${i}`, 'ec', 'Curve'); g.w('sc', 'ec', 'Section');
+  g.n('eb', 'fe.beam', 2, 8, { consts: { ID: 'beam', Size: 1.5 }, label: 'Beam: beams' }); for (let i = 0; i < 3; i++) g.w(`bm${i}`, 'eb', 'Curve'); g.w('sb', 'eb', 'Section');
+  g.n('jp', 'param.panel', 1, 12, { label: 'Floor joints', state: { text: joints.join('\n') }, w: 150, h: 120 });
+  g.n('ms', 'fe.mass', 2, 12, { consts: { Mass: 15000 }, label: 'Floor masses (15 t per joint)' }); g.w('jp', 'ms', 'Point');
+  g.n('bp', 'param.panel', 1, 15, { label: 'Bases', state: { text: `0, 0, 0\n${L}, 0, 0` }, w: 150, h: 60 }); g.n('sup', 'fe.support', 2, 15, { consts: { Conditions: 'fixed' } }); g.w('bp', 'sup', 'Point');
+  g.n('model', 'fe.assemble', 3, 6); g.w('ec', 'model', 'Elements').w('eb', 'model', 'Elements').w('ms', 'model', 'Elements').w('sup', 'model', 'Supports');
+  g.n('rsa', 'fe.spectrum', 4, 0, { consts: { SDS: 1, SD1: 0.6, TL: 8, Direction: 'x', Modes: 6 }, preview: false }); g.w('model', 'rsa', 'Model');
+  g.n('rtab', 'param.panel', 5, 0, { label: 'Modal participation', w: 600, h: 190 }); g.w('rsa', 'rtab', 'Data', 'Table');
+  const rec: string[] = []; for (let i = 0; i <= 40; i++) { const t = i * 0.05; rec.push(`${+t.toFixed(2)}, ${+(0.1 * Math.sin(2 * Math.PI * t)).toFixed(6)}`); }
+  rec.push('2.05, 0', '6, 0');
+  g.n('rp', 'param.panel', 3, 9, { label: 'Ground acceleration [s, g]', state: { text: rec.join('\n') }, w: 170, h: 120 });
+  g.n('tha', 'fe.history', 4, 6, { consts: { Input: 'ground', Direction: 'x', 'Time Step': 0.005, Damping: 0.05, Monitor: `0, 0, ${3 * h}`, 'Monitor Direction': 'ux' } }); g.w('model', 'tha', 'Model').w('rp', 'tha', 'Record');
+  g.n('plot', 'disp.plot', 5, 6, { label: 'Roof displacement [mm] against time [s]' }); g.w('tha', 'plot', 'X', 'Time').w('tha', 'plot', 'Y', 'Displacement');
+  g.n('view', 'fe.view', 5, 10, { state: { diagram: 'My', values: false, animate: false } }); g.w('tha', 'view', 'Result');
+  g.group('Response spectrum', ['rsa', 'rtab'], PURPLE); g.group('Time history', ['rp', 'tha', 'plot', 'view'], BLUE);
+  return { project: g.p, expected: [g.exp('Spectrum base shear (CQC)', 'rsa', 1, 'first', 508.47, 0.005, 'kN'), g.exp('Peak roof displacement', 'tha', 4, 'first', 121.83, 0.005, 'mm')] };
+}
 function benchmarkExample(id: string) {
   const def = BENCHMARKS.find(b => b.id === id)!, index = BENCHMARKS.indexOf(def);
   const g = new GB(`${def.id} ${def.title}`, `${def.description}\n\nReference: ${def.source}`);
@@ -301,6 +330,7 @@ export const EXAMPLES: Example[] = [
   { id: 'cable-net', title: 'Cable net form-finding', group: 'Form-finding', summary: 'Saddle net by the force density method.', description: 'Expected for the defaults: all cables in tension, with forces between about 5.00 and 5.49 kN.', build: cableNet },
   { id: 'hypar-shell', title: 'Hypar shell roof', group: 'Shells', summary: 'Hyperbolic paraboloid concrete shell with stress contours.', description: 'Expected for the defaults (10 m plan, 3 m corner rise, 80 mm thick, self-weight plus 1.5 kPa on plan): largest displacement about 0.34 mm and largest top-surface von Mises stress about 0.67 MPa. The low values show how efficiently the doubly curved shell carries load by membrane action.', benchmark: 'B22', build: hypar },
   { id: 'pushover-frame', title: 'Pushover of a two-storey steel frame', group: 'Parametric structures', summary: 'Plastic hinges, gravity first, triangular pattern with P-Δ, capacity curve.', description: 'Expected for the defaults: six hinges form, the first in the first-floor beam at a base shear of about 291 kN; the base shear peaks at about 450 kN at a roof displacement of about 152 mm, and with P-Δ it falls slowly after that (about 440 kN at 400 mm).', build: pushoverFrame },
+  { id: 'seismic-frame', title: 'Seismic response of a three-storey frame', group: 'Parametric structures', summary: 'Response spectrum (CQC) and a ground-motion time history.', description: 'Expected for the defaults: the two lowest modes (about 4.1 s) sway out of the plane and carry no mass in x; the first mode in x has T = 0.92 s and 83 % of the mass, and with the second mode in x (0.26 s) 96 %. The CQC base shear is about 508 kN. The time history peaks at a roof displacement of about 122 mm at t = 1.92 s.', build: seismicFrame },
   { id: 'tower', title: 'Tower with lateral loads and modal analysis', group: 'Parametric structures', summary: 'Static sway and natural frequencies of a tapered frame tower.', description: 'Expected for the defaults (30 m high): first natural frequency about 1.10 Hz and a sway of about 76 mm at the top under 1 kN per node. The tower has no diagonal bracing, so it is a flexible frame.', benchmark: 'B18', build: tower },
   { id: 'sizing', title: 'Cross-section sizing of a truss', group: 'Optimization', summary: 'Lightest tubes per member group under a stress target.', description: 'Expected for the defaults: the sized truss weighs about 1,013 kg with a largest utilization of about 0.81 (target 0.9), compared with about 4,537 kg for a uniform 219 × 8 tube.', build: sizing },
   { id: 'evolve-beam', title: 'Evolutionary optimization of a beam', group: 'Optimization', summary: 'Minimum weight under a deflection limit.', description: 'Starting point: 300 × 600 mm, 3,600 kg, 5.99 mm deflection (limit 32 mm). After running the optimizer the width should reach 100 mm and the depth about 495 mm, giving about 990 kg.', benchmark: 'B03', build: evolve },

@@ -298,7 +298,11 @@ export function Viewport(): JSX.Element {
     };
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
-      if (builder?.animated) { builder.setFactor(builder.ramp ? Math.min(1, (t % 3600) / 3000) : Math.sin(t / 380)); needsRender = true; }
+      if (builder?.animated) {
+        if (builder.frameDeltas?.length) builder.setFrame(Math.floor(t / 50) % builder.frameDeltas.length);
+        else builder.setFactor(builder.ramp ? Math.min(1, (t % 3600) / 3000) : Math.sin(t / 380));
+        needsRender = true;
+      }
       if (!needsRender) return;
       needsRender = false;
       draw();
@@ -447,8 +451,9 @@ function ResultBar(): JSX.Element {
     <Show when={!active() && loose()}><div class="v-toolbar v-results"><button class="hint" title="Adds a Result View component and connects it to the analysis" onClick={addView}>Show diagrams and result options…</button></div></Show>
     <Show when={active() && res()}>{r => <div class="v-toolbar v-results" role="toolbar" aria-label="Results">
       <Show when={views().length > 1}><select value={active()!.id} title="Which Result View these controls change" aria-label="Result view" onChange={e => setSelection([e.currentTarget.value])}><For each={views()}>{n => <option value={n.id}>{n.label ?? 'Result View'}</option>}</For></select></Show>
+      <Show when={r().kind === 'history'}><label class="v-step" title="Time history: 0 is the moment of the peak response, then the stored frames in time order"><span>Frame</span><input type="range" min="0" max={r().cases.length - 1} step="1" value={Math.min(active()!.state.caseIndex ?? 0, r().cases.length - 1)} aria-label="Time history frame" onInput={e => set('caseIndex', Number(e.currentTarget.value))} /><b>{r().cases[Math.min(active()!.state.caseIndex ?? 0, r().cases.length - 1)]?.name}</b></label></Show>
       <Show when={r().kind === 'pushover'}><label class="v-step" title="Pushover step: hinges up to this step are shown"><span>Step</span><input type="range" min="0" max={r().cases.length - 1} step="1" value={Math.min(active()!.state.caseIndex ?? 0, r().cases.length - 1)} aria-label="Pushover step" onInput={e => set('caseIndex', Number(e.currentTarget.value))} /><b>{Math.min(active()!.state.caseIndex ?? 0, r().cases.length - 1)}</b></label></Show>
-      <Show when={r().modes.length} fallback={<Show when={r().cases.length > 1 && r().kind !== 'pushover'}><select value={active()!.state.caseIndex} title="Load case or combination" aria-label="Load case" onChange={e => set('caseIndex', Number(e.currentTarget.value))}><For each={r().cases}>{(c, i) => <option value={i()}>{c.name}</option>}</For></select></Show>}>
+      <Show when={r().modes.length} fallback={<Show when={r().cases.length > 1 && r().kind !== 'pushover' && r().kind !== 'history'}><select value={active()!.state.caseIndex} title="Load case or combination" aria-label="Load case" onChange={e => set('caseIndex', Number(e.currentTarget.value))}><For each={r().cases}>{(c, i) => <option value={i()}>{c.name}</option>}</For></select></Show>}>
         <select value={active()!.state.mode} title="Mode shape" aria-label="Mode" onChange={e => set('mode', Number(e.currentTarget.value))}><For each={r().modes}>{(m, i) => <option value={i()}>{m.label}</option>}</For></select></Show>
       <Show when={r().model.beams.length && !r().modes.length}><select value={active()!.state.diagram} title="Member force diagram" aria-label="Member diagram" onChange={e => set('diagram', e.currentTarget.value)}><For each={DIAGRAMS}>{([k, name]) => <option value={k}>{name}</option>}</For></select></Show>
       <Show when={r().model.shells.length}><select value={active()!.state.contour} title="Shell contour" aria-label="Shell contour" onChange={e => set('contour', e.currentTarget.value)}><option value="none">No contour</option><For each={Object.entries(CONTOUR_NAMES)}>{([k, name]) => <option value={k}>{name}</option>}</For></select></Show>

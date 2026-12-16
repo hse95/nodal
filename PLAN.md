@@ -122,6 +122,6 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 - [x] Phase 3: supernodal LDLᵀ and a WebAssembly kernel (decisions 80 to 86); nested dissection; kernel choice and fallback; all benchmarks and the cross-check on three kernels
 - [x] Phase 4: co-rotational 3D frames, two-node springs, nodal point masses (decisions 87 to 93); benchmarks B29–B33; monitored node in the nonlinear analysis
 - [x] Phase 5: plastic hinges and pushover (decisions 94 to 103); benchmarks B34–B38; OpenSeesPy cross-check of B37; pushover example
-- [ ] Phase 6: response spectrum and linear time history
+- [x] Phase 6: response spectrum and linear time history (decisions 104 to 110); benchmarks B39–B42; Plot component; seismic example
 - [ ] Phase 7: documentation and release
 

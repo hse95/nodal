@@ -30,7 +30,7 @@ const GROUP_RULES: [RegExp, string][] = [
   [/^mesh\.(union|difference|intersection)$/, 'Booleans'], [/^mesh\.(subdivide|smooth|weld)$/, 'Refine'], [/^mesh\./, 'Meshes'],
   [/^xform\.array/, 'Arrays'], [/^xform\.(twist|taper|bend)$/, 'Deform'], [/^xform\./, 'Move and shape'], [/^disp\./, 'Display'],
   [/^fe\.(material|sec)/, 'Materials and sections'], [/^fe\.gen/, 'Generators'], [/^fe\.check/, 'Code checks'], [/^fe\.(beam|truss|cable|release|offset|shell|spring|mass|hinge)$/, 'Elements'], [/^fe\.support/, 'Supports'], [/^fe\.load/, 'Loads'],
-  [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|sizing)$/, 'Analysis'], [/^fe\.(view|res|capacity)/, 'Results'], [/^fe\.benchmark/, 'Verification'],
+  [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|spectrum|history|sizing)$/, 'Analysis'], [/^fe\.(view|res|capacity)/, 'Results'], [/^fe\.benchmark/, 'Verification'],
   [/^ff\./, 'Form-finding'], [/^env\./, 'Sun'], [/^opt\./, 'Optimization'], [/^(script|cluster)/, 'Script and clusters'],
 ];
 const groupOf = (id: string): string => GROUP_RULES.find(([re]) => re.test(id))?.[1] ?? 'Other';

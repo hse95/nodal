@@ -177,10 +177,22 @@ Each load has a **Case** name. Loads with the same name are solved together; com
 | Second-Order Analysis | P-Δ and P-δ through the geometric stiffness, iterated to convergence |
 | Buckling Analysis | load factors and shapes of elastic buckling for one load set |
 | Modal Analysis | natural frequencies and mode shapes (consistent or lumped mass) |
+| Response Spectrum | modal response spectrum analysis, CQC or SRSS (see *Dynamics* below) |
+| Time History | linear time history under a ground acceleration or a time-varying load case (see *Dynamics* below) |
 | Pushover Analysis | nonlinear static analysis with plastic hinges: gravity first, then a lateral pattern pushed to a target displacement (see *Pushover* below) |
 | Nonlinear Analysis | large displacements of cables, trusses and frames (frames: large rotations, small strains); load steps or arc-length. Give a *Monitor* point and a *Direction* (for example `uz`) to get the load–displacement path at that node as two lists, *Factors* and *Displacements*. Shells and springs stay linear. |
 
 Analyses run in a background worker, so the interface stays responsive. The status in the top bar shows what is being solved, with a **Cancel** link.
+
+### Dynamics
+
+Mass comes from material densities and **Point Mass** components.
+
+**Response Spectrum** uses the ASCE 7-16 two-period spectrum from *SDS*, *SD1* and *TL*, or a table you give in *Spectrum* (period in s and Sa in g, one pair per line; use this for the ASCE 7-22 multi-period spectrum or a site-specific one). Choose the *Direction*, the number of *Modes*, *CQC* or *SRSS*, and a *Scale* on Sa (for example Ie/R). The *Table* output (connect a Panel) lists every mode with its period, participation factor, effective mass, its share of the total mass, Sa and its base shear. The first case of the result is the combination: absolute values of each quantity, so the view shows diagrams and reactions but no deformed shape; each mode is also a case with its signed response.
+
+**Time History** integrates the equations of motion with Newmark's average acceleration method. *Record* is a table of time (s) and value, one pair per line. With *Input* `ground` the value is a ground acceleration in g in the given *Direction*; otherwise *Input* names a load case or combination that the record scales. *Damping* is the Rayleigh damping ratio, at two periods that you can give (by default the two modes that respond most to the input). Give a *Monitor* point to record its displacement. The outputs *Time*, *Displacement* and *Base Shear* go straight into a **Plot**. In the view, the *Frame* slider shows the moment of the peak response (0) and the stored frames; **Animate** plays them.
+
+Both are linear analyses and are not code-compliant seismic design checks.
 
 ### Pushover
 
@@ -349,12 +361,12 @@ Nodal has an optional chat panel in which Claude, Anthropic's AI model, builds a
 
 Each check in the Verification panel shows its reference formula typeset next to the computed and reference values. Opening a benchmark as an example gives the same comparison as a table in a panel.
 
-The **Verification** tab of the ribbon lists the 38 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
+The **Verification** tab of the ribbon lists the 42 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
 
 Clicking a benchmark opens it as a project, in one of two ways, chosen with the switch at the left of the tab:
 
 - **One component**: a single *Verification Model* component that builds the model internally, wired to a Result View and the comparison table. Quick to open and always in step with the benchmark file.
-- **As components**: the same model written out with the ordinary components you would use yourself: panels of coordinates, Line or Construct Mesh, Custom Material, a section, Beam, Truss, Cable or Shell, supports, loads, Assemble Model and the analysis. A *Verification Check* component at the end compares the result of that graph with the reference values. You can change any number and see the check respond, or copy parts of the graph into your own project. All 38 benchmarks are rebuilt this way and solved in the automated tests, and they pass the same checks. The same suite runs in the automated tests; the full table is in `docs/verification-report.md`.
+- **As components**: the same model written out with the ordinary components you would use yourself: panels of coordinates, Line or Construct Mesh, Custom Material, a section, Beam, Truss, Cable or Shell, supports, loads, Assemble Model and the analysis. A *Verification Check* component at the end compares the result of that graph with the reference values. You can change any number and see the check respond, or copy parts of the graph into your own project. All 42 benchmarks are rebuilt this way and solved in the automated tests, and they pass the same checks. The same suite runs in the automated tests; the full table is in `docs/verification-report.md`.
 
 ## 11 Troubleshooting
 

@@ -1,0 +1,51 @@
+{
+  "id": "B41",
+  "number": 41,
+  "group": "Dynamics",
+  "title": "Time history: harmonic load on a damped oscillator",
+  "description": "The oscillator of B39 (m = 20 t, T = 0.712 s) with 5 % Rayleigh damping (both periods at T), loaded by P sin(Ωt) at the top with Ω = 0.8ω, from rest, for six periods; Newmark average acceleration with Δt = T/200.",
+  "source": "Closed form for harmonic excitation of a damped SDF system from rest (Chopra 2017, section 3.2): u = e^(−ζωt)(A cos ωDt + B sin ωDt) + C sin Ωt + D cos Ωt. Integration: Newmark, 'A method of computation for structural dynamics', J. Eng. Mech. Div. ASCE 85(EM3) (1959) 67–94.",
+  "builder": "historySdof",
+  "params": {
+    "case": 1,
+    "L": 3,
+    "E": 210000000000.0,
+    "b": 0.1,
+    "d": 0.2,
+    "m": 20000,
+    "zeta": 0.05,
+    "ratio": 0.8,
+    "P": 1000,
+    "cycles": 6
+  },
+  "checks": [
+    {
+      "label": "Largest displacement",
+      "quantity": "peak",
+      "tex": "\\max|u(t)|",
+      "tolerance": 0.002,
+      "unit": "m",
+      "expected": {
+        "reference": "peak"
+      }
+    },
+    {
+      "label": "Displacement at t = 3T",
+      "quantity": "at3T",
+      "tolerance": 0.005,
+      "unit": "m",
+      "expected": {
+        "reference": "at3T"
+      }
+    },
+    {
+      "label": "Displacement at the end (t = 6T)",
+      "quantity": "atEnd",
+      "tolerance": 0.005,
+      "unit": "m",
+      "expected": {
+        "reference": "atEnd"
+      }
+    }
+  ]
+}

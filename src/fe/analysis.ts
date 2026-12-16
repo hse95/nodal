@@ -11,9 +11,10 @@ import { dist, V3 } from '../geom/vec';
 import { CorotElement, corotForces, corotTangent, localK7, expSO3, mm } from './corot';
 import { matVec, endForces } from './beam';
 import { solvePushover } from './pushover';
+import { solveSpectrum, solveHistory } from './dynamics';
 
 export interface AnalysisOptions {
-  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover';
+  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history';
   /** Load case or combination used by second-order, buckling and nonlinear runs ('' = every combination, or every case when there are none). */
   loadSet?: string;
   modes?: number;
@@ -26,6 +27,10 @@ export interface AnalysisOptions {
   monitor?: { node: number; dof: number };
   /** Pushover: gravity load set applied first, lateral pattern (uniform, triangular, mode, or a load set name), direction ("x", "-y", …), control node, target displacement of the control node, smallest tangent stiffness as a fraction of the initial one, P-Δ from the gravity axial forces, and the largest number of steps. */
   gravity?: string; pattern?: string; direction?: string; control?: number; target?: number; minStiffness?: number; pDelta?: boolean; maxSteps?: number;
+  /** Response spectrum: modal combination, damping ratio (CQC and time history), scale factor on Sa, ASCE 7-16 parameters (g, g, s) or a table of (period, Sa in g). */
+  combination?: 'SRSS' | 'CQC'; damping?: number; scale?: number; SDS?: number; SD1?: number; TL?: number; table?: number[][];
+  /** Time history: record rows (time, value), input ("ground" for a ground acceleration in g, or a load set scaled by the record), time step, duration, Rayleigh periods, number of stored frames. */
+  record?: number[][]; input?: string; dt?: number; duration?: number; periodA?: number; periodB?: number; frames?: number;
 }
 
 // ---- model checks ---------------------------------------------------------------
@@ -583,6 +588,8 @@ export function runAnalysis(model: FEModel, opt: AnalysisOptions, cancelled?: ()
     case 'modal': return solveModal(model, opt, cancelled);
     case 'nonlinear': return solveNonlinear(model, opt, cancelled);
     case 'pushover': return solvePushover(model, opt, cancelled);
+    case 'spectrum': return solveSpectrum(model, opt, cancelled);
+    case 'history': return solveHistory(model, opt, cancelled);
   }
 }
 export { ModelError };

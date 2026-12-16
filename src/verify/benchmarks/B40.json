@@ -1,0 +1,93 @@
+{
+  "id": "B40",
+  "number": 40,
+  "group": "Dynamics",
+  "title": "Response spectrum: two-storey shear building, SRSS and CQC",
+  "description": "Two storeys of 3 m, each with one steel column (solid 100 × 200 mm) whose ends are held against rotation, so the storey stiffness is k = 12EI/h³; floor masses m = 10 t; constant spectrum Sa = 0.5 g. Modes, effective masses, base shear and roof displacement are combined by SRSS and by CQC (5 % damping).",
+  "source": "Hand calculation: ω² = (3 ∓ √5)/2 · k/m, mode shapes (1, (1 ± √5)/2), Γ = Σmφ/Σmφ², effective mass (Σmφ)²/Σmφ²; SRSS and CQC with ρ = 8ζ²(1+β)β^1.5/((1−β²)² + 4ζ²β(1+β)²) (Der Kiureghian, Earthquake Engineering and Structural Dynamics 9 (1981) 419–435; Chopra 2017, ch. 13).",
+  "builder": "shearBuilding",
+  "params": {
+    "h": 3,
+    "E": 210000000000.0,
+    "b": 0.1,
+    "d": 0.2,
+    "m": 10000,
+    "comb": 1,
+    "zeta": 0.05
+  },
+  "checks": [
+    {
+      "label": "Period, mode 1",
+      "quantity": "T1",
+      "tex": "\\omega_1^2=\\tfrac{3-\\sqrt5}{2}\\,k/m",
+      "tolerance": 1e-09,
+      "unit": "s",
+      "expected": {
+        "reference": "T1"
+      }
+    },
+    {
+      "label": "Period, mode 2",
+      "quantity": "T2",
+      "tex": "\\omega_2^2=\\tfrac{3+\\sqrt5}{2}\\,k/m",
+      "tolerance": 1e-09,
+      "unit": "s",
+      "expected": {
+        "reference": "T2"
+      }
+    },
+    {
+      "label": "Effective mass of mode 1, share of the total",
+      "quantity": "ratio1",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "reference": "ratio1"
+      }
+    },
+    {
+      "label": "Base shear, SRSS",
+      "quantity": "baseShear",
+      "tex": "V=S_a g\\sqrt{M_1^2+M_2^2}",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "reference": "baseShear"
+      }
+    },
+    {
+      "label": "Roof displacement, SRSS",
+      "quantity": "roof",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "reference": "roof"
+      }
+    },
+    {
+      "label": "Base shear, CQC",
+      "quantity": "baseShear",
+      "tex": "V=S_a g\\sqrt{\\sum_i\\sum_j\\rho_{ij}M_iM_j}",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "reference": "baseShear"
+      },
+      "params": {
+        "comb": 2
+      }
+    },
+    {
+      "label": "Roof displacement, CQC",
+      "quantity": "roof",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "reference": "roof"
+      },
+      "params": {
+        "comb": 2
+      }
+    }
+  ]
+}

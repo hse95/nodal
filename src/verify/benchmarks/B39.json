@@ -1,0 +1,87 @@
+{
+  "id": "B39",
+  "number": 39,
+  "group": "Dynamics",
+  "title": "Response spectrum: single-degree-of-freedom oscillator",
+  "description": "A massless steel cantilever (L = 3 m, solid 100 × 200 mm) with a mass at the top, free only to sway in x. ASCE 7-16 two-period design spectrum with SDS = 1.0 g, SD1 = 0.6 g, TL = 8 s: with m = 20 t the period falls on the descending branch Sa = SD1/T, with m = 2 t on the plateau Sa = SDS. A third case uses a spectrum table.",
+  "source": "Closed form: T = 2π√(mL³/3EI), base shear V = m·Sa(T)·g, displacement u = Sa(T)·g/ω² (Chopra, Dynamics of Structures, 5th ed., Pearson 2017, ch. 6); spectrum of ASCE 7-16 Section 11.4.6 (Eqs. 11.4-5 to 11.4-8).",
+  "builder": "spectrumSdof",
+  "params": {
+    "L": 3,
+    "E": 210000000000.0,
+    "b": 0.1,
+    "d": 0.2,
+    "m": 20000,
+    "SDS": 1.0,
+    "SD1": 0.6,
+    "TL": 8,
+    "table": 0
+  },
+  "checks": [
+    {
+      "label": "Period",
+      "quantity": "period",
+      "tex": "T=2\\pi\\sqrt{mL^3/3EI}",
+      "tolerance": 1e-09,
+      "unit": "s",
+      "expected": {
+        "formula": "2*pi*sqrt(m*L^3/(3*E*b*d^3/12))"
+      }
+    },
+    {
+      "label": "Effective mass, share of the total",
+      "quantity": "massRatio",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "value": 1
+      }
+    },
+    {
+      "label": "Base shear, descending branch",
+      "quantity": "baseShear",
+      "tex": "V=m\\,g\\,S_{D1}/T",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "m*9.80665*SD1/(2*pi*sqrt(m*L^3/(3*E*b*d^3/12)))"
+      }
+    },
+    {
+      "label": "Top displacement, descending branch",
+      "quantity": "tipDisplacement",
+      "tex": "u=S_a g/\\omega^2",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "formula": "SD1*9.80665*(2*pi*sqrt(m*L^3/(3*E*b*d^3/12)))/(4*pi^2)"
+      }
+    },
+    {
+      "label": "Base shear, plateau (m = 2 t)",
+      "quantity": "baseShear",
+      "tex": "V=m\\,g\\,S_{DS}",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "m*9.80665*SDS"
+      },
+      "params": {
+        "m": 2000
+      }
+    },
+    {
+      "label": "Base shear, spectrum table Sa = 0.5 − 0.2T",
+      "quantity": "baseShear",
+      "tex": "V=m\\,g\\,(0.5-0.2T)",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "m*9.80665*(0.5 - 0.2*2*pi*sqrt(m*L^3/(3*E*b*d^3/12)))"
+      },
+      "params": {
+        "table": 1
+      }
+    }
+  ]
+}

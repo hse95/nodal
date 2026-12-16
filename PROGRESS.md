@@ -15,7 +15,7 @@ Baseline before 0.6.0 (2026-12-16, this build machine, 2 cores): type check clea
 | 3 Solver kernel | Done: `src/fe/supernodal.ts`, `src/fe/kernel/kernel.c` (+ `wasm.ts`), `src/fe/ordering.ts`, `src/fe/factor.ts`; Solver menu; 506 unit tests (benchmarks and cross-check on three kernels), browser test of the kernel choice. Memory limit: measured with `.github/workflows/memory.yml` (see below) |
 | 4 Co-rotational frames, springs, masses | Done: `src/fe/corot.ts`, `solveNonlinear` rewritten for frames (`src/fe/analysis.ts`), springs and masses in `src/fe/model.ts` and `src/fe/system.ts`, components Spring and Point Mass, Monitor input on Nonlinear Analysis; benchmarks B29–B33 (`src/verify/builders-06.ts`); `tests/corot.test.ts` (8 tests); 539 unit tests and 38 browser tests pass |
 | 5 Pushover | Done: `src/fe/pushover.ts`, components Plastic Hinges, Pushover Analysis, Capacity Curve (chart widget), hinges and step slider in the Result View, result tables; plastic moduli on sections; benchmarks B34–B38 (`src/verify/builders-pushover.ts`); `tests/pushover.test.ts` (8 tests, including the OpenSeesPy comparison); browser test `e2e/pushover.spec.ts`; example `pushover-frame` |
-| 6 Response spectrum, time history | Not started |
+| 6 Response spectrum, time history | Done: `src/fe/dynamics.ts`, components Response Spectrum, Time History, Plot; envelope and frame handling in the view (frame slider, animation); result tables for modes and time history; benchmarks B39–B42 (`src/verify/builders-dynamics.ts`); `tests/dynamics.test.ts` (5 tests); browser test `e2e/dynamics.spec.ts`; example `seismic-frame` |
 | 7 Docs and release | Not started |
 
 ### Solver speed, before and after (phase 3)
@@ -46,6 +46,31 @@ The TypeScript supernodal kernel (the fallback) with the new ordering: plate 5.2
 | B33 point masses | tip mass on a massless cantilever: f | √(3EI/mL³)/2π = 3.0752 Hz | 3.0752 Hz | 3e-13 % | 1e-7 % |
 | | disc on a shaft: f | √(GJ/(L·Jm))/2π = 19.0714 Hz | 19.0714 Hz | 0 | 1e-7 % |
 
+### Largest model in a browser (phase 3)
+
+`.github/workflows/memory.yml` (run by hand on GitHub's ubuntu-latest, 15 GB, Chrome 158), 3D building frames of 12 × 12 bays:
+
+| Stories | Free DOF | nnz(L) | WebAssembly memory | Factor | Total | Kernel |
+|---|---|---|---|---|---|---|
+| 400 | 405,600 | 204.9 M | 1.94 GB | 15.2 s | 22.3 s | WebAssembly |
+| 500 | 507,000 | 262.3 M | 2.45 GB | 28.9 s | 40.6 s | WebAssembly |
+| 600 | 608,400 | 315.8 M | 2.94 GB | 34.7 s | 49.4 s | WebAssembly |
+| 700 | 709,800 | 371.9 M | 3.44 GB | 41.4 s | 58.3 s | WebAssembly |
+| 800 | 811,200 | 426.7 M | 3.93 GB | 46.9 s | 68.1 s | WebAssembly |
+| 900 | 912,600 | 483.8 M | over 4 GB | 599 s | 624 s | TypeScript (automatic fallback) |
+| 1200 | 1,216,800 | 650.1 M | over 4 GB | 813 s | 862 s | TypeScript (automatic fallback) |
+
+The WebAssembly kernel's limit is its 4 GB address space (wasm32); beyond it the TypeScript kernel takes over automatically, limited by the browser's memory for ordinary arrays (1.2 million DOF still solved; the run stopped at its last size, not at a failure). Other browsers may allow less.
+
+### New benchmarks (phase 6)
+
+| Benchmark | Check | Reference | Error | Tolerance |
+|---|---|---|---|---|
+| B39 oscillator, response spectrum | period; mass share; base shear and displacement (descending branch); base shear (plateau); base shear (table) | closed forms with ASCE 7-16 Sa | ≤ 2e-13 | 1e-9 |
+| B40 two-storey shear building | T1, T2, mass share; base shear and roof displacement by SRSS and by CQC | hand calculation (closed-form modes) | ≤ 3e-14 | 1e-9 |
+| B41 harmonic load, 5 % damping | largest displacement; at 3T; at 6T | closed form (Chopra 2017, 3.2) | 0.015 %; 0.08 %; 0.02 % | 0.2 %; 0.5 %; 0.5 % |
+| B42 damped free vibration | start u0 = P/k; ratios after TD/2, TD, 5TD | closed form (logarithmic decrement) | 3e-14; 0.09 %; 0.085 %; 0.033 % | 1e-9; 0.3 % |
+
 ### New benchmarks (phase 5)
 
 | Benchmark | Check | Reference | Computed | Error | Tolerance |
@@ -59,7 +84,7 @@ The TypeScript supernodal kernel (the fallback) with the new ordering: plate 5.2
 | B38 hinge laws | hardening: load at target | 129,603.17 N | 129,603.17 N | 1e-10 | 1e-6 |
 | | interaction, P = 0.4 Py: wide flange, rectangle | 83,780 N; 99,400 N | same | 3e-14; 1e-14 | 1e-9 |
 
-Bundle: the main chunk is 1,386 kB (433 kB gzipped) after phase 5, 1,343 kB (420 kB) after phase 4, against 1,301 kB (404 kB) for 0.5.1; the kernel bytes (13 kB) load after the page. The solver is in the main chunk because the Verification panel and the benchmark components run it on the main thread; moving it behind a dynamic import is a possible later saving.
+Bundle: the main chunk is 1,418 kB (445 kB gzipped) after phase 6, 1,386 kB (433 kB) after phase 5, 1,343 kB (420 kB) after phase 4, against 1,301 kB (404 kB) for 0.5.1; the kernel bytes (13 kB) load after the page. The solver is in the main chunk because the Verification panel and the benchmark components run it on the main thread; moving it behind a dynamic import is a possible later saving.
 
 ## State of 0.5.x
 

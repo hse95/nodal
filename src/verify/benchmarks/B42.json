@@ -1,0 +1,62 @@
+{
+  "id": "B42",
+  "number": 42,
+  "group": "Dynamics",
+  "title": "Time history: damped free vibration",
+  "description": "The oscillator of B39 starts from its static deflection under P = 1 kN, which is removed at t = 0, with 5 % Rayleigh damping; Newmark average acceleration with Δt = TD/100. The amplitude after whole damped periods follows the logarithmic decrement.",
+  "source": "Closed form for free vibration of a damped SDF system (Chopra 2017, section 2.2): u = u0 e^(−ζωt)(cos ωDt + ζ/√(1−ζ²) sin ωDt); at t = n·TD, u/u0 = e^(−ζω n TD).",
+  "builder": "historySdof",
+  "params": {
+    "case": 2,
+    "L": 3,
+    "E": 210000000000.0,
+    "b": 0.1,
+    "d": 0.2,
+    "m": 20000,
+    "zeta": 0.05,
+    "P": 1000,
+    "cycles": 6
+  },
+  "checks": [
+    {
+      "label": "Starting displacement",
+      "quantity": "start",
+      "tex": "u_0=P/k",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "reference": "start"
+      }
+    },
+    {
+      "label": "After half a damped period",
+      "quantity": "halfCycle",
+      "tex": "u/u_0=-e^{-\\zeta\\omega T_D/2}",
+      "tolerance": 0.003,
+      "unit": "",
+      "expected": {
+        "reference": "halfCycle"
+      }
+    },
+    {
+      "label": "After one damped period",
+      "quantity": "after1",
+      "tex": "u/u_0=e^{-\\zeta\\omega T_D}",
+      "tolerance": 0.003,
+      "unit": "",
+      "expected": {
+        "reference": "after1"
+      }
+    },
+    {
+      "label": "After five damped periods",
+      "quantity": "after5",
+      "tex": "u/u_0=e^{-5\\zeta\\omega T_D}",
+      "tolerance": 0.003,
+      "unit": "",
+      "expected": {
+        "reference": "after5"
+      }
+    }
+  ]
+}

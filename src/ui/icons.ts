@@ -200,6 +200,7 @@ const I: Record<string, string> = {
   'xform.morph': 'p M3 19c5-5 13-5 18 0|R 9 6 6 6 1|a M9 12l-1.5 3M15 12l1.5 3',
 
   // ---- Display
+  'disp.plot': 'p M3 3v18h18|a M5 17l4-6 3 3 4-8 4 4|C 16 6 1.4',
   'disp.preview': 'p M2.5 12c3-5 6-7 9.5-7s6.5 2 9.5 7c-3 5-6 7-9.5 7s-6.5-2-9.5-7z|C 12 12 3',
   'disp.tag': 'p M3 12l8-8h9v9l-8 8z|C 16 8 1.7',
   'disp.dim': 'p M4 6v12M20 6v12|a M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3',
@@ -247,6 +248,8 @@ const I: Record<string, string> = {
   'fe.nonlinear': 'p M4 4v16h16|a M4 20c3-10 8-13 15-13',
   'fe.sizing': 'p M3 13h5M5.5 13v6M3 19h5|a M11 6h9M15.5 6v13M11 19h9',
   'fe.pushover': 'p M5 21V8h11v13M3 21h15|a M17 8h5M19.5 5.5L22 8l-2.5 2.5|C 5 19 1.6|C 16 19 1.6',
+  'fe.spectrum': 'p M3 3v18h18|a M4 15l3-9h4c2 0 3 3 4 5s3 4 6 4',
+  'fe.history': 'p M3 12h18M3 4v16|a M3 12c1.5-6 3-6 4.5 0s3 5 4.5 0 2.5-3.5 4 0 2-2 3.5 0',
   'fe.capacity': 'p M4 3v17h17|a M4 20c3-9 6-12 9-12.5S18 8 20 9|C 13 7.6 1.4',
   'fe.view': 'r 3 4 18 13 2|p M9 21h6M12 17v4|a M6 13c2-6 4-6 6 0s4 4 6-3',
   'fe.res.disp': 'c 7 8 2.2|C 16 16 2.6|a M9 10l4.5 4M11 14.5h3v-3',
@@ -337,6 +340,7 @@ const THUMBS: Record<string, string> = {
   'tower': 'a M17 29l4-26h6l4 26|p M18.2 21h11.6M19.5 13h9M18.2 21l10.3-8M29.8 21L19.5 13M20.5 6.5h7',
   'sizing': 'F M4 9h8v2H9.2v10H12v2H4v-2h2.8V11H4z|F M17 6h10v2.5h-3.5v15H27V26H17v-2.5h3.5v-15H17z|F M32 3h13v3h-4.8v20H45v3H32v-3h4.8V6H32z',
   'evolve-beam': 'p M6 5v22h38|a M8 8c6 13 18 16 34 16|C 30 21.5 2',
+  'seismic-frame': 'p M8 30V4h14v26M8 21h14M8 12.5h14M8 4h14M5 30h20|a M28 16c2-8 3-8 5 0s3 6 5 0 2-3 4 0|C 8 4 1.4',
   'pushover-frame': 'p M8 29V17h14v12M8 17V5h14v12M5 29h20|a M28 26h14M28 26c2-8 5-11 8-12s4 0 6 0|C 8 27 1.6|C 22 17 1.6',
   // benchmark types (by builder)
   'b:beam': 'a M6 16h36|p M6 16l-3 5h6zM42 16l-3 5h6z|p M24 5v8M22 10.5l2 2.5 2-2.5',
@@ -363,6 +367,9 @@ const THUMBS: Record<string, string> = {
   'b:plasticPortal': 'p M4 29h40|a M10 29V9h28v20|C 10 27 1.6|C 24 9 1.6|C 38 9 1.6|C 38 27 1.6|p M4 9h4M6.5 7.5L8 9l-1.5 1.5',
   'b:twoStorey': 'p M4 30h40|a M12 30V3h24v27M12 16.5h24|C 12 28 1.4|C 24 16.5 1.4|C 24 3 1.4|C 36 3 1.4|C 36 28 1.4',
   'b:hingeLaws': 'p M6 28h14M30 4v6|a M13 28V8M30 12v16|C 13 26 1.8|p M28 6h4|a M36 28c1-6 3-9 6-10',
+  'b:spectrumSdof': 'p M6 29h10M11 29V9|C 11 7 3|a M26 26l3-14h5c3 0 5 6 9 9',
+  'b:shearBuilding': 'p M4 30h16M12 30V4M8 17h8M8 4h8|C 12 17 2.2|C 12 4 2.2|a M26 28l3-14h4c3 0 5 6 9 9',
+  'b:historySdof': 'p M4 29h10M9 29V9|C 9 7 3|a M20 16c2-9 4-9 6 0s4 7 6 0 3-4 5 0 3-2 4 0|p M20 16h24',
   'b:patchTest': 'a M8 6h32v20H8zM8 6l14 8 18-8M22 14l-4 12M22 14l18 12M8 26l10 0',
 };
 

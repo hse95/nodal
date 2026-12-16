@@ -43,9 +43,10 @@ export interface CaseResult {
 }
 export interface ModeResult { value: number; shape: Float64Array; label: string }
 import type { PushoverInfo } from './pushover';
+import type { SpectrumInfo, HistoryInfo } from './dynamics';
 export interface FEResult {
   k: 'result';
-  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover';
+  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history';
   model: FEModel;
   cases: CaseResult[];
   modes: ModeResult[];
@@ -58,6 +59,10 @@ export interface FEResult {
   path?: number[][];
   /** Pushover results: capacity curve, hinges and why the analysis stopped. */
   pushover?: PushoverInfo;
+  /** Response spectrum results: modal participation and the combined base shear. */
+  spectrum?: SpectrumInfo;
+  /** Time history results: the response at the monitored node and the base shear at every time step. */
+  history?: HistoryInfo;
   summary: string;
 }
 export class ModelError extends Error {}
