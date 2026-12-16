@@ -256,6 +256,32 @@ function evolve() {
   g.n('pm', 'param.panel', 5, 0.6, { label: 'Weight [kg]', w: 150, h: 46 }); g.w('model', 'pm', 'Data', 'Mass'); g.n('pd', 'param.panel', 6, 5.4, { label: 'Deflection [mm]', w: 150, h: 46 }); g.w('static', 'pd', 'Data', 'Max Displacement');
   return { project: g.p, expected: [g.exp('Starting weight b·h·L·ρ', 'model', 2, 'first', 0.3 * 0.6 * 8 * 2500, 1e-9, 'kg'), g.exp('Starting deflection 5wL⁴/384EI', 'static', 1, 'first', 5 * 20000 * 8 ** 4 / (384 * 33e9 * 0.3 * 0.6 ** 3 / 12) * 1000, 1e-6, 'mm')] };
 }
+function pushoverFrame() {
+  const g = new GB('Pushover of a two-storey steel frame', 'A two-storey, one-bay steel frame with plastic hinges at every element end. The gravity loads (self-weight and 25 kN/m on the beams) are applied first; then a triangular lateral pattern (mass × height) is increased until a mechanism forms, with P-Δ. Move the step slider in the results bar to see the hinges form in order, or press Animate. Nonlinear static analysis for teaching and early design, not an ASCE 41 evaluation.');
+  const L = 6, h = 3.5;
+  const line = (key: string, a: string, b: string, row: number, label: string) => g.n(key, 'crv.line', 0, row, { consts: { A: a, B: b }, label });
+  line('c1', '0, 0, 0', `0, 0, ${h}`, 0, 'Column, ground floor'); line('c2', `${L}, 0, 0`, `${L}, 0, ${h}`, 1.3, 'Column, ground floor');
+  line('c3', `0, 0, ${h}`, `0, 0, ${2 * h}`, 2.6, 'Column, first floor'); line('c4', `${L}, 0, ${h}`, `${L}, 0, ${2 * h}`, 3.9, 'Column, first floor');
+  line('b1', `0, 0, ${h}`, `${L}, 0, ${h}`, 5.2, 'Beam, first floor'); line('b2', `0, 0, ${2 * h}`, `${L}, 0, ${2 * h}`, 6.5, 'Beam, roof');
+  g.n('sc', 'fe.sec.i', 1, 0, { consts: { Depth: 300, Width: 300, Web: 11, Flange: 19 }, label: 'Column section' });
+  g.n('sb', 'fe.sec.i', 1, 5, { consts: { Depth: 360, Width: 170, Web: 8, Flange: 12.7 }, label: 'Beam section' });
+  g.n('ec', 'fe.beam', 2, 1, { consts: { ID: 'col', Size: 0.875 }, label: 'Beam: columns' }); g.w('c1', 'ec', 'Curve').w('c2', 'ec', 'Curve').w('c3', 'ec', 'Curve').w('c4', 'ec', 'Curve').w('sc', 'ec', 'Section');
+  g.n('eb', 'fe.beam', 2, 5.4, { consts: { ID: 'beam', Size: 0.75 }, label: 'Beam: beams' }); g.w('b1', 'eb', 'Curve').w('b2', 'eb', 'Curve').w('sb', 'eb', 'Section');
+  g.n('hc', 'fe.hinge', 3, 1, { label: 'Plastic Hinges: columns (P-M)', consts: { Interaction: 1 } }); g.w('ec', 'hc', 'Elements');
+  g.n('hb', 'fe.hinge', 3, 5.4, { label: 'Plastic Hinges: beams' }); g.w('eb', 'hb', 'Elements');
+  g.n('ms', 'fe.mass', 3, 8.4, { consts: { Mass: 20000 }, label: 'Floor masses (20 t per joint)' });
+  g.n('mp', 'param.panel', 2, 8.4, { label: 'Joints', state: { text: `0, 0, ${h}\n${L}, 0, ${h}\n0, 0, ${2 * h}\n${L}, 0, ${2 * h}` }, w: 150, h: 90 }); g.w('mp', 'ms', 'Point');
+  g.n('sup', 'fe.support', 3, 10.5, { consts: { Conditions: 'fixed' } }); g.n('bp', 'param.panel', 2, 10.5, { label: 'Bases', state: { text: `0, 0, 0\n${L}, 0, 0` }, w: 150, h: 60 }); g.w('bp', 'sup', 'Point');
+  g.n('sw', 'fe.load.gravity', 3, 12, { consts: { Case: 'DL' }, label: 'Self-weight' });
+  g.n('ll', 'fe.load.line', 3, 13.3, { consts: { Load: '0, 0, -25', IDs: 'beam', Case: 'DL' }, label: 'Floor load on the beams' });
+  g.n('model', 'fe.assemble', 4, 4); g.w('hc', 'model', 'Elements').w('hb', 'model', 'Elements').w('ms', 'model', 'Elements').w('sup', 'model', 'Supports').w('sw', 'model', 'Loads').w('ll', 'model', 'Loads');
+  g.n('push', 'fe.pushover', 5, 4, { consts: { Gravity: 'DL', Pattern: 'triangular', Direction: 'x', Control: `0, 0, ${2 * h}`, Target: 400, 'Min Stiffness': -0.5, 'P-Delta': true } }); g.w('model', 'push', 'Model');
+  g.n('view', 'fe.view', 6, 1.5, { state: { diagram: 'My', values: false, loads: false, caseIndex: 99 } }); g.w('push', 'view', 'Result');
+  g.n('cap', 'fe.capacity', 6, 4); g.w('push', 'cap', 'Result');
+  g.n('tab', 'param.panel', 7, 4, { label: 'Capacity curve', w: 560, h: 260 }); g.w('cap', 'tab', 'Data', 'Table');
+  g.group('Geometry', ['c1', 'c2', 'c3', 'c4', 'b1', 'b2'], GREEN); g.group('Pushover', ['push', 'view', 'cap', 'tab'], PURPLE);
+  return { project: g.p, expected: [g.exp('Peak base shear', 'cap', 4, 'first', 450.06, 0.005, 'kN'), g.exp('Largest value of the Base Shear list', 'push', 1, 'max', 450.06, 0.005, 'kN'), g.exp('Number of steps', 'push', 1, 'count', 9, 0, '')] };
+}
 function benchmarkExample(id: string) {
   const def = BENCHMARKS.find(b => b.id === id)!, index = BENCHMARKS.indexOf(def);
   const g = new GB(`${def.id} ${def.title}`, `${def.description}\n\nReference: ${def.source}`);
@@ -274,6 +300,7 @@ export const EXAMPLES: Example[] = [
   { id: 'gridshell', title: 'Gridshell form-found by dynamic relaxation', group: 'Form-finding', summary: 'Hanging-chain shape, then a frame analysis of it.', description: 'Expected for the defaults: the relaxed grid rises about 2.74 m over a 16 m square plan, and the largest displacement of the tube gridshell under self-weight plus 3 kN per node is about 1.0 mm.', build: gridshell },
   { id: 'cable-net', title: 'Cable net form-finding', group: 'Form-finding', summary: 'Saddle net by the force density method.', description: 'Expected for the defaults: all cables in tension, with forces between about 5.00 and 5.49 kN.', build: cableNet },
   { id: 'hypar-shell', title: 'Hypar shell roof', group: 'Shells', summary: 'Hyperbolic paraboloid concrete shell with stress contours.', description: 'Expected for the defaults (10 m plan, 3 m corner rise, 80 mm thick, self-weight plus 1.5 kPa on plan): largest displacement about 0.34 mm and largest top-surface von Mises stress about 0.67 MPa. The low values show how efficiently the doubly curved shell carries load by membrane action.', benchmark: 'B22', build: hypar },
+  { id: 'pushover-frame', title: 'Pushover of a two-storey steel frame', group: 'Parametric structures', summary: 'Plastic hinges, gravity first, triangular pattern with P-Δ, capacity curve.', description: 'Expected for the defaults: six hinges form, the first in the first-floor beam at a base shear of about 291 kN; the base shear peaks at about 450 kN at a roof displacement of about 152 mm, and with P-Δ it falls slowly after that (about 440 kN at 400 mm).', build: pushoverFrame },
   { id: 'tower', title: 'Tower with lateral loads and modal analysis', group: 'Parametric structures', summary: 'Static sway and natural frequencies of a tapered frame tower.', description: 'Expected for the defaults (30 m high): first natural frequency about 1.10 Hz and a sway of about 76 mm at the top under 1 kN per node. The tower has no diagonal bracing, so it is a flexible frame.', benchmark: 'B18', build: tower },
   { id: 'sizing', title: 'Cross-section sizing of a truss', group: 'Optimization', summary: 'Lightest tubes per member group under a stress target.', description: 'Expected for the defaults: the sized truss weighs about 1,013 kg with a largest utilization of about 0.81 (target 0.9), compared with about 4,537 kg for a uniform 219 × 8 tube.', build: sizing },
   { id: 'evolve-beam', title: 'Evolutionary optimization of a beam', group: 'Optimization', summary: 'Minimum weight under a deflection limit.', description: 'Starting point: 300 × 600 mm, 3,600 kg, 5.99 mm deflection (limit 32 mm). After running the optimizer the width should reach 100 mm and the depth about 495 mm, giving about 990 kg.', benchmark: 'B03', build: evolve },

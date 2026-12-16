@@ -31,6 +31,7 @@ export function layoutOf(n: NodeData): Layout {
   else if (def?.widget === 'graph') extra = 60;
   else if (def?.widget === 'text') extra = n.type === 'math.expr' ? 26 + EXPR_TEX : 26;
   else if (def?.widget === 'optimizer') extra = 58;
+  else if (def?.widget === 'chart') { extra = 140; w = n.w ?? def.width ?? 260; }
   const longest = Math.max(0, ...ins.map(p => p.nick.length)) + Math.max(0, ...outs.map(p => p.nick.length));
   if (!def?.widget && !n.w) w = Math.max(w, 70 + longest * 7, 60 + (n.label ?? def?.name ?? '').length * 6.4);
   return { w, h: HEADER + body + extra + PAD, ins, outs, def, body };
@@ -388,6 +389,7 @@ function NodeView(props: { n: NodeData; onDown: (e: PointerEvent, n: NodeData) =
         <Show when={exprTex()} fallback={<span class="muted">not a valid formula</span>}>{t => <Tex tex={t()} />}</Show></div></Show>
       <Show when={def()?.widget === 'graph'}><svg class="widget below graphmap" style={{ top: HEADER + l().body + 'px' }} viewBox="0 0 100 50" preserveAspectRatio="none">
         <path d={'M' + Array.from({ length: 41 }, (_, i) => `${i * 2.5},${48 - 46 * graphMap(n.state.kind, n.state.p, i / 40)}`).join(' L')} /></svg></Show>
+      <Show when={def()?.widget === 'chart'}><ChartBody n={n} top={HEADER + l().body} /></Show>
       <Show when={def()?.widget === 'panel'}><PanelBody n={n} /></Show>
       <Show when={def()?.widget === 'note'}>
         <Show when={hasMath(String(n.state.text ?? '')) && !editingNote()} fallback={<textarea class="note-text" ref={el => { if (editingNote()) setTimeout(() => el.focus()); }} value={n.state.text} onChange={e => set(s => { s.text = e.currentTarget.value; })} onBlur={() => setEditingNote(false)} aria-label="Note" placeholder="Note. Text between $ signs is typeset as a formula, for example $\frac{wL^2}{8}$" />}>
@@ -425,6 +427,29 @@ export function panelText(id: string, limit = 400): string {
   if (count > limit) lines.push(`… ${count - limit} more items`);
   return lines.join('\n');
 }
+/** A small x–y chart of the component's first two outputs (for example a capacity curve), with its peak marked. */
+function ChartBody(props: { n: NodeData; top: number }): JSX.Element {
+  const data = createMemo(() => {
+    runTick();
+    const outs = engine.outputs(props.n.id), xs = (outs[0]?.allItems() ?? []) as number[], ys = (outs[1]?.allItems() ?? []) as number[];
+    const k = Math.min(xs.length, ys.length);
+    if (k < 2) return null;
+    const W = 240, H = 120, pad = { l: 34, r: 6, t: 6, b: 18 };
+    const x0 = Math.min(0, ...xs.slice(0, k)), x1 = Math.max(...xs.slice(0, k)), y0 = Math.min(0, ...ys.slice(0, k)), y1 = Math.max(...ys.slice(0, k));
+    const sx = (x: number) => pad.l + (x - x0) / ((x1 - x0) || 1) * (W - pad.l - pad.r), sy = (y: number) => H - pad.b - (y - y0) / ((y1 - y0) || 1) * (H - pad.t - pad.b);
+    const pts = Array.from({ length: k }, (_, i) => [sx(xs[i]), sy(ys[i])]);
+    const peak = ys.slice(0, k).indexOf(y1);
+    return { W, H, pad, d: 'M' + pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' L'), pts, peak, x1, y1, sx, sy };
+  });
+  return <Show when={data()} fallback={<div class="widget below chart muted" style={{ top: props.top + 'px' }}>No result yet</div>}>{c =>
+    <svg class="widget below chart" style={{ top: props.top + 'px' }} viewBox={`0 0 ${c().W} ${c().H}`} role="img" aria-label="Capacity curve">
+      <line x1={c().pad.l} y1={c().H - c().pad.b} x2={c().W - c().pad.r} y2={c().H - c().pad.b} class="axis" /><line x1={c().pad.l} y1={c().pad.t} x2={c().pad.l} y2={c().H - c().pad.b} class="axis" />
+      <text x={c().pad.l - 3} y={c().pad.t + 8} text-anchor="end">{formatValue(c().y1)}</text><text x={c().W - c().pad.r} y={c().H - 4} text-anchor="end">{formatValue(c().x1)}</text>
+      <path d={c().d} class="curve" /><For each={c().pts}>{p => <circle cx={p[0]} cy={p[1]} r="1.6" />}</For>
+      <circle cx={c().pts[c().peak][0]} cy={c().pts[c().peak][1]} r="3" class="peak" />
+    </svg>}</Show>;
+}
+
 function PanelBody(props: { n: NodeData }): JSX.Element {
   const n = props.n;
   const hasInput = createMemo(() => project.graph.wires.some(w => w.to === n.id));

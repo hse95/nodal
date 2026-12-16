@@ -141,6 +141,7 @@ Geometry → elements → supports and loads → model → analysis → results.
 | Shell | surface or mesh → shell elements. Quadrilaterals are more accurate than triangles. |
 | Spring | linear spring between the two ends of a line: a stiffness for each of the three translations and three rotations, in global axes or (with *Local* on) in the axes of the line. The ends must be different nodes, so model a connection spring with a short gap. Drawn as a zigzag. |
 | Point Mass | mass and optional rotational inertia at a node, for modal and dynamic analyses. Mass only: add a load for its weight. Drawn as a large dot. |
+| Plastic Hinges | lets the ends of frame elements yield in a Pushover Analysis: plastic moments (default Z·fy of the section), hardening after yield, and optional axial force–moment interaction. |
 
 Every element has an **ID** (text). Loads use IDs to choose which members they act on, and section sizing groups members by ID.
 
@@ -176,9 +177,19 @@ Each load has a **Case** name. Loads with the same name are solved together; com
 | Second-Order Analysis | P-Δ and P-δ through the geometric stiffness, iterated to convergence |
 | Buckling Analysis | load factors and shapes of elastic buckling for one load set |
 | Modal Analysis | natural frequencies and mode shapes (consistent or lumped mass) |
+| Pushover Analysis | nonlinear static analysis with plastic hinges: gravity first, then a lateral pattern pushed to a target displacement (see *Pushover* below) |
 | Nonlinear Analysis | large displacements of cables, trusses and frames (frames: large rotations, small strains); load steps or arc-length. Give a *Monitor* point and a *Direction* (for example `uz`) to get the load–displacement path at that node as two lists, *Factors* and *Displacements*. Shells and springs stay linear. |
 
 Analyses run in a background worker, so the interface stays responsive. The status in the top bar shows what is being solved, with a **Cancel** link.
+
+### Pushover
+
+1. Pass the frame elements that may yield through **Plastic Hinges**. The plastic moments default to Z·fy (Z is known for the parametric sections, AISC shapes, and Generic Sections where you give Zy and Zz); give *Mp y* and *Mp z* otherwise. *Hardening* is the stiffness of a hinge after yield (0 = elastic–perfectly plastic). *Interaction* reduces the plastic moment for the axial force: 1 for wide-flange shapes bent about the strong axis, 2 for solid rectangles.
+2. In **Pushover Analysis**, give the *Gravity* load set (applied first, optional), the *Pattern* (`uniform`, `triangular`, `mode`, or the name of a load case or combination), the *Direction* (`x`, `-x`, `y`, …), the *Control* point (usually at the roof) and the *Target* displacement. The mass patterns need mass: material density or Point Masses. With them the load factor is the base shear.
+3. Connect a **Result View** and move the **Step** slider in the results bar: plastic hinges are drawn as red dots numbered in the order they formed (grey once a hinge unloads). **Animate** grows the deformation from zero to the chosen step, with the hinges appearing as they form.
+4. **Capacity Curve** draws base shear against control displacement on the component, and gives the steps as a table (connect a Panel), as CSV text and as lists. The inspector's result tables have *Pushover steps* and *Plastic hinges*, with CSV export.
+
+The analysis stops at the target, at a mechanism, or when the tangent stiffness falls to *Min Stiffness* times the initial (0 by default; with *P-Delta* on, a negative value follows the falling branch). Members need nodes where hinges are expected: hinges form at element ends, so split beams with *Size*. This is nonlinear static analysis for teaching and early design, not an ASCE 41 evaluation; the theory manual (Section 8.2) lists what it leaves out.
 
 For second-order, buckling and nonlinear analyses, split each member into several elements (for example `Size` = one quarter of the member length; for large rotations, ten or more per member).
 
@@ -338,12 +349,12 @@ Nodal has an optional chat panel in which Claude, Anthropic's AI model, builds a
 
 Each check in the Verification panel shows its reference formula typeset next to the computed and reference values. Opening a benchmark as an example gives the same comparison as a table in a panel.
 
-The **Verification** tab of the ribbon lists the 33 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
+The **Verification** tab of the ribbon lists the 38 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
 
 Clicking a benchmark opens it as a project, in one of two ways, chosen with the switch at the left of the tab:
 
 - **One component**: a single *Verification Model* component that builds the model internally, wired to a Result View and the comparison table. Quick to open and always in step with the benchmark file.
-- **As components**: the same model written out with the ordinary components you would use yourself: panels of coordinates, Line or Construct Mesh, Custom Material, a section, Beam, Truss, Cable or Shell, supports, loads, Assemble Model and the analysis. A *Verification Check* component at the end compares the result of that graph with the reference values. You can change any number and see the check respond, or copy parts of the graph into your own project. All 33 benchmarks are rebuilt this way and solved in the automated tests, and they pass the same checks. The same suite runs in the automated tests; the full table is in `docs/verification-report.md`.
+- **As components**: the same model written out with the ordinary components you would use yourself: panels of coordinates, Line or Construct Mesh, Custom Material, a section, Beam, Truss, Cable or Shell, supports, loads, Assemble Model and the analysis. A *Verification Check* component at the end compares the result of that graph with the reference values. You can change any number and see the check respond, or copy parts of the graph into your own project. All 38 benchmarks are rebuilt this way and solved in the automated tests, and they pass the same checks. The same suite runs in the automated tests; the full table is in `docs/verification-report.md`.
 
 ## 11 Troubleshooting
 

@@ -20,7 +20,7 @@ const g4 = (x: number) => (Math.abs(x) >= 1000 ? x.toFixed(0) : Number(x.toPreci
 /** A section for analysis from a W shape: the tabulated properties, with the I outline for drawing. */
 export function wSection(s: WShape): fm.Section {
   const base = fm.secI(s.d * IN, s.bf * IN, s.tw * IN, s.tf * IN);
-  return { ...base, name: s.name, A: s.A * IN ** 2, Iy: s.Ix * IN ** 4, Iz: s.Iy * IN ** 4, J: s.J * IN ** 4, Asz: s.d * s.tw * IN ** 2, Asy: 5 / 3 * s.bf * s.tf * IN ** 2, aisc: s } as fm.Section;
+  return { ...base, name: s.name, A: s.A * IN ** 2, Iy: s.Ix * IN ** 4, Iz: s.Iy * IN ** 4, J: s.J * IN ** 4, Asz: s.d * s.tw * IN ** 2, Asy: 5 / 3 * s.bf * s.tf * IN ** 2, Zy: s.Zx * IN ** 3, Zz: s.Zy * IN ** 3, aisc: s } as fm.Section;
 }
 C('fe.sec.aisc', 'AISC Shape', 'AISC', 'Structure', 'A wide-flange (W) or rectangular HSS section from the AISC shapes table, by name: W12x26, the metric name W310x38.7, or HSS8x4x1/4. The tabulated area, moments of inertia and torsion constant are used.',
   [txt('Name', 'Shape name, for example W12x26, W310x39 or HSS8x4x1/4', 'W12x26', { nick: 'N' })],
@@ -29,7 +29,7 @@ C('fe.sec.aisc', 'AISC Shape', 'AISC', 'Structure', 'A wide-flange (W) or rectan
     const u = U(ctx), w = findW(String(name));
     if (w) return [wSection(w), `${w.name} (${metricName(w)})`, w.W * 4.4482216152605 / 0.3048 / u.lineLoad.f, w.Zx * IN ** 3 / (u.dim.f ** 3)];
     const h = findHss(String(name));
-    if (h) { const base = fm.secRectHollow(h.B * IN, h.Ht * IN, h.t * IN); return [{ ...base, name: h.name, A: h.A * IN ** 2, Iy: h.Ix * IN ** 4, Iz: h.Iy * IN ** 4, J: h.J * IN ** 4 }, h.name, h.W * 4.4482216152605 / 0.3048 / u.lineLoad.f, h.Zx * IN ** 3 / (u.dim.f ** 3)]; }
+    if (h) { const base = fm.secRectHollow(h.B * IN, h.Ht * IN, h.t * IN); return [{ ...base, name: h.name, A: h.A * IN ** 2, Iy: h.Ix * IN ** 4, Iz: h.Iy * IN ** 4, J: h.J * IN ** 4, Zy: h.Zx * IN ** 3, Zz: h.Zy * IN ** 3 }, h.name, h.W * 4.4482216152605 / 0.3048 / u.lineLoad.f, h.Zx * IN ** 3 / (u.dim.f ** 3)]; }
     throw new Error(`"${name}" is not in the table. Use a name such as W12x26, W310x38.7 or HSS8x4x1/4.`);
   }, { noPreview: true, example: 'AISC Shape "W18x50" -> Section input of Beam' });
 

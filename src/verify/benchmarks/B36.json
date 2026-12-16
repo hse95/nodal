@@ -1,0 +1,59 @@
+{
+  "id": "B36",
+  "number": 36,
+  "group": "Plastic hinges and pushover",
+  "title": "Portal frame: beam, sway and combined mechanisms",
+  "description": "Fixed-base portal frame (span 8 m, height 4 m, all members Mp = 355 kN m) with a horizontal load H at the left top corner and a vertical load V at midspan, increased together. Three load ratios make each of the three mechanisms govern.",
+  "source": "Simple plastic theory, method of combining mechanisms (Neal & Symonds, 'The rapid calculation of the plastic collapse load for a framed structure', Proc. ICE 1(2) (1952) 58-71; Neal 1977, ch. 3): beam λ = 8Mp/(VL), sway λ = 4Mp/(Hh), combined λ = 6Mp/(Hh + VL/2).",
+  "builder": "plasticPortal",
+  "params": {
+    "L": 8,
+    "h": 4,
+    "E": 210000000000.0,
+    "fy": 355000000.0,
+    "b": 0.1,
+    "d": 0.2,
+    "H": 50,
+    "V": 1000
+  },
+  "checks": [
+    {
+      "label": "V dominant (H = 0.05 V): beam mechanism",
+      "quantity": "collapse",
+      "tex": "\\lambda_c=8M_p/(VL)",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "8*fy*b*d^2/4/(V*L)"
+      }
+    },
+    {
+      "label": "H dominant (V = 0.1 H): sway mechanism",
+      "quantity": "collapse",
+      "tex": "\\lambda_c=4M_p/(Hh)",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "4*fy*b*d^2/4/(H*h)"
+      },
+      "params": {
+        "H": 1000,
+        "V": 100
+      }
+    },
+    {
+      "label": "H = V: combined mechanism",
+      "quantity": "collapse",
+      "tex": "\\lambda_c=\\frac{6M_p}{Hh+VL/2}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "6*fy*b*d^2/4/(H*h + V*L/2)"
+      },
+      "params": {
+        "H": 1000,
+        "V": 1000
+      }
+    }
+  ]
+}

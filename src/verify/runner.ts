@@ -4,6 +4,7 @@
  */
 import { BUILDERS, Params } from './builders';
 import './builders-06';
+import './builders-pushover';
 import { runAnalysis } from '../fe/analysis';
 import { evalExpr } from '../core/expr';
 import type { FEResult } from '../fe/system';

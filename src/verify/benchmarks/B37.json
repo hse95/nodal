@@ -1,0 +1,50 @@
+{
+  "id": "B37",
+  "number": 37,
+  "group": "Plastic hinges and pushover",
+  "title": "Two-storey frame: collapse load and capacity curve",
+  "description": "Fixed-base two-storey, one-bay frame (span 6 m, storeys 4 m, all members Mp = 355 kN m): H = 20 kN at both left joints and V = 40 kN at both beam midspans, increased together, pushed at the top left joint. The collapse mechanism combines the sway of both storeys with hinges at both beam midspans. The whole capacity curve is also compared with OpenSeesPy in the unit tests.",
+  "source": "Kinematic theorem of simple plastic theory (Neal 1977, ch. 3), evaluated exactly: the minimum plastic dissipation over all mechanisms of the 14 critical sections (every vertex of the 8-variable linear program), λc = 10Mp/(3Hh + VL) = 7.396. Cross-check of the capacity curve: OpenSeesPy 3.8 with elastic–perfectly plastic rotational springs (scripts/crosscheck/opensees_two_storey.py).",
+  "builder": "twoStorey",
+  "params": {
+    "L": 6,
+    "h": 4,
+    "E": 210000000000.0,
+    "fy": 355000000.0,
+    "b": 0.1,
+    "d": 0.2,
+    "H": 20000,
+    "V": 40000
+  },
+  "checks": [
+    {
+      "label": "Collapse load factor",
+      "quantity": "collapse",
+      "tex": "\\lambda_c=\\min_{\\text{mechanisms}}\\frac{\\sum M_p|\\theta_i|}{W}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "reference": "collapse"
+      }
+    },
+    {
+      "label": "Collapse load factor, hand formula for the governing mechanism",
+      "quantity": "collapse",
+      "tex": "\\lambda_c=\\frac{10M_p}{3Hh+VL}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "10*fy*b*d^2/4/(3*H*h + V*L)"
+      }
+    },
+    {
+      "label": "Stops at a mechanism",
+      "quantity": "mechanism",
+      "tolerance": 0,
+      "unit": "",
+      "expected": {
+        "value": 1
+      }
+    }
+  ]
+}

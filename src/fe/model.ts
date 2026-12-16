@@ -39,6 +39,8 @@ export interface Section {
   cz: number;     // extreme-fiber distance along z [m]
   /** Outline used to draw the section in 3D: polygon(s) in (y, z). */
   shape?: { outer: number[][]; inner?: number[][] };
+  /** Plastic section moduli for bending about local y and z [m3], where known (plastic hinges use Mp = Z fy). */
+  Zy?: number; Zz?: number;
 }
 export const sectionModuli = (s: Section): { Wy: number; Wz: number } => ({ Wy: s.cz > 0 ? s.Iy / s.cz : 0, Wz: s.cy > 0 ? s.Iz / s.cy : 0 });
 
@@ -59,11 +61,38 @@ export const MATERIAL_PRESETS: Record<string, Material> = {
 const rectPoly = (b: number, h: number) => [[-b / 2, -h / 2], [b / 2, -h / 2], [b / 2, h / 2], [-b / 2, h / 2]];
 const circlePoly = (d: number, n = 20) => Array.from({ length: n }, (_, i) => [d / 2 * Math.cos(2 * Math.PI * i / n), d / 2 * Math.sin(2 * Math.PI * i / n)]);
 
+/**
+ * Plastic section modulus of a polygonal outline (points [y, z]) for bending about local y (c = z) or z (c = y):
+ * the plastic neutral axis c0 halves the area (found by bisection), and Z = ∫|c − c0| dA.
+ */
+export function plasticModulus(outer: number[][], axis: 'y' | 'z', inner?: number[][]): number {
+  const k = axis === 'y' ? 1 : 0;
+  // Area and first moment (about c = c0) of the part of a polygon with c above (side +1) or below (side −1) c0.
+  const part = (poly: number[][], c0: number, side: number): [number, number] => {
+    const pts: number[][] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length], ina = side * (a[k] - c0) >= 0, inb = side * (b[k] - c0) >= 0;
+      if (ina) pts.push(a);
+      if (ina !== inb) { const t = (c0 - a[k]) / (b[k] - a[k]); pts.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]); }
+    }
+    let A = 0, S = 0;
+    for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length], cr = a[0] * b[1] - b[0] * a[1]; A += cr / 2; S += (a[k] + b[k] - 2 * c0) * cr / 6; }
+    return A < 0 ? [-A, -S] : [A, S];
+  };
+  const side = (c0: number, sd: number): [number, number] => { const o = part(outer, c0, sd), i = inner ? part(inner, c0, sd) : [0, 0]; return [o[0] - i[0], o[1] - i[1]]; };
+  const cs = [...outer, ...(inner ?? [])].map(p => p[k]);
+  let lo = Math.min(...cs), hi = Math.max(...cs);
+  const total = side(lo, 1)[0];
+  for (let it = 0; it < 200 && hi - lo > 1e-15 * (Math.abs(hi) + Math.abs(lo) + 1e-300); it++) { const mid = (lo + hi) / 2; if (side(mid, 1)[0] > total / 2) lo = mid; else hi = mid; }
+  const c0 = (lo + hi) / 2;
+  return Math.abs(side(c0, 1)[1]) + Math.abs(side(c0, -1)[1]);
+}
+
 export function secRect(b: number, h: number): Section {
   const a = Math.max(b, h), c = Math.min(b, h);
   // Torsion constant of a solid rectangle (Roark's formulas, a = long side, c = short side).
   const J = a * c ** 3 * (1 / 3 - 0.21 * (c / a) * (1 - c ** 4 / (12 * a ** 4)));
-  return { k: 'section', name: `Rect ${fmt(b)}x${fmt(h)}`, A: b * h, Iy: b * h ** 3 / 12, Iz: h * b ** 3 / 12, J, Asy: 5 / 6 * b * h, Asz: 5 / 6 * b * h, cy: b / 2, cz: h / 2, shape: { outer: rectPoly(b, h) } };
+  return { k: 'section', name: `Rect ${fmt(b)}x${fmt(h)}`, A: b * h, Iy: b * h ** 3 / 12, Iz: h * b ** 3 / 12, J, Asy: 5 / 6 * b * h, Asz: 5 / 6 * b * h, cy: b / 2, cz: h / 2, shape: { outer: rectPoly(b, h) }, Zy: b * h * h / 4, Zz: h * b * b / 4 };
 }
 export function secRectHollow(b: number, h: number, t: number): Section {
   if (2 * t >= Math.min(b, h)) throw new Error('Wall thickness is too large for the hollow section');
@@ -72,16 +101,17 @@ export function secRectHollow(b: number, h: number, t: number): Section {
     k: 'section', name: `RHS ${fmt(b)}x${fmt(h)}x${fmt(t)}`, A: b * h - bi * hi, Iy: (b * h ** 3 - bi * hi ** 3) / 12, Iz: (h * b ** 3 - hi * bi ** 3) / 12,
     J: 4 * Am * Am * t / pm,                 // Bredt's formula for a closed thin-walled cell
     Asy: 2 * b * t, Asz: 2 * h * t, cy: b / 2, cz: h / 2, shape: { outer: rectPoly(b, h), inner: rectPoly(bi, hi) },
+    Zy: (b * h * h - bi * hi * hi) / 4, Zz: (h * b * b - hi * bi * bi) / 4,
   };
 }
 export function secCircle(d: number): Section {
   const A = Math.PI * d * d / 4, I = Math.PI * d ** 4 / 64;
-  return { k: 'section', name: `Round ${fmt(d)}`, A, Iy: I, Iz: I, J: 2 * I, Asy: 0.9 * A, Asz: 0.9 * A, cy: d / 2, cz: d / 2, shape: { outer: circlePoly(d) } };
+  return { k: 'section', name: `Round ${fmt(d)}`, A, Iy: I, Iz: I, J: 2 * I, Asy: 0.9 * A, Asz: 0.9 * A, cy: d / 2, cz: d / 2, shape: { outer: circlePoly(d) }, Zy: d ** 3 / 6, Zz: d ** 3 / 6 };
 }
 export function secTube(d: number, t: number): Section {
   if (2 * t >= d) throw new Error('Wall thickness is too large for the tube');
   const di = d - 2 * t, A = Math.PI * (d * d - di * di) / 4, I = Math.PI * (d ** 4 - di ** 4) / 64;
-  return { k: 'section', name: `CHS ${fmt(d)}x${fmt(t)}`, A, Iy: I, Iz: I, J: 2 * I, Asy: 0.5 * A, Asz: 0.5 * A, cy: d / 2, cz: d / 2, shape: { outer: circlePoly(d), inner: circlePoly(di) } };
+  return { k: 'section', name: `CHS ${fmt(d)}x${fmt(t)}`, A, Iy: I, Iz: I, J: 2 * I, Asy: 0.5 * A, Asz: 0.5 * A, cy: d / 2, cz: d / 2, shape: { outer: circlePoly(d), inner: circlePoly(di) }, Zy: (d ** 3 - di ** 3) / 6, Zz: (d ** 3 - di ** 3) / 6 };
 }
 export function secI(h: number, b: number, tw: number, tf: number): Section {
   if (2 * tf >= h || tw >= b) throw new Error('Flange/web thickness is too large for the I-section');
@@ -92,6 +122,7 @@ export function secI(h: number, b: number, tw: number, tf: number): Section {
     Iy: (b * h ** 3 - (b - tw) * hw ** 3) / 12, Iz: (2 * tf * b ** 3 + hw * tw ** 3) / 12,
     J: (2 * b * tf ** 3 + (h - tf) * tw ** 3) / 3,          // open thin-walled approximation
     Asy: 5 / 6 * 2 * b * tf, Asz: h * tw, cy: b / 2, cz: h / 2, shape: { outer: o },
+    Zy: b * tf * (h - tf) + tw * hw * hw / 4, Zz: tf * b * b / 2 + hw * tw * tw / 4,
   };
 }
 /** Channel with the web on the -y side. Properties are about centroidal axes; the shear-center offset is ignored. */
@@ -100,7 +131,7 @@ export function secChannel(h: number, b: number, tw: number, tf: number): Sectio
   const ey = (2 * tf * b * b / 2 + hw * tw * tw / 2) / A;             // centroid from the back of the web
   const Iz = 2 * (tf * b ** 3 / 12 + tf * b * (b / 2 - ey) ** 2) + hw * tw ** 3 / 12 + hw * tw * (ey - tw / 2) ** 2;
   const y0 = -ey, o = [[y0, -h / 2], [y0 + b, -h / 2], [y0 + b, -h / 2 + tf], [y0 + tw, -h / 2 + tf], [y0 + tw, h / 2 - tf], [y0 + b, h / 2 - tf], [y0 + b, h / 2], [y0, h / 2]];
-  return { k: 'section', name: `C ${fmt(h)}x${fmt(b)}x${fmt(tw)}x${fmt(tf)}`, A, Iy: (b * h ** 3 - (b - tw) * hw ** 3) / 12, Iz, J: (2 * b * tf ** 3 + (h - tf) * tw ** 3) / 3, Asy: 5 / 6 * 2 * b * tf, Asz: h * tw, cy: Math.max(ey, b - ey), cz: h / 2, shape: { outer: o } };
+  return { k: 'section', name: `C ${fmt(h)}x${fmt(b)}x${fmt(tw)}x${fmt(tf)}`, A, Iy: (b * h ** 3 - (b - tw) * hw ** 3) / 12, Iz, J: (2 * b * tf ** 3 + (h - tf) * tw ** 3) / 3, Asy: 5 / 6 * 2 * b * tf, Asz: h * tw, cy: Math.max(ey, b - ey), cz: h / 2, shape: { outer: o }, Zy: plasticModulus(o, 'y'), Zz: plasticModulus(o, 'z') };
 }
 /**
  * Angle with legs h (along z) and b (along y). Properties are about the
@@ -113,7 +144,7 @@ export function secAngle(h: number, b: number, t: number): Section {
   const Iy = b * t ** 3 / 12 + b * t * (ez - t / 2) ** 2 + t * (h - t) ** 3 / 12 + t * (h - t) * (t + (h - t) / 2 - ez) ** 2;
   const Iz = h * t ** 3 / 12 + h * t * (ey - t / 2) ** 2 + t * (b - t) ** 3 / 12 + t * (b - t) * (t + (b - t) / 2 - ey) ** 2;
   const o = [[-ey, -ez], [b - ey, -ez], [b - ey, t - ez], [t - ey, t - ez], [t - ey, h - ez], [-ey, h - ez]];
-  return { k: 'section', name: `L ${fmt(h)}x${fmt(b)}x${fmt(t)}`, A, Iy, Iz, J: (h + b - t) * t ** 3 / 3, Asy: 5 / 6 * b * t, Asz: 5 / 6 * h * t, cy: Math.max(ey, b - ey), cz: Math.max(ez, h - ez), shape: { outer: o } };
+  return { k: 'section', name: `L ${fmt(h)}x${fmt(b)}x${fmt(t)}`, A, Iy, Iz, J: (h + b - t) * t ** 3 / 3, Asy: 5 / 6 * b * t, Asz: 5 / 6 * h * t, cy: Math.max(ey, b - ey), cz: Math.max(ez, h - ez), shape: { outer: o }, Zy: plasticModulus(o, 'y'), Zz: plasticModulus(o, 'z') };
 }
 export function secGeneric(name: string, A: number, Iy: number, Iz: number, J: number, Asy = 0, Asz = 0, cy = 0, cz = 0): Section {
   // With no fiber distances given, estimate them from an equivalent solid rectangle so stresses can still be reported.
@@ -133,8 +164,16 @@ export interface BeamPart {
   pre: number;                    // pretension for cables [N]
   l0: number;                     // unstressed length as a multiple of the drawn length (1 = as drawn; >1 = slack cable)
   ci: number; cn: number;         // position in a subdivided member: element ci of cn
+  /** Plastic hinge properties for pushover analysis (from the Plastic Hinges component). */
+  hinge?: HingeProps;
   summary: string;
 }
+/**
+ * Plastic hinge properties of a frame element: plastic moments about local y and z (0 = Z·fy of the section),
+ * the rotational stiffness of the hinge after yield (0 = elastic–perfectly plastic), and the axial force–moment
+ * interaction: 0 none, 1 wide-flange strong axis (Mpc = 1.18 Mp (1 − P/Py) ≤ Mp), 2 solid rectangle (Mpc = Mp (1 − (P/Py)²)).
+ */
+export interface HingeProps { my: number; mz: number; kh: number; pm: number }
 export interface ShellPart { k: 'element'; kind: 'shell'; id: string; pts: V3[]; mat: Material; t: number; summary: string }
 /** Two-node spring: translational and rotational stiffness on all six DOFs, in global axes or in its own axes (x from a to b). */
 export interface SpringPart { k: 'element'; kind: 'spring'; id: string; a: V3; b: V3; stiff: number[]; local: boolean; summary: string }
@@ -161,6 +200,7 @@ export interface FEBeam {
   ref: number[] | null; angle: number; rel: boolean[]; off: [number[], number[]] | null; pre: number; l0: number;
   /** Index of the geometry-level part this element came from (several elements share one when a member is subdivided). */
   part: number;
+  hinge?: HingeProps;
 }
 export interface FEShell { id: string; n: number[]; mat: number; t: number; part: number }
 /** Two-node spring; `axes` holds the spring axes as rows (identity for global axes). */
@@ -235,7 +275,7 @@ export function buildModel(elements: ElementPart[], supports: SupportPart[], loa
     }
     if (e.kind === 'beam') {
       const off = e.offA || e.offB ? [toArr(e.offA ?? v()), toArr(e.offB ?? v())] as [number[], number[]] : null;
-      beams.push({ id: e.id, n: [merger.find(e.a, true), merger.find(e.b, true)], type: e.type, mat: indexOf(materials, e.mat), sec: indexOf(sections, e.sec), shear: e.shear, ref: e.ref ? toArr(e.ref) : null, angle: e.angle, rel: [...e.rel], off, pre: e.pre, l0: e.l0 || 1, part });
+      beams.push({ id: e.id, n: [merger.find(e.a, true), merger.find(e.b, true)], type: e.type, mat: indexOf(materials, e.mat), sec: indexOf(sections, e.sec), shear: e.shear, ref: e.ref ? toArr(e.ref) : null, angle: e.angle, rel: [...e.rel], off, pre: e.pre, l0: e.l0 || 1, part, ...(e.hinge ? { hinge: { ...e.hinge } } : {}) });
     } else {
       shells.push({ id: e.id, n: e.pts.map(p => merger.find(p, true)), mat: indexOf(materials, e.mat), t: e.t, part });
     }

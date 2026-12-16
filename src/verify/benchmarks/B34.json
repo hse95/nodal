@@ -1,0 +1,49 @@
+{
+  "id": "B34",
+  "number": 34,
+  "group": "Plastic hinges and pushover",
+  "title": "Fixed–fixed beam under uniform load: plastic collapse",
+  "description": "Steel beam (L = 6 m, solid 100 × 200 mm, fy = 355 MPa, Mp = Z·fy = 355 kN m) fixed at both ends, 8 elements with elastic–perfectly plastic hinges at every element end, pushed downwards at midspan under a uniform load pattern. Hinges form first at both supports, then at midspan, where the beam becomes a mechanism.",
+  "source": "Simple plastic theory: first yield at the supports at w = 12Mp/L², collapse at w = 16Mp/L² (e.g. Neal, The Plastic Methods of Structural Analysis, 3rd ed., Chapman & Hall 1977, ch. 2; Horne, Plastic Theory of Structures, 1979).",
+  "builder": "plasticBeam",
+  "params": {
+    "case": 1,
+    "L": 6,
+    "E": 210000000000.0,
+    "fy": 355000000.0,
+    "b": 0.1,
+    "d": 0.2,
+    "n": 8
+  },
+  "checks": [
+    {
+      "label": "Load at the first hinges (supports)",
+      "quantity": "firstHinge",
+      "tex": "w_1=12M_p/L^2",
+      "tolerance": 1e-09,
+      "unit": "N/m",
+      "expected": {
+        "formula": "12*fy*b*d^2/4/L^2"
+      }
+    },
+    {
+      "label": "Collapse load",
+      "quantity": "collapse",
+      "tex": "w_c=16M_p/L^2",
+      "tolerance": 1e-09,
+      "unit": "N/m",
+      "expected": {
+        "formula": "16*fy*b*d^2/4/L^2"
+      }
+    },
+    {
+      "label": "Stops at a mechanism",
+      "quantity": "mechanism",
+      "tolerance": 0,
+      "unit": "",
+      "expected": {
+        "value": 1
+      }
+    }
+  ]
+}

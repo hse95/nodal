@@ -1,0 +1,53 @@
+{
+  "id": "B35",
+  "number": 35,
+  "group": "Plastic hinges and pushover",
+  "title": "Propped cantilever under uniform load: plastic collapse",
+  "description": "The beam of B34, fixed at one end and simply supported at the other. With a node at the sagging hinge of the collapse mechanism, (√2 − 1)L from the prop, the collapse load is exact; with 20 equal elements the hinge has to form at the nearest node and the collapse load is slightly higher (an upper bound).",
+  "source": "Simple plastic theory: first yield at the fixed end at w = 8Mp/L²; collapse at w = 2(1+√2)² Mp/L² = (6 + 4√2) Mp/L² ≈ 11.657 Mp/L² with the sagging hinge at (√2 − 1)L from the prop (Neal 1977, ch. 2; Horne 1979).",
+  "builder": "plasticBeam",
+  "params": {
+    "case": 2,
+    "L": 6,
+    "E": 210000000000.0,
+    "fy": 355000000.0,
+    "b": 0.1,
+    "d": 0.2
+  },
+  "checks": [
+    {
+      "label": "Load at the first hinge (fixed end)",
+      "quantity": "firstHinge",
+      "tex": "w_1=8M_p/L^2",
+      "tolerance": 1e-09,
+      "unit": "N/m",
+      "expected": {
+        "formula": "8*fy*b*d^2/4/L^2"
+      }
+    },
+    {
+      "label": "Collapse load, node at the hinge",
+      "quantity": "collapse",
+      "tex": "w_c=(6+4\\sqrt2)\\,M_p/L^2",
+      "tolerance": 1e-09,
+      "unit": "N/m",
+      "expected": {
+        "formula": "(6 + 4*sqrt(2))*fy*b*d^2/4/L^2"
+      }
+    },
+    {
+      "label": "Collapse load, 20 equal elements (upper bound)",
+      "quantity": "collapse",
+      "tex": "w_c\\ge(6+4\\sqrt2)\\,M_p/L^2",
+      "tolerance": 0.002,
+      "unit": "N/m",
+      "expected": {
+        "formula": "(6 + 4*sqrt(2))*fy*b*d^2/4/L^2"
+      },
+      "params": {
+        "uniform": 1,
+        "n": 20
+      }
+    }
+  ]
+}

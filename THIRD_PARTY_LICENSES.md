@@ -46,6 +46,12 @@ rhino3dm is the MIT-licensed JavaScript/WebAssembly build of the openNURBS toolk
 
 ## Algorithms re-implemented from the literature
 
-No third-party source code was copied. The following were written for Nodal from the cited publications: sparse LDLᵀ factorization after T. A. Davis (2005); NURBS algorithms after Piegl & Tiller (1997); the MITC4, DKT and incompatible-mode elements after their original papers. Full references are in `docs/theory-manual.md`.
+No third-party source code was copied. The following were written for Nodal from the cited publications: sparse LDLᵀ factorization after T. A. Davis (2005); NURBS algorithms after Piegl & Tiller (1997); the MITC4, DKT and incompatible-mode elements after their original papers. Full references are in `docs/theory-manual.md`; the co-rotational beam after Crisfield (1990) and Battini & Pacoste (2002); the event-to-event plastic hinge analysis after Jennings & Majid (1965).
 
-Nodal does not contain code, documentation, icons or branding from Grasshopper, Rhino, Karamba3D, Kangaroo or any other proprietary product. Component names and descriptions are Nodal's own.
+Nodal does not contain code, documentation, icons or branding from Grasshopper, Rhino, Karamba3D, Kangaroo, SAP2000, ETABS, OpenSees or any other product. Component names and descriptions are Nodal's own.
+
+## Optional cross-check tool, not part of Nodal
+
+| Tool | Licence | Used by |
+|---|---|---|
+| OpenSeesPy 3.8 | Free for research, education and internal use; commercial redistribution of software that imports it needs a licence from its authors (see its LICENSE.md) | `scripts/crosscheck/opensees_two_storey.py` only, run by hand to produce `tests/fixtures/opensees-two-storey.json`. It is not a dependency of Nodal, not installed by `npm`, not used by the app, the build or CI, and not shipped. The fixture holds only the computed numbers. |

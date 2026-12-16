@@ -42,9 +42,10 @@ export interface CaseResult {
   iterations: number;
 }
 export interface ModeResult { value: number; shape: Float64Array; label: string }
+import type { PushoverInfo } from './pushover';
 export interface FEResult {
   k: 'result';
-  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear';
+  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover';
   model: FEModel;
   cases: CaseResult[];
   modes: ModeResult[];
@@ -53,8 +54,10 @@ export interface FEResult {
   messages: string[];
   /** Informational remarks (not warnings). */
   notes: string[];
-  /** Load-displacement history for nonlinear runs: [load factor, displacement norm]. */
+  /** Load-displacement history for nonlinear runs: [load factor, displacement norm]; for pushover: [load factor, base shear, control displacement]. */
   path?: number[][];
+  /** Pushover results: capacity curve, hinges and why the analysis stopped. */
+  pushover?: PushoverInfo;
   summary: string;
 }
 export class ModelError extends Error {}

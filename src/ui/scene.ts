@@ -115,6 +115,10 @@ export class SceneBuilder {
   legend: Legend | null = null;
   morphs: Morph[] = [];
   animated = false;
+  /** Pushover results animate from the undeformed state to the chosen step (0 → 1) instead of oscillating. */
+  ramp = false;
+  /** Hinge markers of a pushover step, shown during the ramp once the deformation passes the step where each formed. */
+  private hingeObjs: { obj: THREE.Object3D; at: number }[] = [];
   /** Objects that can be clicked, with the element index per primitive. */
   pickables: THREE.Object3D[] = [];
   info: string[] = [];
@@ -298,6 +302,26 @@ export class SceneBuilder {
       if (o.loads !== false) this.loads(m, o.caseIndex, size, o.values !== false);
       if (o.localAxes) this.localAxes(m, size);
     });
+  }
+  /**
+   * Plastic hinges of a pushover step: a dot near the element end on the deflected shape, red while yielding and
+   * grey once unloaded, numbered in the order of formation (hinges that formed together share a number).
+   */
+  private hingeMarks(m: FEModel, r: FEResult, step: number, cr: CaseResult, scale: number): void {
+    const info = r.pushover!, f = 1 / this.u.len.f, s0 = info.steps[Math.max(0, info.gravitySteps - 1)], sk = info.steps[step];
+    const span = sk && s0 ? sk.disp - s0.disp : 0;
+    const shown = info.hinges.filter(h => h.formed >= 0 && h.formed <= step);
+    for (const h of shown) {
+      const b = m.beams[h.e], [a, c] = beamEnds(m, b), end = h.end ? c : a, other = h.end ? a : c, n = b.n[h.end];
+      const d = sub(other, end), Lb = len(d), off = Math.min(0.18 * Lb, 0.025 * this.size * this.u.len.f);
+      const p = add(add(end, mul(d, off / Math.max(Lb, 1e-300))), mul(v(cr.u[6 * n], cr.u[6 * n + 1], cr.u[6 * n + 2]), scale));
+      const unloaded = h.unloaded >= 0 && h.unloaded <= step, pos = mul(p, f);
+      const obj = this.points([pos], unloaded ? 0x9aa4b1 : C.neg, 12);
+      const sf = info.steps[h.formed];
+      this.hingeObjs.push({ obj, at: span > 0 && sf ? (sf.disp - s0.disp) / span : 0 });
+      this.label(pos, String(h.order), 'hinge', undefined, 3, v(0, 0, 1));
+    }
+    if (sk) this.info.push(`${info.gravitySteps > 1 && step < info.gravitySteps ? 'Gravity stage' : `Step ${step} of ${r.cases.length - 1}`} · base shear ${fmtNum(sk.baseShear / this.u.force.f, 4)} ${this.u.force.label} · control displacement ${fmtNum(sk.disp / this.u.dim.f, 4)} ${this.u.dim.label} · ${shown.length} hinge${shown.length === 1 ? '' : 's'}${step === r.cases.length - 1 ? ` · ${info.stop}` : ''}`);
   }
   /** Two-node springs as zigzag lines and point masses as large dots, at their undeformed positions. */
   private springsAndMasses(m: FEModel): void {
@@ -515,6 +539,7 @@ export class SceneBuilder {
     const scale = !o.deformed ? 0 : o.scale > 0 ? o.scale : nl ? 1 : umax > 0 ? (0.05 * size * this.u.len.f) / umax : 0;
     this.info.push((mode ? mode.label : cr ? `Case ${cr.name}` : '') + (scale > 0 ? ` · deformation ${nl && scale === 1 ? 'at true scale' : `×${fmtNum(scale, 3)}`}${mode ? '' : `, largest ${fmtNum(umax / this.u.dim.f, 4)} ${this.u.dim.label}`}` : ''));
     this.animated = !!o.animate && scale > 0;
+    this.ramp = r.kind === 'pushover';
     const diagram = !!cr && o.diagram !== 'none' && DIAGRAM_INDEX[o.diagram] !== undefined;
     // The structure itself is drawn as it was built (bold lines, or solid sections); the deflected shape is a
     // dashed line on top of it. Shells are the exception: their deflected surface carries the contour colors.
@@ -562,6 +587,7 @@ export class SceneBuilder {
       }
       if (util) this.legend = { title: 'Utilization (stress-based, simplified)', min: 0, max: 1, unit: '' };
     }
+    if (r.pushover && cr) this.hingeMarks(m, r, Math.min(Math.max(0, o.caseIndex), r.cases.length - 1), cr, scale);
     // Shells: deformed mesh, optionally colored by a result quantity.
     if (m.shells.length) {
       const base = new Float32Array(3 * nn), delta = new Float32Array(3 * nn);
@@ -743,7 +769,7 @@ export class SceneBuilder {
     }
   }
   /** Move animated geometry: factor in [-1, 1]. */
-  setFactor(fac: number): void { for (const mo of this.morphs) { const a = mo.array; for (let i = 0; i < a.length; i++) a[i] = mo.base[i] + fac * mo.delta[i]; mo.touch(); } }
+  setFactor(fac: number): void { for (const h of this.hingeObjs) h.obj.visible = fac >= h.at - 1e-9; for (const mo of this.morphs) { const a = mo.array; for (let i = 0; i < a.length; i++) a[i] = mo.base[i] + fac * mo.delta[i]; mo.touch(); } }
   bounds(): THREE.Box3 { return this.box.clone(); }
   dispose(): void { this.group.traverse(o => { const any = o as any; any.geometry?.dispose?.(); if (Array.isArray(any.material)) any.material.forEach((x: any) => x.dispose()); else any.material?.dispose?.(); }); }
 }

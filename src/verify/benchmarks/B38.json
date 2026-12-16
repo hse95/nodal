@@ -1,0 +1,58 @@
+{
+  "id": "B38",
+  "number": 38,
+  "group": "Plastic hinges and pushover",
+  "title": "Hinge laws: hardening and axial force interaction",
+  "description": "Cantilevers of length 3 m (solid 100 × 200 mm, fy = 355 MPa). Case 1: horizontal, tip load downwards, bilinear hinge at the support with hardening Kh = 0.15 EI/L (5 % of the cantilever's tip-load rotational stiffness 3EI/L), pushed to three times the tip deflection at first yield. Cases 2 and 3: a vertical column carrying N = 0.4 Py from the gravity stage, then pushed sideways at the top until the base hinge forms, with the wide-flange and the rectangle interaction.",
+  "source": "Closed forms. Hardening: δ = λL³/3EI + (λL − Mp)L/Kh. Interaction: Mpc = 1.18 Mp (1 − P/Py) ≤ Mp for wide-flange shapes bent about the strong axis (ASCE–WRC, Plastic Design in Steel, ASCE Manual 41, 2nd ed., 1971; also the AISC plastic design rules of 1969–1989); Mpc = Mp (1 − (P/Py)²) for a solid rectangle (Neal 1977, ch. 6).",
+  "builder": "hingeLaws",
+  "params": {
+    "case": 1,
+    "L": 3,
+    "E": 210000000000.0,
+    "fy": 355000000.0,
+    "b": 0.1,
+    "d": 0.2,
+    "kh": 700000.0000000003,
+    "target": 0.22821428571428568,
+    "ratio": 0.4
+  },
+  "checks": [
+    {
+      "label": "Hardening hinge: tip load at the target displacement",
+      "quantity": "atTarget",
+      "tex": "\\lambda=\\frac{\\delta+M_pL/K_h}{L^3/3EI+L^2/K_h}",
+      "tolerance": 1e-06,
+      "unit": "N",
+      "expected": {
+        "formula": "(target + fy*b*d^2/4*L/kh)/(L^3/(3*E*b*d^3/12) + L^2/kh)"
+      }
+    },
+    {
+      "label": "Wide-flange interaction, P = 0.4 Py: collapse load",
+      "quantity": "collapse",
+      "tex": "H_c=1.18M_p(1-P/P_y)/L",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "1.18*fy*b*d^2/4*(1 - ratio)/L"
+      },
+      "params": {
+        "case": 2
+      }
+    },
+    {
+      "label": "Rectangle interaction, P = 0.4 Py: collapse load",
+      "quantity": "collapse",
+      "tex": "H_c=M_p(1-(P/P_y)^2)/L",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "fy*b*d^2/4*(1 - ratio^2)/L"
+      },
+      "params": {
+        "case": 3
+      }
+    }
+  ]
+}

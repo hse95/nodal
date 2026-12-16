@@ -14,7 +14,7 @@ Baseline before 0.6.0 (2026-12-16, this build machine, 2 cores): type check clea
 | 2 Visit counter | Done: `src/ui/visits.ts`; 3 unit tests, 3 browser tests (the build served under the live address; GoatCounter answered locally). To confirm after deploy: a visit appears at https://hse95-nodal.goatcounter.com |
 | 3 Solver kernel | Done: `src/fe/supernodal.ts`, `src/fe/kernel/kernel.c` (+ `wasm.ts`), `src/fe/ordering.ts`, `src/fe/factor.ts`; Solver menu; 506 unit tests (benchmarks and cross-check on three kernels), browser test of the kernel choice. Memory limit: measured with `.github/workflows/memory.yml` (see below) |
 | 4 Co-rotational frames, springs, masses | Done: `src/fe/corot.ts`, `solveNonlinear` rewritten for frames (`src/fe/analysis.ts`), springs and masses in `src/fe/model.ts` and `src/fe/system.ts`, components Spring and Point Mass, Monitor input on Nonlinear Analysis; benchmarks B29–B33 (`src/verify/builders-06.ts`); `tests/corot.test.ts` (8 tests); 539 unit tests and 38 browser tests pass |
-| 5 Pushover | Not started |
+| 5 Pushover | Done: `src/fe/pushover.ts`, components Plastic Hinges, Pushover Analysis, Capacity Curve (chart widget), hinges and step slider in the Result View, result tables; plastic moduli on sections; benchmarks B34–B38 (`src/verify/builders-pushover.ts`); `tests/pushover.test.ts` (8 tests, including the OpenSeesPy comparison); browser test `e2e/pushover.spec.ts`; example `pushover-frame` |
 | 6 Response spectrum, time history | Not started |
 | 7 Docs and release | Not started |
 
@@ -46,7 +46,20 @@ The TypeScript supernodal kernel (the fallback) with the new ordering: plate 5.2
 | B33 point masses | tip mass on a massless cantilever: f | √(3EI/mL³)/2π = 3.0752 Hz | 3.0752 Hz | 3e-13 % | 1e-7 % |
 | | disc on a shaft: f | √(GJ/(L·Jm))/2π = 19.0714 Hz | 19.0714 Hz | 0 | 1e-7 % |
 
-Bundle: the main chunk is 1,343 kB (420 kB gzipped) against 1,301 kB (404 kB) for 0.5.1, for phases 1 to 4 together; the kernel bytes (13 kB) load after the page. The solver is in the main chunk because the Verification panel and the benchmark components run it on the main thread; moving it behind a dynamic import is a possible later saving.
+### New benchmarks (phase 5)
+
+| Benchmark | Check | Reference | Computed | Error | Tolerance |
+|---|---|---|---|---|---|
+| B34 fixed–fixed beam, UDL | first hinges, collapse | 12Mp/L² = 118,333 N/m; 16Mp/L² = 157,778 N/m | same | 3e-13; 1e-13 (relative) | 1e-9 |
+| B35 propped cantilever, UDL | first hinge; collapse (node at the hinge) | 8Mp/L² = 78,889 N/m; (6+4√2)Mp/L² = 114,950 N/m | same | 2e-12; 3e-12 | 1e-9 |
+| | collapse, 20 equal elements | 114,950 N/m | 115,046 N/m | 0.084 % (upper bound) | 0.2 % |
+| B36 portal frame | beam, sway, combined mechanisms | 8Mp/(VL) = 355; 4Mp/(Hh) = 355; 6Mp/(Hh+VL/2) = 266.25 | same | 1e-12 to 4e-12 | 1e-9 |
+| B37 two-storey frame | collapse load factor | 7.395833 (kinematic theorem, exact) | 7.395833 | 2e-10 | 1e-9 |
+| | whole capacity curve | OpenSeesPy 3.8 | at every hinge event | ≤ 0.04 % | 0.2 % (unit test) |
+| B38 hinge laws | hardening: load at target | 129,603.17 N | 129,603.17 N | 1e-10 | 1e-6 |
+| | interaction, P = 0.4 Py: wide flange, rectangle | 83,780 N; 99,400 N | same | 3e-14; 1e-14 | 1e-9 |
+
+Bundle: the main chunk is 1,386 kB (433 kB gzipped) after phase 5, 1,343 kB (420 kB) after phase 4, against 1,301 kB (404 kB) for 0.5.1; the kernel bytes (13 kB) load after the page. The solver is in the main chunk because the Verification panel and the benchmark components run it on the main thread; moving it behind a dynamic import is a possible later saving.
 
 ## State of 0.5.x
 

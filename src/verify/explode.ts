@@ -51,7 +51,7 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
   // ---- materials and sections, one component each
   const mats = new Map<Material, string>(), secs = new Map<Section, string>(), geometryKeys: string[] = [], propertyKeys: string[] = [], elementKeys: string[] = [];
   const matKey = (m: Material) => { let k = mats.get(m); if (!k) { k = place('fe.material.custom', 2, { consts: { Name: m.name, E: m.E / u.stress.f, Nu: m.nu, G: m.G / u.stress.f, Density: m.rho / u.density.f, Strength: m.fy / u.stress.f, Alpha: m.alpha / u.alpha.f } }); mats.set(m, k); propertyKeys.push(k); } return k; };
-  const secKey = (s: Section) => { let k = secs.get(s); if (!k) { k = place('fe.sec.generic', 2, { label: `Section: ${s.name}`, consts: { Name: s.name, A: s.A / u.area.f, Iy: s.Iy / u.inertia.f, Iz: s.Iz / u.inertia.f, J: s.J / u.inertia.f, Asy: s.Asy / u.area.f, Asz: s.Asz / u.area.f } }); secs.set(s, k); propertyKeys.push(k); } return k; };
+  const secKey = (s: Section) => { let k = secs.get(s); if (!k) { k = place('fe.sec.generic', 2, { label: `Section: ${s.name}`, consts: { Name: s.name, A: s.A / u.area.f, Iy: s.Iy / u.inertia.f, Iz: s.Iz / u.inertia.f, J: s.J / u.inertia.f, Asy: s.Asy / u.area.f, Asz: s.Asz / u.area.f, ...(s.Zy ? { Zy: s.Zy / u.modulus.f } : {}), ...(s.Zz ? { Zz: s.Zz / u.modulus.f } : {}) } }); secs.set(s, k); propertyKeys.push(k); } return k; };
 
   // ---- line elements: one component per set of equal properties
   const beams = parts.els.filter((e): e is BeamPart => e.kind === 'beam'), shells = parts.els.filter((e): e is ShellPart => e.kind === 'shell');
@@ -59,7 +59,7 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
   // original order keeps the node and element numbering of the benchmark, which some of its checks rely on.
   const matIds = new Map<object, number>(), idOf = (o: object) => { if (!matIds.has(o)) matIds.set(o, matIds.size); return matIds.get(o)!; };
   const runs = <T,>(list: T[], keyOf: (x: T) => string): T[][] => { const out: T[][] = []; let last = ''; for (const x of list) { const k = keyOf(x); if (out.length && k === last) out[out.length - 1].push(x); else out.push([x]); last = k; } return out; };
-  const beamGroups = runs(beams, b => JSON.stringify([b.type, idOf(b.mat), idOf(b.sec), b.shear, b.angle, b.ref, b.rel, b.offA, b.offB, b.pre, b.l0, b.id]));
+  const beamGroups = runs(beams, b => JSON.stringify([b.type, idOf(b.mat), idOf(b.sec), b.shear, b.angle, b.ref, b.rel, b.offA, b.offB, b.pre, b.l0, b.id, b.hinge ?? null]));
   beamGroups.forEach((list, gi) => {
     const b = list[0], many = beamGroups.length > 1, tag = many ? ` ${gi + 1}` : '';
     level(0, 1, 3);
@@ -74,6 +74,7 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
     // Each line is one element, so a release or an offset on the element is one at the member start or end.
     if (b.rel.some(Boolean)) { const r = place('fe.release', 4, { consts: { Start: b.rel.slice(0, 6).map((on, i) => (on ? DOF[i] : '')).filter(Boolean).join(' '), End: b.rel.slice(6).map((on, i) => (on ? DOF[i] : '')).filter(Boolean).join(' ') } }); g.w(el, r, 'Elements'); elementKeys.push(r); el = r; }
     if (b.offA || b.offB) { const o = place('fe.offset', 4, { consts: { Start: b.offA ?? { x: 0, y: 0, z: 0 }, End: b.offB ?? { x: 0, y: 0, z: 0 } } }); g.w(el, o, 'Elements'); elementKeys.push(o); el = o; }
+    if (b.hinge) { const hk = place('fe.hinge', 4, { consts: { 'Mp y': b.hinge.my / u.moment.f, 'Mp z': b.hinge.mz / u.moment.f, Hardening: b.hinge.kh / u.rotSpring.f, Interaction: b.hinge.pm } }); g.w(el, hk, 'Elements'); elementKeys.push(hk); el = hk; }
     ends.push(el);
   });
 
@@ -173,6 +174,7 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
     : o.kind === 'second-order' ? place('fe.second', 8, { consts: { 'Load Set': set } })
     : o.kind === 'buckling' ? place('fe.buckling', 8, { consts: { 'Load Set': set, Modes: o.modes ?? 4 } })
     : o.kind === 'modal' ? place('fe.modal', 8, { consts: { Modes: o.modes ?? 6, Consistent: o.consistentMass !== false } })
+    : o.kind === 'pushover' ? place('fe.pushover', 8, { consts: { Gravity: o.gravity ?? '', Pattern: o.pattern ?? 'uniform', Direction: o.direction ?? 'x', Control: (({ x, y, z }) => ({ x: x / u.len.f, y: y / u.len.f, z: z / u.len.f }))(nodeXYZ(built.model, o.control ?? 0)), Target: (o.target ?? 0) / u.dim.f, 'Min Stiffness': o.minStiffness ?? 0, 'P-Delta': !!o.pDelta, 'Max Steps': o.maxSteps ?? 200 } })
     : place('fe.nonlinear', 8, { consts: { 'Load Set': set, Steps: o.steps ?? 5, 'Arc Length': !!o.arcLength, ...(o.monitor ? { Monitor: (({ x, y, z }) => ({ x: x / u.len.f, y: y / u.len.f, z: z / u.len.f }))(nodeXYZ(built.model, o.monitor.node)), Direction: DOF[o.monitor.dof] } : {}) } });
   g.w(model, analysis, 'Model');
   const hasBeams = beams.length > 0, modes = o.kind === 'buckling' || o.kind === 'modal', frame = beams.some(b => b.type === 'beam');

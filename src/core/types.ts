@@ -57,7 +57,7 @@ export interface ComponentDef {
   /** Whole-tree solve for components that manipulate tree structure. */
   solveTrees?(inputs: DataTree[], ctx: SolveContext): DataTree[] | Promise<DataTree[]>;
   /** Special on-canvas widget. */
-  widget?: 'slider' | 'toggle' | 'panel' | 'valuelist' | 'graph' | 'note' | 'text' | 'button' | 'optimizer' | 'color';
+  widget?: 'slider' | 'toggle' | 'panel' | 'valuelist' | 'graph' | 'note' | 'text' | 'button' | 'optimizer' | 'color' | 'chart';
   /** Initial node state. */
   state?: Record<string, unknown>;
   /** Hide this node's outputs from the 3D preview by default. */

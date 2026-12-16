@@ -17,7 +17,7 @@ setScriptRunner(async (code, inputs, outputs) => {
 describe('example gallery', () => {
   it('contains the required examples and one entry per benchmark', () => {
     expect(EXAMPLES.filter(e => e.id.startsWith('bench-')).length).toBe(BENCHMARKS.length);
-    expect(BENCHMARKS.length).toBe(33);
+    expect(BENCHMARKS.length).toBe(38);
     for (const id of ['quick-truss', 'truss-bridge', 'portal-building', 'space-truss', 'gridshell', 'cable-net', 'hypar-shell', 'tower', 'sizing', 'evolve-beam']) expect(EXAMPLES.some(e => e.id === id), id).toBe(true);
   });
   for (const ex of EXAMPLES) {

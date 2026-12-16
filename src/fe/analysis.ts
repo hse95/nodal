@@ -10,9 +10,10 @@ import { SymCSC, Factor, jacobiEigen, denseCholesky } from './sparse';
 import { dist, V3 } from '../geom/vec';
 import { CorotElement, corotForces, corotTangent, localK7, expSO3, mm } from './corot';
 import { matVec, endForces } from './beam';
+import { solvePushover } from './pushover';
 
 export interface AnalysisOptions {
-  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear';
+  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover';
   /** Load case or combination used by second-order, buckling and nonlinear runs ('' = every combination, or every case when there are none). */
   loadSet?: string;
   modes?: number;
@@ -23,6 +24,8 @@ export interface AnalysisOptions {
   arcLength?: boolean;
   /** Nonlinear: a displacement to record along the load path (node index and DOF 0..5), as a third column of `path`. */
   monitor?: { node: number; dof: number };
+  /** Pushover: gravity load set applied first, lateral pattern (uniform, triangular, mode, or a load set name), direction ("x", "-y", …), control node, target displacement of the control node, smallest tangent stiffness as a fraction of the initial one, P-Δ from the gravity axial forces, and the largest number of steps. */
+  gravity?: string; pattern?: string; direction?: string; control?: number; target?: number; minStiffness?: number; pDelta?: boolean; maxSteps?: number;
 }
 
 // ---- model checks ---------------------------------------------------------------
@@ -579,6 +582,7 @@ export function runAnalysis(model: FEModel, opt: AnalysisOptions, cancelled?: ()
     case 'buckling': return solveBuckling(model, opt, cancelled);
     case 'modal': return solveModal(model, opt, cancelled);
     case 'nonlinear': return solveNonlinear(model, opt, cancelled);
+    case 'pushover': return solvePushover(model, opt, cancelled);
   }
 }
 export { ModelError };

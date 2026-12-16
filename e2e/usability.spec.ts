@@ -173,7 +173,7 @@ test('the ribbon has every component under its tab, can be searched and can be h
     expect(await page.locator('.rb-body .rb-btn svg.ico').count()).toBe(n);
     total += n;
   }
-  expect(total).toBe(293);                               // 294 components, less the Cluster itself (made from a selection)
+  expect(total).toBe(296);                               // 297 components, less the Cluster itself (made from a selection)
   // Hovering explains a component.
   await tab('Structure').click();
   await page.locator('.rb-btn[aria-label="Beam"]').hover();
@@ -325,7 +325,7 @@ test('the verification report is saved as a PDF, and the app can be installed fo
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 200_000 }), page.locator('.dialog button.pdf').click({ timeout: 200_000 })]);
   expect(dl.suggestedFilename()).toMatch(/^nodal-\d+\.\d+\.\d+-verification\.pdf$/);
   const text = readFileSync(await dl.path()).toString('latin1');
-  expect(text.startsWith('%PDF-1.4')).toBe(true); expect(text).toContain('33 of 33 benchmarks pass'); expect(text).toContain('B33');
+  expect(text.startsWith('%PDF-1.4')).toBe(true); expect(text).toContain('38 of 38 benchmarks pass'); expect(text).toContain('B38');
   // Offline: a manifest with icons and a service worker that lists the built files.
   const manifest = await (await page.request.get('/manifest.webmanifest')).json(); expect(manifest.name).toBe('Nodal'); expect(manifest.icons.length).toBeGreaterThan(1); expect(manifest.display).toBe('standalone');
   expect((await page.request.get('/icon-512.png')).ok()).toBe(true);

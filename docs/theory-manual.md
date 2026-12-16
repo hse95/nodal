@@ -231,7 +231,9 @@ The smallest positive $\lambda$ are found by subspace iteration (Bathe 1996, sec
 
 $\mathbf{K}\boldsymbol\phi = \omega^2\mathbf{M}\boldsymbol\phi$ is solved by the same subspace iteration. Frequencies are reported in Hz ($f = \omega/2\pi$) with the periods. Mode shapes are scaled to a largest translation of one. The mass comes from the density of the elements and from point masses (Section 2.4). There is no component that converts loads to mass; add the mass of superimposed dead load as point masses.
 
-## 8 Geometrically nonlinear analysis
+## 8 Nonlinear analysis
+
+### 8.1 Large displacements
 
 Source: `solveNonlinear` in `src/fe/analysis.ts`.
 
@@ -256,6 +258,32 @@ Verification: B29 (a cantilever rolled into a full circle by an end moment), B30
 **Newton–Raphson with load steps.** At each step the residual $\lambda\mathbf{P} - \mathbf{f}_{int}(\mathbf{u})$ is driven below $10^{-8}\lVert\mathbf{P}\rVert$. Slack cables make the tangent singular, so the iteration is safeguarded: if the tangent is not positive definite it is regularized as $\mathbf{K}_t + \mu\,\bar k\,\mathbf{I}$ ($\bar k$ the mean diagonal, $\mu$ increased tenfold until the factorization succeeds and reduced again after full steps), and a step is accepted only if a backtracking line search finds a decrease of the total potential energy $\Pi = U(\mathbf{u}) - \lambda\mathbf{P}^{\mathsf T}\mathbf{u}$. For cable nets, whose energy is convex, this behaves as a globally convergent minimization. Benchmark B21 starts from a straight, slack chord and converges to the elastic catenary.
 
 **Arc-length method.** Optional cylindrical arc-length control (Crisfield 1981): the load factor is an extra unknown, constrained by $\lVert\Delta\mathbf{u}\rVert = \Delta l$; of the two roots of the constraint equation the one closest to the previous direction is taken; the step is halved on failure. It follows limit points (snap-through) of bar and frame structures and returns the load–displacement path: the load factor and the displacement norm at each step, and, when a node and direction are given (inputs Monitor and Direction), the displacement of that node. The first limit point is located from the path by a parabola through the largest load factor and its neighbours.
+
+### 8.2 Plastic hinges and pushover
+
+Source: `src/fe/pushover.ts`. Nonlinear static analysis for teaching and early design, not an ASCE 41 evaluation.
+
+**Hinges.** Frame elements that pass through the Plastic Hinges component can yield at both ends, in bending about local $y$ and local $z$ separately (no biaxial interaction). The plastic moment is $M_p = Z f_y$, with $Z$ the plastic section modulus (exact for rectangles, circles, tubes and I sections, from the outline for channels and angles by locating the plastic neutral axis that halves the area, tabulated for AISC shapes), or a value given on the component. Two hinge laws: elastic–perfectly plastic, and bilinear, $M = M_p + K_h\theta_p$ with the hardening stiffness $K_h$ given as a rotational stiffness. Optional axial force–moment interaction, with $p = |N|/P_y$ and $P_y = A f_y$:
+
+$$\text{wide-flange, strong axis:}\quad M_{pc} = 1.18\,M_p\,(1-p) \le M_p, \qquad \text{solid rectangle:}\quad M_{pc} = M_p\,(1-p^2).$$
+
+The first is the formula of the ASCE–WRC *Plastic Design in Steel* (ASCE Manual 41, 1971) used by the AISC plastic design rules of 1969 to 1989; the second is exact for a rectangle (Neal 1977). The axial force is the one in the element when the hinge forms; afterwards the hinge keeps that moment (a stated approximation: the moment is not moved along the interaction curve as the axial force changes).
+
+**Event-to-event solution** (the step-by-step elastic–plastic hinge analysis of Jennings & Majid 1965). Between two events the structure is linear. A yielded elastic–perfectly plastic hinge is an end release of that bending component (Section 2.2), so it carries its plastic moment as a constant and takes no increment; a yielded bilinear hinge connects the element end to a copy of the node through a two-node spring that is stiff ($10^6$ times the element's own stiffness) in every component except the hinge rotation, where it has $K_h$. Each segment is solved for a unit load. The next event is the smallest step at which an elastic hinge reaches its yield moment (in closed form without interaction; by bisection on $|M(t)| - M_{pc}(N(t))$ with interaction), a yielded hinge starts to unload (its plastic rotation rate, node rotation minus element-end rotation, changes sign relative to its moment; the hinge is then elastic again and keeps its plastic rotation), or the end of the stage. Hinges that reach yield at the same step form together. For elastic–perfectly plastic hinges and first-order analysis this gives the exact collapse load of simple plastic theory, by the uniqueness theorem, provided that hinges can form at the critical sections (element ends; subdivide members so that a node lies where a span hinge is expected).
+
+At a joint where every member end bending in one plane has yielded, releasing them all would leave the joint free to turn and the split of plastic rotation between the hinges undetermined. One of them (the last to form) is kept connected; it still carries its plastic moment by equilibrium of the joint and is drawn as a hinge, and the others take the plastic rotation.
+
+**Stages.** The gravity load set, if any, is applied first under load control from 0 to 1, with hinges forming as they reach yield (a mechanism here ends the analysis). Then the lateral pattern is increased under displacement control at the control node: with $\Delta\mathbf{u}$ the solution for the unit pattern and $\delta_c$ the control displacement it causes, a step $\Delta\delta$ of the control displacement changes the load factor by $\Delta\delta/\delta_c$. Patterns: *uniform* ($F_i = m_i$), *triangular* ($F_i = m_i z_i$, height above the lowest support), *mode* ($F_i = m_i\phi_i$ in the push direction, for the mode among the six lowest with the largest effective mass in that direction), or a load case or combination. The nodal masses $m_i$ are the lumped masses of the elements (density) and the point masses. Mass patterns are scaled so that their forces add up to 1 N, which makes the load factor the base shear; for a load-case pattern the base shear is the load factor times the pattern's resultant in the push direction.
+
+**P-Δ (optional).** The geometric stiffness of the axial forces at the end of the gravity stage (Section 2.3) is added to the stiffness of every segment of the push, and the member forces include its contribution. The gravity stage itself is first-order. With P-Δ the tangent stiffness can become negative after a mechanism forms; displacement control follows the descending branch.
+
+**Stopping.** The analysis stops at the target displacement of the control node, at a mechanism (a zero pivot in the factorization, or a control displacement $10^{10}$ times its first value), when the tangent stiffness $V_{unit}/\delta_c$ falls to the given fraction of the first segment's (0 by default, which stops where it reaches zero; a negative value follows a descending branch), or at the step limit.
+
+**Output.** Every event is a step with the full state (displacements, member forces, reactions), so the Result View can show any step; the capacity curve (base shear against control displacement, with the load factor and the tangent stiffness ratio), and each hinge with its event number, the step at which it formed, its yield moment, $N/P_y$ when it formed, its plastic rotation at every step, and the step at which it unloaded.
+
+*Limitations.* Concentrated hinges only (no spread of plasticity along a member, no shear or axial yielding, no strength degradation or rotation capacity); uncoupled bending hinges about $y$ and $z$; the interaction is applied at formation only; small displacements (P-Δ from gravity only); tension- and compression-only members and cables are ordinary bars; shells and springs stay elastic. It is not an evaluation to ASCE 41 or any other standard.
+
+Verification: B34 (fixed–fixed beam, $w_c = 16M_p/L^2$), B35 (propped cantilever, $w_c = (6+4\sqrt2)M_p/L^2$), B36 (portal frame, the three mechanisms), B37 (two-storey frame, the kinematic theorem evaluated exactly, and the whole capacity curve against OpenSeesPy within 0.2 %), B38 (hardening and both interaction formulas).
 
 ## 9 Results and sign conventions
 
@@ -309,7 +337,7 @@ Source: `src/geom`. Curves are lines, polylines, circular arcs, rational B-splin
 
 - No B-rep kernel: no trimmed surfaces, no solid fillets or shelling, no STEP or IGES. Solids are meshes.
 - Shells and two-node springs are geometrically linear in the nonlinear analysis; frames follow large rotations with small strains (Section 8).
-- No material nonlinearity anywhere.
+- Material nonlinearity only through concentrated plastic hinges at frame-element ends in the pushover analysis (Section 8.2).
 - No lateral–torsional or warping-torsion effects in line elements (uniform torsion only); no shear-center offset for channels and angles.
 - Triangular shells use a constant-strain membrane; prefer quadrilaterals.
 - Shell loads are lumped to nodes; shell temperature loads and line loads on shell edges are not implemented.
@@ -321,6 +349,7 @@ Source: `src/geom`. Curves are lines, polylines, circular arcs, rational B-splin
 
 ## References
 
+- ASCE–WRC (1971). *Plastic Design in Steel: A Guide and Commentary*, 2nd ed. ASCE Manual 41. American Society of Civil Engineers.
 - Barnes, M. R. (1999). Form finding and analysis of tension structures by dynamic relaxation. *International Journal of Space Structures* 14(2), 89–104.
 - Bathe, K. J. (1996). *Finite Element Procedures*. Prentice Hall.
 - Bathe, K. J. & Dvorkin, E. N. (1985). A four-node plate bending element based on Mindlin/Reissner plate theory and a mixed interpolation. *International Journal for Numerical Methods in Engineering* 21, 367–383.
@@ -335,8 +364,10 @@ Source: `src/geom`. Curves are lines, polylines, circular arcs, rational B-splin
 - George, A. (1973). Nested dissection of a regular finite element mesh. *SIAM Journal on Numerical Analysis*, 10(2), 345–363.
 - George, A., and Liu, J. W. H. (1981). *Computer Solution of Large Sparse Positive Definite Systems*. Prentice-Hall.
 - Hooke, R. & Jeeves, T. A. (1961). "Direct search" solution of numerical and statistical problems. *Journal of the ACM* 8, 212–229.
+- Horne, M. R. (1979). *Plastic Theory of Structures*, 2nd ed. Pergamon.
 - Hughes, T. J. R. & Brezzi, F. (1989). On drilling degrees of freedom. *Computer Methods in Applied Mechanics and Engineering* 72, 105–121.
 - Irvine, H. M. (1981). *Cable Structures*. MIT Press.
+- Jennings, A. & Majid, K. (1965). An elastic-plastic analysis by computer for framed structures loaded up to collapse. *The Structural Engineer* 43(12).
 - Jirásek, M., La Malfa Ribolla, E. & Horák, M. (2021). Efficient finite difference formulation of a geometrically nonlinear beam element. *International Journal for Numerical Methods in Engineering*; arXiv:2104.09262.
 - Krysl, P. & Chen, J.-S. (2022). Benchmarking computational shell models. *Archives of Computational Methods in Engineering*.
 - Lee, S.-L., Manuel, F. S. & Rossow, E. C. (1968). Large deflections and stability of elastic frames. *Journal of the Engineering Mechanics Division (ASCE)* 94(2), 521–548.
@@ -345,6 +376,8 @@ Source: `src/geom`. Curves are lines, polylines, circular arcs, rational B-splin
 - MacNeal, R. H. & Harder, R. L. (1985). A proposed standard set of problems to test finite element accuracy. *Finite Elements in Analysis and Design* 1, 3–20.
 - McGuire, W., Gallagher, R. H. & Ziemian, R. D. (2000). *Matrix Structural Analysis*, 2nd ed. Wiley.
 - NAFEMS (1989). *NAFEMS Non-Linear Benchmarks*, Publication NNB, Rev. 1.
+- Neal, B. G. (1977). *The Plastic Methods of Structural Analysis*, 3rd ed. Chapman & Hall.
+- Neal, B. G. & Symonds, P. S. (1952). The rapid calculation of the plastic collapse load for a framed structure. *Proceedings of the Institution of Civil Engineers* 1(2), 58–71.
 - Ng, E. G., and Peyton, B. W. (1993). Block sparse Cholesky algorithms on advanced uniprocessor computers. *SIAM Journal on Scientific Computing*, 14(5), 1034–1056.
 - Piegl, L. & Tiller, W. (1997). *The NURBS Book*, 2nd ed. Springer.
 - Przemieniecki, J. S. (1968). *Theory of Matrix Structural Analysis*. McGraw-Hill.

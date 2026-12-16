@@ -67,7 +67,7 @@ test('examples gallery opens a shell example and shows a contour legend', async 
   await ready(page);
   await page.locator('.rb-tabs button[role="tab"]', { hasText: 'Examples' }).click();
   await page.locator('.rb-card.more').click();
-  await expect(page.locator('.ex-card')).toHaveCount(43);          // 10 examples and 33 benchmarks
+  await expect(page.locator('.ex-card')).toHaveCount(49);          // 11 examples and 38 benchmarks
   await page.locator('.ex-card', { hasText: 'Hypar shell roof' }).click();
   await ready(page);
   await expect(page.locator('.node.error')).toHaveCount(0);
@@ -81,9 +81,9 @@ test('verification panel runs every benchmark in the browser and all pass', asyn
   await ready(page);
   await page.locator('.rb-tabs button[role="tab"]', { hasText: 'Verification' }).click();
   await page.locator('.rb-body button', { hasText: 'Run all checks' }).click();
-  await expect(page.locator('.bench')).toHaveCount(33, { timeout: 110_000 });
+  await expect(page.locator('.bench')).toHaveCount(38, { timeout: 110_000 });
   await expect(page.locator('.pill.fail')).toHaveCount(0);
-  await expect(page.locator('.dialog')).toContainText('33 of 33 benchmarks pass');
+  await expect(page.locator('.dialog')).toContainText('38 of 38 benchmarks pass');
   await expect(page.locator('.conv-plot').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
