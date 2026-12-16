@@ -73,6 +73,18 @@ Modal analysis of a tapered frame tower. Mode shapes and buckling shapes can be 
 
 [![Animated first and third mode shapes of a tower](docs/media/modes.gif)](docs/media/modes.gif)
 
+### Pushover with plastic hinges
+
+A two-storey steel frame with plastic hinges carries its gravity loads, then is pushed sideways with a triangular pattern and P-Δ. The step slider shows the hinges forming in order (numbered in the 3D view), and the Capacity Curve component draws base shear against roof displacement. The collapse loads of simple plastic theory are checked to round-off by benchmarks B34–B38.
+
+[![Stepping through a pushover: plastic hinges appear one by one on a two-storey frame while the capacity curve is drawn on the canvas](docs/media/pushover.gif)](docs/media/pushover.gif)
+
+### Response spectrum and time history
+
+A three-storey frame with floor masses: the response spectrum table lists each mode's period and mass share, and the time history under a ground acceleration record is plotted on the canvas and played back in the 3D view.
+
+[![Playing back a time history: the frame sways while the roof displacement is plotted against time](docs/media/seismic.gif)](docs/media/seismic.gif)
+
 ### Optimization that drives the sliders
 
 The evolutionary optimizer changes the width and depth of a beam to minimize its weight under a deflection limit, with a live convergence plot. It lands on the optimum that a hand calculation gives (100 mm wide, about 495 mm deep, about 990 kg).

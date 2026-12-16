@@ -1,8 +1,8 @@
 # Progress
 
-Last updated 2026-12-16 (version 0.6.0 in progress). Written so that a new session can pick up from here.
+Last updated 2026-12-16 (version 0.6.0 released). Written so that a new session can pick up from here.
 
-## Version 0.6.0 in progress
+## Version 0.6.0
 
 Work follows the seven phases in PLAN.md section 15; each phase is pushed to `main` only when the type check, all unit tests, all browser tests and all benchmarks pass (28 at the start of the round, 33 after phase 4).
 
@@ -16,7 +16,7 @@ Baseline before 0.6.0 (2026-12-16, this build machine, 2 cores): type check clea
 | 4 Co-rotational frames, springs, masses | Done: `src/fe/corot.ts`, `solveNonlinear` rewritten for frames (`src/fe/analysis.ts`), springs and masses in `src/fe/model.ts` and `src/fe/system.ts`, components Spring and Point Mass, Monitor input on Nonlinear Analysis; benchmarks B29–B33 (`src/verify/builders-06.ts`); `tests/corot.test.ts` (8 tests); 539 unit tests and 38 browser tests pass |
 | 5 Pushover | Done: `src/fe/pushover.ts`, components Plastic Hinges, Pushover Analysis, Capacity Curve (chart widget), hinges and step slider in the Result View, result tables; plastic moduli on sections; benchmarks B34–B38 (`src/verify/builders-pushover.ts`); `tests/pushover.test.ts` (8 tests, including the OpenSeesPy comparison); browser test `e2e/pushover.spec.ts`; example `pushover-frame` |
 | 6 Response spectrum, time history | Done: `src/fe/dynamics.ts`, components Response Spectrum, Time History, Plot; envelope and frame handling in the view (frame slider, animation); result tables for modes and time history; benchmarks B39–B42 (`src/verify/builders-dynamics.ts`); `tests/dynamics.test.ts` (5 tests); browser test `e2e/dynamics.spec.ts`; example `seismic-frame` |
-| 7 Docs and release | Not started |
+| 7 Docs and release | Done: README (features, verification groups, speed and memory limit, "What Nodal is not", new animations `pushover.gif` and `seismic.gif` recorded by `scripts/record-media.mjs`), user guide, theory manual (2.4, 2.6, 7, 8), generated verification report (42 of 42, 144 checks) and component reference (299), CHANGELOG, PLAN, DECISIONS 87–110, version 0.6.0. End state: 600 unit tests, 40 browser tests, 42 benchmarks on three kernels |
 
 ### Solver speed, before and after (phase 3)
 
@@ -124,12 +124,18 @@ Interface:
 ## Not done, against the brief
 
 1. **OpenCascade / B-rep kernel**: no trimmed surfaces, solid fillets or shelling; **no STEP or IGES import or export**. Solids are closed meshes.
-2. **Rust/WASM solver kernel**: not built (the WASM target could not be installed here), so the brief's "benchmark both" was not possible.
+2. **Rust/WASM solver kernel**: the WebAssembly kernel of 0.6.0 is C compiled by Clang, not Rust (the Rust wasm target could not be downloaded here; decision 81). It is benchmarked against the TypeScript kernels.
 3. **WebGPU**: not used.
-4. **Large-displacement frames and shells**: the nonlinear analysis follows large displacements for truss and cable members only.
-5. **Two-node spring element**: only nodal spring supports exist.
-6. **Performance target for 3D frames** (above).
-7. **Accessibility and tablet**: partial; see PLAN.md phase 10.
+4. **Large-displacement shells**: frames, trusses and cables follow large displacements since 0.6.0; shells and springs stay linear in the nonlinear analysis (decision 89).
+5. **Accessibility and tablet**: partial; see PLAN.md phase 10.
+
+### Open items from version 0.6.0
+
+- **First load**: the main chunk grew by 117 kB (41 kB gzipped) over 0.5.1, mostly the new solver code (supernodal factorization, co-rotational element, pushover, dynamics) and benchmark builders. The solver is in the main chunk because the Verification panel and the benchmark components run it on the main thread; loading it on demand would need those to become asynchronous. The kernel bytes (13 kB) already load after the page.
+- **Co-rotational tangent**: symmetrized central differences of the exact forces (decision 88). An analytic consistent tangent would be faster per iteration.
+- **Pushover**: concentrated hinges only; the axial force interaction is applied when a hinge forms and then kept (decision 96); biaxial bending hinges are uncoupled.
+- **Dynamics**: one direction of ground motion at a time; Rayleigh damping only; base shear of a time history excludes damping forces (decision 110).
+- **Live checks after deploy**: see the release report (empty console on the live site, a visit at https://hse95-nodal.goatcounter.com).
 
 ## Known limitations of what is there
 
@@ -158,7 +164,9 @@ Interface:
 
 - Solver speed: the supernodal WebAssembly kernel is in place (0.6.0). Next steps would be relaxed supernode amalgamation and threads (which need cross-origin isolation, not available on GitHub Pages); `scripts/perf.mts` measures it and every benchmark guards it.
 - B-rep: add opencascade.js as a lazily loaded module behind `src/io/formats.ts` (STEP/IGES) and new surface components; keep it out of the first load.
-- Frames in large displacement: a co-rotational beam in `solveNonlinear` (`src/fe/analysis.ts`); benchmark with the elastica cantilever.
+- Shells in large displacement: a co-rotational shell frame in `solveNonlinear` (`src/fe/analysis.ts`), following `src/fe/corot.ts`; benchmark with the large-deflection pinched hemisphere.
+- First load: move the solver behind a dynamic import (make `runBenchmark` and the benchmark components asynchronous).
+- Pushover: interaction surface followed after a hinge forms (iterate each segment), spread of plasticity, rotation capacity.
 - A better membrane triangle (for example an Allman-type or ANDES element) in `src/fe/shell.ts`; benchmark B22 has a triangle row to compare against.
 
 ## Rules for changes

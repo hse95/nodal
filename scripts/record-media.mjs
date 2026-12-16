@@ -49,7 +49,7 @@ if (want('dark')) { const p = await open('cable-net', { dark: true, w: 1280, h: 
 if (want('verification')) {
   const p = await open('quick-truss', { w: 1280, h: 860 });
   await p.locator('.rb-tabs button[role="tab"]', { hasText: 'Verification' }).click(); await p.locator('.rb-body button', { hasText: 'Run all checks' }).click();
-  await p.waitForFunction(() => document.querySelectorAll('.bench').length === 28, null, { timeout: 120000 });
+  await p.waitForFunction(() => document.querySelectorAll('.bench').length >= 42, null, { timeout: 180000 });
   await p.waitForTimeout(300); await p.screenshot({ path: join(out, 'verification.png') }); await p.close(); console.log('verification.png');
 }
 if (want('beam')) { const p = await open('bench-b05', { w: 1440, h: 800, palette: true }); await p.waitForSelector('.panel-table .katex'); await p.waitForTimeout(400); await p.screenshot({ path: join(out, 'beam.png') }); await p.close(); console.log('beam.png'); }
@@ -113,4 +113,18 @@ await record('optimize', await open('evolve-beam'), async (shot) => {
   for (let k = 0; k < 60; k++) { await shot(); await page.waitForTimeout(140); if (await page.locator('.inspector', { hasText: /Finished: best/ }).count()) break; }
   await shot(6);
 }, { fps: 8 });
+await record('pushover', await open('pushover-frame', { w: 1280, h: 760 }), async (shot) => {
+  const page = browser.contexts().at(-1).pages().at(-1);
+  // Fit the canvas so the capacity curve is in view, then step through the pushover.
+  await page.locator('.canvas').click({ position: { x: 40, y: 600 } }); await page.keyboard.press('f'); await page.waitForTimeout(400);
+  const slider = page.locator('input[aria-label="Pushover step"]');
+  for (let k = 0; k <= 8; k++) { await slider.fill(String(k)); await page.waitForTimeout(250); await shot(k === 0 || k === 8 ? 6 : 3); }
+}, { fps: 5 });
+await record('seismic', await open('seismic-frame', { w: 1280, h: 760 }), async (shot) => {
+  const page = browser.contexts().at(-1).pages().at(-1);
+  await page.locator('.canvas').click({ position: { x: 40, y: 600 } }); await page.keyboard.press('f'); await page.waitForTimeout(400);
+  const slider = page.locator('input[aria-label="Time history frame"]');
+  await shot(4);
+  for (let k = 1; k <= 101; k += 2) { await slider.fill(String(k)); await page.waitForTimeout(60); await shot(); }
+}, { fps: 12 });
 await browser.close();
