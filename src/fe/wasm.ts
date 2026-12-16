@@ -48,9 +48,11 @@ export const wasmMemoryBytes = (): number => kernel?.memory.buffer.byteLength ??
 // ---- memory layout -----------------------------------------------------------------------
 interface Layout { bytes: number; i32: Record<string, number>; f64: Record<string, number> }
 function layout(sym: Symbolic, nnzA: number, base: number): Layout {
-  let off = (base + 15) & ~15;
+  // Plain arithmetic, not bitwise operators: offsets go past 2 GB, where 32-bit bitwise operations turn negative.
+  const align = (x: number) => Math.ceil(x / 16) * 16;
+  let off = align(base);
   const i32: Record<string, number> = {}, f64: Record<string, number> = {};
-  const take = (bytes: number) => { const at = off; off = (off + bytes + 15) & ~15; return at; };
+  const take = (bytes: number) => { const at = off; off = align(off + bytes); return at; };
   const { n, ns } = sym, W = Math.max(1, sym.maxBelow * sym.maxCols), WD = Math.max(1, sym.maxCols * sym.maxCols);
   f64.X = take(8 * sym.stored); f64.Ax = take(8 * nnzA); f64.D = take(8 * n); f64.diag0 = take(8 * n); f64.W = take(8 * W); f64.WD = take(8 * WD);
   f64.x = take(8 * n); f64.t = take(8 * Math.max(1, sym.maxCols));
