@@ -13,12 +13,16 @@
 import { FEModel, FEBeam, nodeXYZ, nodeCount } from './model';
 import { BeamKin, beamKinematics, Mat, matVec, tMatVec, congruence, lineLoadVector, localDisplacements, endForces, zeros, localGeometric, localMass } from './beam';
 import { ShellGeom, shellGeometry, shellLocalK, shellTransform, shellNodalAreas, shellStress, shellGeometric, shellMass } from './shell';
-import { SymCSC, buildPattern, minDegreeOrder, rcmOrder, fillCount, factorLDL, Factor } from './sparse';
+import { SymCSC, buildPattern, Factor } from './sparse';
+import { factorize, solverKernel } from './factor';
+import { chooseOrdering } from './ordering';
 import { v, len, V3 } from '../geom/vec';
 
 export interface SolveStats {
   nodes: number; lineElements: number; shellElements: number; dofs: number; freeDofs: number; inactiveDofs: number;
   nnzK: number; nnzL: number; ordering: string;
+  /** Kernel that did the last factorization ('WebAssembly', 'TypeScript (supernodal)' or the reference). */
+  kernel: string;
   tAssemble: number; tFactor: number; tSolve: number; tTotal: number;
 }
 export interface Equilibrium { applied: number[]; reactions: number[]; error: number; relError: number; maxResidual: number }
@@ -79,6 +83,8 @@ export class FESystem {
   readonly stats: SolveStats;
   readonly messages: string[] = [];
   readonly notes: string[] = [];
+  /** Factorizations made for this analysis; released when it finishes. */
+  private live: Factor[] = [];
   readonly unilateral: number[] = [];
 
   /**
@@ -128,17 +134,13 @@ export class FESystem {
     const adjSets: Set<number>[] = Array.from({ length: this.nn }, () => new Set<number>());
     for (const nd of this.elNodes) for (const a of nd) for (const b of nd) if (a !== b) adjSets[a].add(b);
     const adj = adjSets.map(s => [...s]);
-    let perm = minDegreeOrder(this.nn, adj), ordering = 'minimum degree';
-    if (this.nn > 2) {
-      const r = rcmOrder(this.nn, adj);
-      if (fillCount(this.nn, adj, r) < fillCount(this.nn, adj, perm)) { perm = r; ordering = 'reverse Cuthill-McKee'; }
-    }
+    const { perm, name: ordering } = chooseOrdering(this.nn, adj);
     this.eq = new Int32Array(ndof).fill(-1);
     for (let k = 0; k < this.nn; k++) { const n = perm[k]; for (let d = 0; d < 6; d++) if (!this.fixed[6 * n + d]) this.eq[6 * n + d] = this.neq++; }
     this.pattern = buildPattern(this.neq, this.elNodes.map((_, e) => this.elementEqs(e)));
     this.stats = {
       nodes: this.nn, lineElements: this.nb, shellElements: this.ns, dofs: ndof, freeDofs: this.neq, inactiveDofs: inactive,
-      nnzK: this.pattern.nnz, nnzL: 0, ordering, tAssemble: now() - t0, tFactor: 0, tSolve: 0, tTotal: 0,
+      nnzK: this.pattern.nnz, nnzL: 0, ordering, kernel: '', tAssemble: now() - t0, tFactor: 0, tSolve: 0, tTotal: 0,
     };
   }
 
@@ -329,9 +331,18 @@ export class FESystem {
 
   factor(K: SymCSC, what = 'The structure'): Factor {
     const t0 = now();
-    const f = factorLDL(K, { cancelled: this.cancelled, regularize: true });
-    this.stats.tFactor += now() - t0; this.stats.nnzL = f.nnzL;
+    const f = this.factorRaw(K, { regularize: true });
+    this.stats.tFactor += now() - t0;
     if (f.zeroPivots.length) throw new ModelError(this.mechanismMessage(f.zeroPivots, what));
+    return f;
+  }
+  /** Factorize without the mechanism check (for tangent and shifted matrices); records the kernel used. */
+  factorRaw(K: SymCSC, opt: { regularize?: boolean; tol?: number } = {}): Factor {
+    solverKernel.fallbackNote = '';
+    const f = factorize(K, { cancelled: this.cancelled, ...opt });
+    this.stats.nnzL = f.nnzL; this.stats.kernel = f.kernel ?? '';
+    this.live.push(f);
+    if (solverKernel.fallbackNote && !this.notes.includes(solverKernel.fallbackNote)) this.notes.push(solverKernel.fallbackNote);
     return f;
   }
   mechanismMessage(pivots: number[], what: string): string {
@@ -404,6 +415,8 @@ export class FESystem {
   }
 
   finish(kind: FEResult['kind'], cases: CaseResult[], modes: ModeResult[], t0: number, extra = ''): FEResult {
+    for (const f of this.live) f.dispose?.();
+    this.live = [];
     this.stats.tTotal = now() - t0;
     const worst = cases.reduce((mx, c) => Math.max(mx, c.equilibrium.relError), 0);
     return {

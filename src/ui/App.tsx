@@ -3,7 +3,8 @@
  * (examples, verification, help, about), the first-run tour and file commands.
  */
 import { createMemo, createSignal, For, onCleanup, onMount, Show, JSX } from 'solid-js';
-import { project, mutate, ui, setUi, setSide, openProject, saveProjectFile, pickFile, migrate, toast, download, engine, runTick, dirty, solvingNode, selection, setSelection, undo, redo, unwrap, registry, portsOf, loadAutosave, startFreshChat, addNode, TEXT_SCALES, setTextScale, stepTextScale } from './store';
+import { project, mutate, ui, setUi, setSide, openProject, saveProjectFile, pickFile, migrate, toast, download, engine, runTick, dirty, solvingNode, selection, setSelection, undo, redo, unwrap, registry, portsOf, loadAutosave, startFreshChat, addNode, TEXT_SCALES, setTextScale, stepTextScale, setKernel } from './store';
+import { KERNEL_NAMES, Kernel } from '../fe/factor';
 import { emptyProject } from '../core/graph';
 import type { ProjectFile } from '../core/types';
 import { Canvas, layouts, CATEGORY_COLORS } from './Canvas';
@@ -206,6 +207,11 @@ export function App(): JSX.Element {
             <Item label="CSV of the selected component" onClick={() => void exportAs('csv')} /><Item label="3D view as PNG" onClick={() => void exportAs('png-view')} /><Item label="3D view as SVG" onClick={() => void exportAs('svg-view')} /><Item label="Canvas as PNG" onClick={() => void exportAs('png-canvas')} /><Item label="Canvas as SVG" onClick={() => void exportAs('svg-canvas')} />
           </Menu>
           <Menu name="edit" label="Edit"><Item label="Undo" key="Ctrl Z" onClick={undo} /><Item label="Redo" key="Ctrl Y" onClick={redo} /><hr /><Item label="Add component…" key="Ctrl K" onClick={() => window.dispatchEvent(new CustomEvent('nodal:palette'))} /><Item label="Recompute everything" onClick={() => { engine.invalidate(); mutate(() => undefined, { undo: false }); }} /><Item label="Cancel running analysis" onClick={() => { cancelSolver(); engine.cancel(); }} /></Menu>
+          <Menu name="solver" label="Solver">
+            <div class="menu-title">Factorization kernel</div>
+            <For each={['wasm', 'ts', 'reference'] as Kernel[]}>{k => <Item label={(ui.kernel === k ? '● ' : '○ ') + KERNEL_NAMES[k] + (k === 'wasm' ? ' (default)' : '')} onClick={() => setKernel(k)} />}</For>
+            <div class="menu-note">All three give the same results to rounding error. WebAssembly is the fastest; the others are kept for comparison and as a fallback.</div>
+          </Menu>
           <Menu name="units" label={`Units: ${project.units}`}>
             <Item label={(project.units === 'SI' ? '● ' : '○ ') + 'SI: kN, m, MPa (sections in mm)'} onClick={() => mutate(p => { p.units = 'SI'; })} />
             <Item label={(project.units === 'US' ? '● ' : '○ ') + 'US: kip, ft, ksi (sections in inches)'} onClick={() => mutate(p => { p.units = 'US'; })} />

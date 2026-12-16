@@ -5,6 +5,7 @@
 import { setFERunner, FEJob, FEJobResult } from '../fe/client';
 import { setScriptRunner, SCRIPT_PRELUDE } from '../components/structure';
 import FEWorker from '../fe/worker?worker';
+import { ui } from './store';
 
 let worker: Worker | null = null;
 let seq = 0;
@@ -35,7 +36,7 @@ export function installRunners(): void {
     const id = ++seq;
     const timer = setInterval(() => { if (!pending.has(id)) clearInterval(timer); else if (cancelled()) { clearInterval(timer); cancelSolver(); } }, 120);
     pending.set(id, { resolve: (r) => { clearInterval(timer); resolve(r); }, reject: (e) => { clearInterval(timer); reject(e); } });
-    getWorker().postMessage({ id, job });
+    getWorker().postMessage({ id, job, kernel: ui.kernel });
   }));
 
   // Script sandbox: a throw-away worker built from a Blob. Network and nested-worker APIs are removed before

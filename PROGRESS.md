@@ -12,11 +12,23 @@ Baseline before 0.6.0 (2026-12-16, this build machine, 2 cores): type check clea
 |---|---|
 | 1 Assistant conversation kept | Done: `src/ai/session.ts`, `src/ai/chat-cap.ts`; 3 unit tests, 2 browser tests |
 | 2 Visit counter | Done: `src/ui/visits.ts`; 3 unit tests, 3 browser tests (the build served under the live address; GoatCounter answered locally). To confirm after deploy: a visit appears at https://hse95-nodal.goatcounter.com |
-| 3 Solver kernel | Not started |
+| 3 Solver kernel | Done: `src/fe/supernodal.ts`, `src/fe/wasm/kernel.c` (+ `wasm.ts`), `src/fe/ordering.ts`, `src/fe/factor.ts`; Solver menu; 506 unit tests (benchmarks and cross-check on three kernels), browser test of the kernel choice. Memory limit: measured with `.github/workflows/memory.yml` (see below) |
 | 4 Co-rotational frames, springs, masses | Not started |
 | 5 Pushover | Not started |
 | 6 Response spectrum, time history | Not started |
 | 7 Docs and release | Not started |
+
+### Solver speed, before and after (phase 3)
+
+`npm run bench -- --all` on the build machine (2 cores; Node 22). "Before" is the configuration of 0.5.x (reference kernel, minimum-degree ordering), "after" the default of 0.6.0 (WebAssembly kernel, ordering by predicted work). Times are for the whole analysis unless marked.
+
+| Model | Free DOF | Before: ordering, nnz(L), factor, total | After: ordering, nnz(L), factor, total | Speed-up (total) |
+|---|---|---|---|---|
+| Shell plate 91 × 91 | 48,606 | minimum degree, 11.0 M, 7.6 s, 9.4 s | nested dissection, 9.3 M, 0.48 s, 2.0 s | 4.7 × |
+| Plane frame 60 bays × 140 stories | 51,240 | minimum degree, 5.3 M, 1.6 s, 2.2 s | nested dissection, 5.5 M, 0.24 s, 0.97 s | 2.3 × |
+| 3D building frame 12 × 12 × 50 | 50,700 | minimum degree, 22.5 M, 42.8 s, 46.1 s | nested dissection, 20.1 M, 2.8 s, 3.9 s | 12 × |
+
+The TypeScript supernodal kernel (the fallback) with the new ordering: plate 5.2 s, plane frame 2.6 s, 3D frame 29.1 s. The reference times vary by ±25 % between runs on this machine (33.9 s at the baseline, 46.1 s here). The CI runner's figures are printed by the "Solver speed" step of every CI run.
 
 ## State of 0.5.x
 
@@ -88,7 +100,7 @@ Interface:
 
 ## How to continue
 
-- Solver speed: replace `factorLDL` in `src/fe/sparse.ts` with a supernodal version; `scripts/perf.ts` measures it and every benchmark guards it.
+- Solver speed: the supernodal WebAssembly kernel is in place (0.6.0). Next steps would be relaxed supernode amalgamation and threads (which need cross-origin isolation, not available on GitHub Pages); `scripts/perf.mts` measures it and every benchmark guards it.
 - B-rep: add opencascade.js as a lazily loaded module behind `src/io/formats.ts` (STEP/IGES) and new surface components; keep it out of the first load.
 - Frames in large displacement: a co-rotational beam in `solveNonlinear` (`src/fe/analysis.ts`); benchmark with the elastica cantilever.
 - A better membrane triangle (for example an Allman-type or ANDES element) in `src/fe/shell.ts`; benchmark B22 has a triangle row to compare against.

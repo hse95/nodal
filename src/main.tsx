@@ -13,5 +13,9 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !navigator.webdriver
   window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => { /* offline use is simply unavailable */ }); });
 }
 
+// The solver kernel for the few solves made on this thread (the verification panel); analyses run in a worker,
+// which loads its own copy. Loaded after the page is up, as a separate small file.
+window.addEventListener('load', () => { void import('./fe/wasm').then(m => m.loadWasmKernel()); }, { once: true });
+
 // Visit counter: one page view per load, after the page has painted; see src/ui/visits.ts for what is sent.
 countVisit();

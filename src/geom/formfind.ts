@@ -13,7 +13,8 @@
  *    relaxation", Int. J. Space Structures 14 (1999) 89-104).
  */
 import { V3, v, dist, sub, add, mul } from './vec';
-import { buildPattern, factorLDL } from '../fe/sparse';
+import { buildPattern } from '../fe/sparse';
+import { factorize } from '../fe/factor';
 
 export interface Net { pts: V3[]; edges: [number, number][]; fixed: boolean[] }
 
@@ -50,9 +51,10 @@ export function forceDensity(net: Net, q: number[], loads: V3[]): V3[] {
     // Fixed neighbors move to the right-hand side.
     for (const [f, c] of [[a, b], [b, a]]) if (eq[f] >= 0 && eq[c] < 0) { const p = net.pts[c]; rhs[0][eq[f]] += qe * p.x; rhs[1][eq[f]] += qe * p.y; rhs[2][eq[f]] += qe * p.z; }
   });
-  const f = factorLDL(D);
+  const f = factorize(D);
   if (f.zeroPivots.length) throw new Error('The network is not held in place: every connected part needs at least one anchor, and force densities must not be zero.');
   const xs = rhs.map(r => f.solve(r));
+  f.dispose?.();
   return net.pts.map((p, i) => (eq[i] >= 0 ? v(xs[0][eq[i]], xs[1][eq[i]], xs[2][eq[i]]) : { ...p }));
 }
 

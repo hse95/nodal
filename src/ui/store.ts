@@ -9,6 +9,7 @@ import { Engine, emptyProject, makeNode, newId, portsOf, wouldCycle, registry } 
 import { SCHEMA_VERSION } from '../core/types';
 import type { ClusterDef, GraphDoc, NodeData, ProjectFile, WireData } from '../core/types';
 import '../components';
+import { solverKernel, Kernel } from '../fe/factor';
 
 export const engine = new Engine();
 export const [project, setProject] = createStore<ProjectFile>(emptyProject());
@@ -47,7 +48,16 @@ export const [ui, setUi] = createStore({
   /** Keep the 3D view fitted to the model whenever the model changes. */
   autoFit: localStorage.getItem('nodal.autoFit') !== '0',
   sectionOn: false, sectionAxis: 'x' as 'x' | 'y' | 'z', sectionPos: 0.5, grid: true,
+  /** Factorization kernel of the solver (Edit menu): WebAssembly by default. */
+  kernel: (['wasm', 'ts', 'reference'].includes(localStorage.getItem('nodal.kernel') ?? '') ? localStorage.getItem('nodal.kernel') : 'wasm') as Kernel,
 });
+solverKernel.choice = ui.kernel;
+/** Choose the solver kernel; everything is solved again with it. */
+export function setKernel(k: Kernel): void {
+  setUi('kernel', k); solverKernel.choice = k;
+  try { localStorage.setItem('nodal.kernel', k); } catch { /* storage unavailable */ }
+  engine.invalidate(); scheduleRun();
+}
 /**
  * Change the text size. Interface text follows the CSS variable --ts. Canvas components keep their
  * proportions and are enlarged through the canvas zoom, so wires and layouts stay intact.

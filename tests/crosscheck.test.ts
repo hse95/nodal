@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { solverKernel, Kernel, KERNEL_NAMES } from '../src/fe/factor';
 import { v, V3 } from '../src/geom/vec';
 import { material, secRect, secCircle, buildModel, ElementPart, SupportPart, LoadPart } from '../src/fe/model';
 import { beam, support, pointLoad, lineLoad } from '../src/fe/parts';
@@ -42,7 +43,10 @@ function randomTruss(seed: number) {
   return buildModel(els, sups, loads, 1e-6);
 }
 
-describe('main solver vs independent reference solver on random models', () => {
+// The 55 random models are solved with each factorization kernel and compared with the independent dense solver.
+for (const kernel of ['wasm', 'ts', 'reference'] as Kernel[]) describe(`main solver vs independent reference solver on random models, ${KERNEL_NAMES[kernel]} kernel`, () => {
+  beforeAll(() => { solverKernel.choice = kernel; });
+  afterAll(() => { solverKernel.choice = 'wasm'; });
   for (let seed = 1; seed <= 40; seed++) {
     it(`random 3D frame, seed ${seed}`, () => {
       const res = solveStatic(randomFrame(seed)), c = compareWithReference(res);

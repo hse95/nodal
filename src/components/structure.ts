@@ -162,7 +162,7 @@ C('fe.assemble', 'Assemble Model', 'Model', 'Structure', 'Builds the structural 
 const resOut = (extra: PortSpec[] = []) => [P('Result', 'result', 'Analysis result', { nick: 'R' }), ...extra, txt('Info', 'Solver statistics and messages', undefined, { list: true, nick: 'i' })];
 const statsInfo = (r: FEResult): string[] => {
   const s = r.stats, eq = r.cases.map(c => `${c.name}: applied (${c.equilibrium.applied.map(x => (x / 1000).toFixed(3)).join(', ')}) kN, reactions (${c.equilibrium.reactions.map(x => (x / 1000).toFixed(3)).join(', ')}) kN, error ${c.equilibrium.relError.toExponential(1)}`);
-  return [r.summary, `${s.nodes} nodes, ${s.lineElements} line + ${s.shellElements} shell elements, ${s.freeDofs} equations of ${s.dofs} DOF`, `Non-zeros: K ${s.nnzK}, factor ${s.nnzL} (${s.ordering})`, `Time: setup ${s.tAssemble.toFixed(0)} ms, factorization ${s.tFactor.toFixed(0)} ms, total ${s.tTotal.toFixed(0)} ms`, ...eq.map(e => 'Equilibrium ' + e), ...r.notes, ...r.messages];
+  return [r.summary, `${s.nodes} nodes, ${s.lineElements} line + ${s.shellElements} shell elements, ${s.freeDofs} equations of ${s.dofs} DOF`, `Non-zeros: K ${s.nnzK}, factor ${s.nnzL} (${s.ordering}${s.kernel ? `; ${s.kernel} kernel` : ''})`, `Time: setup ${s.tAssemble.toFixed(0)} ms, factorization ${s.tFactor.toFixed(0)} ms, total ${s.tTotal.toFixed(0)} ms`, ...eq.map(e => 'Equilibrium ' + e), ...r.notes, ...r.messages];
 };
 async function analyze(model: fm.FEModel, options: any, ctx: SolveContext): Promise<FEResult> {
   const r = await runJob({ type: 'analysis', model, options }, ctx.cancelled) as FEResult;

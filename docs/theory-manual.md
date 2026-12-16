@@ -177,7 +177,15 @@ Degrees of freedom that receive no stiffness from any element (for example the r
 
 ### 5.2 Linear solver
 
-The stiffness matrix is stored as the upper triangle in compressed-column form. Nodes are reordered to reduce fill, using a minimum-degree ordering on the node graph (quotient-graph form with element absorption and exact external degrees); a reverse Cuthill–McKee ordering is also computed and used if it predicts less fill. The factorization is $\mathbf{K} = \mathbf{L}\mathbf{D}\mathbf{L}^{\mathsf T}$ without pivoting, in the up-looking form of Davis (2005), with the elimination tree giving the pattern of each row. All load cases reuse one factorization.
+The stiffness matrix is stored as the upper triangle in compressed-column form. Nodes are reordered to reduce fill; a node's degrees of freedom stay together, so the orderings work on the node graph (`src/fe/ordering.ts`). Three candidates are compared by their predicted work, $\sum_j (c_j+1)^2$ with $c_j$ the column counts of the factor on the node graph, and the cheapest is used:
+
+- **nested dissection** (from version 0.6): the graph is split by a separator, the smallest level of a breadth-first level structure from a pseudo-peripheral node that leaves at least a quarter of the nodes on each side; both parts are ordered first, recursively, and the separator last; parts of up to 120 nodes are ordered by minimum degree (George 1973; George and Liu 1981);
+- **minimum degree** (quotient-graph form with element absorption and exact external degrees), tried for models of up to 3,000 nodes, above which it becomes slow;
+- **reverse Cuthill–McKee**, which suits long, thin models.
+
+The factorization is $\mathbf{K} = \mathbf{L}\mathbf{D}\mathbf{L}^{\mathsf T}$ without pivoting. From version 0.6 it is **supernodal** (`src/fe/supernodal.ts`): consecutive columns whose patterns below the diagonal are the same (at least the free DOFs of one node, and whole chains of nodes near the top of the elimination tree; Liu, Ng and Peyton 1993) form a supernode, stored as one dense, row-major panel. Each panel is factorized in blocks of 48 columns (dense $\mathbf{L}\mathbf{D}\mathbf{L}^{\mathsf T}$ of the diagonal block, then a triangular solve for the rows below), and its contribution $\mathbf{L}_b\mathbf{D}\mathbf{L}_b^{\mathsf T}$ is subtracted from the panels of the later supernodes that own those rows (right-looking; Ng and Peyton 1993). The columns are eliminated in exactly the order of the up-looking factorization of versions 0.1 to 0.5 (Davis 2005), which is kept in `src/fe/sparse.ts` as the reference, so the pivots, the zero-pivot test and the inertia are the same; only the order of the additions differs.
+
+The numeric part runs in **WebAssembly** with 128-bit SIMD (`src/fe/wasm/kernel.c`, compiled with Clang); the same steps in TypeScript serve as a fallback if WebAssembly cannot be loaded or the factor does not fit in its memory, and the reference factorization can also be chosen (Solver menu). All three are run on every benchmark and on the 55 random models of the cross-check. WebAssembly memory is 32-bit, so a factor can use at most 4 GB; the solver is single-threaded. All load cases reuse one factorization.
 
 $\mathbf{L}\mathbf{D}\mathbf{L}^{\mathsf T}$ is used instead of Cholesky so that indefinite matrices can be factorized and the number of negative pivots is available (Sylvester's law of inertia); the second-order and nonlinear analyses use it as a stability check.
 
@@ -316,3 +324,7 @@ Source: `src/geom`. Curves are lines, polylines, circular arcs, rational B-splin
 - Timoshenko, S. P. & Gere, J. M. (1961). *Theory of Elastic Stability*, 2nd ed. McGraw-Hill.
 - Timoshenko, S. P. & Woinowsky-Krieger, S. (1959). *Theory of Plates and Shells*, 2nd ed. McGraw-Hill.
 - Wilson, E. L., Taylor, R. L., Doherty, W. P. & Ghaboussi, J. (1973). Incompatible displacement models. In *Numerical and Computer Methods in Structural Mechanics*, Academic Press, 43–57.
+- George, A. (1973). Nested dissection of a regular finite element mesh. *SIAM Journal on Numerical Analysis*, 10(2), 345–363.
+- George, A., and Liu, J. W. H. (1981). *Computer Solution of Large Sparse Positive Definite Systems*. Prentice-Hall.
+- Liu, J. W. H., Ng, E. G., and Peyton, B. W. (1993). On finding supernodes for sparse matrix computations. *SIAM Journal on Matrix Analysis and Applications*, 14(1), 242–252.
+- Ng, E. G., and Peyton, B. W. (1993). Block sparse Cholesky algorithms on advanced uniprocessor computers. *SIAM Journal on Scientific Computing*, 14(5), 1034–1056.

@@ -29,6 +29,8 @@ jobs:
         run: npm run typecheck
       - name: Unit tests and verification benchmarks
         run: npm test
+      - name: Solver speed on this runner (npm run bench; recorded, not a gate)
+        run: npm run bench
       - name: Build
         run: npm run build
       - name: Browser smoke test (uses the Chrome preinstalled on the runner)

@@ -6,7 +6,7 @@
  */
 import { FEModel, nodeXYZ, nodeCount } from './model';
 import { FESystem, FEResult, CaseResult, CaseLoads, ModeResult, ModelError, superpose, now } from './system';
-import { SymCSC, Factor, factorLDL, jacobiEigen, denseCholesky } from './sparse';
+import { SymCSC, Factor, jacobiEigen, denseCholesky } from './sparse';
 import { dist, V3 } from '../geom/vec';
 
 export interface AnalysisOptions {
@@ -162,11 +162,13 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
     for (it = 1; it <= maxIter; it++) {
       const N = axialOf(res, sys.nb);
       const Kt = K.axpy(1, sys.assembleKg(N, res.shellS));
-      const f = factorLDL(Kt, { cancelled });
+      const f = sys.factorRaw(Kt);
       if (f.zeroPivots.length || f.negativePivots > 0) {
+        f.dispose?.();
         throw new ModelError(`Load set "${set.name}" is at or above the elastic buckling load of the structure, so a second-order equilibrium state does not exist. Run a buckling analysis to see the critical load factor.`);
       }
       const un = sys.expand(f.solve(b));
+      f.dispose?.();
       let dn = 0, nn = 0;
       for (let i = 0; i < un.length; i++) { dn += (un[i] - u[i]) ** 2; nn += un[i] ** 2; }
       u = un;
@@ -391,9 +393,10 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
       for (let k = 0; k < 60; k++) {
         const A = mu > 0 ? Kt.axpy(0, Kt) : Kt;
         if (mu > 0) for (let i = 0; i < neq; i++) A.add(i, i, mu * avg);
-        const f = factorLDL(A, { cancelled });
+        const f = sys.factorRaw(A);
         if (!f.zeroPivots.length && f.negativePivots === 0) return { f, mu };
         if (opt.arcLength && !f.zeroPivots.length) return { f, mu };       // negative pivots are expected past a limit point
+        f.dispose?.();
         mu = mu === 0 ? 1e-8 : mu * 10;
       }
       throw new ModelError('The tangent stiffness stays singular: the structure is a mechanism even when loaded. Check supports and connectivity.');
@@ -412,7 +415,7 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
           if (norm(r) <= tol * fn && it > 0) { converged = true; break; }
           if (norm(r) <= 1e-13 * fn) { converged = true; break; }
           const fr = factorReg(st.Kt!, mu); mu = fr.mu;
-          const du = fr.f.solve(r);
+          const du = fr.f.solve(r); fr.f.dispose?.();
           // Backtracking on the total potential energy.
           const P0 = potential(u, lambda, st.energy);
           let alpha = 1, ok = false;
@@ -434,7 +437,7 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
       const maxSteps = nSteps * 40;
       for (let step = 1; step <= maxSteps && lambda < 1 - 1e-12; step++) {
         const st = evaluate(u, true), fr = factorReg(st.Kt!, 0);
-        const ut = fr.f.solve(Ff);
+        const ut = fr.f.solve(Ff); fr.f.dispose?.();
         if (step === 1) { dl = norm(ut) / nSteps; dl0 = dl; }
         let dlam = dl / norm(ut);
         // Follow the path direction: keep the sign that continues the previous step (or the stiffness sign at the start).
@@ -451,6 +454,7 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
           const r = new Float64Array(neq); for (let i = 0; i < neq; i++) r[i] = lam * Ff[i] - fi[i];
           if (norm(r) <= tol * fn) { ok = true; break; }
           const f2 = factorReg(s2.Kt!, 0).f, dr = f2.solve(r), dt = f2.solve(Ff);
+          f2.dispose?.();
           // Quadratic for the load increment: |dU + dr + x*dt|^2 = dl^2.
           const a = dotN(dt, dt), b = 2 * (dotN(dU, dt) + dotN(dr, dt)), c = dotN(dU, dU) + 2 * dotN(dU, dr) + dotN(dr, dr) - dl * dl;
           const disc = b * b - 4 * a * c;
@@ -477,7 +481,7 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
           const st = evaluate(u, true), fi = freeOf(st.fint), r = new Float64Array(neq);
           for (let i = 0; i < neq; i++) r[i] = Ff[i] - fi[i];
           if (norm(r) <= tol * fn) break;
-          addTo(factorReg(st.Kt!, 0).f.solve(r), 1);
+          const fe = factorReg(st.Kt!, 0).f; addTo(fe.solve(r), 1); fe.dispose?.();
         }
         lambda = 1;
         path.push([1, norm(freeOf(u))]);

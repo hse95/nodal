@@ -62,7 +62,7 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 
 ## 10 Polish
 - [x] Performance measured against the targets (PROGRESS.md)
-- [~] 50,000-DOF target: met for plane frames and shells, not for 3D frames (supernodal factorization is the next step)
+- [x] 50,000-DOF target: met for all three model types from version 0.6.0 (supernodal factorization in WebAssembly)
 - [x] First-run tour
 - [~] Accessibility: labels, focus styles, keyboard menus and shortcuts; components on the canvas cannot yet be reached with Tab alone
 - [~] Tablet: pointer events are used throughout, but it has not been tested on a tablet
@@ -117,7 +117,7 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 ## 15 Version 0.6.0: faster solver, nonlinear frames, pushover, dynamics (requested)
 - [x] Phase 1: the assistant's conversation survives switching panels and reloads (decisions 75, 76); browser tests for both
 - [x] Phase 2: visit counter (GoatCounter, counts and countries only; decisions 77 to 79); unit and browser tests
-- [ ] Phase 3: supernodal LDLᵀ and a WebAssembly kernel
+- [x] Phase 3: supernodal LDLᵀ and a WebAssembly kernel (decisions 80 to 86); nested dissection; kernel choice and fallback; all benchmarks and the cross-check on three kernels
 - [ ] Phase 4: co-rotational 3D frames, two-node springs, nodal point masses
 - [ ] Phase 5: plastic hinges and pushover
 - [ ] Phase 6: response spectrum and linear time history

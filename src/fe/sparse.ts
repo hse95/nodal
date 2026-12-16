@@ -193,13 +193,18 @@ export function fillCount(n: number, adj: number[][], perm: Int32Array): number 
 // ---- LDL^T ----------------------------------------------------------------
 export interface Factor {
   n: number;
-  Lp: Int32Array; Li: Int32Array; Lx: Float64Array; D: Float64Array;
+  /** The reference factorization keeps L by columns; the supernodal ones keep it in panels instead. */
+  Lp?: Int32Array; Li?: Int32Array; Lx?: Float64Array; D: Float64Array;
+  /** Which kernel computed it (reported in the solver statistics). */
+  kernel?: string;
   /** Equations whose pivot was (numerically) zero; the matrix is singular if non-empty. */
   zeroPivots: number[];
   /** Number of negative pivots = number of negative eigenvalues (Sylvester's law of inertia). */
   negativePivots: number;
   nnzL: number;
   solve(b: Float64Array): Float64Array;
+  /** Release the memory the factor holds (only the WebAssembly kernel needs this; the others leave it to the garbage collector). */
+  dispose?(): void;
 }
 
 export interface FactorOptions {
@@ -271,7 +276,7 @@ export function factorLDL(A: SymCSC, opt: FactorOptions = {}): Factor {
     for (let j = n - 1; j >= 0; j--) { let s = x[j]; for (let p = Lp[j]; p < Lp[j + 1]; p++) s -= Lx[p] * x[Li[p]]; x[j] = s; }
     return x;
   };
-  return { n, Lp, Li, Lx, D, zeroPivots, negativePivots, nnzL, solve };
+  return { n, Lp, Li, Lx, D, zeroPivots, negativePivots, nnzL, solve, kernel: 'TypeScript (reference)' };
 }
 
 // ---- small dense helpers (reduced eigenproblems, element matrices) --------------
