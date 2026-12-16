@@ -29,6 +29,12 @@ rhino3dm is the MIT-licensed JavaScript/WebAssembly build of the openNURBS toolk
 | three.js example modules (RoomEnvironment, EffectComposer, GTAOPass, OutputPass, GLTFExporter) | Lighting, ambient occlusion, glTF export | MIT |
 | AISC shape dimensions and properties (W and rectangular HSS), values of the AISC Shapes Database v15.0 as distributed with the steelpy package | The AISC Shape component and the AISC 360 check | steelpy: Apache-2.0. The values are published by the American Institute of Steel Construction; check them against the current Steel Construction Manual. |
 
+## Loaded at run time from its own site, not shipped
+
+| Script | Version | License | Used for | How it is loaded |
+|---|---|---|---|---|
+| [GoatCounter count.js](https://www.goatcounter.com/help/js) | v5, pinned with its integrity hash | ISC (the script; the GoatCounter server is EUPL-1.2) | counting page views (see the README, "Your data") | from `https://gc.zgo.at/count.v5.js` after the page has loaded, on the live site only; never bundled. An identical copy is kept in `e2e/fixtures/` so the browser tests never contact GoatCounter. |
+
 ## Development and test tools (not shipped)
 
 | Package | License |

@@ -11,7 +11,7 @@ Baseline before 0.6.0 (2026-12-16, this build machine, 2 cores): type check clea
 | Phase | State |
 |---|---|
 | 1 Assistant conversation kept | Done: `src/ai/session.ts`, `src/ai/chat-cap.ts`; 3 unit tests, 2 browser tests |
-| 2 Visit counter | Not started |
+| 2 Visit counter | Done: `src/ui/visits.ts`; 3 unit tests, 3 browser tests (the build served under the live address; GoatCounter answered locally). To confirm after deploy: a visit appears at https://hse95-nodal.goatcounter.com |
 | 3 Solver kernel | Not started |
 | 4 Co-rotational frames, springs, masses | Not started |
 | 5 Pushover | Not started |

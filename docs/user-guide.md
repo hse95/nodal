@@ -1,6 +1,6 @@
 # Nodal user guide
 
-Nodal is a parametric modeling canvas with a structural finite element solver built in. It runs entirely in your browser: there is nothing to install, no account, and nothing is uploaded.
+Nodal is a parametric modeling canvas with a structural finite element solver built in. It runs entirely in your browser: there is nothing to install, no account, and your models never leave your computer. Visits are counted with GoatCounter, with no cookies and no personal data; it records the page, browser, screen size, country and referring site.
 
 > Nodal is provided as is. Check every result independently before using it for any real design. The "utilization" it reports is a simplified stress ratio, not a design-code check.
 

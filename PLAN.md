@@ -116,7 +116,7 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 
 ## 15 Version 0.6.0: faster solver, nonlinear frames, pushover, dynamics (requested)
 - [x] Phase 1: the assistant's conversation survives switching panels and reloads (decisions 75, 76); browser tests for both
-- [ ] Phase 2: visit counter (GoatCounter, counts and countries only)
+- [x] Phase 2: visit counter (GoatCounter, counts and countries only; decisions 77 to 79); unit and browser tests
 - [ ] Phase 3: supernodal LDLᵀ and a WebAssembly kernel
 - [ ] Phase 4: co-rotational 3D frames, two-node springs, nodal point masses
 - [ ] Phase 5: plastic hinges and pushover

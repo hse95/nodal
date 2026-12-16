@@ -13,7 +13,7 @@
 
 Parametric structural design usually needs a CAD package, a visual programming add-on and a finite element plug-in, each with its own license. I wanted one link I could send to a student or a colleague that opens a working parametric model with a real solver behind it, and that shows how far its answers can be trusted.
 
-- **Everything runs on your computer.** The app is a static page. Your models are not uploaded anywhere.
+- **Everything runs on your computer.** The app is a static page. Your models never leave your computer. Visits are counted with GoatCounter, with no cookies and no personal data; it records the page, browser, screen size, country and referring site.
 - **The solver is checked in the open.** 28 benchmarks against closed-form solutions and published reference values run in the test suite and inside the app, with the computed value, the reference, the error and the tolerance shown for each check.
 - **It says what it does not do.** The [theory manual](docs/theory-manual.md) lists every formulation, sign convention and known limitation.
 
@@ -147,7 +147,9 @@ The full list is in the [theory manual](docs/theory-manual.md#13-known-limitatio
 
 ## Your data
 
-Projects are saved as `.nodal` files (plain JSON) with **File → Save**. The project you are working on is also kept in your browser's storage so it is there when you come back. Nothing leaves your computer.
+Projects are saved as `.nodal` files (plain JSON) with **File → Save**. The project you are working on, and the assistant's conversation about it, are also kept in your browser's storage so they are there when you come back. Your models never leave your computer. The optional assistant is the one exception you control: when you use it, your messages and the current model go to Anthropic with your own key.
+
+**Visit counter.** Visits are counted with [GoatCounter](https://www.goatcounter.com), with no cookies and no personal data. It records the page, browser, screen size, country and referring site; your models never leave your computer. Only page views are counted, once per page load, with a fixed page name (`/` for the app, `/embed` for an embedded model): never the address after `?` or `#`, where share links carry the model, and nothing from inside the app. Browsers that send Do Not Track or Global Privacy Control are not counted. Ad blockers stop some visits from being counted, so the numbers are a lower bound. GoatCounter's [privacy policy](https://www.goatcounter.com/help/privacy) describes what it keeps.
 
 Import: STL, OBJ, DXF, 3DM, CSV. Export: STL, OBJ, glTF, 3DM, DXF, CSV, and PNG or SVG images of the 3D view and of the canvas.
 
