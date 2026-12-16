@@ -1,8 +1,24 @@
 # Progress
 
-Last updated 2026-11-22 (version 0.5.0). Written so that a new session can pick up from here.
+Last updated 2026-12-16 (version 0.6.0 in progress). Written so that a new session can pick up from here.
 
-## State
+## Version 0.6.0 in progress
+
+Work follows the seven phases in PLAN.md section 15; each phase is pushed to `main` only when the type check, all unit tests, all browser tests and all 28 benchmarks pass.
+
+Baseline before 0.6.0 (2026-12-16, this build machine, 2 cores): type check clean; 324 unit tests; 32 browser tests; 28 of 28 benchmarks; `npm run bench`: shell plate 7.0 s (factor 4.8 s), plane frame 2.2 s (factor 1.3 s), 3D building frame 33.9 s (factor 30.2 s). This machine is about 1.5 times slower than the figures recorded for 0.5.0 below.
+
+| Phase | State |
+|---|---|
+| 1 Assistant conversation kept | Done: `src/ai/session.ts`, `src/ai/chat-cap.ts`; 3 unit tests, 2 browser tests |
+| 2 Visit counter | Not started |
+| 3 Solver kernel | Not started |
+| 4 Co-rotational frames, springs, masses | Not started |
+| 5 Pushover | Not started |
+| 6 Response spectrum, time history | Not started |
+| 7 Docs and release | Not started |
+
+## State of 0.5.x
 
 Version 0.5.0 is built, tested and deployed. Versions 0.2.0 to 0.5.0 change the display, the editor and the verification tools only (see CHANGELOG.md); the solver in `src/fe` is unchanged since 0.1.0. Live app: <https://hse95.github.io/nodal/> (deployed by `.github/workflows/ci.yml` on every push to `main`).
 

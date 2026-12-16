@@ -3,7 +3,7 @@
  * (examples, verification, help, about), the first-run tour and file commands.
  */
 import { createMemo, createSignal, For, onCleanup, onMount, Show, JSX } from 'solid-js';
-import { project, mutate, ui, setUi, setSide, openProject, saveProjectFile, pickFile, migrate, toast, download, engine, runTick, dirty, solvingNode, selection, setSelection, undo, redo, unwrap, registry, portsOf, loadAutosave, addNode, TEXT_SCALES, setTextScale, stepTextScale } from './store';
+import { project, mutate, ui, setUi, setSide, openProject, saveProjectFile, pickFile, migrate, toast, download, engine, runTick, dirty, solvingNode, selection, setSelection, undo, redo, unwrap, registry, portsOf, loadAutosave, startFreshChat, addNode, TEXT_SCALES, setTextScale, stepTextScale } from './store';
 import { emptyProject } from '../core/graph';
 import type { ProjectFile } from '../core/types';
 import { Canvas, layouts, CATEGORY_COLORS } from './Canvas';
@@ -168,9 +168,9 @@ export function App(): JSX.Element {
       try { openProject(migrate(await decodeProject(shared))); if (!embedded) history.replaceState(null, '', location.pathname + location.search); return; }
       catch { toast('The model in this link could not be read. The link may have been cut short.', 8000); }
     }
-    if (blank) { /* ?new=1 starts with an empty canvas */ }
+    if (blank) startFreshChat();     /* ?new=1 starts with an empty canvas and a new conversation */
     else if (example && EXAMPLES.some(e => e.id === example)) openExample(example);
-    else if (saved && saved.graph.nodes.length) openProject(saved);
+    else if (saved && saved.graph.nodes.length) openProject(saved, false, true);
     else if (!localStorage.getItem('nodal.tourDone')) startTour();
     else openExample('quick-truss');
   });

@@ -114,3 +114,12 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 - [ ] Modal and buckling were already there; code checks beyond W shapes and rectangular beams are not
 - [ ] Templates that use the new generators and panels
 
+## 15 Version 0.6.0: faster solver, nonlinear frames, pushover, dynamics (requested)
+- [x] Phase 1: the assistant's conversation survives switching panels and reloads (decisions 75, 76); browser tests for both
+- [ ] Phase 2: visit counter (GoatCounter, counts and countries only)
+- [ ] Phase 3: supernodal LDLᵀ and a WebAssembly kernel
+- [ ] Phase 4: co-rotational 3D frames, two-node springs, nodal point masses
+- [ ] Phase 5: plastic hinges and pushover
+- [ ] Phase 6: response spectrum and linear time history
+- [ ] Phase 7: documentation and release
+

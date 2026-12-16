@@ -147,7 +147,39 @@ export async function loadAutosave(): Promise<ProjectFile | null> {
     return json ? migrate(JSON.parse(json)) : null;
   } catch { return null; }
 }
-export function openProject(p: ProjectFile, keepUndo = false): void {
+
+// ---- the assistant's conversation, stored next to the autosaved project ----------------
+// It belongs to the autosaved project: opening any other project clears it. It is never written into .nodal
+// files or share links. A model shown inside another page (embed) neither reads nor writes it.
+const CHAT_KEY = 'autosave-chat';
+const embedded = () => document.documentElement.classList.contains('embed');
+export async function saveChat(json: string): Promise<void> {
+  if (embedded()) return;
+  try { const db = await idb(); db.transaction('projects', 'readwrite').objectStore('projects').put(json, CHAT_KEY); } catch { /* storage unavailable */ }
+}
+export async function loadChat(): Promise<string | null> {
+  if (embedded()) return null;
+  try {
+    const db = await idb();
+    return await new Promise<string | null>((resolve, reject) => { const r = db.transaction('projects').objectStore('projects').get(CHAT_KEY); r.onsuccess = () => resolve(typeof r.result === 'string' ? r.result : null); r.onerror = () => reject(r.error); });
+  } catch { return null; }
+}
+export async function clearChat(): Promise<void> {
+  if (embedded()) return;
+  try { const db = await idb(); db.transaction('projects', 'readwrite').objectStore('projects').delete(CHAT_KEY); } catch { /* storage unavailable */ }
+}
+const openListeners: (() => void)[] = [];
+/** Called whenever another project is opened (not when the autosaved one is restored at start-up). */
+export function onProjectOpened(fn: () => void): void { openListeners.push(fn); }
+let chatReset = false;
+/** True once a project other than the autosaved one has been opened in this page: its stored conversation is gone. */
+export const chatResetSinceLoad = (): boolean => chatReset;
+/** A new, empty conversation for a new project: in memory (if the assistant is loaded) and in storage. */
+export function startFreshChat(): void { chatReset = true; openListeners.forEach(f => f()); void clearChat(); }
+
+/** Open a project. `restored` marks the autosaved project coming back at start-up, which keeps its conversation. */
+export function openProject(p: ProjectFile, keepUndo = false, restored = false): void {
+  if (!restored) startFreshChat();
   if (!keepUndo) { undoStack.length = 0; redoStack.length = 0; } else pushUndo();
   engine.cancel(); engine.invalidate();
   setProject(reconcile(migrate(JSON.parse(JSON.stringify(p)))));

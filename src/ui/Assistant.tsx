@@ -1,16 +1,9 @@
-import { For, JSX, Show, createSignal, onCleanup } from 'solid-js';
-import { createStore, produce, unwrap } from 'solid-js/store';
-import { project, mutate, settled, engine, beginUndoGroup, endUndoGroup, undoDepth, undoTo, setAiTouched, toast } from './store';
-import { runTurn } from '../ai/agent';
-import type { Block, ImageBlock, Message, Usage } from '../ai/client';
-import type { GraphHost } from '../ai/tools';
-import { MODELS, forgetKey, loadKey, loadModel, redact, saveKey, saveModel } from '../ai/key';
+import { For, JSX, Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { toast } from './store';
+import type { ImageBlock, Usage } from '../ai/client';
+import { MODELS, forgetKey, loadKey, loadModel, saveKey, saveModel } from '../ai/key';
 import { MdBlock, parseMarkdown } from '../ai/markdown';
-
-interface Shown { role: 'user' | 'assistant'; text: string; images: string[]; actions: { line: string; ok: boolean }[]; usage?: Usage; note?: string; error?: string; undoTo?: number; undone?: boolean; busy?: boolean }
-
-/** The editor's own command layer, as the assistant's tools see it. */
-const host: GraphHost = { project: () => unwrap(project), mutate: fn => mutate(fn), settle: settled, engine };
+import { shown, draft, setDraft, pending, setPending, busy, status, sendMessage, stop, newChat, undoTurn, setScroller, restoreChat } from '../ai/session';
 
 const MAX_SIDE = 1568, TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 /** Read an image file and scale it down in the browser so its longest side is at most 1568 px. */
@@ -38,12 +31,12 @@ function Markdown(props: { text: string }): JSX.Element {
 export default function Assistant(): JSX.Element {
   const saved = loadKey();
   const [key, setKey] = createSignal(saved.key), [remember, setRemember] = createSignal(saved.remembered), [model, setModel] = createSignal(loadModel());
-  const [settings, setSettings] = createSignal(!saved.key), [draft, setDraft] = createSignal(''), [busy, setBusy] = createSignal(false), [status, setStatus] = createSignal(''), [over, setOver] = createSignal(false);
-  const [pending, setPending] = createSignal<{ block: ImageBlock; url: string }[]>([]);
-  const [shown, setShown] = createStore<Shown[]>([]);
-  let history: Message[] = [], abort: AbortController | null = null, list!: HTMLDivElement, input!: HTMLTextAreaElement, fadeTimer = 0;
-  onCleanup(() => { abort?.abort(); clearTimeout(fadeTimer); });
-  const scroll = () => requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; });
+  const [settings, setSettings] = createSignal(!saved.key), [over, setOver] = createSignal(false);
+  // The conversation itself lives in src/ai/session.ts, so hiding this panel neither clears it nor stops a turn.
+  let list!: HTMLDivElement, input!: HTMLTextAreaElement;
+  const scroll = () => requestAnimationFrame(() => { if (list) list.scrollTop = list.scrollHeight; });
+  onMount(() => { setScroller(scroll); scroll(); void restoreChat(); });
+  onCleanup(() => setScroller(null));
   const applyKey = (k: string, r: boolean) => { setKey(k.trim()); setRemember(r); saveKey(k, r); };
 
   const attach = async (files: Iterable<File>) => {
@@ -52,42 +45,8 @@ export default function Assistant(): JSX.Element {
       try { const img = await readImage(f); setPending(p => [...p, img]); } catch (e) { toast((e as Error).message); }
     }
   };
-  const newChat = () => { abort?.abort(); history = []; setShown([]); setPending([]); setStatus(''); input?.focus(); };
-
-  const sendMessage = async () => {
-    const text = draft().trim(), images = pending();
-    if (busy() || (!text && !images.length)) return;
-    if (!key()) { setSettings(true); return; }
-    setDraft(''); setPending([]); setBusy(true); setStatus('');
-    const user: Block[] = [...images.map(i => i.block), { type: 'text', text: text || 'Build what the image shows.' }];
-    setShown(produce(s => { s.push({ role: 'user', text, images: images.map(i => i.url), actions: [] }); s.push({ role: 'assistant', text: '', images: [], actions: [], busy: true }); }));
-    const at = shown.length - 1, depth = undoDepth(), touched = new Set<string>();
-    scroll();
-    abort = new AbortController();
-    clearTimeout(fadeTimer);
-    const r = await runTurn({
-      key: key(), model: model(), host, history, user, signal: abort.signal, beginGroup: beginUndoGroup, endGroup: endUndoGroup,
-      events: {
-        onText: d => { setShown(at, 'text', t => t + d); scroll(); },
-        onAction: (line, ok) => { setShown(at, 'actions', a => [...a, { line, ok }]); scroll(); },
-        onTouched: ids => { ids.forEach(id => touched.add(id)); setAiTouched(new Set(touched)); },
-        onStatus: setStatus, onUsage: u => setShown(at, 'usage', u),
-      },
-    });
-    history = r.messages;
-    setShown(at, produce(m => {
-      m.busy = false; m.usage = r.usage;
-      if (r.changed && undoDepth() > depth) m.undoTo = depth;
-      if (r.error) m.error = redact(r.error);
-      if (r.stopped === 'cancelled') m.note = 'Stopped.';
-      if (r.stopped === 'limit') m.note = 'Stopped: the limit of steps for one turn was reached. Send "continue" to go on.';
-    }));
-    setBusy(false); setStatus(''); abort = null;
-    if (r.changed) window.dispatchEvent(new CustomEvent('nodal:fit'));          // bring what was built into view
-    fadeTimer = window.setTimeout(() => setAiTouched(new Set<string>()), 4000);
-    scroll();
-  };
-  const undoTurn = (i: number) => { const d = shown[i].undoTo; if (d === undefined) return; undoTo(d); setShown(i, produce(m => { m.undone = true; m.undoTo = undefined; })); setAiTouched(new Set<string>()); history.push({ role: 'user', content: [{ type: 'text', text: '(The user undid the changes of your last turn. Call get_graph before editing again.)' }] }, { role: 'assistant', content: [{ type: 'text', text: 'Understood.' }] }); };
+  const startNewChat = () => { newChat(); input?.focus(); };
+  const send = async () => { if (await sendMessage(key(), model()) === 'no-key') setSettings(true); };
   const usageLine = (u: Usage) => `${(u.input + u.cacheRead + u.cacheWrite).toLocaleString()} tokens in${u.cacheRead ? ` (${u.cacheRead.toLocaleString()} from cache)` : ''}, ${u.output.toLocaleString()} out`;
 
   return <div class="assistant" classList={{ over: over() }}
@@ -95,7 +54,7 @@ export default function Assistant(): JSX.Element {
     onDrop={e => { e.preventDefault(); setOver(false); if (e.dataTransfer?.files.length) void attach(e.dataTransfer.files); }}>
     <div class="as-head">
       <span class="muted">Optional</span><span class="grow" />
-      <button class="link" onClick={newChat} title="Start a new conversation">New chat</button>
+      <button class="link" onClick={startNewChat} title="Start a new conversation">New chat</button>
       <button class="link" classList={{ on: settings() }} onClick={() => setSettings(!settings())} aria-expanded={settings()}>Settings</button>
     </div>
     <Show when={settings()}>
@@ -117,6 +76,7 @@ export default function Assistant(): JSX.Element {
       </Show>
       <For each={shown}>{(m, i) => <div class="as-msg" classList={{ user: m.role === 'user' }}>
         <Show when={m.images.length}><div class="as-imgs"><For each={m.images}>{u => <img src={u} alt="Attached image" />}</For></div></Show>
+        <Show when={m.imagesDropped}><p class="muted">{m.imagesDropped === 1 ? 'An image was attached here; it was not kept when the conversation was stored.' : `${m.imagesDropped} images were attached here; they were not kept when the conversation was stored.`}</p></Show>
         <Show when={m.role === 'user'} fallback={<Markdown text={m.text} />}><p class="as-user">{m.text}</p></Show>
         <Show when={m.actions.length}>
           <details class="as-actions"><summary>{m.actions.filter(a => a.ok).length} action{m.actions.filter(a => a.ok).length === 1 ? '' : 's'}{m.actions.some(a => !a.ok) ? `, ${m.actions.filter(a => !a.ok).length} corrected` : ''}: {m.actions.filter(a => a.ok).slice(0, 3).map(a => a.line).join(', ')}{m.actions.length > 3 ? ' …' : ''}</summary>
@@ -135,12 +95,12 @@ export default function Assistant(): JSX.Element {
     <div class="as-input">
       <textarea ref={input} rows={2} placeholder={key() ? 'Describe a model, or paste an image…' : 'Enter an API key in Settings to start'} value={draft()} aria-label="Message to the assistant"
         onInput={e => setDraft(e.currentTarget.value)}
-        onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void sendMessage(); } }}
+        onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(); } }}
         onPaste={e => { const files = [...(e.clipboardData?.files ?? [])].filter(f => f.type.startsWith('image/')); if (files.length) { e.preventDefault(); void attach(files); } }} />
       <div class="row">
         <label class="as-attach" title="Attach an image (or paste or drop one)"><input type="file" accept={TYPES.join(',')} multiple hidden onChange={e => { if (e.currentTarget.files) void attach(e.currentTarget.files); e.currentTarget.value = ''; }} /><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4.5 6.5h15v11h-15zM4.5 15l4.5-4 3.5 3 2.5-2 4.5 4" /><circle cx="15.5" cy="10" r="1.2" /></svg><span class="sr">Attach image</span></label>
         <span class="grow" />
-        <Show when={busy()} fallback={<button class="primary" disabled={!draft().trim() && !pending().length} onClick={() => void sendMessage()}>Send</button>}><button class="stop" onClick={() => abort?.abort()}>Stop</button></Show>
+        <Show when={busy()} fallback={<button class="primary" disabled={!draft().trim() && !pending().length} onClick={() => void send()}>Send</button>}><button class="stop" onClick={stop}>Stop</button></Show>
       </div>
     </div>
     <Show when={over()}><div class="as-drop">Drop an image to attach it</div></Show>

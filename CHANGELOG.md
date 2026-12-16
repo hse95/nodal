@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The assistant's conversation is kept** when the side panel switches to the Inspector and back, and a turn that is running goes on (Stop still works). It is saved with the autosaved project and comes back after a reload. File > New, opening a file, an example or a link starts a new conversation; so does the **New chat** button. The conversation is never written into `.nodal` files or share links. Older images are dropped first if the stored conversation grows beyond about 4 MB. The API key is handled exactly as before.
 - `npm run solver` writes the solver as one stand-alone ES module (`dist-solver/nodal-solver.js`) for use by other apps such as Nodal XR. No change to the solver.
 
 ## 0.5.1 (2026-12-01)

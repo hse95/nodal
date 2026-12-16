@@ -6,7 +6,7 @@ import { test, expect, Page, Route } from '@playwright/test';
  * text and tool calls, which are sent back as a real streamed (server-sent events) reply.
  */
 type Out = string | { name: string; input: unknown };
-type Step = (results: any[], body: any) => Out[] | { status: number; headers?: Record<string, string> } | 'hang';
+type Step = (results: any[], body: any) => Out[] | { status: number; headers?: Record<string, string> } | { delay: number; out: Out[] } | 'hang';
 const API = 'https://api.anthropic.com/v1/messages';
 
 function sseBody(out: Out[], n: number): string {
@@ -29,6 +29,7 @@ async function mockClaude(page: Page, steps: Step[]) {
     log.results.push(...results);
     const step = steps[n++], out = step ? step(results, body) : ['Done.'];
     if (out === 'hang') return;                                     // never answered: used to test Stop
+    if ('delay' in out) { await new Promise(r => setTimeout(r, out.delay)); return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'text/event-stream', body: sseBody(out.out, n) }).catch(() => undefined); }
     if (!Array.isArray(out)) return route.fulfill({ status: out.status, headers: { 'access-control-allow-origin': '*', ...(out.headers ?? {}) }, contentType: 'application/json', body: JSON.stringify({ type: 'error', error: { type: 'x', message: 'mock' } }) });
     await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'text/event-stream', body: sseBody(out, n) });
   });
@@ -254,4 +255,80 @@ test('errors are explained plainly: a bad key, a rate limit that clears, and Sto
   await page.locator('.side-rail button[aria-label="Show inspector"]').click();
   await expect(page.locator('.side .inspector')).toBeVisible();
   expect(errors.filter(e => !/401|429/.test(e))).toEqual([]);
+});
+
+test('the conversation stays when the panel switches to the Inspector and back, and after a reload; a new project starts a new one', async ({ page }) => {
+  const errors = watch(page);
+  const log = await mockClaude(page, [
+    () => ['I will add a span slider. ', add('param.slider', { label: 'Span [m]', settings: { min: 1, max: 20, value: 6 } })],
+    () => ['Added a span slider.'],
+    () => ['Second answer.'],
+  ]);
+  await openAssistant(page);
+  await say(page, 'Add a span slider.'); await done(page);
+  await expect(page.locator('.as-list')).toContainText('Added a span slider.');
+  await page.locator('.side-tabs button', { hasText: 'Inspector' }).click();
+  await expect(page.locator('.assistant')).toHaveCount(0);
+  await page.locator('.side-tabs button', { hasText: 'Assistant' }).click();
+  await expect(page.locator('.as-list')).toContainText('Add a span slider.');
+  await expect(page.locator('.as-list')).toContainText('Added a span slider.');
+  await expect(page.locator('.as-undo')).toBeVisible();                       // undo of the turn is still offered
+  await page.locator('.as-input textarea').fill('A half-typed message');
+  await page.evaluate(() => localStorage.setItem('nodal.noUnloadPrompt', '1'));
+  await page.waitForTimeout(1500);                                             // autosave (0.7 s) and the stored chat (0.4 s)
+  // The conversation is stored next to the autosave, not inside the project.
+  const stored = await page.evaluate(() => new Promise<string[]>(res => { const r = indexedDB.open('nodal'); r.onsuccess = () => { const st = r.result.transaction('projects').objectStore('projects'); const a = st.get('autosave'), c = st.get('autosave-chat'); a.onsuccess = () => { c.onsuccess = () => res([String(a.result), String(c.result)]); }; }; }));
+  expect(stored[0]).not.toContain('Added a span slider.');
+  expect(stored[1]).toContain('Added a span slider.');
+  // Reload: the autosaved project comes back with its conversation and the draft.
+  await page.goto('/'); await ready(page);
+  await expect(page.locator('.node', { hasText: 'Span [m]' })).toHaveCount(1);
+  await expect(page.locator('.assistant')).toBeVisible();
+  await expect(page.locator('.as-list')).toContainText('Added a span slider.');
+  await expect(page.locator('.as-input textarea')).toHaveValue('A half-typed message');
+  await expect(page.locator('.as-undo')).toHaveCount(0);                      // the undo steps did not survive the reload
+  // The model receives the earlier turn too.
+  await page.locator('.as-input textarea').fill('And now?'); await page.locator('.as-input textarea').press('Enter'); await done(page);
+  await expect(page.locator('.as-list')).toContainText('Second answer.');
+  expect(log.requests[2].messages.length).toBe(5);
+  expect(log.requests[2].messages[0].content.some((b: any) => b.type === 'text' && b.text === 'Add a span slider.')).toBe(true);
+  // File > New project starts a new conversation, in memory and in storage.
+  page.once('dialog', d => void d.accept());
+  await page.locator('.menu-btn', { hasText: 'File' }).click(); await page.getByRole('menuitem', { name: 'New project' }).click();
+  await expect(page.locator('.node')).toHaveCount(0);
+  await expect(page.locator('.as-msg')).toHaveCount(0);
+  await page.waitForTimeout(800);
+  await page.goto('/'); await ready(page);
+  await expect(page.locator('.as-msg')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a turn goes on while the Inspector is shown, and Stop still works after switching back', async ({ page }) => {
+  const errors = watch(page);
+  const log = await mockClaude(page, [
+    () => ({ delay: 1200, out: ['Adding a height slider. ', add('param.slider', { label: 'Height [m]', settings: { min: 1, max: 10, value: 4 } })] }),
+    () => ({ delay: 1200, out: ['The height slider is on the canvas.'] }),
+    () => 'hang',
+  ]);
+  await openAssistant(page);
+  await say(page, 'Add a height slider.');
+  await expect(page.locator('.as-input .stop')).toBeVisible();
+  await page.locator('.side-tabs button', { hasText: 'Inspector' }).click();
+  await expect(page.locator('.assistant')).toHaveCount(0);
+  await expect(page.locator('.node', { hasText: 'Height [m]' })).toHaveCount(1, { timeout: 20_000 });     // built while the panel was hidden
+  await page.waitForTimeout(2500);
+  expect(log.requests.length).toBe(2);
+  await page.locator('.side-tabs button', { hasText: 'Assistant' }).click();
+  await expect(page.locator('.as-list')).toContainText('The height slider is on the canvas.');
+  await done(page);
+  // A turn that hangs: switch away and back, then Stop ends it.
+  await say(page, 'And another one.');
+  await expect(page.locator('.as-input .stop')).toBeVisible();
+  await page.locator('.side-tabs button', { hasText: 'Inspector' }).click();
+  await page.locator('.side-tabs button', { hasText: 'Assistant' }).click();
+  await expect(page.locator('.as-input .stop')).toBeVisible();
+  await page.locator('.as-input .stop').click();
+  await expect(page.locator('.as-list')).toContainText('Stopped.');
+  await done(page);
+  expect(errors).toEqual([]);
 });
