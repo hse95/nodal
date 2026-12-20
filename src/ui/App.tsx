@@ -3,10 +3,9 @@
  * (examples, verification, help, about), the first-run tour and file commands.
  */
 import { AI_TOOLTIP } from './AiIcon';
-const DevBench = lazy(() => import('./DevBench'));
-import { takeReturn, completeReturn } from '../ai/orauth';
-import { createEffect, createMemo, createSignal, For, lazy, on, onCleanup, onMount, Show, Suspense, JSX } from 'solid-js';
-import { project, mutate, ui, setUi, setSide, openProject, saveProjectFile, pickFile, migrate, toast, download, engine, runTick, dirty, solvingNode, selection, setSelection, undo, redo, unwrap, registry, portsOf, loadAutosave, scheduleAutosave, restoreAutosavedLayout, clearAutosave, saveState, toastAction, setDevMode, startFreshChat, addNode, TEXT_SCALES, setTextScale, stepTextScale, setKernel } from './store';
+import { forgetOpenRouter } from '../ai/key';
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, JSX } from 'solid-js';
+import { project, mutate, ui, setUi, setSide, openProject, saveProjectFile, pickFile, migrate, toast, download, engine, runTick, dirty, solvingNode, selection, setSelection, undo, redo, unwrap, registry, portsOf, loadAutosave, scheduleAutosave, restoreAutosavedLayout, clearAutosave, saveState, toastAction, startFreshChat, addNode, TEXT_SCALES, setTextScale, stepTextScale, setKernel } from './store';
 import { KERNEL_NAMES, Kernel } from '../fe/factor';
 import { emptyProject } from '../core/graph';
 import type { ProjectFile } from '../core/types';
@@ -29,7 +28,7 @@ import { cancelSolver } from './workers';
 import { TYPE_COLORS } from '../core/types';
 import { formatValue } from '../core/graph';
 
-const VERSION = '0.7.2';
+const VERSION = '0.8.0';
 const CREDIT = 'Built by Sam Smith at K-State (email me for feedback: samsmith@ksu.edu)';
 
 /** Geometry currently shown in the 3D view, for the export commands. */
@@ -146,7 +145,7 @@ export function startTour(): void { setUi('tour', 0); openProject(emptyProject('
 function endTour(): void { try { localStorage.setItem('nodal.tourDone', '1'); } catch { /* ignore */ } setUi('tour', -1); }
 
 export function App(): JSX.Element {
-  const [menu, setMenu] = createSignal<string | null>(null), [showBench, setShowBench] = createSignal(false);
+  const [menu, setMenu] = createSignal<string | null>(null);
   let main!: HTMLDivElement;
   const onKey = (e: KeyboardEvent) => {
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), t = e.target as HTMLElement | null;
@@ -165,12 +164,8 @@ export function App(): JSX.Element {
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('.menubar')) setMenu(null); });
     window.addEventListener('beforeunload', (e) => { if (dirty() && project.graph.nodes.length && !localStorage.getItem('nodal.noUnloadPrompt')) e.preventDefault(); });
-    // Back from signing in to OpenRouter: the code and state leave the address bar before anything else reads it.
-    const signIn = document.documentElement.classList.contains('embed') || location.search.includes('embed=1') ? { kind: 'none' as const } : takeReturn();
     const query = new URLSearchParams(location.search), example = query.get('example'), blank = query.has('new');
-    // The model test bench works on throw-away canvases and leaves the autosaved work alone.
-    const dev = query.has('dev'); if (dev) { setDevMode(true); setShowBench(true); }
-    const saved = example || blank || dev || sharedCode() ? null : await loadAutosave();
+    const saved = example || blank || sharedCode() ? null : await loadAutosave();
     const shared = sharedCode(), embedded = query.has('embed');
     if (embedded) { document.documentElement.classList.add('embed'); const lay = query.get('layout'); setUi({ ribbon: false, side: 'hidden', layout: lay === 'split' || lay === 'canvas' ? lay : 'view' }); }
     if (shared) {
@@ -182,11 +177,10 @@ export function App(): JSX.Element {
     else if (example && EXAMPLES.some(e => e.id === example)) openExample(example);
     else if (saved && saved.graph.nodes.length) {
       openProject(saved, false, true); void restoreAutosavedLayout();
-      if (signIn.kind === 'none') toast('Restored your last session', 9000, { label: 'Undo', run: () => { toast(''); startState(); } });
+      toast('Restored your last session', 9000, { label: 'Undo', run: () => { toast(''); startState(); } });
     }
     else startState();
-    // Land back in the AI Assistant, exactly where the sign-in started, and finish the sign-in there.
-    if (signIn.kind !== 'none') { setSide('assistant'); void completeReturn(signIn); }
+    forgetOpenRouter();
   });
   onCleanup(() => window.removeEventListener('keydown', onKey));
   // The canvas view and the window layout are part of the autosaved work (saved a second after they settle).
@@ -271,7 +265,6 @@ export function App(): JSX.Element {
         <SidePanel />
       </div>
       <Show when={ui.toast}><div class="toast" role="alert">{ui.toast}<Show when={toastAction()}>{a => <button class="toast-act" onClick={() => a().run()}>{a().label}</button>}</Show></div></Show>
-      <Show when={showBench()}><Suspense fallback={null}><DevBench /></Suspense></Show>
       <Show when={ui.dialog === 'render'}><RenderDialog /></Show>
       <Show when={ui.dialog === 'teach'}><TeachDialog /></Show>
       <Show when={ui.dialog === 'share'}><ShareDialog /></Show>
@@ -280,7 +273,7 @@ export function App(): JSX.Element {
       <Show when={ui.dialog === 'verification'}><VerificationDialog /></Show>
       <Show when={ui.dialog === 'about'}><Dialog title="About Nodal"><div class="about">
         <p><b>Nodal {VERSION}</b>: parametric modeling and structural finite element analysis in the browser. Free and open source (MIT license). Everything runs on your computer.</p>
-        <p>Visits are counted with GoatCounter, with no cookies and no personal data. It records the page, browser, screen size, country and referring site. Your models never leave your computer. (The optional AI Assistant sends your messages, images and the current model to the provider you choose, OpenRouter or Anthropic, only when you use it.) <a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener noreferrer">GoatCounter's privacy policy</a></p>
+        <p>Visits are counted with GoatCounter, with no cookies and no personal data. It records the page, browser, screen size, country and referring site. Your models never leave your computer. (The optional AI Assistant sends your messages, images and the current model to Anthropic, with your own key, only when you use it.) <a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener noreferrer">GoatCounter's privacy policy</a></p>
         <p>{CREDIT.replace('samsmith@ksu.edu)', '')}<a href="mailto:samsmith@ksu.edu">samsmith@ksu.edu</a>)</p>
         <p class="warnbox">This software is provided as is, without warranty. It is a tool for exploration and teaching. Check every result independently before using it for any real design. The utilization values are simplified stress checks and are not design-code verifications.</p>
         <p>Source code, user guide, theory manual and verification report: <a href="https://github.com/hse95/nodal" target="_blank" rel="noopener">github.com/hse95/nodal</a></p>

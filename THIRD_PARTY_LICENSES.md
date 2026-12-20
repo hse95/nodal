@@ -49,7 +49,6 @@ rhino3dm is the MIT-licensed JavaScript/WebAssembly build of the openNURBS toolk
 | Item | Version | License | Used for | Where |
 |---|---|---|---|---|
 | [Caveat](https://github.com/googlefonts/caveat) font (via @fontsource/caveat) | 5.3.1 | SIL Open Font License 1.1 (`docs/demo/fonts/OFL.txt`) | the handwritten labels of the two demo sketches | `docs/demo/fonts/` and embedded in `docs/demo/sketch-*.svg`; not part of the app |
-| OpenRouter API (`openrouter.ai`) | — | a web service, not code; its terms apply to the user's own account | sign-in, model list and requests of the optional AI Assistant | called from the user's browser only when the AI Assistant is used with OpenRouter; no OpenRouter code is shipped |
 
 No new packages are shipped with the app in 0.7.0. The demo recorder (`tools/record-demo`) uses Playwright (Apache-2.0, already a development tool) and the user's own ffmpeg (not distributed).
 

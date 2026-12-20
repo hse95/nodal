@@ -1,8 +1,14 @@
 # Progress
 
-Last updated 2026-12-20 (version 0.7.0). Written so that a new session can pick up from here.
+Last updated 2026-12-20 (version 0.8.0). Written so that a new session can pick up from here.
 
-## Version 0.7.0
+## Version 0.8.0
+
+OpenRouter removed (decision 122): the AI Assistant uses only the user's Anthropic key again. On 2026-12-20 every free OpenRouter model failed in the same hour for provider-side reasons, tested from Sam's browser on the live site. Kept from 0.7: autosave, the AI Assistant label and icon, the privacy note, the demo sketches and the recorder. Removed: `src/ai/orauth.ts`, `openrouter.ts`, `provider.ts`, `src/ui/DevBench.tsx` and their tests. Old OpenRouter data in a browser is deleted at start-up (`forgetOpenRouter` in `src/ai/key.ts`).
+
+Still open: the README GIFs (needs one live run with an Anthropic key, `npm run demo -- --live`).
+
+## Version 0.7.0 (OpenRouter parts removed in 0.8.0)
 
 Request: OpenRouter sign-in for the AI Assistant, American image-reading models only, autosave, a clear "AI Assistant" label, a model test bench, README demo animations from real model output. Solver, components and benchmarks unchanged. Decisions 111–119.
 
@@ -20,13 +26,6 @@ Baseline (2026-12-20): type check clean; 600 unit tests; 40 browser tests; 42 of
 | Docs | README (AI Assistant section, privacy), user guide (AI Assistant, autosave), About dialog, CHANGELOG, THIRD_PARTY_LICENSES, version 0.7.0 |
 
 End state: type check clean; 615 unit tests; 51 browser tests; 42 of 42 benchmarks.
-
-### To test by hand (needs Sam's OpenRouter account)
-
-1. Sign in with OpenRouter on the live site and on `npm run dev` (localhost): Authorize, cancel, and an old code (wait over 10 minutes on the authorize page) should each give the right message.
-2. After signing in, the model being edited is back exactly as it was.
-3. Text and an image with each free model; one paid model with credit.
-4. `?dev=1`: run the bench on a few models; export the CSV.
 
 ## Version 0.6.0
 

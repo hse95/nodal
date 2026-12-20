@@ -7,7 +7,7 @@ import { buildCatalogue, buildSystemPrompt, catalogueLine, isBlocked } from '../
 import { runTurn, LIMITS } from '../src/ai/agent';
 import { ApiError, Reply, Request, send, retry, API_URL } from '../src/ai/client';
 import { parseMarkdown } from '../src/ai/markdown';
-import { DEFAULT_MODEL, MODELS, forgetKey, loadKey, redact, saveKey } from '../src/ai/key';
+import { DEFAULT_MODEL, MODELS, forgetKey, forgetOpenRouter, loadKey, redact, saveKey } from '../src/ai/key';
 const iSection = (h: number, b: number, tw: number, tf: number) => (b * h ** 3 - (b - tw) * (h - 2 * tf) ** 3) / 12 * 1e-12;
 
 /** A host over a plain project, with the same undo rule as the editor: one snapshot per group. */
@@ -296,6 +296,14 @@ describe('assistant: key storage and text safety', () => {
     expect(loadKey().remembered).toBe(true);
     forgetKey();
     expect((globalThis as any).localStorage._m.size).toBe(0); expect((globalThis as any).sessionStorage._m.size).toBe(0); expect(loadKey().key).toBe('');
+  });
+  it('removes what the OpenRouter sign-in of 0.7.0–0.7.2 left in the browser, and keeps the Anthropic key', () => {
+    const ls = (globalThis as any).localStorage, ss = (globalThis as any).sessionStorage;
+    ls.setItem('nodal.ai.orKey', 'sk-or-v1-old'); ls.setItem('nodal.ai.provider', 'openrouter'); ls.setItem('nodal.ai.orModel', 'google/gemma-4-31b-it:free'); ss.setItem('nodal.ai.pkce', '{}');
+    saveKey('sk-ant-abc12345678', true);
+    forgetOpenRouter();
+    expect([...ls._m.keys()]).toEqual(['nodal.ai.key']); expect(ss._m.size).toBe(0);
+    expect(redact('old sk-or-v1-0123456789abcdef key')).toBe('old sk-or-… key');
   });
   it('never puts the key into a project, and offers the documented models', async () => {
     saveKey('sk-ant-secret-0123456789', true);

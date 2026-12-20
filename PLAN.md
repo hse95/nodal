@@ -136,4 +136,10 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 - [x] Model test bench at ?dev=1 with CSV export
 - [x] Handwritten sketches (SVG and PNG) and the demo recorder (live capture, honest replay)
 - [ ] Demo GIFs in the README: waiting for one live capture with an Anthropic key (`npm run demo -- --live`)
-- [ ] Sign-in tested against the real OpenRouter (by hand)
+- [x] Sign-in tested against the real OpenRouter (2026-12-20): sign-in worked, but every free model failed for provider-side reasons
+
+## 17 Version 0.8.0: Anthropic key only (requested)
+
+- [x] Remove the OpenRouter provider, sign-in, model list, availability checks and the ?dev=1 bench
+- [x] Delete OpenRouter data left in the browser at start-up
+- [x] Keep autosave, the AI Assistant label, the demo sketches and the recorder

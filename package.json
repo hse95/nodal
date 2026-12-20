@@ -1,6 +1,6 @@
 {
   "name": "nodal",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "description": "Browser-based parametric modeling and structural finite element analysis",
   "license": "MIT",
   "private": true,

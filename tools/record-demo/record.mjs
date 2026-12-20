@@ -85,7 +85,7 @@ async function newPage(browser, key) {
   await ctx.route(/^https?:\/\/(?!localhost[:/]|127\.0\.0\.1[:/]|api\.anthropic\.com\/)/, r => r.abort());
   await ctx.addInitScript(([k, model]) => {
     localStorage.setItem('nodal.tourDone', '1'); localStorage.setItem('nodal.noUnloadPrompt', '1');
-    localStorage.setItem('nodal.ai.provider', 'anthropic'); localStorage.setItem('nodal.ai.model', model);
+    localStorage.setItem('nodal.ai.model', model);
     localStorage.setItem('nodal.side', 'assistant'); localStorage.setItem('nodal.sideWidth', '330'); localStorage.setItem('nodal.ribbon', '0');
     sessionStorage.setItem('nodal.ai.key', k);
   }, [key, MODEL]);

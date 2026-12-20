@@ -238,7 +238,7 @@ function writeRescue(): void {
     if (rec.length < 2_000_000) localStorage.setItem(RESCUE, rec);
   } catch { /* full or unavailable: the database write is the only copy */ }
 }
-// Save when the page is hidden or closed, so a switch of tab or a sign-in redirect loses nothing.
+// Save when the page is hidden or closed, so a switch of tab or closing the page loses nothing.
 if (typeof window !== 'undefined') {
   const flush = () => { if (!embedded() && saveState() === 'saving') { writeRescue(); void autosave(); } };
   window.addEventListener('pagehide', flush);
@@ -249,9 +249,7 @@ if (typeof window !== 'undefined') {
 // It belongs to the autosaved project: opening any other project clears it. It is never written into .nodal
 // files or share links. A model shown inside another page (embed) neither reads nor writes it.
 const CHAT_KEY = 'autosave-chat';
-/** The model test bench (?dev=1) works on throw-away canvases: it never reads or replaces the autosaved work. */
-export const [devMode, setDevMode] = createSignal(false);
-const embedded = () => devMode() || document.documentElement.classList.contains('embed');
+const embedded = () => document.documentElement.classList.contains('embed');
 export async function saveChat(json: string): Promise<void> {
   if (embedded()) return;
   try { await idbPut(CHAT_KEY, redactKeys(json)); } catch { /* storage unavailable */ }

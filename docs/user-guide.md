@@ -333,23 +333,14 @@ The checks are tested against the AISC Design Examples and Manual tables and aga
 
 ## AI Assistant (optional)
 
-Nodal has an optional AI Assistant that builds and edits components for you from typed text, photos or handwriting. It is marked with a sparkle and an "AI" badge. Everything else in Nodal works without it.
+Nodal has an optional AI Assistant, Claude by Anthropic, that builds and edits components for you from typed text, photos or handwriting. It is marked with a sparkle and an "AI" badge. Everything else in Nodal works without it.
 
-**Opening it.** Click **AI Assistant** at the right end of the ribbon, or **View → AI Assistant**, or the *AI Assistant* tab of the side panel. The line under the panel's tabs always says which service and model answer you, for example "OpenRouter · NVIDIA Nemotron 3.5 Super VL (free)".
+**Opening it.** Click **AI Assistant** at the right end of the ribbon, or **View → AI Assistant**, or the *AI Assistant* tab of the side panel. The line under the panel's tabs says which model answers you, for example "Anthropic · Claude Sonnet 5.5".
 
-**Two ways to use it** (chosen under *Settings → Provider*):
+**The key.** The assistant uses Claude with your own Anthropic API key. Get one at [console.anthropic.com](https://console.anthropic.com), then paste it under *Settings* in the panel and pick a model (Claude Sonnet 5.5 is the default; the larger models cost more).
 
-- **OpenRouter (sign in, no key needed)**, the default. Click **Sign in with OpenRouter**, sign in there (a Google account works), click *Authorize*, and you are back in Nodal with your work as you left it. Usage is billed to your own OpenRouter account; Nodal never sees your password. *View usage and credits* opens your key's page on OpenRouter. *Sign out* forgets the key in this browser; to revoke it fully, delete it on your OpenRouter keys page.
-- **Anthropic (your own API key)**: paste a key from [console.anthropic.com](https://console.anthropic.com) and pick a Claude model. Usage is billed to your Anthropic account.
-
-**Free and paid models (OpenRouter).** Free models need no credit but OpenRouter allows 50 requests a day with them (1,000 a day after a one-time purchase of $10 of credit). One model built from scratch can take several requests. Paid models need credit on your OpenRouter account; their price per million tokens is shown in the list.
-
-**Which models.** Only models from American labs (Anthropic, OpenAI, Google, xAI, NVIDIA and Meta) that accept images can be used, because the assistant reads photos and handwriting. This is enforced in the code: a model ID from anyone else is refused, even typed by hand under *Advanced: other model ID*, and automatic routers that may pick any model are never used. When the assistant opens with OpenRouter selected, Nodal loads OpenRouter's public model list and its figures on which models are answering (no key, nothing about you or your model) to show which models are available, what they cost and which are down.
-
-**Keys and privacy.**
-
-- Your messages and images go straight from your browser to the provider you choose. Nodal has no server and stores nothing. Free models on OpenRouter may be hosted by providers that log or train on prompts; you can control this in your OpenRouter privacy settings. Don't send confidential material.
-- The OpenRouter key is kept only in this tab's memory, unless you tick *Stay signed in on this device*, which saves it in this browser (only on your own computer). The Anthropic key is kept until you close the tab, unless you tick *Remember key on this device*. Keys are never written into project files, links, the autosave or logs.
+- Your messages and images go straight from your browser to Anthropic. Nodal has no server and stores nothing. Usage is billed to your Anthropic account. Without a key, Nodal never contacts Anthropic. Don't send confidential material.
+- By default the key is kept only until you close the tab. Tick *Remember key on this device* to store it in this browser; *Forget key* removes it. The key is never written into project files, links, the autosave or logs.
 
 **Using it.** Type what you want, for example "Simply supported steel beam, 6 m, 20 kN/m, show moment and deflection", and press Enter (Shift+Enter starts a new line). You can also attach, paste or drop an image: a sketch, a handwritten problem or a textbook figure. Two sketches to try are in the repository: [a beam](demo/sketch-beam.png) and [a two-storey frame](demo/sketch-frame.png).
 
@@ -362,7 +353,7 @@ Nodal has an optional AI Assistant that builds and edits components for you from
 
 **What it does not do.** AI can make mistakes. The assistant builds models; it does not produce results. Every result value comes from Nodal's solver, and when the assistant quotes a number it has read it from the solver. It cannot run scripts: formulas go through the same expression parser as your own, and the Script component is not available to it. It can misread a sketch or make a poor assumption, so check the model and the results before you use them.
 
-**Errors.** Out of credit, a reached rate limit, a service that does not answer, or an expired sign-in are each explained in the panel, with the next step (add credit, wait or pick another model, try again, sign in again). When a model does not answer, the message gives OpenRouter's own reason. "Rate limit reached" appears only when your account has used its free requests for the day (with the time they start again); when the provider of a free model is busy for everyone, the panel says so and that it is not your daily limit. Free models depend on one provider and are sometimes down for a while: such a model is marked *(not answering now)* in the list, and the panel says so before you send anything; pick another model.
+**Errors.** A wrong key, a rate limit and a service that does not answer are each explained in the panel, with the next step.
 
 **Cost and limits.** Building a model takes several round trips, and each one sends the list of components again. A model of twenty or so components uses a few hundred thousand input tokens; the reply shows the count. One turn is limited to 25 round trips and 150 tool calls; send "continue" if it stops there. Large images are scaled down to 1568 pixels on the longest side before they are sent.
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0 (2026-12-20)
+
+- **OpenRouter sign-in removed.** The AI Assistant again uses only your own Anthropic API key. In testing on the live site, every free OpenRouter model failed within the same hour, for reasons outside Nodal: one model's only provider was down, NVIDIA's content-safety screening was unavailable, and Google's free quota, shared by all free users, was used up. A paid model would have worked, but then a key from Anthropic is as simple and needs no second account. Removed: the provider choice, the sign-in, the model list and availability checks, and the model test bench (`?dev=1`). Anything the sign-in left in the browser (its key, the chosen provider and model) is deleted when Nodal opens. If you signed in, also delete the key named "Nodal" on your OpenRouter keys page.
+- Kept from 0.7: autosave with restore and undo, the "AI Assistant" label and icon, the privacy note, the demo sketches and the demo recorder, and an image-only message without an empty bubble.
+
 ## 0.7.2 (2026-12-20)
 
 - **"Rate limit reached" only when it is your limit.** OpenRouter answers 429 both when the account has used its free requests and when the provider of a free model is busy for everyone who uses it for free. Nodal now reads which one it was (`error.metadata.limit_source`, else the wording): the daily limit keeps its message and adds when the free requests start again; the per-minute limit says to wait a minute; a busy provider says "This free model is busy at its provider right now … This is not your daily limit." Any other 429 adds OpenRouter's own words.

@@ -31,3 +31,11 @@ export function loadModel(): string { const m = store('local')?.getItem(MODEL); 
 export function saveModel(id: string): void { if (MODELS.some(x => x.id === id)) try { store('local')?.setItem(MODEL, id); } catch { /* ignore */ } }
 /** Remove anything that looks like an Anthropic or OpenRouter key from text before it is shown or logged. */
 export { redactKeys as redact } from './redact';
+/**
+ * Versions 0.7.0–0.7.2 could sign in to OpenRouter and keep that key in this browser. That option is gone:
+ * remove anything it left behind (the key, the chosen provider and model, an unfinished sign-in).
+ */
+export function forgetOpenRouter(): void {
+  for (const k of ['nodal.ai.orKey', 'nodal.ai.provider', 'nodal.ai.orModel']) try { store('local')?.removeItem(k); } catch { /* ignore */ }
+  try { store('session')?.removeItem('nodal.ai.pkce'); } catch { /* ignore */ }
+}

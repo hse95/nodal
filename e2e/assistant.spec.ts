@@ -39,7 +39,7 @@ const watch = (page: Page) => { const errors: string[] = []; page.on('pageerror'
 const ready = async (page: Page) => { await expect(page.locator('.status .ok, .status .warn')).toBeVisible({ timeout: 60_000 }); };
 async function openAssistant(page: Page, key = 'sk-ant-test-key-0123456789') {
   // These tests cover the Anthropic provider (own API key), which works exactly as before 0.7.0.
-  await page.addInitScript(() => { localStorage.setItem('nodal.tourDone', '1'); localStorage.setItem('nodal.ai.provider', 'anthropic'); });
+  await page.addInitScript(() => { localStorage.setItem('nodal.tourDone', '1'); });
   await page.goto('/?new=1'); await ready(page);
   await page.locator('.rb-ai').click();
   await expect(page.locator('.assistant')).toBeVisible();
@@ -55,7 +55,7 @@ const TOL = 1e-3;   // the tolerance of the frame benchmarks in docs/verificatio
 
 test('nothing is sent to Anthropic unless the assistant is opened and has a key', async ({ page }) => {
   const calls: string[] = []; page.on('request', r => { if (r.url().includes('anthropic')) calls.push(r.url()); });
-  await page.addInitScript(() => { localStorage.setItem('nodal.tourDone', '1'); localStorage.setItem('nodal.ai.provider', 'anthropic'); });
+  await page.addInitScript(() => { localStorage.setItem('nodal.tourDone', '1'); });
   await page.goto('/?example=quick-truss'); await ready(page);
   await page.locator('.rb-ai').click();
   await expect(page.locator('.as-settings')).toBeVisible();                       // no key yet: settings are shown
