@@ -17,18 +17,21 @@ Place components on a canvas, wire them together, and drag a slider: the geometr
 - **Analyze**: frames, trusses, cables, springs and shells. Linear, second-order, buckling, modal, geometrically nonlinear, pushover, response spectrum and time history.
 - **Check**: 42 benchmarks against closed-form and published solutions, run in the app and in every test.
 - **Share**: a link that carries the model, an embed mode for course pages, and offline use as an installed app.
-- **AI Assistant** (optional): describe a structure, or attach a photo or a hand sketch, and it builds the components, using your own Anthropic API key. Results always come from Nodal's solver.
+- **AI Assistant** (optional): describe a structure, or attach a photo or a hand sketch, and it builds the components, with Claude (your own Anthropic API key) or with Gemini Nano, free on your computer in desktop Chrome. Results always come from Nodal's solver.
 
 ## AI Assistant
 
 The AI Assistant builds a model from typed text, a photo or a handwritten sketch, using ordinary components you can read and change. Try it with these sketches: [a beam](docs/demo/sketch-beam.png) and [a two-storey frame](docs/demo/sketch-frame.png).
 
-- It uses Claude with your own Anthropic API key, from [console.anthropic.com](https://console.anthropic.com). Usage is billed to your Anthropic account.
+- **Claude**, with your own Anthropic API key from [console.anthropic.com](https://console.anthropic.com), builds anything Nodal can model. Usage is billed to your Anthropic account.
+- **Gemini Nano**, the small model built into desktop Chrome, is free and needs no key. Chrome downloads it once (about 4 GB, with 22 GB of free disk space needed) and it runs on your computer, so nothing leaves it. It is slower and simpler: it fills in a short form for a beam, cantilever, continuous beam, truss or plane frame, you check the numbers, and Nodal builds and solves the model.
 - **Autosave** keeps your work and the conversation in the browser.
 
 AI can make mistakes. Check the model and the results before you use them. Details: [user guide](docs/user-guide.md#ai-assistant-optional).
 
 ## Recent versions
+
+**0.10.0**: Gemini Nano as a free AI model that runs on your computer, and clearer instructions for Claude, with every component listed by category.
 
 **0.9.0**: components show their icon and the full names of their inputs and outputs (View → Components on the canvas), no overlapping components in any example, and a minimap you can drag.
 
@@ -57,7 +60,7 @@ Details: [theory manual](docs/theory-manual.md#13-known-limitations).
 
 ## Privacy
 
-Projects are saved as `.nodal` files and in your browser's storage. Visits are counted with [GoatCounter](https://www.goatcounter.com/help/privacy), with no cookies and no personal data; it records the page, browser, screen size, country and referring site; your models never leave your computer. The optional AI Assistant sends your messages, images and the current model straight from your browser to Anthropic, with your own key, only when you use it; Nodal has no server. Keys are never stored in projects, links or the autosave.
+Projects are saved as `.nodal` files and in your browser's storage. Visits are counted with [GoatCounter](https://www.goatcounter.com/help/privacy), with no cookies and no personal data; it records the page, browser, screen size, country and referring site; your models never leave your computer. The optional AI Assistant sends your messages, images and the current model straight from your browser to Anthropic, with your own key, only when you use Claude; with Gemini Nano everything stays on your computer. Nodal has no server. Keys are never stored in projects, links or the autosave.
 
 ## Run it yourself
 

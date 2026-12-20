@@ -1,57 +1,66 @@
-# On-device AI experiment: results (2026-12-20)
+# On-device AI: results (2026-12-20)
 
-Branch `experiment/on-device-ai`, not merged. Question: can Chrome's built-in model (Gemini Nano, free, no key, runs on the user's computer) drive a "basic mode" of the AI Assistant, and how does it compare with Claude?
+Question: can Chrome's built-in model (Gemini Nano, free, no key, runs on the user's computer) drive a "basic mode" of the AI Assistant, and how does it compare with Claude? Released in 0.10.0 as the second choice under *Settings → AI model*.
 
 ## Task
 
-Both models fill the same short form (`src/ai/basic/form.ts`) from the same request or sketch, with the same instructions: kind of structure, sizes, supports, loads. Nodal then builds the model from its templates (`src/ai/basic/build.ts`). 14 test cases (`src/ai/basic/cases.ts`), 3 runs each per model, every answer scored field by field against the correct answer (scoring checked in `tests/basic-form.test.ts`).
+The model fills one short form (`src/ai/basic/form.ts`) from a request or a sketch: kind of structure, sizes, supports, loads. The user checks the form, then Nodal builds and solves the model (`src/ai/basic/build.ts`). Each answer is scored field by field against the correct answer (`src/ai/basic/cases.ts`; scoring checked in `tests/basic-form.test.ts`).
 
-- Gemini Nano: Chrome 159 Prompt API, image input, JSON-schema output (`responseConstraint`). Sam's home PC (RTX 3080 Ti, 32 GB).
-- Claude Sonnet 5.5: Anthropic API, the form as a tool (this model does not accept a forced tool choice; it was told to call the tool, and always did).
+- Gemini Nano: Chrome 159 Prompt API, image input, JSON-schema output (`responseConstraint`), on Sam's home PC (RTX 3080 Ti, 32 GB).
+- Claude Sonnet 5.5: Anthropic API, the form as a tool (this model does not accept a forced tool choice; told to call the tool, it always did). Run once, with the first instructions.
 
 ## Results
 
-| | Gemini Nano (on device) | Claude Sonnet 5.5 |
-|---|---|---|
-| Answers fully right | 32 of 42 (76 %) | 42 of 42 (100 %) |
-| Checks passed | 180 of 204 in the first 39 runs (88 %) | 204 of 204 |
-| Valid form every time | yes | yes |
-| Median time per answer | 4.2 s (slowest 5.6 s) | 2.2 s (slowest 2.7 s) |
-| Cost | free | about 76,000 tokens in and 16,000 out for 39 answers (cents) |
+| Round | Instructions | Cases × tries | Gemini Nano fully right | Claude Sonnet 5.5 |
+|---|---|---|---|---|
+| 1 | v1, with worked examples | 14 × 3 | 32 of 42 (76 %) | 42 of 42 (100 %) |
+| 1b | v1, six new cases (held out) | 6 × 3 | 6 of 18 (33 %) | not run |
+| 2 | v2, rules and three worked examples | 20 × 3 | 37 of 60 (62 %) | not run |
+| 3 | v3, rules only; units and missed phrases handled in code | 20 × 3 | 46 of 60 (77 %) | not run |
+| 3b | v3, plus portal sizes and pinned bases read in code (released) | 20 × 3 | **54 of 60 (90 %)** | not run |
 
-| Case | Nano | Claude |
-|---|---|---|
-| 6 m simply supported steel beam, 10 kN/m | 3/3 | 3/3 |
-| 3-bay, 2-story frame | 3/3 | 3/3 |
-| Cantilever with a point load at the tip | 3/3 | 3/3 |
-| Pratt truss spanning 12 m | 3/3 | 3/3 |
-| Continuous beam, 3 spans of 5 m, 20 kN/m | 3/3 | 3/3 |
-| Portal frame 8 × 4 m, fixed, 15 kN sideways at the top | **0/3** | 3/3 |
-| 4 m timber cantilever, 2 kN at the end, 1 kN/m | 2/3 | 3/3 |
-| 8 m beam, 50 kN at 3 m | 3/3 | 3/3 |
-| 20 ft beam, 2 kip/ft (unit conversion) | **0/3** | 3/3 |
-| 3-bay, 2-story frame, 25 kN/m | 3/3 | 3/3 |
-| Out of scope (30-story core wall) | 3/3 | 3/3 |
-| Beam sketch (6 m, 10 kN/m) | 3/3 | 3/3 |
-| Beam sketch with other numbers (8 m, 15 kN/m) | 3/3 | 3/3 |
-| Two-story frame sketch (loads, sizes) | **0/3** | 3/3 |
+Median time per answer: Gemini Nano 4.3 s (one answer took 32 s), Claude 2.2 s. Nano always returned a valid form. Cost: Nano free; Claude about 76,000 tokens in and 16,000 out for 39 answers.
 
-The second beam sketch was added because the instructions' defaults (6 m, 10 kN/m) equal the first sketch; Nano read the 8 m / 15 kN/m sketch correctly every time, so it does read simple sketches.
+**Read the 90 % with care.** The six held-out cases were seen in rounds 1b and 2, and some of the code rules of round 3 (loads "at every floor", "at roof level", portal sizes, pinned bases) were written after their failures. So they are no longer unseen, and requests from real users will do worse than 90 %. Only round 1b is a fair held-out measure.
 
-## Where Nano goes wrong
+Released version (round 3b), per case:
 
-- Load positions: a load "at the top" of the portal or "at the free end" of the cantilever placed at 0 m.
-- The portal frame: 4 stories instead of one (it took the 4 m height as a count).
-- Unit conversion: 20 ft converted to 6 m, but 2 kip/ft left as 2 kN/m.
-- The frame sketch: wrong number of bays, the bay width taken as 3 or 3.5 m instead of 5 m, the sideways loads missing or turned into downward loads.
+| Case | Nano |
+|---|---|
+| 6 m simply supported steel beam, 10 kN/m | 3/3 |
+| 3-bay, 2-story frame | 3/3 |
+| Cantilever with a point load at the tip | 3/3 |
+| Pratt truss spanning 12 m | 3/3 |
+| Continuous beam, 3 spans of 5 m, 20 kN/m | 3/3 |
+| Portal frame 8 × 4 m, fixed, 15 kN sideways at the top | 3/3 |
+| 4 m timber cantilever, 2 kN at the free end, 1 kN/m | 3/3 |
+| 8 m beam, 50 kN at 3 m | 3/3 |
+| 20 ft beam, 2 kip/ft | 3/3 |
+| 3-bay, 2-story frame, 25 kN/m | 3/3 |
+| Out of scope (30-story core wall) | 3/3 |
+| Beam sketch (6 m, 10 kN/m) | 3/3 |
+| Beam sketch (8 m, 15 kN/m) | **0/3**: two pins instead of pin and roller (same moments under vertical load) |
+| Two-story frame sketch | **0/3**: 2 bays instead of 1, sideways loads read as downward |
+| Held out: 2-bay, 3-story frame, 8 kN at every floor | 3/3 |
+| Held out: 3.5 m cantilever, 6 kN 2 m from the fixed end | 3/3 |
+| Held out: 12 ft beam, 0.8 kip/ft | 3/3 |
+| Held out: Warren truss 18 m, 2.5 m deep, 6 panels | 3/3 |
+| Held out: 7 m beam fixed at both ends, 12 kN/m | 3/3 |
+| Held out: portal 6 × 3.5 m, pinned, 12 kN at roof level | 3/3 |
+
+## What changed between rounds, and why
+
+- Round 2 added three worked examples; Nano copied their numbers into its answers (3.048 m and 14.594 kN/m from the unit example, the example portal's load height). Round 3 removed all numbered examples.
+- Unit conversion is done by code before the model reads the request (`src/ai/basic/refine.ts`, `toSI`): ft, in, kip, lb, kip/ft, klf, lb/ft, plf. Nano did not multiply reliably.
+- A few phrases are applied by code after the model answers (`refineForm`): "simply supported" (pin and roller), "fixed at both ends", "at the tip / free end", "at every floor", "at the top / roof level / eave", "portal" (one bay, one story, sizes from "m wide" and "m high"), "pinned" bases, and out-of-scope words (reinforcement, slab, wall, foundation). Each rule has a unit test (`tests/basic-refine.test.ts`).
+- The user always sees the form and can change any field before anything is built.
 
 ## A correct form builds a correct model
 
-`tests/basic-form.test.ts`: an 8 m beam with 20 kN/m gives 160 kN·m (wL²/8), the sketched beam 45 kN·m, the cantilever −8 kN·m, the continuous beam −50 kN·m; the portal frame and the truss build and solve. Not built yet (refused or listed as not built): frames with more than one bay or story, point loads on simple beams, uniform loads on cantilevers, truss patterns other than the template's.
+`tests/basic-form.test.ts`: an 8 m beam with 20 kN/m gives 160 kN·m (wL²/8); a beam with a 50 kN point load at 3 of 8 m gives 93.75 kN·m with reactions summing to 50 kN; a fixed-fixed 6 m beam with 10 kN/m gives −30 and +15 kN·m; the continuous beam −50 kN·m; frames, a portal and trusses build and solve with the reactions in equilibrium.
 
-## Limits of this test
+## Limits
 
-- 14 cases, 3 runs each: a first measure, not a full study.
-- One computer with a strong GPU; on a laptop that runs the model on the CPU it will be slower (not measured).
-- Gemini Nano needs desktop Chrome, 22 GB of free disk, and more than 4 GB of GPU memory or 16 GB of RAM; Safari, Firefox and phones get nothing.
-- The task is the narrow form-filling task, where a small model does best. Claude in Nodal's normal mode does much more (any graph, with tools).
+- 20 cases, 3 tries each, on one computer with a strong GPU. On a laptop without one it will be slower (not measured).
+- Gemini Nano needs desktop Chrome 148 or later, 22 GB of free disk for the one-time download of about 4 GB, and more than 4 GB of GPU memory or 16 GB of RAM with 4 cores. Safari, Firefox and phones get nothing.
+- The basic mode only fills the form. Claude, in the normal mode, builds any graph with tools.

@@ -150,3 +150,10 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 - [x] No overlapping components in any example, template or benchmark, in any setting; Edit > Spread out overlapping components
 - [x] Minimap: drag the view rectangle, click to jump, keep dragging
 - [x] Remove the demo recorder
+
+## 19 Version 0.10.0: Gemini Nano and clearer AI instructions (requested)
+
+- [x] Clearer system prompt for Claude, with every component by category
+- [x] Gemini Nano as a second model: size and speed stated, download only from a click
+- [x] Basic mode: a form the user checks, built and solved by plain code
+- [x] Units and missed phrases handled in code; measured on Sam's PC (54 of 60)

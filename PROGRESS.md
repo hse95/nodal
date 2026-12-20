@@ -1,6 +1,10 @@
 # Progress
 
-Last updated 2026-12-20 (version 0.9.0). Written so that a new session can pick up from here.
+Last updated 2026-12-20 (version 0.10.0). Written so that a new session can pick up from here.
+
+## Version 0.10.0
+
+Gemini Nano as a second AI model in a basic mode (decisions 126–129): `src/ai/nano.ts` (availability, download from a click, `readForm`), `src/ai/basic/` (form and instructions, `refine.ts` for units and phrases, `build.ts` for the builders, `cases.ts` for the test cases), `src/ai/session.ts` (`sendBasic`, `editForm`, `buildBasic`), `src/ui/Assistant.tsx` (`NanoCard`, `FormCard`, the *AI model* choice in `localStorage` key `nodal.ai.engine`). The Claude system prompt (`src/ai/system-prompt.md`, `src/ai/catalogue.ts`) is rewritten. Tests: `tests/basic-form.test.ts`, `tests/basic-refine.test.ts`, `e2e/nano.spec.ts` (a stand-in for Chrome's `LanguageModel`). Measuring Nano on a real computer: `npm run eval:bundle`, then load `tools/on-device-eval/eval.bundle.js` in a Chrome tab on the site and call `__evalStart({ reps: 3, models: ['nano'] })`; results in `tools/on-device-eval/RESULTS.md`.
 
 ## Version 0.9.0
 

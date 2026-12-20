@@ -345,7 +345,7 @@ The checks are tested against the AISC Design Examples and Manual tables and aga
 
 ## AI Assistant (optional)
 
-Nodal has an optional AI Assistant, Claude by Anthropic, that builds and edits components for you from typed text, photos or handwriting. It is marked with a sparkle and an "AI" badge. Everything else in Nodal works without it.
+Nodal has an optional AI Assistant that builds and edits components for you from typed text, photos or handwriting. It can use one of two models, chosen under *Settings → AI model*: Claude by Anthropic, with your own API key, or Gemini Nano, free, on your own computer (see *Gemini Nano* below). It is marked with a sparkle and an "AI" badge. Everything else in Nodal works without it.
 
 **Opening it.** Click **AI Assistant** at the right end of the ribbon, or **View → AI Assistant**, or the *AI Assistant* tab of the side panel. The line under the panel's tabs says which model answers you, for example "Anthropic · Claude Sonnet 5.5".
 
@@ -367,7 +367,14 @@ Nodal has an optional AI Assistant, Claude by Anthropic, that builds and edits c
 
 **Errors.** A wrong key, a rate limit and a service that does not answer are each explained in the panel, with the next step.
 
-**Cost and limits.** Building a model takes several round trips, and each one sends the list of components again. A model of twenty or so components uses a few hundred thousand input tokens; the reply shows the count. One turn is limited to 25 round trips and 150 tool calls; send "continue" if it stops there. Large images are scaled down to 1568 pixels on the longest side before they are sent.
+**Cost and limits.** Building a model takes several round trips. The instructions and the list of all components (about 48,000 characters) are sent with the first and kept in Anthropic's cache, so later round trips cost about a tenth for that part. A model of twenty or so components uses a few hundred thousand input tokens; the reply shows the count. One turn is limited to 25 round trips and 150 tool calls; send "continue" if it stops there. Large images are scaled down to 1568 pixels on the longest side before they are sent.
+
+**Gemini Nano.** Gemini Nano is the small model built into desktop Chrome (version 148 or later, on Windows, macOS, Linux or ChromeOS). Choose *Gemini Nano (free, runs on this computer)* under *Settings → AI model*. It needs no key and no account, and nothing you type or attach leaves your computer.
+
+- **Download.** Chrome downloads the model once, about 4 GB, when you click *Download Gemini Nano (about 4 GB)*; nothing is downloaded before you click. Chrome needs 22 GB of free disk space on the drive of its profile, and a graphics card with more than 4 GB of memory, or 16 GB of RAM and 4 processor cores. The panel shows the progress. If Chrome cannot run the model, the panel says so and what it needs.
+- **Speed.** Expect it to be slower than Claude: a few seconds per answer with a good graphics card, longer on a computer without one.
+- **What it builds.** Gemini Nano is much smaller than Claude, so the assistant asks it only to fill in a short form: the kind of structure (simple beam, cantilever, continuous beam, plane truss or plane frame), its sizes, supports and loads. Feet, kips, kip/ft and pounds in your message are converted to meters and kN before the model reads it. The form appears in the panel: check every number, change any that is wrong, then click **Build this model**. Nodal builds it from ordinary components (a template where one fits), solves it and reports the bending moments, the largest displacement and the reactions from its solver. **Undo AI changes** removes it in one step. Anything else (3D models, plates, design checks, editing your own graph) needs Claude; the panel says so.
+- **How well it reads.** In Nodal's tests on 20 typed requests and sketches, three tries each, Gemini Nano filled in the form fully right 54 times out of 60. It did worst on sketches: it misread a hand-drawn two-story frame every time, and read the pin and roller of a sketched beam as two pins. Always check the form before you build.
 
 ## 10 Verification
 
