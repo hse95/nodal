@@ -25,6 +25,13 @@ describe('basic mode: plain code around the small model', () => {
     expect(refineForm({ ...blank(), supports: 'pin_roller' }, 'A 7 m beam fixed at both ends').supports).toBe('fixed_fixed');
     expect(refineForm({ ...blank(), supports: 'pinned_pinned' }, 'beam on two pins').supports).toBe('pinned_pinned');
     expect(refineForm({ ...blank(), kind: 'frame' }, 'Design the reinforcement of a 30-story concrete core wall').kind).toBe('not_supported');
+    // A portal frame: one bay, one story, sizes read from the request; "pinned" bases; every-floor loads from several wrong ones.
+    const wrong: StructureForm = { ...blank(), kind: 'frame', bays: 8, stories: 4, supports: 'fixed_bases', point_loads: [{ value_kN: 15, position_m: 16, direction: 'sideways' }] };
+    const pf = refineForm(wrong, 'Portal frame 8 m wide and 4 m high with fixed bases and a 15 kN sideways load at the top');
+    expect([pf.bays, pf.stories, pf.bay_width_m, pf.story_height_m, pf.supports, pf.point_loads[0].position_m]).toEqual([1, 1, 8, 4, 'fixed_bases', 4]);
+    const pr = refineForm({ ...wrong, bays: 6, stories: 0 }, 'Portal frame 6 m wide and 3.5 m tall, pinned bases, 12 kN horizontal load at roof level');
+    expect([pr.bays, pr.stories, pr.bay_width_m, pr.story_height_m, pr.supports, pr.point_loads[0].position_m]).toEqual([1, 1, 6, 3.5, 'pinned_bases', 3.5]);
+    expect(refineForm({ ...frame, point_loads: [0, 3, 6].map(z => ({ value_kN: 8, position_m: z, direction: 'sideways' as const })) }, '8 kN sideways at each floor').point_loads.map(p => p.position_m)).toEqual([3, 6, 9]);
     // The input form is not changed.
     expect(cant.point_loads[0].position_m).toBe(0);
   });

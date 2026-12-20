@@ -38,10 +38,21 @@ export function refineForm(form: StructureForm, request: string): StructureForm 
     // "At the tip / free end": a load the model put at the support belongs at the tip.
     if (has(t, /\b(tip|free end|at the end)\b/)) for (const p of f.point_loads) if (p.direction === 'down' && p.position_m <= 1e-9 && f.length_m > 0) p.position_m = f.length_m;
   }
+  if (f.kind === 'frame') {
+    // A portal frame is one bay and one story; read "8 m wide" and "4 m high" from the request itself.
+    if (has(t, /\bportal\b/)) {
+      const wide = t.match(/(\d+(?:\.\d+)?)\s*m\s+(?:wide|span\b|bay\b)/), high = t.match(/(\d+(?:\.\d+)?)\s*m\s+(?:high|tall)\b/);
+      if (wide) f.bay_width_m = Number(wide[1]); else if (!(f.bay_width_m > 0) && f.bays > 1) f.bay_width_m = f.bays;
+      if (high) f.story_height_m = Number(high[1]); else if (!(f.story_height_m > 0) && f.stories > 1) f.story_height_m = f.stories;
+      f.bays = 1; f.stories = 1;
+    }
+    if (has(t, /\bpinned\b|\bpin[- ]?(?:based|bases|supports?)\b/) && !has(t, /\bfixed\b/)) f.supports = 'pinned_bases';
+    else if (has(t, /\bfixed\b/) && !has(t, /\bpinned\b/)) f.supports = 'fixed_bases';
+  }
   if (f.kind === 'frame' && f.stories >= 1 && f.story_height_m > 0) {
     const side = f.point_loads.filter(p => p.direction === 'sideways'), top = f.stories * f.story_height_m;
     // "At every floor": one sideways load at each floor height.
-    if (side.length === 1 && has(t, /\b(every|each) (floor|story|storey|level)\b/)) {
+    if (side.length >= 1 && has(t, /\b(every|each) (floor|story|storey|level)\b/)) {
       f.point_loads = [...f.point_loads.filter(p => p.direction !== 'sideways'), ...Array.from({ length: f.stories }, (_, k) => ({ value_kN: side[0].value_kN, position_m: (k + 1) * f.story_height_m, direction: 'sideways' as const }))];
     } else if (side.length === 1 && has(t, /\b(at the top|at roof|roof level|at the eaves?|top of the frame)\b/)) side[0].position_m = top;
   }
