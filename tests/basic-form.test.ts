@@ -52,3 +52,42 @@ describe('basic-mode form: the scoring of the on-device experiment', () => {
     expect(score(null, CASES[0].expect)).toMatchObject({ valid: false, correct: false });
   });
 });
+
+import '../src/components';
+import { Engine } from '../src/core/graph';
+import { buildFromForm } from '../src/ai/basic/build';
+
+describe('basic-mode form: a correct form builds a correct model', () => {
+  const solve = async (f: StructureForm) => {
+    const b = buildFromForm(f); if ('error' in b) throw new Error(b.error);
+    const engine = new Engine(); await engine.run(b.project);
+    for (const n of b.project.graph.nodes) expect(engine.status(n.id).state, `${n.label ?? n.type}: ${engine.status(n.id).messages.join(' | ')}`).toBe('ok');
+    const env = (o: number) => (engine.outputs('ex_env')[o] as any)?.items?.[0] ?? (engine.outputs('ex_env')[o] as any);
+    return { b, env };
+  };
+  const first = (v: any): number => typeof v === 'number' ? v : Array.isArray(v) ? first(v[0]) : first(v?.branches?.[0]?.items?.[0] ?? v?.items?.[0]);
+  it('simple beam 8 m, 20 kN/m: largest moment wL²/8 = 160 kN m', async () => {
+    const { b, env } = await solve({ ...blank(), length_m: 8, uniform_load_kN_per_m: 20 });
+    expect('notBuilt' in b && b.notBuilt).toEqual([]);
+    expect(first(env(3))).toBeCloseTo(160, 6);
+  });
+  it('the beam of the hand sketch (6 m, 10 kN/m): 45 kN m', async () => {
+    const { env } = await solve({ ...blank(), ...RIGHT['sketch-beam'] } as StructureForm);
+    expect(first(env(3))).toBeCloseTo(45, 6);
+  });
+  it('cantilever 4 m with 2 kN at the tip: fixed-end moment −PL = −8 kN m; the uniform load is reported as not built', async () => {
+    const { b, env } = await solve({ ...blank(), ...RIGHT['cantilever-timber'] } as StructureForm);
+    expect(first(env(2))).toBeCloseTo(-8, 6);
+    expect('notBuilt' in b && b.notBuilt).toEqual(['a uniform load on a cantilever']);
+  });
+  it('continuous beam, three spans of 5 m, 20 kN/m: interior support moment −0.1 wL² = −50 kN m', async () => {
+    const { env } = await solve({ ...blank(), ...RIGHT.continuous } as StructureForm);
+    expect(first(env(2))).toBeCloseTo(-50, 1);
+  });
+  it('portal frame and truss build and solve; frames with several bays or stories, and out-of-scope requests, are refused plainly', async () => {
+    await solve({ ...blank(), ...RIGHT.portal } as StructureForm);
+    await solve({ ...blank(), ...RIGHT.pratt } as StructureForm);
+    expect(buildFromForm({ ...blank(), ...RIGHT['frame-3x2'] } as StructureForm)).toEqual({ error: 'Frames with 3 bays and 2 stories are not built yet; only a portal frame (one bay, one story).' });
+    expect('error' in buildFromForm({ ...blank(), ...RIGHT['out-of-scope'] } as StructureForm)).toBe(true);
+  });
+});
