@@ -1,0 +1,121 @@
+/**
+ * The on-device experiment, run in a browser tab on a page of the Nodal site (so Nodal's saved Anthropic key is
+ * at hand). It asks Chrome's built-in model (Gemini Nano, through the Prompt API) and Claude Sonnet 5.5 to fill
+ * the same form for the same requests and sketches, several times each, and scores every answer.
+ *
+ * Progress and results are kept in window.__eval (never the key). Bundle: npm run eval:bundle
+ */
+import { CASES, Case } from '../../src/ai/basic/cases';
+import { FORM_SCHEMA, FORM_INSTRUCTIONS, parseForm, score } from '../../src/ai/basic/form';
+
+declare const LanguageModel: any;
+const IMG = 'https://raw.githubusercontent.com/hse95/nodal/main/docs/demo/';
+const CLAUDE_MODEL = 'claude-sonnet-5-5';
+type Model = 'nano' | 'claude';
+interface Run { model: Model; case: string; rep: number; ms: number; answer: string; valid: boolean; correct: boolean; passed: number; total: number; failed: string[]; error?: string; tokens?: { in: number; out: number } }
+interface State { status: string; done: number; total: number; runs: Run[]; summary?: unknown }
+const W = window as unknown as { __eval: State; __evalStart: (o?: { reps?: number; models?: Model[]; only?: string[] }) => void };
+const redact = (s: string) => s.replace(/sk-ant-[A-Za-z0-9_-]+/g, 'sk-ant-…');
+
+async function image(name: string): Promise<{ blob: Blob; b64: string }> {
+  const res = await fetch(IMG + name + '.png');
+  if (!res.ok) throw new Error(`image ${name}: ${res.status}`);
+  const bmp = await createImageBitmap(await res.blob()), k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  const blob: Blob = await new Promise(r => c.toBlob(b => r(b!), 'image/jpeg', 0.9));
+  const url = c.toDataURL('image/jpeg', 0.9);
+  return { blob, b64: url.slice(url.indexOf(',') + 1) };
+}
+
+async function nano(base: any, c: Case, img?: { blob: Blob }): Promise<{ answer: string }> {
+  const s = await base.clone();
+  try {
+    const content = img ? [{ type: 'text', value: c.text }, { type: 'image', value: img.blob }] : [{ type: 'text', value: c.text }];
+    return { answer: await s.prompt([{ role: 'user', content }], { responseConstraint: FORM_SCHEMA }) };
+  } finally { s.destroy(); }
+}
+
+async function claude(key: string, c: Case, img?: { b64: string }): Promise<{ answer: string; tokens: { in: number; out: number } }> {
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({
+      model: CLAUDE_MODEL, max_tokens: 1024, system: FORM_INSTRUCTIONS,
+      tools: [{ name: 'structure_form', description: 'The form describing the structure.', input_schema: FORM_SCHEMA }],
+      tool_choice: { type: 'tool', name: 'structure_form' },
+      messages: [{ role: 'user', content: img ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: img.b64 } }, { type: 'text', text: c.text }] : c.text }],
+    }),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`${res.status} ${redact(String(j?.error?.message ?? '')).slice(0, 200)}`);
+  const tool = (j.content ?? []).find((b: any) => b.type === 'tool_use');
+  return { answer: JSON.stringify(tool?.input ?? null), tokens: { in: j.usage?.input_tokens ?? 0, out: j.usage?.output_tokens ?? 0 } };
+}
+
+function summarize(runs: Run[]) {
+  const by = (m: Model) => runs.filter(r => r.model === m);
+  const med = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s.length ? Math.round(s[s.length >> 1]) : 0; };
+  const out: Record<string, unknown> = {};
+  for (const m of ['nano', 'claude'] as Model[]) {
+    const r = by(m); if (!r.length) continue;
+    const perCase: Record<string, string> = {};
+    for (const c of CASES) { const rc = r.filter(x => x.case === c.id); if (rc.length) perCase[c.id] = `${rc.filter(x => x.correct).length}/${rc.length}`; }
+    out[m] = {
+      runs: r.length, correct: r.filter(x => x.correct).length, valid: r.filter(x => x.valid).length, errors: r.filter(x => x.error).length,
+      checksPassed: `${r.reduce((s, x) => s + x.passed, 0)}/${r.reduce((s, x) => s + x.total, 0)}`,
+      medianMs: med(r.map(x => x.ms)), slowestMs: Math.round(Math.max(...r.map(x => x.ms))),
+      tokensIn: r.reduce((s, x) => s + (x.tokens?.in ?? 0), 0), tokensOut: r.reduce((s, x) => s + (x.tokens?.out ?? 0), 0),
+      perCase,
+    };
+  }
+  return out;
+}
+
+function panel(): HTMLElement {
+  let p = document.getElementById('eval-panel');
+  if (!p) {
+    p = document.createElement('div'); p.id = 'eval-panel';
+    Object.assign(p.style, { position: 'fixed', right: '16px', top: '16px', zIndex: '99999', width: '420px', maxHeight: '80vh', overflow: 'auto', background: '#fff', color: '#111', font: '12px/1.4 system-ui', padding: '12px', border: '1px solid #ccc', borderRadius: '10px', boxShadow: '0 4px 20px rgba(0,0,0,.15)', whiteSpace: 'pre-wrap' });
+    document.body.appendChild(p);
+  }
+  return p;
+}
+
+W.__evalStart = (o = {}) => {
+  const reps = o.reps ?? 3, models = o.models ?? ['nano', 'claude'], cases = CASES.filter(c => !o.only || o.only.includes(c.id));
+  const state: State = W.__eval = { status: 'starting', done: 0, total: cases.length * reps * models.length, runs: [] };
+  const show = () => { panel().textContent = `On-device experiment: ${state.status}\n${state.done} of ${state.total} answers\n\n` + (state.summary ? JSON.stringify(state.summary, null, 1) : ''); };
+  void (async () => {
+    try {
+      const images: Record<string, { blob: Blob; b64: string }> = {};
+      for (const c of cases) if (c.image && !images[c.image]) images[c.image] = await image(c.image);
+      for (const m of models) {
+        let base: any = null, key = '';
+        if (m === 'nano') {
+          state.status = 'starting Gemini Nano'; show();
+          base = await LanguageModel.create({ initialPrompts: [{ role: 'system', content: FORM_INSTRUCTIONS }], expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }], expectedOutputs: [{ type: 'text', languages: ['en'] }] });
+        } else {
+          key = localStorage.getItem('nodal.ai.key') ?? sessionStorage.getItem('nodal.ai.key') ?? '';
+          if (!key) { state.status = 'no Anthropic key saved in Nodal: Claude skipped'; show(); continue; }
+        }
+        for (let rep = 1; rep <= reps; rep++) for (const c of cases) {
+          state.status = `${m === 'nano' ? 'Gemini Nano' : 'Claude Sonnet 5.5'}: ${c.id} (run ${rep})`; show();
+          const t0 = performance.now(), img = c.image ? images[c.image] : undefined;
+          let run: Run;
+          try {
+            const r = m === 'nano' ? await nano(base, c, img) : await claude(key, c, img);
+            const form = parseForm(r.answer), s = score(form, c.expect);
+            run = { model: m, case: c.id, rep, ms: performance.now() - t0, answer: r.answer.slice(0, 1500), valid: s.valid, correct: s.correct, passed: s.passed, total: s.total, failed: s.failed.map(f => `${f.field}: got ${JSON.stringify(f.got)}, want ${f.want}`), tokens: 'tokens' in r ? (r as any).tokens : undefined };
+          } catch (e) {
+            run = { model: m, case: c.id, rep, ms: performance.now() - t0, answer: '', valid: false, correct: false, passed: 0, total: 1, failed: ['error'], error: redact(String((e as Error)?.message ?? e)).slice(0, 300) };
+          }
+          state.runs.push(run); state.done++; state.summary = summarize(state.runs); show();
+        }
+        base?.destroy?.();
+      }
+      state.status = 'done';
+    } catch (e) { state.status = 'failed: ' + redact(String((e as Error)?.message ?? e)); }
+    state.summary = summarize(state.runs); show();
+  })();
+};

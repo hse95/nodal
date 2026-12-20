@@ -16,7 +16,8 @@
     "bench": "tsx scripts/perf.mts",
     "wasm": "node scripts/build-wasm.mjs",
     "solver": "node scripts/export-solver.mjs",
-    "sketches": "node tools/sketches/make-sketches.mjs"
+    "sketches": "node tools/sketches/make-sketches.mjs",
+    "eval:bundle": "esbuild tools/on-device-eval/run.ts --bundle --format=iife --target=es2022 --outfile=tools/on-device-eval/dist/eval.js"
   },
   "dependencies": {
     "katex": "^0.16.47",
