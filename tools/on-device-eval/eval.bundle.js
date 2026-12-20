@@ -130,18 +130,19 @@ Use 0, "none" or an empty list for anything that does not apply.`;
       method: "POST",
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json", "anthropic-dangerous-direct-browser-access": "true" },
       body: JSON.stringify({
+        // This model does not accept a forced tool choice, so it is told to call the one tool; a JSON reply in text counts too.
         model: CLAUDE_MODEL,
         max_tokens: 1024,
-        system: FORM_INSTRUCTIONS,
+        system: FORM_INSTRUCTIONS + "\nAnswer by calling the structure_form tool exactly once.",
         tools: [{ name: "structure_form", description: "The form describing the structure.", input_schema: FORM_SCHEMA }],
-        tool_choice: { type: "tool", name: "structure_form" },
         messages: [{ role: "user", content: img ? [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: img.b64 } }, { type: "text", text: c.text }] : c.text }]
       })
     });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(`${res.status} ${redact(String(j?.error?.message ?? "")).slice(0, 200)}`);
     const tool = (j.content ?? []).find((b) => b.type === "tool_use");
-    return { answer: JSON.stringify(tool?.input ?? null), tokens: { in: j.usage?.input_tokens ?? 0, out: j.usage?.output_tokens ?? 0 } };
+    const text = (j.content ?? []).filter((b) => b.type === "text").map((b) => b.text).join("");
+    return { answer: tool ? JSON.stringify(tool.input) : text, tokens: { in: j.usage?.input_tokens ?? 0, out: j.usage?.output_tokens ?? 0 } };
   }
   function summarize(runs) {
     const by = (m) => runs.filter((r) => r.model === m);
