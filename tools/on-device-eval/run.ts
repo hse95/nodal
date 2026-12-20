@@ -18,7 +18,7 @@ const W = window as unknown as { __eval: State; __evalStart: (o?: { reps?: numbe
 const redact = (s: string) => s.replace(/sk-ant-[A-Za-z0-9_-]+/g, 'sk-ant-…');
 
 async function image(name: string): Promise<{ blob: Blob; b64: string }> {
-  const res = await fetch(IMG + name + '.png');
+  const res = await fetch(name.includes('/') ? 'https://raw.githubusercontent.com/hse95/nodal/experiment/on-device-ai/' + name : IMG + name + '.png');
   if (!res.ok) throw new Error(`image ${name}: ${res.status}`);
   const bmp = await createImageBitmap(await res.blob()), k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);

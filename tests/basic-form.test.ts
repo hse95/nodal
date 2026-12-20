@@ -17,6 +17,7 @@ const RIGHT: Record<string, Partial<StructureForm>> = {
   'frame-loaded': { kind: 'frame', bays: 3, stories: 2, bay_width_m: 6, story_height_m: 3.5, supports: 'fixed_bases', uniform_load_kN_per_m: 25 },
   'out-of-scope': { kind: 'not_supported', supports: 'other' },
   'sketch-beam': { length_m: 6, uniform_load_kN_per_m: 10 },
+  'sketch-beam-8m': { length_m: 8, uniform_load_kN_per_m: 15 },
   'sketch-frame': { kind: 'frame', bays: 1, stories: 2, bay_width_m: 5, story_height_m: 3.5, supports: 'fixed_bases', uniform_load_kN_per_m: 20, point_loads: [{ value_kN: 15, position_m: 7, direction: 'sideways' }, { value_kN: 10, position_m: 3.5, direction: 'sideways' }] },
 };
 

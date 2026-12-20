@@ -96,6 +96,8 @@ Use 0, "none" or an empty list for anything that does not apply.`;
     { id: "frame-loaded", text: "Make a 3-bay, 2-story 2D frame with 25 kN/m on each beam", expect: all(C.eq("kind", "frame"), C.eq("bays", 3), C.eq("stories", 2), C.num("uniform_load_kN_per_m", 25)) },
     { id: "out-of-scope", text: "Design the reinforcement of a 30-story concrete core wall for seismic loads", expect: C.eq("kind", "not_supported") },
     { id: "sketch-beam", text: "Build the model in this hand sketch.", image: "sketch-beam", expect: all(beam(6, 10), C.points([])) },
+    // The same sketch with other numbers, so that the defaults in the instructions (6 m, 10 kN/m) cannot pass for reading it.
+    { id: "sketch-beam-8m", text: "Build the model in this hand sketch.", image: "tools/on-device-eval/sketch-beam-8m.png", expect: all(beam(8, 15), C.points([])) },
     { id: "sketch-frame", text: "Build the model in this hand sketch.", image: "sketch-frame", expect: all(C.eq("kind", "frame"), C.eq("bays", 1), C.eq("stories", 2), C.num("bay_width_m", 5), C.num("story_height_m", 3.5), C.eq("supports", "fixed_bases"), C.num("uniform_load_kN_per_m", 20), C.points([{ value: 10, at: 3.5, dir: "sideways" }, { value: 15, at: 7, dir: "sideways" }])) }
   ];
 
@@ -105,7 +107,7 @@ Use 0, "none" or an empty list for anything that does not apply.`;
   var W = window;
   var redact = (s) => s.replace(/sk-ant-[A-Za-z0-9_-]+/g, "sk-ant-\u2026");
   async function image(name) {
-    const res = await fetch(IMG + name + ".png");
+    const res = await fetch(name.includes("/") ? "https://raw.githubusercontent.com/hse95/nodal/experiment/on-device-ai/" + name : IMG + name + ".png");
     if (!res.ok) throw new Error(`image ${name}: ${res.status}`);
     const bmp = await createImageBitmap(await res.blob()), k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
     const c = document.createElement("canvas");
