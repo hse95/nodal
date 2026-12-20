@@ -6,7 +6,7 @@
  * Progress and results are kept in window.__eval (never the key). Bundle: npm run eval:bundle (writes tools/on-device-eval/eval.bundle.js)
  */
 import { CASES, Case } from '../../src/ai/basic/cases';
-import { FORM_SCHEMA, FORM_INSTRUCTIONS, parseForm, score } from '../../src/ai/basic/form';
+import { FORM_SCHEMA, FORM_INSTRUCTIONS, FORM_INSTRUCTIONS_V1, parseForm, score } from '../../src/ai/basic/form';
 
 declare const LanguageModel: any;
 const IMG = 'https://raw.githubusercontent.com/hse95/nodal/main/docs/demo/';
@@ -14,7 +14,7 @@ const CLAUDE_MODEL = 'claude-sonnet-5-5';
 type Model = 'nano' | 'claude';
 interface Run { model: Model; case: string; rep: number; ms: number; answer: string; valid: boolean; correct: boolean; passed: number; total: number; failed: string[]; error?: string; tokens?: { in: number; out: number } }
 interface State { status: string; done: number; total: number; runs: Run[]; summary?: unknown }
-const W = window as unknown as { __eval: State; __evalStart: (o?: { reps?: number; models?: Model[]; only?: string[] }) => void };
+const W = window as unknown as { __eval: State; __evalStart: (o?: { reps?: number; models?: Model[]; only?: string[]; held?: boolean; v1?: boolean }) => void };
 const redact = (s: string) => s.replace(/sk-ant-[A-Za-z0-9_-]+/g, 'sk-ant-…');
 
 async function image(name: string): Promise<{ blob: Blob; b64: string }> {
@@ -36,13 +36,13 @@ async function nano(base: any, c: Case, img?: { blob: Blob }): Promise<{ answer:
   } finally { s.destroy(); }
 }
 
-async function claude(key: string, c: Case, img?: { b64: string }): Promise<{ answer: string; tokens: { in: number; out: number } }> {
+async function claude(key: string, c: Case, img: { b64: string } | undefined, instructions: string): Promise<{ answer: string; tokens: { in: number; out: number } }> {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' },
     body: JSON.stringify({
       // This model does not accept a forced tool choice, so it is told to call the one tool; a JSON reply in text counts too.
-      model: CLAUDE_MODEL, max_tokens: 1024, system: FORM_INSTRUCTIONS + '\nAnswer by calling the structure_form tool exactly once.',
+      model: CLAUDE_MODEL, max_tokens: 1024, system: instructions + '\nAnswer by calling the structure_form tool exactly once.',
       tools: [{ name: 'structure_form', description: 'The form describing the structure.', input_schema: FORM_SCHEMA }],
       messages: [{ role: 'user', content: img ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: img.b64 } }, { type: 'text', text: c.text }] : c.text }],
     }),
@@ -84,7 +84,8 @@ function panel(): HTMLElement {
 }
 
 W.__evalStart = (o = {}) => {
-  const reps = o.reps ?? 3, models = o.models ?? ['nano', 'claude'], cases = CASES.filter(c => !o.only || o.only.includes(c.id));
+  const reps = o.reps ?? 3, models = o.models ?? ['nano', 'claude'], cases = CASES.filter(c => (!o.only || o.only.includes(c.id)) && (o.held === undefined || !!c.held === o.held));
+  const INSTR = o.v1 ? FORM_INSTRUCTIONS_V1 : FORM_INSTRUCTIONS;
   const state: State = W.__eval = { status: 'starting', done: 0, total: cases.length * reps * models.length, runs: [] };
   const show = () => { panel().textContent = `On-device experiment: ${state.status}\n${state.done} of ${state.total} answers\n\n` + (state.summary ? JSON.stringify(state.summary, null, 1) : ''); };
   void (async () => {
@@ -95,7 +96,7 @@ W.__evalStart = (o = {}) => {
         let base: any = null, key = '';
         if (m === 'nano') {
           state.status = 'starting Gemini Nano'; show();
-          base = await LanguageModel.create({ initialPrompts: [{ role: 'system', content: FORM_INSTRUCTIONS }], expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }], expectedOutputs: [{ type: 'text', languages: ['en'] }] });
+          base = await LanguageModel.create({ initialPrompts: [{ role: 'system', content: INSTR }], expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }], expectedOutputs: [{ type: 'text', languages: ['en'] }] });
         } else {
           key = localStorage.getItem('nodal.ai.key') ?? sessionStorage.getItem('nodal.ai.key') ?? '';
           if (!key) { state.status = 'no Anthropic key saved in Nodal: Claude skipped'; show(); continue; }
@@ -105,7 +106,7 @@ W.__evalStart = (o = {}) => {
           const t0 = performance.now(), img = c.image ? images[c.image] : undefined;
           let run: Run;
           try {
-            const r = m === 'nano' ? await nano(base, c, img) : await claude(key, c, img);
+            const r = m === 'nano' ? await nano(base, c, img) : await claude(key, c, img, INSTR);
             const form = parseForm(r.answer), s = score(form, c.expect);
             run = { model: m, case: c.id, rep, ms: performance.now() - t0, answer: r.answer.slice(0, 1500), valid: s.valid, correct: s.correct, passed: s.passed, total: s.total, failed: s.failed.map(f => `${f.field}: got ${JSON.stringify(f.got)}, want ${f.want}`), tokens: 'tokens' in r ? (r as any).tokens : undefined };
           } catch (e) {

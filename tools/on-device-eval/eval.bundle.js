@@ -37,7 +37,7 @@
     },
     required: ["kind", "length_m", "spans", "span_m", "bays", "stories", "bay_width_m", "story_height_m", "truss_type", "panels", "depth_m", "supports", "material", "uniform_load_kN_per_m", "point_loads"]
   };
-  var FORM_INSTRUCTIONS = `You turn a request or a hand sketch of a plane (2D) structure into a form for a structural analysis program. Answer only with the form.
+  var FORM_INSTRUCTIONS_V1 = `You turn a request or a hand sketch of a plane (2D) structure into a form for a structural analysis program. Answer only with the form.
 Units: meters and kN. Convert other units: 1 ft = 0.3048 m, 1 kip = 4.448 kN, 1 kip/ft = 14.594 kN/m.
 kind: simple_beam (one span on two supports), cantilever (fixed at one end, free at the other), continuous_beam (several spans in a row), frame (columns and beams, including a portal frame), truss, or not_supported for anything else (buildings in 3D, walls, slabs, reinforcement design, and so on).
 supports: simple_beam usually pin_roller; cantilever fixed_free; frames fixed_bases or pinned_bases.
@@ -45,6 +45,37 @@ If a size or load is not given, choose a typical value: beam 6 m, cantilever 3 m
 uniform_load_kN_per_m is the downward load per meter on the beam (for a frame, on every beam).
 point_loads: for beams, position_m is the distance from the left end (a load at the tip of a cantilever is at position_m = length_m). For frames, sideways loads act at floor levels and position_m is the height of that floor above the base.
 Use 0, "none" or an empty list for anything that does not apply.`;
+  var FORM_INSTRUCTIONS = `You read a request or a hand sketch of a plane (2D) structure and fill in a form for a structural analysis program. Answer only with the form.
+
+UNITS. Use meters and kN. Convert every number with other units, lengths and loads alike:
+ft x 0.3048 = m. kip x 4.448 = kN. kip/ft x 14.594 = kN/m. lb/ft x 0.01459 = kN/m.
+
+KIND.
+simple_beam: one span on two supports (pin and roller, two pins, or fixed at both ends).
+cantilever: fixed at one end, free at the other.
+continuous_beam: one beam over three or more supports.
+frame: columns and beams. A portal frame is a frame with 1 bay and 1 story.
+truss: bars joined at nodes (Pratt, Howe, Warren).
+not_supported: anything else, such as 3D buildings, walls, slabs, reinforcement or design checks.
+
+SIZES. A height in meters is the story height. It is never the number of stories.
+If a size is missing: beam 6 m, cantilever 3 m, bay 6 m, story 3.5 m, truss depth = span / 8.
+
+LOADS.
+uniform_load_kN_per_m: the downward load per meter on the beam, or on every beam of a frame. 0 if none.
+point_loads: each load once.
+- Beams: position_m is the distance from the left end, which is the fixed end of a cantilever. "At the tip", "at the free end" or "at the end" of a cantilever means position_m = length_m. "At midspan" means length_m / 2.
+- Frames: sideways loads only. position_m is the height above the base of the floor where the load acts. "At the top" or "at roof level" means position_m = stories x story_height_m. "At every floor" means one load at each floor height.
+If a load is asked for without a size, use 10 kN or 10 kN/m.
+
+SKETCHES. Read every number written on the sketch. In a frame: bays = number of columns minus 1. The dimension under the frame is the bay width. The dimensions beside it are story heights. An arrow pointing sideways at a floor is a sideways load at that floor's height. Arrows pointing down along a beam are a uniform load. Hatching under a support means fixed; a triangle is a pin; a triangle on circles is a roller.
+
+Use 0, "none" or an empty list for anything that does not apply.
+
+EXAMPLES (other numbers than yours; fields not shown are 0, "none" or []).
+"Portal frame 10 m wide and 5 m high, pinned bases, 20 kN sideways at the top" -> {"kind":"frame","bays":1,"stories":1,"bay_width_m":10,"story_height_m":5,"supports":"pinned_bases","point_loads":[{"value_kN":20,"position_m":5,"direction":"sideways"}]}
+"5 m cantilever with 3 kN at the free end" -> {"kind":"cantilever","length_m":5,"supports":"fixed_free","point_loads":[{"value_kN":3,"position_m":5,"direction":"down"}]}
+"10 ft simply supported beam, 1 kip/ft" -> {"kind":"simple_beam","length_m":3.048,"supports":"pin_roller","uniform_load_kN_per_m":14.594}`;
   var near = (a, b, rel = 0.01) => typeof a === "number" && Math.abs(a - b) <= Math.max(rel * Math.abs(b), 1e-6);
   var C = {
     eq: (field, want, critical = true) => (f) => [{ field, ok: f[field] === want, got: f[field], want: String(want), critical }],
@@ -98,6 +129,13 @@ Use 0, "none" or an empty list for anything that does not apply.`;
     { id: "sketch-beam", text: "Build the model in this hand sketch.", image: "sketch-beam", expect: all(beam(6, 10), C.points([])) },
     // The same sketch with other numbers, so that the defaults in the instructions (6 m, 10 kN/m) cannot pass for reading it.
     { id: "sketch-beam-8m", text: "Build the model in this hand sketch.", image: "tools/on-device-eval/sketch-beam-8m.png", expect: all(beam(8, 15), C.points([])) },
+    // Held-out cases.
+    { id: "held-frame-2x3", held: true, text: "Two-bay, three-story frame: bays of 7 m, stories of 3 m, 12 kN/m on the beams and 8 kN sideways at every floor", expect: all(C.eq("kind", "frame"), C.eq("bays", 2), C.eq("stories", 3), C.num("bay_width_m", 7), C.num("story_height_m", 3), C.num("uniform_load_kN_per_m", 12), C.points([{ value: 8, at: 3, dir: "sideways" }, { value: 8, at: 6, dir: "sideways" }, { value: 8, at: 9, dir: "sideways" }])) },
+    { id: "held-cantilever-mid", held: true, text: "3.5 m cantilever with a 6 kN load 2 m from the fixed end", expect: all(C.eq("kind", "cantilever"), C.num("length_m", 3.5), C.eq("supports", "fixed_free"), C.points([{ value: 6, at: 2, dir: "down" }])) },
+    { id: "held-us-beam", held: true, text: "12 ft simply supported beam carrying 0.8 kip/ft", expect: all(C.eq("kind", "simple_beam"), C.num("length_m", 3.658, 0.02), C.num("uniform_load_kN_per_m", 11.675, 0.02), C.eq("supports", "pin_roller")) },
+    { id: "held-warren", held: true, text: "Warren truss, 18 m span, 2.5 m deep, 6 panels", expect: all(C.eq("kind", "truss"), C.eq("truss_type", "warren"), C.num("length_m", 18), C.num("depth_m", 2.5), C.eq("panels", 6)) },
+    { id: "held-fixed-beam", held: true, text: "A 7 m beam fixed at both ends carrying 12 kN/m", expect: all(C.eq("kind", "simple_beam"), C.eq("supports", "fixed_fixed"), C.num("length_m", 7), C.num("uniform_load_kN_per_m", 12), C.points([])) },
+    { id: "held-portal-roof", held: true, text: "Portal frame 6 m wide and 3.5 m tall, pinned bases, 12 kN horizontal load at roof level", expect: all(C.eq("kind", "frame"), C.eq("bays", 1), C.eq("stories", 1), C.num("bay_width_m", 6), C.num("story_height_m", 3.5), C.eq("supports", "pinned_bases"), C.points([{ value: 12, at: 3.5, dir: "sideways" }])) },
     { id: "sketch-frame", text: "Build the model in this hand sketch.", image: "sketch-frame", expect: all(C.eq("kind", "frame"), C.eq("bays", 1), C.eq("stories", 2), C.num("bay_width_m", 5), C.num("story_height_m", 3.5), C.eq("supports", "fixed_bases"), C.num("uniform_load_kN_per_m", 20), C.points([{ value: 10, at: 3.5, dir: "sideways" }, { value: 15, at: 7, dir: "sideways" }])) }
   ];
 
@@ -127,7 +165,7 @@ Use 0, "none" or an empty list for anything that does not apply.`;
       s.destroy();
     }
   }
-  async function claude(key, c, img) {
+  async function claude(key, c, img, instructions) {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json", "anthropic-dangerous-direct-browser-access": "true" },
@@ -135,7 +173,7 @@ Use 0, "none" or an empty list for anything that does not apply.`;
         // This model does not accept a forced tool choice, so it is told to call the one tool; a JSON reply in text counts too.
         model: CLAUDE_MODEL,
         max_tokens: 1024,
-        system: FORM_INSTRUCTIONS + "\nAnswer by calling the structure_form tool exactly once.",
+        system: instructions + "\nAnswer by calling the structure_form tool exactly once.",
         tools: [{ name: "structure_form", description: "The form describing the structure.", input_schema: FORM_SCHEMA }],
         messages: [{ role: "user", content: img ? [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: img.b64 } }, { type: "text", text: c.text }] : c.text }]
       })
@@ -187,7 +225,8 @@ Use 0, "none" or an empty list for anything that does not apply.`;
     return p;
   }
   W.__evalStart = (o = {}) => {
-    const reps = o.reps ?? 3, models = o.models ?? ["nano", "claude"], cases = CASES.filter((c) => !o.only || o.only.includes(c.id));
+    const reps = o.reps ?? 3, models = o.models ?? ["nano", "claude"], cases = CASES.filter((c) => (!o.only || o.only.includes(c.id)) && (o.held === void 0 || !!c.held === o.held));
+    const INSTR = o.v1 ? FORM_INSTRUCTIONS_V1 : FORM_INSTRUCTIONS;
     const state = W.__eval = { status: "starting", done: 0, total: cases.length * reps * models.length, runs: [] };
     const show = () => {
       panel().textContent = `On-device experiment: ${state.status}
@@ -204,7 +243,7 @@ ${state.done} of ${state.total} answers
           if (m === "nano") {
             state.status = "starting Gemini Nano";
             show();
-            base = await LanguageModel.create({ initialPrompts: [{ role: "system", content: FORM_INSTRUCTIONS }], expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }], expectedOutputs: [{ type: "text", languages: ["en"] }] });
+            base = await LanguageModel.create({ initialPrompts: [{ role: "system", content: INSTR }], expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }], expectedOutputs: [{ type: "text", languages: ["en"] }] });
           } else {
             key = localStorage.getItem("nodal.ai.key") ?? sessionStorage.getItem("nodal.ai.key") ?? "";
             if (!key) {
@@ -219,7 +258,7 @@ ${state.done} of ${state.total} answers
             const t0 = performance.now(), img = c.image ? images[c.image] : void 0;
             let run;
             try {
-              const r = m === "nano" ? await nano(base, c, img) : await claude(key, c, img);
+              const r = m === "nano" ? await nano(base, c, img) : await claude(key, c, img, INSTR);
               const form = parseForm(r.answer), s = score(form, c.expect);
               run = { model: m, case: c.id, rep, ms: performance.now() - t0, answer: r.answer.slice(0, 1500), valid: s.valid, correct: s.correct, passed: s.passed, total: s.total, failed: s.failed.map((f) => `${f.field}: got ${JSON.stringify(f.got)}, want ${f.want}`), tokens: "tokens" in r ? r.tokens : void 0 };
             } catch (e) {
