@@ -2,8 +2,10 @@
  * Application shell: top bar, resizable canvas / viewport layout, dialogs
  * (examples, verification, help, about), the first-run tour and file commands.
  */
-import { createMemo, createSignal, For, onCleanup, onMount, Show, JSX } from 'solid-js';
-import { project, mutate, ui, setUi, setSide, openProject, saveProjectFile, pickFile, migrate, toast, download, engine, runTick, dirty, solvingNode, selection, setSelection, undo, redo, unwrap, registry, portsOf, loadAutosave, startFreshChat, addNode, TEXT_SCALES, setTextScale, stepTextScale, setKernel } from './store';
+import { AI_TOOLTIP } from './AiIcon';
+import { takeReturn, completeReturn } from '../ai/orauth';
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, JSX } from 'solid-js';
+import { project, mutate, ui, setUi, setSide, openProject, saveProjectFile, pickFile, migrate, toast, download, engine, runTick, dirty, solvingNode, selection, setSelection, undo, redo, unwrap, registry, portsOf, loadAutosave, scheduleAutosave, restoreAutosavedLayout, clearAutosave, saveState, toastAction, startFreshChat, addNode, TEXT_SCALES, setTextScale, stepTextScale, setKernel } from './store';
 import { KERNEL_NAMES, Kernel } from '../fe/factor';
 import { emptyProject } from '../core/graph';
 import type { ProjectFile } from '../core/types';
@@ -137,6 +139,8 @@ function showTourStep(step: number): void {
   const p: ProjectFile = { ...ex, name: 'My first truss', graph: { nodes: ex.graph.nodes.filter(n => keep.has(n.id)), wires: ex.graph.wires.filter(w => keep.has(w.from) && keep.has(w.to)), groups: [] } };
   openProject(p);
 }
+/** What a visitor sees when there is no saved work: the tour the first time, then the quick-start truss. */
+function startState(): void { if (!localStorage.getItem('nodal.tourDone')) startTour(); else openExample('quick-truss'); }
 export function startTour(): void { setUi('tour', 0); openProject(emptyProject('My first truss')); }
 function endTour(): void { try { localStorage.setItem('nodal.tourDone', '1'); } catch { /* ignore */ } setUi('tour', -1); }
 
@@ -160,6 +164,8 @@ export function App(): JSX.Element {
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('.menubar')) setMenu(null); });
     window.addEventListener('beforeunload', (e) => { if (dirty() && project.graph.nodes.length && !localStorage.getItem('nodal.noUnloadPrompt')) e.preventDefault(); });
+    // Back from signing in to OpenRouter: the code and state leave the address bar before anything else reads it.
+    const signIn = document.documentElement.classList.contains('embed') || location.search.includes('embed=1') ? { kind: 'none' as const } : takeReturn();
     const query = new URLSearchParams(location.search), example = query.get('example'), blank = query.has('new');
     const saved = example || blank || sharedCode() ? null : await loadAutosave();
     const shared = sharedCode(), embedded = query.has('embed');
@@ -171,11 +177,17 @@ export function App(): JSX.Element {
     }
     if (blank) startFreshChat();     /* ?new=1 starts with an empty canvas and a new conversation */
     else if (example && EXAMPLES.some(e => e.id === example)) openExample(example);
-    else if (saved && saved.graph.nodes.length) openProject(saved, false, true);
-    else if (!localStorage.getItem('nodal.tourDone')) startTour();
-    else openExample('quick-truss');
+    else if (saved && saved.graph.nodes.length) {
+      openProject(saved, false, true); void restoreAutosavedLayout();
+      if (signIn.kind === 'none') toast('Restored your last session', 9000, { label: 'Undo', run: () => { toast(''); startState(); } });
+    }
+    else startState();
+    // Land back in the AI Assistant, exactly where the sign-in started, and finish the sign-in there.
+    if (signIn.kind !== 'none') { setSide('assistant'); void completeReturn(signIn); }
   });
   onCleanup(() => window.removeEventListener('keydown', onKey));
+  // The canvas view and the window layout are part of the autosaved work (saved a second after they settle).
+  createEffect(on(() => [ui.layout, ui.split, ui.swap, ui.panX, ui.panY, ui.zoom], () => scheduleAutosave(), { defer: true }));
   const setTheme = (t: 'light' | 'dark') => { setUi('theme', t); document.documentElement.dataset.theme = t; try { localStorage.setItem('nodal.theme', t); } catch { /* ignore */ } };
   const startSplit = (e: PointerEvent) => {
     e.preventDefault();
@@ -198,7 +210,7 @@ export function App(): JSX.Element {
         <nav class="menubar" aria-label="Main menu">
           <Menu name="file" label="File">
             <Item label="New project" onClick={() => { if (!project.graph.nodes.length || confirm('Start a new project? Unsaved changes to the current one will be lost.')) openProject(emptyProject()); }} />
-            <Item label="Open…" key="Ctrl O" onClick={() => void openFile()} /><Item label="Save" key="Ctrl S" onClick={saveProjectFile} /><Item label="Share or embed…" onClick={() => setUi('dialog', 'share')} /><hr />
+            <Item label="Open…" key="Ctrl O" onClick={() => void openFile()} /><Item label="Save" key="Ctrl S" onClick={saveProjectFile} /><Item label="Share or embed…" onClick={() => setUi('dialog', 'share')} /><Item label="Clear autosave" title="Delete the copy of your work and of the assistant conversation kept in this browser" onClick={() => void clearAutosave().then(() => toast('Autosave cleared. The open work stays; it is saved again after your next change.', 6000))} /><hr />
             <Item label="Import geometry…" onClick={() => void importGeometry()} title="STL, OBJ, DXF, 3DM, CSV" /><hr />
             <div class="menu-title">Export geometry in view</div>
             <Item label="STL (meshes)" onClick={() => void exportAs('stl')} /><Item label="OBJ" onClick={() => void exportAs('obj')} /><Item label="glTF" onClick={() => void exportAs('gltf')} /><Item label="3DM" onClick={() => void exportAs('3dm')} /><Item label="DXF" onClick={() => void exportAs('dxf')} />
@@ -219,7 +231,7 @@ export function App(): JSX.Element {
           </Menu>
           <Menu name="view" label="View">
             <Item label="Canvas and 3D view side by side" onClick={() => setUi('layout', 'split')} /><Item label="Stacked" onClick={() => setUi('layout', 'stack')} /><Item label="Canvas only" onClick={() => setUi('layout', 'canvas')} /><Item label="3D view only" onClick={() => setUi('layout', 'view')} /><Item label="Swap sides" onClick={() => setUi('swap', !ui.swap)} /><hr />
-            <Item label={(ui.ribbon ? 'Hide' : 'Show') + ' ribbon'} onClick={() => { const open = !ui.ribbon; setUi('ribbon', open); try { localStorage.setItem('nodal.ribbon', open ? '1' : '0'); } catch { /* storage unavailable */ } }} /><Item label={(ui.side === 'hidden' ? 'Show' : 'Hide') + ' side panel'} onClick={() => setSide(ui.side === 'hidden' ? 'inspector' : 'hidden')} /><Item label="Assistant (optional AI)" onClick={() => setSide('assistant')} /><hr />
+            <Item label={(ui.ribbon ? 'Hide' : 'Show') + ' ribbon'} onClick={() => { const open = !ui.ribbon; setUi('ribbon', open); try { localStorage.setItem('nodal.ribbon', open ? '1' : '0'); } catch { /* storage unavailable */ } }} /><Item label={(ui.side === 'hidden' ? 'Show' : 'Hide') + ' side panel'} onClick={() => setSide(ui.side === 'hidden' ? 'inspector' : 'hidden')} /><Item label="AI Assistant" title={AI_TOOLTIP} onClick={() => setSide('assistant')} /><hr />
             <Item label={ui.theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={() => setTheme(ui.theme === 'dark' ? 'light' : 'dark')} /><hr />
             <div class="menu-title">Text size</div>
             <For each={TEXT_SCALES}>{([val, name]) => <Item label={(ui.textScale === val ? '● ' : '○ ') + name} onClick={() => setTextScale(val)} />}</For>
@@ -228,6 +240,7 @@ export function App(): JSX.Element {
         </nav>
         <div class="spacer" />
         <a class="embed-open" href={location.href.replace(/[?&]embed=1(&layout=[a-z]+)?/, '').replace(/\?#/, '#')} target="_blank" rel="noopener">Open in Nodal ↗</a>
+        <span class="autosave-state" title="Your work is saved in this browser as you go">{saveState() === 'saving' ? 'Saving…' : saveState() === 'saved' ? 'Saved' : ''}</span>
         <div class="status" role="status" aria-live="polite">
           <Show when={solvingNode()} fallback={<Show when={stats().err || stats().warn} fallback={<span class="ok">Ready</span>}><Show when={stats().err}><span class="bad">{stats().err} error{stats().err > 1 ? 's' : ''}</span></Show><Show when={stats().warn}><span class="warn">{stats().warn} warning{stats().warn > 1 ? 's' : ''}</span></Show></Show>}>
             <span class="busy">Solving {registry.get(project.graph.nodes.find(n => n.id === solvingNode())?.type ?? '')?.name ?? ''}…</span><button class="link" onClick={() => { cancelSolver(); engine.cancel(); }}>Cancel</button></Show>
@@ -254,7 +267,7 @@ export function App(): JSX.Element {
         </main>
         <SidePanel />
       </div>
-      <Show when={ui.toast}><div class="toast" role="alert">{ui.toast}</div></Show>
+      <Show when={ui.toast}><div class="toast" role="alert">{ui.toast}<Show when={toastAction()}>{a => <button class="toast-act" onClick={() => a().run()}>{a().label}</button>}</Show></div></Show>
       <Show when={ui.dialog === 'render'}><RenderDialog /></Show>
       <Show when={ui.dialog === 'teach'}><TeachDialog /></Show>
       <Show when={ui.dialog === 'share'}><ShareDialog /></Show>

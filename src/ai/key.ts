@@ -29,5 +29,5 @@ export function saveKey(key: string, remember: boolean): void {
 export function forgetKey(): void { memory = ''; try { store('local')?.removeItem(KEY); } catch { /* ignore */ } try { store('session')?.removeItem(KEY); } catch { /* ignore */ } }
 export function loadModel(): string { const m = store('local')?.getItem(MODEL); return MODELS.some(x => x.id === m) ? m! : DEFAULT_MODEL; }
 export function saveModel(id: string): void { if (MODELS.some(x => x.id === id)) try { store('local')?.setItem(MODEL, id); } catch { /* ignore */ } }
-/** Remove anything that looks like an Anthropic key from text before it is shown or logged. */
-export const redact = (text: string): string => text.replace(/sk-ant-[A-Za-z0-9_-]{8,}/g, 'sk-ant-…');
+/** Remove anything that looks like an Anthropic or OpenRouter key from text before it is shown or logged. */
+export { redactKeys as redact } from './redact';

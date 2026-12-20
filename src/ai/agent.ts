@@ -15,14 +15,14 @@ export interface TurnEvents {
   onStatus?(text: string): void;
   onUsage?(u: Usage): void;
 }
-export interface TurnResult { messages: Message[]; text: string; actions: { line: string; ok: boolean }[]; touched: string[]; usage: Usage; stopped?: 'limit' | 'cancelled'; error?: string; changed: boolean }
-export interface TurnOptions { key: string; model: string; host: GraphHost; history: Message[]; user: Block[]; signal?: AbortSignal; events?: TurnEvents; beginGroup?(): void; endGroup?(): void; transport?: (req: Request) => Promise<Reply> }
+export interface TurnResult { messages: Message[]; text: string; actions: { line: string; ok: boolean }[]; touched: string[]; usage: Usage; stopped?: 'limit' | 'cancelled'; error?: string; errorKind?: ApiError['kind']; changed: boolean }
+export interface TurnOptions { key: string; model: string; host: GraphHost; history: Message[]; user: Block[]; signal?: AbortSignal; events?: TurnEvents; beginGroup?(): void; endGroup?(): void; transport?: (req: Request) => Promise<Reply>; service?: string }
 
 export async function runTurn(o: TurnOptions): Promise<TurnResult> {
   const messages: Message[] = [...o.history, { role: 'user', content: o.user }];
   const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, actions: { line: string; ok: boolean }[] = [], touched = new Set<string>();
   const system = buildSystemPrompt(o.host.project().units), call = o.transport ?? send;
-  let text = '', calls = 0, changed = false, stopped: TurnResult['stopped'], error: string | undefined;
+  let text = '', calls = 0, changed = false, stopped: TurnResult['stopped'], error: string | undefined, errorKind: TurnResult['errorKind'];
   o.beginGroup?.();
   try {
     for (let round = 0; ; round++) {
@@ -50,11 +50,11 @@ export async function runTurn(o: TurnOptions): Promise<TurnResult> {
     }
   } catch (e) {
     if (e instanceof ApiError && e.kind === 'cancelled') stopped = 'cancelled';
-    else error = e instanceof ApiError ? e.message : 'Something went wrong while talking to Anthropic.';
+    else { error = e instanceof ApiError ? e.message : `Something went wrong while talking to ${o.service ?? 'Anthropic'}.`; errorKind = e instanceof ApiError ? e.kind : undefined; }
     // A conversation must not end on an assistant message whose tool calls have no results.
     const last = messages[messages.length - 1];
     if (last?.role === 'assistant' && last.content.some(b => b.type === 'tool_use')) messages.push({ role: 'user', content: last.content.filter((b): b is ToolUseBlock => b.type === 'tool_use').map(b => ({ type: 'tool_result' as const, tool_use_id: b.id, content: JSON.stringify({ error: 'Not run: the turn was stopped.' }), is_error: true })) });
   } finally { o.endGroup?.(); }
   if (stopped === 'limit') { const last = messages[messages.length - 1]; if (last?.role === 'user') messages.push({ role: 'assistant', content: [{ type: 'text', text: '(Stopped: the limit of steps for one turn was reached.)' }] }); }
-  return { messages, text, actions, touched: [...touched], usage, stopped, error, changed };
+  return { messages, text, actions, touched: [...touched], usage, stopped, error, errorKind, changed };
 }

@@ -4,6 +4,7 @@
  * project only through `mutate`, which records undo steps and schedules a solve.
  */
 import { createSignal } from 'solid-js';
+import { redactKeys } from '../ai/redact';
 import { createStore, produce, unwrap, reconcile } from 'solid-js/store';
 import { Engine, emptyProject, makeNode, newId, portsOf, wouldCycle, registry } from '../core/graph';
 import { SCHEMA_VERSION } from '../core/types';
@@ -70,7 +71,12 @@ export function setTextScale(next: number): void {
   try { localStorage.setItem('nodal.textScale', String(next)); } catch { /* storage unavailable */ }
 }
 export function stepTextScale(dir: 1 | -1): void { const i = TEXT_SCALES.findIndex(t => t[0] === ui.textScale), j = Math.min(TEXT_SCALES.length - 1, Math.max(0, i + dir)); setTextScale(TEXT_SCALES[j][0]); }
-export function toast(msg: string, ms = 3500): void { setUi('toast', msg); if (msg) setTimeout(() => { if (ui.toast === msg) setUi('toast', ''); }, ms); }
+/** A button shown in the current toast (for example "Undo"); cleared with the toast. */
+export const [toastAction, setToastAction] = createSignal<{ label: string; run: () => void } | null>(null);
+export function toast(msg: string, ms = 3500, action: { label: string; run: () => void } | null = null): void {
+  setUi('toast', msg); setToastAction(msg ? action : null);
+  if (msg) setTimeout(() => { if (ui.toast === msg) { setUi('toast', ''); setToastAction(null); } }, ms);
+}
 
 // ---- solving ------------------------------------------------------------------
 let runQueued = false;
@@ -115,11 +121,19 @@ export function undo(): void { const s = undoStack.pop(); if (!s) return; redoSt
 export function redo(): void { const s = redoStack.pop(); if (!s) return; undoStack.push(snapshot()); restore(s); }
 
 let saveTimer = 0;
+/** Autosave runs this long after the last change. */
+export const AUTOSAVE_DELAY = 1000;
 function afterChange(run = true): void {
   setDirty(true);
   if (run) scheduleRun();
+  scheduleAutosave();
+}
+/** Save the work about a second after the last change (changes in between restart the wait). */
+export function scheduleAutosave(): void {
+  if (embedded()) return;
+  setSaveState('saving');
   clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => void autosave(), 700);
+  saveTimer = window.setTimeout(() => void autosave(), AUTOSAVE_DELAY);
 }
 /** Change the project. By default the change is undoable and triggers a solve. */
 export function mutate(fn: (p: ProjectFile) => void, opt: { undo?: boolean; run?: boolean } = {}): void {
@@ -146,16 +160,89 @@ function idb(): Promise<IDBDatabase> {
     req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
   });
 }
+/** A model shown inside another page never replaces the reader's own work. */
+/** "saving" from a change until it is written, then "saved"; "off" where the browser has no storage. */
+export const [saveState, setSaveState] = createSignal<'idle' | 'saving' | 'saved' | 'off'>('idle');
+/** Write one record and resolve when the browser has committed it. */
+async function idbPut(key: string, value: string): Promise<void> {
+  const db = await idb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('projects', 'readwrite'); tx.objectStore('projects').put(value, key);
+    tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error);
+  });
+}
+async function idbGet(key: string): Promise<string | undefined> {
+  const db = await idb();
+  return new Promise((resolve, reject) => { const r = db.transaction('projects').objectStore('projects').get(key); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+}
+/** What is autosaved besides the project: how the window was laid out. Never a key or anything secret. */
+const uiRecord = (): string => JSON.stringify({ v: 1, layout: ui.layout, split: ui.split, swap: ui.swap });
+/**
+ * Save the project (with the canvas view) and the window layout now, and resolve once both are written.
+ * The assistant's conversation is saved by the assistant itself, next to these records.
+ */
 export async function autosave(): Promise<void> {
-  if (document.documentElement.classList.contains('embed')) return;      // a model shown inside another page never replaces the reader's own work
-  try { const db = await idb(); db.transaction('projects', 'readwrite').objectStore('projects').put(snapshot(), 'autosave'); } catch { /* private mode: autosave is simply unavailable */ }
+  if (embedded()) return;
+  clearTimeout(saveTimer);
+  const p = JSON.parse(snapshot()) as ProjectFile;
+  p.view = { panX: ui.panX, panY: ui.panY, zoom: ui.zoom };
+  try {
+    await idbPut('autosave', JSON.stringify(p));
+    await idbPut('autosave-ui', uiRecord());
+    try { localStorage.removeItem(RESCUE); } catch { /* storage unavailable */ }
+    setSaveState('saved');
+  } catch { setSaveState('off'); /* private mode: autosave is simply unavailable */ }
 }
 export async function loadAutosave(): Promise<ProjectFile | null> {
+  // A copy written as the page closed, with a change still waiting for its save, is the newest work.
+  try {
+    const rescue = localStorage.getItem(RESCUE);
+    if (rescue) { localStorage.removeItem(RESCUE); const r = JSON.parse(rescue); if (r?.v === 1 && r.project) { void idbPut('autosave', r.project).then(() => idbPut('autosave-ui', r.ui)).catch(() => undefined); return migrate(JSON.parse(r.project)); } }
+  } catch { /* fall back to the stored copy */ }
+  try { const json = await idbGet('autosave'); return json ? migrate(JSON.parse(json)) : null; } catch { return null; }
+}
+/** Put the window back the way it was when the work was autosaved. */
+export async function restoreAutosavedLayout(): Promise<void> {
+  try {
+    const r = JSON.parse((await idbGet('autosave-ui')) ?? 'null');
+    if (r?.v !== 1) return;
+    if (['split', 'canvas', 'view', 'stack'].includes(r.layout)) setUi('layout', r.layout);
+    if (typeof r.split === 'number' && r.split >= 0.15 && r.split <= 0.85) setUi('split', r.split);
+    if (typeof r.swap === 'boolean') setUi('swap', r.swap);
+  } catch { /* nothing to restore */ }
+}
+/** File > Clear autosave: delete the stored copy of the work and of the conversation. The open work stays. */
+export async function clearAutosave(): Promise<void> {
+  clearTimeout(saveTimer);
   try {
     const db = await idb();
-    const json = await new Promise<string | undefined>((resolve, reject) => { const r = db.transaction('projects').objectStore('projects').get('autosave'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
-    return json ? migrate(JSON.parse(json)) : null;
-  } catch { return null; }
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('projects', 'readwrite'), st = tx.objectStore('projects');
+      for (const k of ['autosave', 'autosave-ui', CHAT_KEY]) st.delete(k);
+      try { localStorage.removeItem(RESCUE); } catch { /* storage unavailable */ }
+      tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
+    });
+  } catch { /* storage unavailable */ }
+  setSaveState('idle');
+}
+/**
+ * The browser may stop a database write that starts while the page closes. So when a change is still
+ * waiting for its save at that moment, a copy also goes to localStorage, which is written at once; the next
+ * visit picks it up and moves it back to the database. Large projects (over about 2 MB) rely on the database.
+ */
+const RESCUE = 'nodal.autosave.rescue';
+function writeRescue(): void {
+  try {
+    const p = JSON.parse(snapshot()) as ProjectFile; p.view = { panX: ui.panX, panY: ui.panY, zoom: ui.zoom };
+    const rec = JSON.stringify({ v: 1, project: JSON.stringify(p), ui: uiRecord() });
+    if (rec.length < 2_000_000) localStorage.setItem(RESCUE, rec);
+  } catch { /* full or unavailable: the database write is the only copy */ }
+}
+// Save when the page is hidden or closed, so a switch of tab or a sign-in redirect loses nothing.
+if (typeof window !== 'undefined') {
+  const flush = () => { if (!embedded() && saveState() === 'saving') { writeRescue(); void autosave(); } };
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 }
 
 // ---- the assistant's conversation, stored next to the autosaved project ----------------
@@ -165,8 +252,9 @@ const CHAT_KEY = 'autosave-chat';
 const embedded = () => document.documentElement.classList.contains('embed');
 export async function saveChat(json: string): Promise<void> {
   if (embedded()) return;
-  try { const db = await idb(); db.transaction('projects', 'readwrite').objectStore('projects').put(json, CHAT_KEY); } catch { /* storage unavailable */ }
+  try { await idbPut(CHAT_KEY, redactKeys(json)); } catch { /* storage unavailable */ }
 }
+
 export async function loadChat(): Promise<string | null> {
   if (embedded()) return null;
   try {
@@ -198,7 +286,8 @@ export function openProject(p: ProjectFile, keepUndo = false, restored = false):
   setUi({ panX: v.panX ?? 60, panY: v.panY ?? 60, zoom: v.zoom ?? 1 });
   afterChange();
   setDirty(false);
-  requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('nodal:fit')));
+  // Restored work comes back with the view it was left in; anything else is fitted to the canvas.
+  if (!(restored && p.view)) requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('nodal:fit')));
 }
 export function download(name: string, data: BlobPart, type = 'application/octet-stream'): void {
   const a = document.createElement('a');

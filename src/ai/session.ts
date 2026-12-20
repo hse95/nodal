@@ -7,14 +7,14 @@
  */
 import { createSignal } from 'solid-js';
 import { createStore, produce, unwrap } from 'solid-js/store';
-import { project, mutate, settled, engine, beginUndoGroup, endUndoGroup, undoDepth, undoTo, setAiTouched, saveChat, loadChat, clearChat, onProjectOpened, chatResetSinceLoad } from '../ui/store';
+import { project, mutate, settled, engine, beginUndoGroup, endUndoGroup, undoDepth, undoTo, setAiTouched, saveChat, loadChat, clearChat, onProjectOpened, chatResetSinceLoad, autosave } from '../ui/store';
 import { runTurn } from './agent';
-import type { Block, ImageBlock, Message, Usage } from './client';
+import type { Block, ImageBlock, Message, Reply, Request, Usage, ApiError } from './client';
 import type { GraphHost } from './tools';
 import { redact } from './key';
 import { capChat, StoredChat } from './chat-cap';
 
-export interface Shown { role: 'user' | 'assistant'; text: string; images: string[]; imagesDropped?: number; actions: { line: string; ok: boolean }[]; usage?: Usage; note?: string; error?: string; undoTo?: number; undone?: boolean; busy?: boolean }
+export interface Shown { role: 'user' | 'assistant'; text: string; images: string[]; imagesDropped?: number; actions: { line: string; ok: boolean }[]; usage?: Usage; note?: string; error?: string; link?: { href: string; label: string }; undoTo?: number; undone?: boolean; busy?: boolean }
 export interface PendingImage { block: ImageBlock; url: string }
 
 /** The editor's own command layer, as the assistant's tools see it. */
@@ -34,14 +34,22 @@ export function setScroller(fn: (() => void) | null): void { scroller = fn; }
 const scroll = () => scroller?.();
 
 // ---- storage ---------------------------------------------------------------------------
-function persistNow(): void {
-  if (busy()) return;                    // saved when the turn ends; a turn cut short by a reload is not kept
+function persistNow(): Promise<void> {
+  clearTimeout(saveTimer); chatPending = false;
+  if (busy()) return Promise.resolve();   // saved when the turn ends; a turn cut short by a reload is not kept
   const shownNow = unwrap(shown) as Shown[];
-  if (!shownNow.length && !draft()) { void clearChat(); return; }
+  if (!shownNow.length && !draft()) return clearChat();
   const chat: StoredChat = { v: 1, shown: shownNow.map(({ undoTo: _u, busy: _b, ...m }) => m), history, draft: draft() };
-  void saveChat(JSON.stringify(capChat(chat)));
+  return saveChat(JSON.stringify(capChat(chat)));
 }
-function persist(): void { clearTimeout(saveTimer); saveTimer = window.setTimeout(persistNow, 400); }
+let chatPending = false;
+function persist(): void { chatPending = true; clearTimeout(saveTimer); saveTimer = window.setTimeout(() => void persistNow(), 400); }
+/** Save the conversation and the project now, and resolve when both are written (used before a sign-in redirect). */
+export async function saveEverythingNow(): Promise<void> { await persistNow(); await autosave(); }
+// A conversation waiting for its delayed save is written when the page is hidden or closed.
+const flushChat = () => { if (chatPending) void persistNow(); };
+window.addEventListener('pagehide', flushChat);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushChat(); });
 export function setDraft(text: string): void { setDraftValue(text); persist(); }
 
 /** Bring back the conversation stored with the autosaved project (once per page load). */
@@ -79,7 +87,7 @@ onProjectOpened(() => reset(false));
 
 // ---- a turn ----------------------------------------------------------------------------
 /** Send the draft and the attached images. Returns 'no-key' when there is no key to send with. */
-export async function sendMessage(key: string, model: string): Promise<'no-key' | void> {
+export async function sendMessage(key: string, model: string, via: { transport?: (req: Request) => Promise<Reply>; service?: string; link?: { href: string; label: string } } = {}): Promise<'no-key' | ApiError['kind'] | void> {
   const text = draft().trim(), images = pending();
   if (busy() || (!text && !images.length)) return;
   if (!key) return 'no-key';
@@ -92,7 +100,7 @@ export async function sendMessage(key: string, model: string): Promise<'no-key' 
   const ctrl = new AbortController(); abort = ctrl;
   clearTimeout(fadeTimer);
   const r = await runTurn({
-    key, model, host, history, user, signal: ctrl.signal, beginGroup: beginUndoGroup, endGroup: endUndoGroup,
+    key, model, host, history, user, signal: ctrl.signal, beginGroup: beginUndoGroup, endGroup: endUndoGroup, transport: via.transport, service: via.service,
     events: {
       onText: d => { if (mine()) { setShown(at, 'text', t => t + d); scroll(); } },
       onAction: (line, ok) => { if (mine()) { setShown(at, 'actions', a => [...a, { line, ok }]); scroll(); } },
@@ -105,7 +113,7 @@ export async function sendMessage(key: string, model: string): Promise<'no-key' 
   setShown(at, produce(m => {
     m.busy = false; m.usage = r.usage;
     if (r.changed && undoDepth() > depth) m.undoTo = depth;
-    if (r.error) m.error = redact(r.error);
+    if (r.error) { m.error = redact(r.error); if (r.errorKind === 'credit' && via.link) m.link = via.link; }
     if (r.stopped === 'cancelled') m.note = 'Stopped.';
     if (r.stopped === 'limit') m.note = 'Stopped: the limit of steps for one turn was reached. Send "continue" to go on.';
   }));
@@ -113,7 +121,8 @@ export async function sendMessage(key: string, model: string): Promise<'no-key' 
   if (r.changed) window.dispatchEvent(new CustomEvent('nodal:fit'));          // bring what was built into view
   fadeTimer = window.setTimeout(() => setAiTouched(new Set<string>()), 4000);
   scroll();
-  persistNow();
+  void persistNow();
+  return r.errorKind;
 }
 /** Stop the running turn. */
 export function stop(): void { abort?.abort(); }
@@ -126,5 +135,5 @@ export function undoTurn(i: number): void {
   setShown(i, produce(m => { m.undone = true; m.undoTo = undefined; }));
   setAiTouched(new Set<string>());
   history.push({ role: 'user', content: [{ type: 'text', text: '(The user undid the changes of your last turn. Call get_graph before editing again.)' }] }, { role: 'assistant', content: [{ type: 'text', text: 'Understood.' }] });
-  persistNow();
+  void persistNow();
 }

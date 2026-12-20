@@ -14,7 +14,7 @@ export interface Reply { content: (TextBlock | ToolUseBlock)[]; stop: string; us
 export interface Request { key: string; model: string; system: string; messages: Message[]; tools: unknown[]; maxTokens?: number; signal?: AbortSignal; onText?: (delta: string) => void; onStatus?: (text: string) => void }
 
 export const API_URL = 'https://api.anthropic.com/v1/messages';
-export class ApiError extends Error { constructor(message: string, readonly kind: 'key' | 'busy' | 'network' | 'cancelled' | 'request' | 'server') { super(message); } }
+export class ApiError extends Error { constructor(message: string, readonly kind: 'key' | 'busy' | 'network' | 'cancelled' | 'request' | 'server' | 'credit') { super(message); } }
 
 const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((res, rej) => {
   const t = setTimeout(res, ms);
