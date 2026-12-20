@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createHash } from 'node:crypto';
 import { base64url, challengeOf, sha256Hex, authUrl, exchange, exchangeError, takeReturn } from '../src/ai/orauth';
-import { isAllowedId, buildCatalog, checkCustomModel, DEFAULT_MODELS, toOpenAiMessages, toOpenAiTools, toJsonModeMessages, parseJsonCalls, openRouterTransport, CREDIT_TEXT, LIMIT_TEXT, DOWN_TEXT, EXPIRED_TEXT, isDown, checkDown, downModels, downText, endpointsUrl, resetCatalog } from '../src/ai/openrouter';
+import { isAllowedId, buildCatalog, checkCustomModel, DEFAULT_MODELS, toOpenAiMessages, toOpenAiTools, toJsonModeMessages, parseJsonCalls, openRouterTransport, CREDIT_TEXT, LIMIT_TEXT, DOWN_TEXT, EXPIRED_TEXT, MINUTE_TEXT, UPSTREAM_TEXT, limitText, isDown, checkDown, downModels, downText, endpointsUrl, resetCatalog } from '../src/ai/openrouter';
 import { TOOL_DEFS } from '../src/ai/tools';
 import type { Message } from '../src/ai/client';
 import { redactKeys } from '../src/ai/redact';
@@ -133,7 +133,7 @@ describe('the OpenRouter transport', () => {
     (globalThis as any).location ??= { origin: 'http://localhost', pathname: '/' };
     expect(await fail(401)).toBe(EXPIRED_TEXT + '|key');
     expect(await fail(402)).toBe(CREDIT_TEXT + '|credit');
-    expect(await fail(429)).toBe(LIMIT_TEXT + '|busy');
+    expect(await fail(429)).toBe(LIMIT_TEXT + ' (OpenRouter: 429, x sk-or-…)|busy');
     expect(await fail(502)).toBe(DOWN_TEXT + ' (OpenRouter: 502, x sk-or-…)|server');
     // A provider failure with OpenRouter's own words and the provider's name, and one that arrives with status 200.
     const provider = { error: { code: 502, message: 'Provider returned error', metadata: { provider_name: 'Nvidia', raw: 'upstream timeout' } } };
@@ -141,6 +141,24 @@ describe('the OpenRouter transport', () => {
     await expect(openRouterTransport({ model, fetcher: reply(200, provider) })(req)).rejects.toThrow(DOWN_TEXT + ' (OpenRouter: 502, Provider returned error: upstream timeout (provider: Nvidia))');
     await expect(openRouterTransport({ model, fetcher: reply(503, 'not json') })(req)).rejects.toThrow(DOWN_TEXT + ' (OpenRouter: 503)');
     expect(await fail(400)).toBe('OpenRouter rejected the request (400): x sk-or-…|request');
+  });
+  it("tells the account's daily and per-minute limits from a busy provider of a free model", async () => {
+    const day = { error: { code: 429, message: 'Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day', metadata: { headers: { 'X-RateLimit-Limit': '50', 'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': String(Date.UTC(2026, 11, 21, 0, 0)) } } } };
+    expect(limitText(day).startsWith(LIMIT_TEXT + ' Your free requests start again at ')).toBe(true);
+    expect(limitText({ error: { code: 429, message: 'Rate limit exceeded', metadata: { limit_source: 'openrouter_free_tier_per_day' } } })).toBe(LIMIT_TEXT);
+    expect(limitText({ error: { code: 429, message: 'Rate limit exceeded: free-models-per-min. ', metadata: { limit_source: 'openrouter_free_tier_per_minute' } } })).toBe(MINUTE_TEXT);
+    const upstream = { error: { code: 429, message: 'Provider returned error', metadata: { provider_name: 'Google AI Studio', raw: 'google/gemma-4-26b-a4b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own key to accumulate your rate limits: https://openrouter.ai/settings/integrations' } } };
+    expect(limitText(upstream)).toBe(UPSTREAM_TEXT);
+    expect(limitText({ error: { code: 429, message: 'Rate limit', metadata: { limit_source: 'upstream_provider_shared_pool' } } })).toBe(UPSTREAM_TEXT);
+    expect(limitText(null)).toBe(LIMIT_TEXT);
+    expect(limitText({ error: { code: 429, message: 'Slow down' } })).toBe(LIMIT_TEXT + ' (OpenRouter: 429, Slow down)');
+    // Through the transport: as an HTTP 429, and as an error object in a 200 reply.
+    const model = buildCatalog(null).models[3];
+    const reply = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+    const req = { key: 'k', model: model.id, system: 'S', messages: conv.slice(0, 1), tools: TOOL_DEFS };
+    (globalThis as any).location ??= { origin: 'http://localhost', pathname: '/' };
+    await expect(openRouterTransport({ model, fetcher: reply(429, upstream) })(req)).rejects.toMatchObject({ message: UPSTREAM_TEXT, kind: 'busy' });
+    await expect(openRouterTransport({ model, fetcher: reply(200, upstream) })(req)).rejects.toMatchObject({ message: UPSTREAM_TEXT, kind: 'busy' });
   });
   it('tells a model that is not answering from one that is, using the public provider figures', async () => {
     const eps = (...ups: unknown[]) => ({ data: { endpoints: ups.map(u => ({ provider_name: 'P', uptime_last_30m: u })) } });

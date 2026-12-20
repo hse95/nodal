@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2 (2026-12-20)
+
+- **"Rate limit reached" only when it is your limit.** OpenRouter answers 429 both when the account has used its free requests and when the provider of a free model is busy for everyone who uses it for free. Nodal now reads which one it was (`error.metadata.limit_source`, else the wording): the daily limit keeps its message and adds when the free requests start again; the per-minute limit says to wait a minute; a busy provider says "This free model is busy at its provider right now … This is not your daily limit." Any other 429 adds OpenRouter's own words.
+
 ## 0.7.1 (2026-12-20)
 
 - **Models that are down are shown as such.** Free models on OpenRouter often have a single provider, which is sometimes down (NVIDIA Nemotron 3 Nano Omni was, on the day of 0.7.0, with no answers in 30 minutes). The AI Assistant now reads OpenRouter's public figures on which providers are answering (no key needed, cached for five minutes), marks such models *(not answering now)* in the list, and shows "… is not answering on OpenRouter right now. Pick another model." before anything is sent. After a request that gets no answer, the model is checked again.

@@ -33,7 +33,7 @@ AI can make mistakes. Check the model and the results before you use them. Detai
 
 ## Recent versions
 
-**0.7.1**: models that are down are marked, and errors give OpenRouter's reason.
+**0.7.1–0.7.2**: models that are down are marked; errors give OpenRouter's reason and tell your daily limit from a busy free-model provider.
 
 **0.7.0**: sign-in with OpenRouter for the AI Assistant, American image-reading models only, autosave with restore and undo, a clearer "AI Assistant" label.
 

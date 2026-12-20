@@ -125,6 +125,8 @@ export const downText = (m: OrModel): string => `${modelLabel(m)} is not answeri
 export const CREDIT_TEXT = 'Your OpenRouter account is out of credit. Add credit on OpenRouter, or switch to a free model.';
 export const LIMIT_TEXT = 'Rate limit reached. Free models allow 50 requests per day (1,000 per day after a one-time $10 credit purchase on OpenRouter). Try again later or pick another model.';
 export const DOWN_TEXT = 'The AI service did not respond. Try again or pick another model.';
+export const MINUTE_TEXT = 'Too many requests in one minute: free models allow 20 requests per minute. Wait a minute and try again.';
+export const UPSTREAM_TEXT = 'This free model is busy at its provider right now (everyone using it for free shares one quota). This is not your daily limit. Try again in a minute or pick another model.';
 export const EXPIRED_TEXT = 'Your OpenRouter sign-in has expired or was revoked. Please sign in again.';
 /** OpenRouter's own words about a failure, shortened, with anything that looks like a key removed. */
 function detailOf(j: any): string {
@@ -136,8 +138,26 @@ function detailOf(j: any): string {
 }
 /** The "did not respond" text, with the status and OpenRouter's reason when there is one. */
 export const downWith = (status: number | string, detail: string): string => `${DOWN_TEXT} (OpenRouter: ${status}${detail ? `, ${detail}` : ''})`;
-async function errorDetail(res: Response): Promise<string> {
-  try { return detailOf(JSON.parse(await res.text())); } catch { return ''; }
+/**
+ * A 429 says only "too many requests". OpenRouter tells whose limit it was: the account's free requests
+ * per day or per minute, or the provider of a free model, shared by everyone who uses it for free
+ * (error.metadata.limit_source, else the wording of the message). Only the first is the daily limit.
+ */
+export function limitText(j: any): string {
+  const e = j?.error, meta = e?.metadata ?? {};
+  const src = String(meta.limit_source ?? '').toLowerCase();
+  const words = `${e?.message ?? ''} ${meta.raw ?? ''}`.toLowerCase();
+  if (src.includes('day') || words.includes('per-day')) {
+    const reset = Number(meta.headers?.['X-RateLimit-Reset'] ?? meta.headers?.['x-ratelimit-reset']);
+    return LIMIT_TEXT + (Number.isFinite(reset) && reset > 0 ? ` Your free requests start again at ${new Date(reset).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : '');
+  }
+  if (src.includes('minute') || words.includes('per-min')) return MINUTE_TEXT;
+  if (src.includes('upstream') || words.includes('upstream') || typeof meta.provider_name === 'string') return UPSTREAM_TEXT;
+  const d = detailOf(j);
+  return d ? `${LIMIT_TEXT} (OpenRouter: 429, ${d})` : LIMIT_TEXT;
+}
+async function readBody(res: Response): Promise<unknown> {
+  try { return JSON.parse(await res.text()); } catch { return null; }
 }
 
 // ---- message conversion ---------------------------------------------------------------------
@@ -234,8 +254,8 @@ export function openRouterTransport(o: OrOptions) {
     if (!res.ok) {
       if (res.status === 401) throw new ApiError(EXPIRED_TEXT, 'key');
       if (res.status === 402) throw new ApiError(CREDIT_TEXT, 'credit');
-      if (res.status === 429) throw new ApiError(LIMIT_TEXT, 'busy');
-      const detail = await errorDetail(res);
+      const body = await readBody(res), detail = detailOf(body);
+      if (res.status === 429) throw new ApiError(limitText(body), 'busy');
       if (res.status >= 500) throw new ApiError(downWith(res.status, detail), 'server');
       throw new ApiError(`OpenRouter rejected the request (${res.status})${detail ? ': ' + detail : '.'}`, 'request');
     }
@@ -246,7 +266,7 @@ export function openRouterTransport(o: OrOptions) {
       const code = Number(j.error.code);
       if (code === 401) throw new ApiError(EXPIRED_TEXT, 'key');
       if (code === 402) throw new ApiError(CREDIT_TEXT, 'credit');
-      if (code === 429) throw new ApiError(LIMIT_TEXT, 'busy');
+      if (code === 429) throw new ApiError(limitText(j), 'busy');
       throw new ApiError(downWith(Number.isFinite(code) && code ? code : 'error', detailOf(j)), 'server');
     }
     const msg = j?.choices?.[0]?.message ?? {}, finish = String(j?.choices?.[0]?.finish_reason ?? '');
