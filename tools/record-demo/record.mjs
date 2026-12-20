@@ -20,6 +20,12 @@
 //                                     tools/record-demo/out-dry, never in docs/)
 // Needs: Node 20+, Chrome (or `npx playwright install chromium`), and ffmpeg on the PATH for the GIFs.
 import { spawn, spawnSync } from 'node:child_process';
+
+/** On Windows the server runs under a shell, and killing the shell leaves the server holding the port: stop the whole tree. */
+function stopServer(srv) {
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(srv.pid), '/T', '/F'], { stdio: 'ignore' });
+  else srv.kill();
+}
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,7 +71,7 @@ async function startServer() {
   if (b.status !== 0) die('The build failed.');
   const srv = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: ROOT, stdio: 'ignore', shell: process.platform === 'win32' });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(BASE)).ok) return srv; } catch { /* not up yet */ } await sleep(500); }
-  srv.kill(); die('The preview server did not start.');
+  stopServer(srv); die('The preview server did not start.');
 }
 async function launch() {
   const { chromium } = await import('playwright');
@@ -272,6 +278,6 @@ async function main() {
     if (!haveFfmpeg) { log('ffmpeg is not on the PATH, so the GIFs were not recorded. The replies are saved; install ffmpeg (Windows: winget install Gyan.FFmpeg) and run `npm run demo` (no key needed).'); return; }
     for (const d of DEMOS) { log(`${d.id}: recording…`); const { frames, tmp } = await replay(browser, d, recs[d.id]); gif(d, frames, tmp); rmSync(tmp, { recursive: true, force: true }); }
     log(`done. Files in ${OUT.replace(ROOT + '/', '')}`);
-  } finally { await browser.close(); srv.kill(); }
+  } finally { await browser.close(); stopServer(srv); }
 }
 main().catch(e => { if (!process.exitCode) { console.error(e); process.exitCode = 1; } });
