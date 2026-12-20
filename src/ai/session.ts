@@ -164,7 +164,7 @@ export function editForm(i: number, change: (f: StructureForm) => void): void {
   void persistNow();
 }
 const first = (v: any): any => v?.branches ? first(v.branches[0]?.items?.[0]) : v?.items ? v.items[0] : Array.isArray(v) ? first(v[0]) : v;
-const fmt = (x: number) => (Math.abs(x) >= 100 ? x.toFixed(1) : x.toFixed(2)).replace(/\.?0+$/, '').replace('-', '−');
+const fmt = (x: number) => { const t = (Math.abs(x) >= 100 ? x.toFixed(1) : x.toFixed(2)).replace(/\.?0+$/, ''); return t === '-0' ? '0' : t.replace('-', '−'); };
 /** Build the model of the form in message i, as one undo step, and report what Nodal's solver found. */
 export async function buildBasic(i: number): Promise<void> {
   const m = shown[i]; if (!m?.form || m.built) return;
