@@ -69,41 +69,36 @@ point_loads: for beams, position_m is the distance from the left end (a load at 
 Use 0, "none" or an empty list for anything that does not apply.`;
 
 /**
- * The instructions for the on-device model (Gemini Nano). Short rules in plain words, one topic per block,
- * and three worked examples aimed at the mistakes of the first test (load positions, heights read as
- * story counts, loads left in kip). The examples use other numbers than the test cases.
+ * The instructions for the on-device model (Gemini Nano). Short rules in plain words, one topic per block.
+ * No worked examples with numbers: in the second test the model copied their numbers into its answers.
+ * Units are converted by code before the model sees the request, and a few phrases are applied by code
+ * afterwards (refine.ts).
  */
-export const FORM_INSTRUCTIONS = `You read a request or a hand sketch of a plane (2D) structure and fill in a form for a structural analysis program. Answer only with the form.
-
-UNITS. Use meters and kN. Convert every number with other units, lengths and loads alike:
-ft x 0.3048 = m. kip x 4.448 = kN. kip/ft x 14.594 = kN/m. lb/ft x 0.01459 = kN/m.
+export const FORM_INSTRUCTIONS = `You read a request or a hand sketch of a plane (2D) structure and fill in a form for a structural analysis program. Answer only with the form. Use only the numbers given in the request or written on the sketch.
 
 KIND.
-simple_beam: one span on two supports (pin and roller, two pins, or fixed at both ends).
+not_supported: anything that is not one of the kinds below, such as a building in 3D, a wall, a core, a slab, reinforcement or a design check.
+simple_beam: one span on two supports.
 cantilever: fixed at one end, free at the other.
 continuous_beam: one beam over three or more supports.
 frame: columns and beams. A portal frame is a frame with 1 bay and 1 story.
 truss: bars joined at nodes (Pratt, Howe, Warren).
-not_supported: anything else, such as 3D buildings, walls, slabs, reinforcement or design checks.
 
-SIZES. A height in meters is the story height. It is never the number of stories.
+SUPPORTS. simple_beam: pin_roller, unless the request says fixed at both ends (fixed_fixed) or two pins (pinned_pinned). cantilever: fixed_free. frame: fixed_bases unless the request says pinned.
+
+SIZES. All lengths in meters, loads in kN. A height in meters is the story height, never the number of stories.
 If a size is missing: beam 6 m, cantilever 3 m, bay 6 m, story 3.5 m, truss depth = span / 8.
 
 LOADS.
-uniform_load_kN_per_m: the downward load per meter on the beam, or on every beam of a frame. 0 if none.
+uniform_load_kN_per_m: the downward load per meter on the beam, or on every beam of a frame. 0 if there is none.
 point_loads: each load once.
-- Beams: position_m is the distance from the left end, which is the fixed end of a cantilever. "At the tip", "at the free end" or "at the end" of a cantilever means position_m = length_m. "At midspan" means length_m / 2.
-- Frames: sideways loads only. position_m is the height above the base of the floor where the load acts. "At the top" or "at roof level" means position_m = stories x story_height_m. "At every floor" means one load at each floor height.
+- Beams: position_m is the distance from the left end, which is the fixed end of a cantilever. A load "at the tip", "at the free end" or "at the end" of a cantilever has position_m equal to length_m. "At midspan" is length_m / 2.
+- Frames: sideways loads only. position_m is the height above the base of the floor where the load acts. "At the top" or "at roof level" is the height of the top floor: stories times story_height_m. "At every floor" means one load at each floor height.
 If a load is asked for without a size, use 10 kN or 10 kN/m.
 
-SKETCHES. Read every number written on the sketch. In a frame: bays = number of columns minus 1. The dimension under the frame is the bay width. The dimensions beside it are story heights. An arrow pointing sideways at a floor is a sideways load at that floor's height. Arrows pointing down along a beam are a uniform load. Hatching under a support means fixed; a triangle is a pin; a triangle on circles is a roller.
+SKETCHES. Read every number written on the sketch. In a frame: bays = number of columns minus 1. The dimension under the frame is the bay width; the dimensions beside it are story heights. An arrow pointing sideways at a floor is a sideways load at that floor's height. Arrows pointing down along a beam are a uniform load.
 
-Use 0, "none" or an empty list for anything that does not apply.
-
-EXAMPLES (other numbers than yours; fields not shown are 0, "none" or []).
-"Portal frame 10 m wide and 5 m high, pinned bases, 20 kN sideways at the top" -> {"kind":"frame","bays":1,"stories":1,"bay_width_m":10,"story_height_m":5,"supports":"pinned_bases","point_loads":[{"value_kN":20,"position_m":5,"direction":"sideways"}]}
-"5 m cantilever with 3 kN at the free end" -> {"kind":"cantilever","length_m":5,"supports":"fixed_free","point_loads":[{"value_kN":3,"position_m":5,"direction":"down"}]}
-"10 ft simply supported beam, 1 kip/ft" -> {"kind":"simple_beam","length_m":3.048,"supports":"pin_roller","uniform_load_kN_per_m":14.594}`;
+Use 0, "none" or an empty list for anything that does not apply.`;
 
 // ---- checking an answer against the correct one -------------------------------------------------------
 export interface Check { field: string; ok: boolean; got: unknown; want: string; critical: boolean }

@@ -1,0 +1,49 @@
+/**
+ * Plain code around the small model, for what it gets wrong but code gets right every time.
+ * Before: US customary units in the request are converted to meters and kN (a small model copies numbers
+ * instead of multiplying). After: a few phrases that the model tends to miss are applied to its form.
+ * The user still sees the form and can correct it before anything is built.
+ */
+import type { StructureForm } from './form';
+
+const fmt = (x: number) => String(Math.round(x * 1000) / 1000);
+const NUM = String.raw`(\d+(?:\.\d+)?)`;
+/** Convert ft, in, kip, lb, kip/ft (klf) and lb/ft (plf) in a request to m, kN and kN/m. */
+export function toSI(text: string): string {
+  const rules: [RegExp, number, string][] = [
+    [new RegExp(NUM + String.raw`\s*(?:kips?\s*(?:\/|per)\s*(?:ft|foot|feet)\b|klf\b|k\/ft\b)`, 'gi'), 14.5939, 'kN/m'],
+    [new RegExp(NUM + String.raw`\s*(?:(?:lbs?|pounds?)\s*(?:\/|per)\s*(?:ft|foot|feet)\b|plf\b)`, 'gi'), 0.0145939, 'kN/m'],
+    [new RegExp(NUM + String.raw`\s*(?:kips?\b)`, 'gi'), 4.44822, 'kN'],
+    [new RegExp(NUM + String.raw`\s*(?:lbs?\b|pounds?\b)`, 'gi'), 0.00444822, 'kN'],
+    [new RegExp(NUM + String.raw`\s*(?:ft\b|feet\b|foot\b|['’](?![\w]))`, 'gi'), 0.3048, 'm'],
+    [new RegExp(NUM + String.raw`\s*(?:inch(?:es)?\b|in\.(?=\s|$)|")`, 'gi'), 0.0254, 'm'],
+  ];
+  let t = text;
+  for (const [re, k, unit] of rules) t = t.replace(re, (_, n: string) => `${fmt(Number(n) * k)} ${unit}`);
+  return t;
+}
+
+const has = (t: string, re: RegExp) => re.test(t);
+/** Apply phrases of the request that the model tends to miss. Returns the corrected form (a copy). */
+export function refineForm(form: StructureForm, request: string): StructureForm {
+  const f: StructureForm = JSON.parse(JSON.stringify(form)), t = request.toLowerCase();
+  // Outside the basic mode, whatever the model chose.
+  if (has(t, /\b(reinforc\w*|rebar|slabs?|shear walls?|core walls?|retaining walls?|foundations?|footings?)\b/)) { f.kind = 'not_supported'; return f; }
+  if (f.kind === 'simple_beam') {
+    if (has(t, /fixed at both ends|both ends fixed|fixed[- ]fixed|fixed ends/)) f.supports = 'fixed_fixed';
+    else if (has(t, /simply[- ]supported/) || !['pin_roller', 'pinned_pinned', 'fixed_fixed'].includes(f.supports)) f.supports = 'pin_roller';
+  }
+  if (f.kind === 'cantilever') {
+    f.supports = 'fixed_free';
+    // "At the tip / free end": a load the model put at the support belongs at the tip.
+    if (has(t, /\b(tip|free end|at the end)\b/)) for (const p of f.point_loads) if (p.direction === 'down' && p.position_m <= 1e-9 && f.length_m > 0) p.position_m = f.length_m;
+  }
+  if (f.kind === 'frame' && f.stories >= 1 && f.story_height_m > 0) {
+    const side = f.point_loads.filter(p => p.direction === 'sideways'), top = f.stories * f.story_height_m;
+    // "At every floor": one sideways load at each floor height.
+    if (side.length === 1 && has(t, /\b(every|each) (floor|story|storey|level)\b/)) {
+      f.point_loads = [...f.point_loads.filter(p => p.direction !== 'sideways'), ...Array.from({ length: f.stories }, (_, k) => ({ value_kN: side[0].value_kN, position_m: (k + 1) * f.story_height_m, direction: 'sideways' as const }))];
+    } else if (side.length === 1 && has(t, /\b(at the top|at roof|roof level|at the eaves?|top of the frame)\b/)) side[0].position_m = top;
+  }
+  return f;
+}

@@ -7,6 +7,8 @@
  */
 import { CASES, Case } from '../../src/ai/basic/cases';
 import { FORM_SCHEMA, FORM_INSTRUCTIONS, FORM_INSTRUCTIONS_V1, parseForm, score } from '../../src/ai/basic/form';
+import { toSI, refineForm } from '../../src/ai/basic/refine';
+import { completeForm } from '../../src/ai/nano';
 
 declare const LanguageModel: any;
 const IMG = 'https://raw.githubusercontent.com/hse95/nodal/main/docs/demo/';
@@ -28,11 +30,16 @@ async function image(name: string): Promise<{ blob: Blob; b64: string }> {
   return { blob, b64: url.slice(url.indexOf(',') + 1) };
 }
 
-async function nano(base: any, c: Case, img?: { blob: Blob }): Promise<{ answer: string }> {
+/** Gemini Nano as the app asks it: with refine = true, units converted first and phrases applied after (as in nano.ts). */
+async function nano(base: any, c: Case, img: { blob: Blob } | undefined, refine: boolean): Promise<{ answer: string }> {
   const s = await base.clone();
   try {
-    const content = img ? [{ type: 'text', value: c.text }, { type: 'image', value: img.blob }] : [{ type: 'text', value: c.text }];
-    return { answer: await s.prompt([{ role: 'user', content }], { responseConstraint: FORM_SCHEMA }) };
+    const text = refine ? toSI(c.text) : c.text;
+    const content = img ? [{ type: 'text', value: text }, { type: 'image', value: img.blob }] : [{ type: 'text', value: text }];
+    const raw = String(await s.prompt([{ role: 'user', content }], { responseConstraint: FORM_SCHEMA }));
+    if (!refine) return { answer: raw };
+    const f = parseForm(raw);
+    return { answer: f ? JSON.stringify(refineForm(completeForm(f), text)) : raw };
   } finally { s.destroy(); }
 }
 
@@ -106,7 +113,7 @@ W.__evalStart = (o = {}) => {
           const t0 = performance.now(), img = c.image ? images[c.image] : undefined;
           let run: Run;
           try {
-            const r = m === 'nano' ? await nano(base, c, img) : await claude(key, c, img, INSTR);
+            const r = m === 'nano' ? await nano(base, c, img, !o.v1) : await claude(key, c, img, INSTR);
             const form = parseForm(r.answer), s = score(form, c.expect);
             run = { model: m, case: c.id, rep, ms: performance.now() - t0, answer: r.answer.slice(0, 1500), valid: s.valid, correct: s.correct, passed: s.passed, total: s.total, failed: s.failed.map(f => `${f.field}: got ${JSON.stringify(f.got)}, want ${f.want}`), tokens: 'tokens' in r ? (r as any).tokens : undefined };
           } catch (e) {

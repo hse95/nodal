@@ -7,14 +7,18 @@
  */
 import { createSignal } from 'solid-js';
 import { createStore, produce, unwrap } from 'solid-js/store';
-import { project, mutate, settled, engine, beginUndoGroup, endUndoGroup, undoDepth, undoTo, setAiTouched, saveChat, loadChat, clearChat, onProjectOpened, chatResetSinceLoad, autosave } from '../ui/store';
+import { project, mutate, settled, engine, beginUndoGroup, endUndoGroup, undoDepth, undoTo, setAiTouched, saveChat, loadChat, clearChat, onProjectOpened, chatResetSinceLoad, autosave, insertFragment, freeSpot } from '../ui/store';
+import type { StructureForm } from './basic/form';
+import { buildFromForm } from './basic/build';
 import { runTurn } from './agent';
 import type { Block, ImageBlock, Message, Reply, Request, Usage, ApiError } from './client';
 import type { GraphHost } from './tools';
 import { redact } from './key';
 import { capChat, StoredChat } from './chat-cap';
 
-export interface Shown { role: 'user' | 'assistant'; text: string; images: string[]; imagesDropped?: number; actions: { line: string; ok: boolean }[]; usage?: Usage; note?: string; error?: string; link?: { href: string; label: string }; undoTo?: number; undone?: boolean; busy?: boolean }
+export interface Shown { role: 'user' | 'assistant'; text: string; images: string[]; imagesDropped?: number; actions: { line: string; ok: boolean }[]; usage?: Usage; note?: string; error?: string; link?: { href: string; label: string }; undoTo?: number; undone?: boolean; busy?: boolean;
+  /** Basic mode (Gemini Nano): the form it filled, which the user checks and edits before building. */
+  form?: StructureForm; built?: boolean }
 export interface PendingImage { block: ImageBlock; url: string }
 
 /** The editor's own command layer, as the assistant's tools see it. */
@@ -124,6 +128,71 @@ export async function sendMessage(key: string, model: string, via: { transport?:
   void persistNow();
   return r.errorKind;
 }
+// ---- basic mode (Gemini Nano) ----------------------------------------------------------
+/**
+ * Send the draft to the on-device model, which fills the form. Nothing is built yet: the form appears in
+ * the conversation for the user to check. `read` is the model call (see nano.ts).
+ */
+export async function sendBasic(read: (text: string, images: Blob[], signal: AbortSignal) => Promise<StructureForm>): Promise<void> {
+  const text = draft().trim(), images = pending();
+  if (busy() || (!text && !images.length)) return;
+  const gen = generation, mine = () => gen === generation;
+  setDraftValue(''); setPending([]); setBusy(true); setStatus('Gemini Nano is reading your request on this computer…');
+  setShown(produce(s => { s.push({ role: 'user', text, images: images.map(i => i.url), actions: [] }); s.push({ role: 'assistant', text: '', images: [], actions: [], busy: true }); }));
+  const at = shown.length - 1, ctrl = new AbortController(); abort = ctrl;
+  scroll();
+  try {
+    const blobs = await Promise.all(images.map(i => fetch(i.url).then(r => r.blob())));
+    const form = await read(text, blobs, ctrl.signal);
+    if (!mine()) return;
+    setShown(at, produce(m => {
+      m.busy = false; m.form = form;
+      m.text = form.kind === 'not_supported' ? 'This is outside what the basic mode can build (2D beams, cantilevers, continuous beams, trusses and plane frames). Choose Claude in Settings for it.' : 'Here is what I read. Check the numbers and change any that are wrong, then build.';
+    }));
+  } catch (e) {
+    if (!mine()) return;
+    const stopped = ctrl.signal.aborted || (e as Error)?.name === 'AbortError';
+    setShown(at, produce(m => { m.busy = false; if (stopped) m.note = 'Stopped.'; else m.error = redact(String((e as Error)?.message ?? e)).slice(0, 300); }));
+  } finally {
+    if (mine()) { setBusy(false); setStatus(''); abort = null; scroll(); void persistNow(); }
+  }
+}
+/** Change one field of the form shown in message i (before it is built). */
+export function editForm(i: number, change: (f: StructureForm) => void): void {
+  if (!shown[i]?.form || shown[i].built) return;
+  setShown(i, 'form', produce(f => { change(f as StructureForm); }));
+  void persistNow();
+}
+const first = (v: any): any => v?.branches ? first(v.branches[0]?.items?.[0]) : v?.items ? v.items[0] : Array.isArray(v) ? first(v[0]) : v;
+const fmt = (x: number) => (Math.abs(x) >= 100 ? x.toFixed(1) : x.toFixed(2)).replace(/\.?0+$/, '').replace('-', '−');
+/** Build the model of the form in message i, as one undo step, and report what Nodal's solver found. */
+export async function buildBasic(i: number): Promise<void> {
+  const m = shown[i]; if (!m?.form || m.built) return;
+  if (project.units !== 'SI') { setShown(i, 'error', 'The basic mode builds in SI units (m, kN). Switch Units to SI, then build again.'); return; }
+  const b = buildFromForm(JSON.parse(JSON.stringify(m.form)));
+  if ('error' in b) { setShown(i, 'error', b.error); return; }
+  const depth = undoDepth(), empty = !project.graph.nodes.length, spot = empty ? { x: 60, y: 60 } : freeSpot();
+  beginUndoGroup();
+  let ids: string[] = [];
+  try { ids = insertFragment(b.project.graph, spot.x, spot.y); } finally { endUndoGroup(); }
+  setAiTouched(new Set(ids));
+  setShown(i, produce(x => { x.built = true; x.error = undefined; x.undoTo = depth; x.text = 'Built. Nodal is solving it…'; }));
+  window.dispatchEvent(new CustomEvent('nodal:fit'));
+  await settled();
+  const nodes = project.graph.nodes.filter(n => ids.includes(n.id)), out = (type: string, o: number) => { const n = nodes.find(x => x.type === type); return n ? first(engine.outputs(n.id)[o]) : undefined; };
+  const hi = out('fe.res.envelope', 3), lo = out('fe.res.envelope', 2), d = out('fe.static', 1), errors = nodes.filter(n => engine.status(n.id).state === 'error').length;
+  const parts: string[] = [];
+  if (typeof hi === 'number' && typeof lo === 'number') parts.push(`bending moments from ${fmt(lo)} to ${fmt(hi)} kN·m`);
+  if (typeof d === 'number') parts.push(`largest displacement ${fmt(d)} mm`);
+  setShown(i, produce(x => {
+    x.text = errors ? `Built, but ${errors} component${errors === 1 ? ' reports' : 's report'} an error: see the canvas.`
+      : `Built and solved. Nodal's solver: ${parts.join(', ') || 'see the result panels on the canvas'}. The Result View shows the diagram.`;
+    if (b.notBuilt.length) x.note = 'Not built: ' + b.notBuilt.join('; ') + '.';
+  }));
+  fadeTimer = window.setTimeout(() => setAiTouched(new Set<string>()), 4000);
+  scroll(); void persistNow();
+}
+
 /** Stop the running turn. */
 export function stop(): void { abort?.abort(); }
 

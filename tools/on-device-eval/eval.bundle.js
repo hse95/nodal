@@ -45,37 +45,31 @@ If a size or load is not given, choose a typical value: beam 6 m, cantilever 3 m
 uniform_load_kN_per_m is the downward load per meter on the beam (for a frame, on every beam).
 point_loads: for beams, position_m is the distance from the left end (a load at the tip of a cantilever is at position_m = length_m). For frames, sideways loads act at floor levels and position_m is the height of that floor above the base.
 Use 0, "none" or an empty list for anything that does not apply.`;
-  var FORM_INSTRUCTIONS = `You read a request or a hand sketch of a plane (2D) structure and fill in a form for a structural analysis program. Answer only with the form.
-
-UNITS. Use meters and kN. Convert every number with other units, lengths and loads alike:
-ft x 0.3048 = m. kip x 4.448 = kN. kip/ft x 14.594 = kN/m. lb/ft x 0.01459 = kN/m.
+  var FORM_INSTRUCTIONS = `You read a request or a hand sketch of a plane (2D) structure and fill in a form for a structural analysis program. Answer only with the form. Use only the numbers given in the request or written on the sketch.
 
 KIND.
-simple_beam: one span on two supports (pin and roller, two pins, or fixed at both ends).
+not_supported: anything that is not one of the kinds below, such as a building in 3D, a wall, a core, a slab, reinforcement or a design check.
+simple_beam: one span on two supports.
 cantilever: fixed at one end, free at the other.
 continuous_beam: one beam over three or more supports.
 frame: columns and beams. A portal frame is a frame with 1 bay and 1 story.
 truss: bars joined at nodes (Pratt, Howe, Warren).
-not_supported: anything else, such as 3D buildings, walls, slabs, reinforcement or design checks.
 
-SIZES. A height in meters is the story height. It is never the number of stories.
+SUPPORTS. simple_beam: pin_roller, unless the request says fixed at both ends (fixed_fixed) or two pins (pinned_pinned). cantilever: fixed_free. frame: fixed_bases unless the request says pinned.
+
+SIZES. All lengths in meters, loads in kN. A height in meters is the story height, never the number of stories.
 If a size is missing: beam 6 m, cantilever 3 m, bay 6 m, story 3.5 m, truss depth = span / 8.
 
 LOADS.
-uniform_load_kN_per_m: the downward load per meter on the beam, or on every beam of a frame. 0 if none.
+uniform_load_kN_per_m: the downward load per meter on the beam, or on every beam of a frame. 0 if there is none.
 point_loads: each load once.
-- Beams: position_m is the distance from the left end, which is the fixed end of a cantilever. "At the tip", "at the free end" or "at the end" of a cantilever means position_m = length_m. "At midspan" means length_m / 2.
-- Frames: sideways loads only. position_m is the height above the base of the floor where the load acts. "At the top" or "at roof level" means position_m = stories x story_height_m. "At every floor" means one load at each floor height.
+- Beams: position_m is the distance from the left end, which is the fixed end of a cantilever. A load "at the tip", "at the free end" or "at the end" of a cantilever has position_m equal to length_m. "At midspan" is length_m / 2.
+- Frames: sideways loads only. position_m is the height above the base of the floor where the load acts. "At the top" or "at roof level" is the height of the top floor: stories times story_height_m. "At every floor" means one load at each floor height.
 If a load is asked for without a size, use 10 kN or 10 kN/m.
 
-SKETCHES. Read every number written on the sketch. In a frame: bays = number of columns minus 1. The dimension under the frame is the bay width. The dimensions beside it are story heights. An arrow pointing sideways at a floor is a sideways load at that floor's height. Arrows pointing down along a beam are a uniform load. Hatching under a support means fixed; a triangle is a pin; a triangle on circles is a roller.
+SKETCHES. Read every number written on the sketch. In a frame: bays = number of columns minus 1. The dimension under the frame is the bay width; the dimensions beside it are story heights. An arrow pointing sideways at a floor is a sideways load at that floor's height. Arrows pointing down along a beam are a uniform load.
 
-Use 0, "none" or an empty list for anything that does not apply.
-
-EXAMPLES (other numbers than yours; fields not shown are 0, "none" or []).
-"Portal frame 10 m wide and 5 m high, pinned bases, 20 kN sideways at the top" -> {"kind":"frame","bays":1,"stories":1,"bay_width_m":10,"story_height_m":5,"supports":"pinned_bases","point_loads":[{"value_kN":20,"position_m":5,"direction":"sideways"}]}
-"5 m cantilever with 3 kN at the free end" -> {"kind":"cantilever","length_m":5,"supports":"fixed_free","point_loads":[{"value_kN":3,"position_m":5,"direction":"down"}]}
-"10 ft simply supported beam, 1 kip/ft" -> {"kind":"simple_beam","length_m":3.048,"supports":"pin_roller","uniform_load_kN_per_m":14.594}`;
+Use 0, "none" or an empty list for anything that does not apply.`;
   var near = (a, b, rel = 0.01) => typeof a === "number" && Math.abs(a - b) <= Math.max(rel * Math.abs(b), 1e-6);
   var C = {
     eq: (field, want, critical = true) => (f) => [{ field, ok: f[field] === want, got: f[field], want: String(want), critical }],
@@ -139,6 +133,470 @@ EXAMPLES (other numbers than yours; fields not shown are 0, "none" or []).
     { id: "sketch-frame", text: "Build the model in this hand sketch.", image: "sketch-frame", expect: all(C.eq("kind", "frame"), C.eq("bays", 1), C.eq("stories", 2), C.num("bay_width_m", 5), C.num("story_height_m", 3.5), C.eq("supports", "fixed_bases"), C.num("uniform_load_kN_per_m", 20), C.points([{ value: 10, at: 3.5, dir: "sideways" }, { value: 15, at: 7, dir: "sideways" }])) }
   ];
 
+  // src/ai/basic/refine.ts
+  var fmt = (x) => String(Math.round(x * 1e3) / 1e3);
+  var NUM = String.raw`(\d+(?:\.\d+)?)`;
+  function toSI(text) {
+    const rules = [
+      [new RegExp(NUM + String.raw`\s*(?:kips?\s*(?:\/|per)\s*(?:ft|foot|feet)\b|klf\b|k\/ft\b)`, "gi"), 14.5939, "kN/m"],
+      [new RegExp(NUM + String.raw`\s*(?:(?:lbs?|pounds?)\s*(?:\/|per)\s*(?:ft|foot|feet)\b|plf\b)`, "gi"), 0.0145939, "kN/m"],
+      [new RegExp(NUM + String.raw`\s*(?:kips?\b)`, "gi"), 4.44822, "kN"],
+      [new RegExp(NUM + String.raw`\s*(?:lbs?\b|pounds?\b)`, "gi"), 444822e-8, "kN"],
+      [new RegExp(NUM + String.raw`\s*(?:ft\b|feet\b|foot\b|['’](?![\w]))`, "gi"), 0.3048, "m"],
+      [new RegExp(NUM + String.raw`\s*(?:inch(?:es)?\b|in\.(?=\s|$)|")`, "gi"), 0.0254, "m"]
+    ];
+    let t = text;
+    for (const [re, k, unit] of rules) t = t.replace(re, (_, n) => `${fmt(Number(n) * k)} ${unit}`);
+    return t;
+  }
+  var has = (t, re) => re.test(t);
+  function refineForm(form, request) {
+    const f = JSON.parse(JSON.stringify(form)), t = request.toLowerCase();
+    if (has(t, /\b(reinforc\w*|rebar|slabs?|shear walls?|core walls?|retaining walls?|foundations?|footings?)\b/)) {
+      f.kind = "not_supported";
+      return f;
+    }
+    if (f.kind === "simple_beam") {
+      if (has(t, /fixed at both ends|both ends fixed|fixed[- ]fixed|fixed ends/)) f.supports = "fixed_fixed";
+      else if (has(t, /simply[- ]supported/) || !["pin_roller", "pinned_pinned", "fixed_fixed"].includes(f.supports)) f.supports = "pin_roller";
+    }
+    if (f.kind === "cantilever") {
+      f.supports = "fixed_free";
+      if (has(t, /\b(tip|free end|at the end)\b/)) {
+        for (const p of f.point_loads) if (p.direction === "down" && p.position_m <= 1e-9 && f.length_m > 0) p.position_m = f.length_m;
+      }
+    }
+    if (f.kind === "frame" && f.stories >= 1 && f.story_height_m > 0) {
+      const side = f.point_loads.filter((p) => p.direction === "sideways"), top = f.stories * f.story_height_m;
+      if (side.length === 1 && has(t, /\b(every|each) (floor|story|storey|level)\b/)) {
+        f.point_loads = [...f.point_loads.filter((p) => p.direction !== "sideways"), ...Array.from({ length: f.stories }, (_, k) => ({ value_kN: side[0].value_kN, position_m: (k + 1) * f.story_height_m, direction: "sideways" }))];
+      } else if (side.length === 1 && has(t, /\b(at the top|at roof|roof level|at the eaves?|top of the frame)\b/)) side[0].position_m = top;
+    }
+    return f;
+  }
+
+  // node_modules/solid-js/dist/solid.js
+  var IS_DEV = false;
+  var equalFn = (a, b) => a === b;
+  var signalOptions = {
+    equals: equalFn
+  };
+  var ERROR = null;
+  var runEffects = runQueue;
+  var STALE = 1;
+  var PENDING = 2;
+  var Owner = null;
+  var Transition = null;
+  var Scheduler = null;
+  var ExternalSourceConfig = null;
+  var Listener = null;
+  var Updates = null;
+  var Effects = null;
+  var ExecCount = 0;
+  function createSignal(value, options) {
+    options = options ? Object.assign({}, signalOptions, options) : signalOptions;
+    const s = {
+      value,
+      observers: null,
+      observerSlots: null,
+      comparator: options.equals || void 0
+    };
+    const setter = (value2) => {
+      if (typeof value2 === "function") {
+        if (Transition && Transition.running && Transition.sources.has(s)) value2 = value2(s.tValue);
+        else value2 = value2(s.value);
+      }
+      return writeSignal(s, value2);
+    };
+    return [readSignal.bind(s), setter];
+  }
+  function untrack(fn) {
+    if (!ExternalSourceConfig && Listener === null) return fn();
+    const listener = Listener;
+    Listener = null;
+    try {
+      if (ExternalSourceConfig) return ExternalSourceConfig.untrack(fn);
+      return fn();
+    } finally {
+      Listener = listener;
+    }
+  }
+  var [transPending, setTransPending] = /* @__PURE__ */ createSignal(false);
+  function repairObserverSlots(source) {
+    source.observerSlots = source.observers.map((observer, slot) => {
+      const sources = observer.sources;
+      if (!sources) return -1;
+      for (let i = sources.length - 1; i >= 0; i--) {
+        if (sources[i] === source && observer.sourceSlots && observer.sourceSlots[i] === slot) return i;
+      }
+      return sources.lastIndexOf(source);
+    });
+  }
+  function readSignal() {
+    const runningTransition = Transition && Transition.running;
+    if (this.sources && (runningTransition ? this.tState : this.state)) {
+      if ((runningTransition ? this.tState : this.state) === STALE) updateComputation(this);
+      else {
+        const updates = Updates;
+        Updates = null;
+        runUpdates(() => lookUpstream(this), false);
+        Updates = updates;
+      }
+    }
+    if (Listener) {
+      const observers = this.observers;
+      if (!observers || observers[observers.length - 1] !== Listener) {
+        const sSlot = observers ? observers.length : 0;
+        if (!Listener.sources) {
+          const sources = [this];
+          const sourceSlots = [sSlot];
+          Listener.sources = sources;
+          Listener.sourceSlots = sourceSlots;
+        } else {
+          Listener.sources.push(this);
+          Listener.sourceSlots.push(sSlot);
+        }
+        if (!observers) {
+          const newObservers = [Listener];
+          const newObserverSlots = [Listener.sources.length - 1];
+          this.observers = newObservers;
+          this.observerSlots = newObserverSlots;
+        } else {
+          if (!this.observerSlots || this.observerSlots.length !== observers.length) repairObserverSlots(this);
+          observers.push(Listener);
+          this.observerSlots.push(Listener.sources.length - 1);
+        }
+      }
+    }
+    if (runningTransition && Transition.sources.has(this)) return this.tValue;
+    return this.value;
+  }
+  function writeSignal(node, value, isComp) {
+    let current = Transition && Transition.running && Transition.sources.has(node) ? node.tValue : node.value;
+    if (!node.comparator || !node.comparator(current, value)) {
+      if (Transition) {
+        const TransitionRunning = Transition.running;
+        if (TransitionRunning || !isComp && Transition.sources.has(node)) {
+          Transition.sources.add(node);
+          node.tValue = value;
+        }
+        if (!TransitionRunning) node.value = value;
+      } else node.value = value;
+      if (node.observers && node.observers.length) {
+        runUpdates(() => {
+          for (let i = 0; i < node.observers.length; i += 1) {
+            const o = node.observers[i];
+            const TransitionRunning = Transition && Transition.running;
+            if (TransitionRunning && Transition.disposed.has(o)) continue;
+            if (TransitionRunning ? !o.tState : !o.state) {
+              if (o.pure) Updates.push(o);
+              else Effects.push(o);
+              if (o.observers) markDownstream(o);
+            }
+            if (!TransitionRunning) o.state = STALE;
+            else o.tState = STALE;
+          }
+          if (Updates.length > 1e6) {
+            Updates = [];
+            if (IS_DEV) ;
+            throw new Error();
+          }
+        }, false);
+      }
+    }
+    return value;
+  }
+  function updateComputation(node) {
+    if (!node.fn) return;
+    cleanNode(node, true);
+    const time = ExecCount;
+    runComputation(node, Transition && Transition.running && Transition.sources.has(node) ? node.tValue : node.value, time);
+    if (Transition && !Transition.running && Transition.sources.has(node)) {
+      queueMicrotask(() => {
+        runUpdates(() => {
+          Transition && (Transition.running = true);
+          Listener = Owner = node;
+          runComputation(node, node.tValue, time);
+          Listener = Owner = null;
+        }, false);
+      });
+    }
+  }
+  function runComputation(node, value, time) {
+    let nextValue;
+    const owner = Owner, listener = Listener;
+    Listener = Owner = node;
+    try {
+      nextValue = node.fn(value);
+    } catch (err) {
+      if (node.pure) {
+        if (Transition && Transition.running) {
+          node.tState = STALE;
+          node.tOwned && node.tOwned.forEach((n) => cleanNode(n));
+          node.tOwned = void 0;
+        } else {
+          node.state = STALE;
+          node.owned && node.owned.forEach((n) => cleanNode(n));
+          node.owned = null;
+        }
+      }
+      node.updatedAt = time + 1;
+      return handleError(err);
+    } finally {
+      Listener = listener;
+      Owner = owner;
+    }
+    if (!node.updatedAt || node.updatedAt <= time) {
+      if (node.updatedAt != null && "observers" in node) {
+        writeSignal(node, nextValue, true);
+      } else if (Transition && Transition.running && node.pure) {
+        if (!Transition.sources.has(node)) node.value = nextValue;
+        Transition.sources.add(node);
+        node.tValue = nextValue;
+      } else node.value = nextValue;
+      node.updatedAt = time;
+    }
+  }
+  function runTop(node) {
+    const runningTransition = Transition && Transition.running;
+    if ((runningTransition ? node.tState : node.state) === 0) return;
+    if ((runningTransition ? node.tState : node.state) === PENDING) return lookUpstream(node);
+    if (node.suspense && untrack(node.suspense.inFallback)) return node.suspense.effects.push(node);
+    const ancestors = [node];
+    while ((node = node.owner) && (!node.updatedAt || node.updatedAt < ExecCount)) {
+      if (runningTransition && Transition.disposed.has(node)) return;
+      if (runningTransition ? node.tState : node.state) ancestors.push(node);
+    }
+    for (let i = ancestors.length - 1; i >= 0; i--) {
+      node = ancestors[i];
+      if (runningTransition) {
+        let top = node, prev = ancestors[i + 1];
+        while ((top = top.owner) && top !== prev) {
+          if (Transition.disposed.has(top)) return;
+        }
+      }
+      if ((runningTransition ? node.tState : node.state) === STALE) {
+        updateComputation(node);
+      } else if ((runningTransition ? node.tState : node.state) === PENDING) {
+        const updates = Updates;
+        Updates = null;
+        runUpdates(() => lookUpstream(node, ancestors[0]), false);
+        Updates = updates;
+      }
+    }
+  }
+  function runUpdates(fn, init) {
+    if (Updates) return fn();
+    let wait = false;
+    if (!init) Updates = [];
+    if (Effects) wait = true;
+    else Effects = [];
+    ExecCount++;
+    try {
+      const res = fn();
+      completeUpdates(wait);
+      return res;
+    } catch (err) {
+      if (!wait) Effects = null;
+      Updates = null;
+      handleError(err);
+    }
+  }
+  function completeUpdates(wait) {
+    if (Updates) {
+      if (Scheduler && Transition && Transition.running) scheduleQueue(Updates);
+      else runQueue(Updates);
+      Updates = null;
+    }
+    if (wait) return;
+    let res;
+    if (Transition) {
+      if (!Transition.promises.size && !Transition.queue.size) {
+        const sources = Transition.sources;
+        const disposed = Transition.disposed;
+        Effects.push.apply(Effects, Transition.effects);
+        res = Transition.resolve;
+        for (const e2 of Effects) {
+          "tState" in e2 && (e2.state = e2.tState);
+          delete e2.tState;
+        }
+        Transition = null;
+        runUpdates(() => {
+          for (const d of disposed) cleanNode(d);
+          for (const v of sources) {
+            v.value = v.tValue;
+            if (v.owned) {
+              for (let i = 0, len = v.owned.length; i < len; i++) cleanNode(v.owned[i]);
+            }
+            if (v.tOwned) v.owned = v.tOwned;
+            delete v.tValue;
+            delete v.tOwned;
+            v.tState = 0;
+          }
+          setTransPending(false);
+        }, false);
+      } else if (Transition.running) {
+        Transition.running = false;
+        Transition.effects.push.apply(Transition.effects, Effects);
+        Effects = null;
+        setTransPending(true);
+        return;
+      }
+    }
+    const e = Effects;
+    Effects = null;
+    if (e.length) runUpdates(() => runEffects(e), false);
+    if (res) res();
+  }
+  function runQueue(queue) {
+    for (let i = 0; i < queue.length; i++) runTop(queue[i]);
+  }
+  function scheduleQueue(queue) {
+    for (let i = 0; i < queue.length; i++) {
+      const item = queue[i];
+      const tasks = Transition.queue;
+      if (!tasks.has(item)) {
+        tasks.add(item);
+        Scheduler(() => {
+          tasks.delete(item);
+          runUpdates(() => {
+            Transition.running = true;
+            runTop(item);
+          }, false);
+          Transition && (Transition.running = false);
+        });
+      }
+    }
+  }
+  function lookUpstream(node, ignore) {
+    const runningTransition = Transition && Transition.running;
+    if (runningTransition) node.tState = 0;
+    else node.state = 0;
+    for (let i = 0; i < node.sources.length; i += 1) {
+      const source = node.sources[i];
+      if (source.sources) {
+        const state = runningTransition ? source.tState : source.state;
+        if (state === STALE) {
+          if (source !== ignore && (!source.updatedAt || source.updatedAt < ExecCount)) runTop(source);
+        } else if (state === PENDING) lookUpstream(source, ignore);
+      }
+    }
+  }
+  function markDownstream(node) {
+    const runningTransition = Transition && Transition.running;
+    for (let i = 0; i < node.observers.length; i += 1) {
+      const o = node.observers[i];
+      if (runningTransition ? !o.tState : !o.state) {
+        if (runningTransition) o.tState = PENDING;
+        else o.state = PENDING;
+        if (o.pure) Updates.push(o);
+        else Effects.push(o);
+        o.observers && markDownstream(o);
+      }
+    }
+  }
+  function releaseTransitionSource(node) {
+    if (Transition && Transition.sources.has(node)) {
+      Transition.sources.delete(node);
+      delete node.tValue;
+    }
+  }
+  function cleanNode(node, recompute) {
+    let i;
+    if (node.sources) {
+      while (node.sources.length) {
+        const source = node.sources.pop(), index = node.sourceSlots.pop(), obs = source.observers;
+        if (obs && obs.length) {
+          if (!source.observerSlots || source.observerSlots.length !== obs.length) repairObserverSlots(source);
+          const n = obs.pop(), s = source.observerSlots.pop();
+          if (index < obs.length) {
+            n.sourceSlots[s] = index;
+            obs[index] = n;
+            source.observerSlots[index] = s;
+          }
+        }
+        if (!recompute && (!obs || !obs.length) && Transition) releaseTransitionSource(source);
+      }
+    }
+    if (node.tOwned) {
+      for (i = node.tOwned.length - 1; i >= 0; i--) cleanNode(node.tOwned[i]);
+      delete node.tOwned;
+    }
+    if (Transition && Transition.running && node.pure) {
+      reset(node, true);
+    } else if (node.owned) {
+      for (i = node.owned.length - 1; i >= 0; i--) cleanNode(node.owned[i]);
+      node.owned = null;
+    }
+    if (!recompute) releaseTransitionSource(node);
+    if (node.cleanups) {
+      for (i = node.cleanups.length - 1; i >= 0; i--) node.cleanups[i]();
+      node.cleanups = null;
+    }
+    if (Transition && Transition.running) node.tState = 0;
+    else node.state = 0;
+  }
+  function reset(node, top) {
+    if (!top) {
+      node.tState = 0;
+      Transition.disposed.add(node);
+      releaseTransitionSource(node);
+    }
+    if (node.owned) {
+      for (let i = 0; i < node.owned.length; i++) reset(node.owned[i]);
+    }
+  }
+  function castError(err) {
+    if (err instanceof Error) return err;
+    return new Error(typeof err === "string" ? err : "Unknown error", {
+      cause: err
+    });
+  }
+  function runErrors(err, fns, owner) {
+    try {
+      for (const f of fns) f(err);
+    } catch (e) {
+      handleError(e, owner && owner.owner || null);
+    }
+  }
+  function handleError(err, owner = Owner) {
+    const fns = ERROR && owner && owner.context && owner.context[ERROR];
+    const error = castError(err);
+    if (!fns) throw error;
+    if (Effects) Effects.push({
+      fn() {
+        runErrors(error, fns, owner);
+      },
+      state: STALE
+    });
+    else runErrors(error, fns, owner);
+  }
+
+  // src/ai/nano.ts
+  var [nanoState, setNanoState] = createSignal("checking");
+  var [nanoProgress, setNanoProgress] = createSignal(0);
+  var [nanoError, setNanoError] = createSignal("");
+  function completeForm(f) {
+    const n = (x) => typeof x === "number" && Number.isFinite(x) ? x : 0;
+    return {
+      kind: f.kind ?? "not_supported",
+      length_m: n(f.length_m),
+      spans: Math.round(n(f.spans)),
+      span_m: n(f.span_m),
+      bays: Math.round(n(f.bays)),
+      stories: Math.round(n(f.stories)),
+      bay_width_m: n(f.bay_width_m),
+      story_height_m: n(f.story_height_m),
+      truss_type: f.truss_type ?? "none",
+      panels: Math.round(n(f.panels)),
+      depth_m: n(f.depth_m),
+      supports: f.supports ?? "other",
+      material: f.material ?? "unspecified",
+      uniform_load_kN_per_m: n(f.uniform_load_kN_per_m),
+      point_loads: (Array.isArray(f.point_loads) ? f.point_loads : []).filter((p) => p && typeof p === "object").map((p) => ({ value_kN: n(p.value_kN), position_m: n(p.position_m), direction: p.direction === "sideways" ? "sideways" : "down" }))
+    };
+  }
+
   // tools/on-device-eval/run.ts
   var IMG = "https://raw.githubusercontent.com/hse95/nodal/main/docs/demo/";
   var CLAUDE_MODEL = "claude-sonnet-5-5";
@@ -156,11 +614,15 @@ EXAMPLES (other numbers than yours; fields not shown are 0, "none" or []).
     const url = c.toDataURL("image/jpeg", 0.9);
     return { blob, b64: url.slice(url.indexOf(",") + 1) };
   }
-  async function nano(base, c, img) {
+  async function nano(base, c, img, refine) {
     const s = await base.clone();
     try {
-      const content = img ? [{ type: "text", value: c.text }, { type: "image", value: img.blob }] : [{ type: "text", value: c.text }];
-      return { answer: await s.prompt([{ role: "user", content }], { responseConstraint: FORM_SCHEMA }) };
+      const text = refine ? toSI(c.text) : c.text;
+      const content = img ? [{ type: "text", value: text }, { type: "image", value: img.blob }] : [{ type: "text", value: text }];
+      const raw = String(await s.prompt([{ role: "user", content }], { responseConstraint: FORM_SCHEMA }));
+      if (!refine) return { answer: raw };
+      const f = parseForm(raw);
+      return { answer: f ? JSON.stringify(refineForm(completeForm(f), text)) : raw };
     } finally {
       s.destroy();
     }
@@ -258,7 +720,7 @@ ${state.done} of ${state.total} answers
             const t0 = performance.now(), img = c.image ? images[c.image] : void 0;
             let run;
             try {
-              const r = m === "nano" ? await nano(base, c, img) : await claude(key, c, img, INSTR);
+              const r = m === "nano" ? await nano(base, c, img, !o.v1) : await claude(key, c, img, INSTR);
               const form = parseForm(r.answer), s = score(form, c.expect);
               run = { model: m, case: c.id, rep, ms: performance.now() - t0, answer: r.answer.slice(0, 1500), valid: s.valid, correct: s.correct, passed: s.passed, total: s.total, failed: s.failed.map((f) => `${f.field}: got ${JSON.stringify(f.got)}, want ${f.want}`), tokens: "tokens" in r ? r.tokens : void 0 };
             } catch (e) {
