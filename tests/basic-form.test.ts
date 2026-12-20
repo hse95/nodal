@@ -18,6 +18,12 @@ const RIGHT: Record<string, Partial<StructureForm>> = {
   'out-of-scope': { kind: 'not_supported', supports: 'other' },
   'sketch-beam': { length_m: 6, uniform_load_kN_per_m: 10 },
   'sketch-beam-8m': { length_m: 8, uniform_load_kN_per_m: 15 },
+  'held-frame-2x3': { kind: 'frame', bays: 2, stories: 3, bay_width_m: 7, story_height_m: 3, supports: 'fixed_bases', uniform_load_kN_per_m: 12, point_loads: [3, 6, 9].map(z => ({ value_kN: 8, position_m: z, direction: 'sideways' as const })) },
+  'held-cantilever-mid': { kind: 'cantilever', supports: 'fixed_free', length_m: 3.5, point_loads: [{ value_kN: 6, position_m: 2, direction: 'down' }] },
+  'held-us-beam': { length_m: 3.6576, uniform_load_kN_per_m: 11.675 },
+  'held-warren': { kind: 'truss', truss_type: 'warren', length_m: 18, depth_m: 2.5, panels: 6 },
+  'held-fixed-beam': { supports: 'fixed_fixed', length_m: 7, uniform_load_kN_per_m: 12 },
+  'held-portal-roof': { kind: 'frame', bays: 1, stories: 1, bay_width_m: 6, story_height_m: 3.5, supports: 'pinned_bases', point_loads: [{ value_kN: 12, position_m: 3.5, direction: 'sideways' }] },
   'sketch-frame': { kind: 'frame', bays: 1, stories: 2, bay_width_m: 5, story_height_m: 3.5, supports: 'fixed_bases', uniform_load_kN_per_m: 20, point_loads: [{ value_kN: 15, position_m: 7, direction: 'sideways' }, { value_kN: 10, position_m: 3.5, direction: 'sideways' }] },
 };
 
@@ -59,36 +65,59 @@ import { Engine } from '../src/core/graph';
 import { buildFromForm } from '../src/ai/basic/build';
 
 describe('basic-mode form: a correct form builds a correct model', () => {
+  const item = (v: any): any => v?.branches ? item(v.branches[0]?.items?.[0]) : v?.items ? v.items[0] : Array.isArray(v) ? item(v[0]) : v;
   const solve = async (f: StructureForm) => {
     const b = buildFromForm(f); if ('error' in b) throw new Error(b.error);
     const engine = new Engine(); await engine.run(b.project);
     for (const n of b.project.graph.nodes) expect(engine.status(n.id).state, `${n.label ?? n.type}: ${engine.status(n.id).messages.join(' | ')}`).toBe('ok');
-    const env = (o: number) => (engine.outputs('ex_env')[o] as any)?.items?.[0] ?? (engine.outputs('ex_env')[o] as any);
-    return { b, env };
+    const out = (id: string, o: number) => item(engine.outputs(id)[o]);
+    return { b, low: () => out('ex_env', 2) as number, high: () => out('ex_env', 3) as number, sum: () => out('ex_react', 3) as { x: number; y: number; z: number } };
   };
-  const first = (v: any): number => typeof v === 'number' ? v : Array.isArray(v) ? first(v[0]) : first(v?.branches?.[0]?.items?.[0] ?? v?.items?.[0]);
-  it('simple beam 8 m, 20 kN/m: largest moment wL²/8 = 160 kN m', async () => {
-    const { b, env } = await solve({ ...blank(), length_m: 8, uniform_load_kN_per_m: 20 });
+  const form = (id: string, change: Partial<StructureForm> = {}) => ({ ...blank(), ...RIGHT[id], ...change }) as StructureForm;
+  it('simple beam 8 m, 20 kN/m (template): largest moment wL²/8 = 160 kN m', async () => {
+    const { b, high } = await solve({ ...blank(), length_m: 8, uniform_load_kN_per_m: 20 });
+    expect('template' in b && b.template).toBe('beam-simple'); expect('notBuilt' in b && b.notBuilt).toEqual([]);
+    expect(high()).toBeCloseTo(160, 6);
+  });
+  it('the beam of the hand sketch (6 m, 10 kN/m): 45 kN m', async () => { expect((await solve(form('sketch-beam'))).high()).toBeCloseTo(45, 6); });
+  it('8 m beam with 50 kN at 3 m: Pab/L = 93.75 kN m under the load, reactions 50 kN', async () => {
+    const { b, high, sum } = await solve(form('beam-point'));
     expect('notBuilt' in b && b.notBuilt).toEqual([]);
-    expect(first(env(3))).toBeCloseTo(160, 6);
+    expect(high()).toBeCloseTo(93.75, 6); expect(sum().z).toBeCloseTo(50, 6);
   });
-  it('the beam of the hand sketch (6 m, 10 kN/m): 45 kN m', async () => {
-    const { env } = await solve({ ...blank(), ...RIGHT['sketch-beam'] } as StructureForm);
-    expect(first(env(3))).toBeCloseTo(45, 6);
+  it('4 m cantilever, 1 kN/m and 2 kN at the end: fixed-end moment −(wL²/2 + PL) = −16 kN m', async () => {
+    const { b, low } = await solve(form('cantilever-timber'));
+    expect('notBuilt' in b && b.notBuilt).toEqual([]); expect(low()).toBeCloseTo(-16, 6);
   });
-  it('cantilever 4 m with 2 kN at the tip: fixed-end moment −PL = −8 kN m; the uniform load is reported as not built', async () => {
-    const { b, env } = await solve({ ...blank(), ...RIGHT['cantilever-timber'] } as StructureForm);
-    expect(first(env(2))).toBeCloseTo(-8, 6);
-    expect('notBuilt' in b && b.notBuilt).toEqual(['a uniform load on a cantilever']);
+  it('cantilever with only a tip load uses the template: −PL', async () => {
+    const { b, low } = await solve({ ...blank(), kind: 'cantilever', supports: 'fixed_free', length_m: 3, point_loads: [{ value_kN: 10, position_m: 3, direction: 'down' }] });
+    expect('template' in b && b.template).toBe('beam-cantilever'); expect(low()).toBeCloseTo(-30, 6);
   });
-  it('continuous beam, three spans of 5 m, 20 kN/m: interior support moment −0.1 wL² = −50 kN m', async () => {
-    const { env } = await solve({ ...blank(), ...RIGHT.continuous } as StructureForm);
-    expect(first(env(2))).toBeCloseTo(-50, 1);
+  it('fixed-fixed beam 6 m, 10 kN/m: −wL²/12 = −30 at the ends, +wL²/24 = 15 at midspan', async () => {
+    const { low, high } = await solve({ ...blank(), length_m: 6, uniform_load_kN_per_m: 10, supports: 'fixed_fixed' });
+    expect(low()).toBeCloseTo(-30, 4); expect(high()).toBeCloseTo(15, 4);
   });
-  it('portal frame and truss build and solve; frames with several bays or stories, and out-of-scope requests, are refused plainly', async () => {
-    await solve({ ...blank(), ...RIGHT.portal } as StructureForm);
-    await solve({ ...blank(), ...RIGHT.pratt } as StructureForm);
-    expect(buildFromForm({ ...blank(), ...RIGHT['frame-3x2'] } as StructureForm)).toEqual({ error: 'Frames with 3 bays and 2 stories are not built yet; only a portal frame (one bay, one story).' });
-    expect('error' in buildFromForm({ ...blank(), ...RIGHT['out-of-scope'] } as StructureForm)).toBe(true);
+  it('continuous beam, three spans of 5 m, 20 kN/m: interior support moment −0.1 wL² = −50 kN m', async () => { expect((await solve(form('continuous'))).low()).toBeCloseTo(-50, 1); });
+  it('3-bay, 2-story frame with 25 kN/m on every beam: the supports carry 25 × 6 m × 3 bays × 2 floors = 900 kN', async () => {
+    const { b, sum } = await solve(form('frame-loaded'));
+    expect('notBuilt' in b && b.notBuilt).toEqual([]);
+    expect(sum().z).toBeCloseTo(900, 4); expect(sum().x).toBeCloseTo(0, 6);
+  });
+  it('the frame of the hand sketch: 2 × 20 kN/m × 5 m = 200 kN down, 10 + 15 = 25 kN sideways', async () => {
+    const { b, sum } = await solve(form('sketch-frame'));
+    expect('notBuilt' in b && b.notBuilt).toEqual([]);
+    expect(sum().z).toBeCloseTo(200, 4); expect(sum().x).toBeCloseTo(-25, 6);
+  });
+  it('portal frame 8 × 4 m with 15 kN at the top, and a pinned-base frame, solve; a load between floors goes to the nearest floor and says so', async () => {
+    expect((await solve(form('portal'))).sum().x).toBeCloseTo(-15, 6);
+    await solve({ ...blank(), kind: 'frame', bays: 2, stories: 1, bay_width_m: 5, story_height_m: 3, supports: 'pinned_bases', uniform_load_kN_per_m: 10, point_loads: [{ value_kN: 5, position_m: 3, direction: 'sideways' }] });
+    const { b } = await solve(form('portal', { point_loads: [{ value_kN: 15, position_m: 0, direction: 'sideways' }] }));
+    expect('notBuilt' in b && b.notBuilt).toEqual(['the 15 kN sideways load at 0 m, placed at the nearest floor (4 m)']);
+  });
+  it('truss builds and solves; out-of-scope requests and impossible forms are refused plainly', async () => {
+    await solve(form('pratt'));
+    expect('error' in buildFromForm(form('out-of-scope'))).toBe(true);
+    expect(buildFromForm(form('frame-3x2', { bays: 0 }))).toEqual({ error: 'The frame needs at least one bay and one story.' });
+    expect(buildFromForm(form('beam', { length_m: 0 }))).toEqual({ error: 'The beam has no length.' });
   });
 });

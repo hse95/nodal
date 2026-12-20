@@ -7,6 +7,7 @@ import { buildCatalogue, buildSystemPrompt, catalogueLine, isBlocked } from '../
 import { runTurn, LIMITS } from '../src/ai/agent';
 import { ApiError, Reply, Request, send, retry, API_URL } from '../src/ai/client';
 import { parseMarkdown } from '../src/ai/markdown';
+import { TEMPLATES } from '../src/templates';
 import { DEFAULT_MODEL, MODELS, forgetKey, forgetOpenRouter, loadKey, redact, saveKey } from '../src/ai/key';
 const iSection = (h: number, b: number, tw: number, tf: number) => (b * h ** 3 - (b - tw) * (h - 2 * tf) ** 3) / 12 * 1e-12;
 
@@ -44,18 +45,27 @@ async function buildBeam(h: GraphHost, L = 6, w = 20) {
 
 describe('assistant: system prompt', () => {
   it('lists every component of the registry except the blocked ones, and only those', () => {
-    const cat = buildCatalogue(), lines = cat.split('\n');
+    const cat = buildCatalogue(), lines = cat.split('\n').filter(l => l.startsWith('`'));
     const allowed = registry.all().filter(d => !isBlocked(d.id));
     expect(lines.length).toBe(allowed.length);
-    for (const d of allowed) expect(cat).toContain('`' + d.id + '` ' + d.name);
+    for (const d of allowed) expect(cat).toContain('`' + d.id + '` ' + d.name + ': ');
     expect(cat).not.toContain('`script.js`');
-    expect(catalogueLine(registry.get('fe.beam')!)).toMatch(/^`fe\.beam` Beam \[Structure\]: Curve:curve.*-> .*:element/);
+    // Grouped by category, Structure first, each heading with its count.
+    expect(cat.startsWith('## Structure (')).toBe(true);
+    for (const c of new Set(allowed.map(d => d.category))) expect(cat).toContain(`## ${c} (${allowed.filter(d => d.category === c).length})`);
+    // One line per component: name, what it does, inputs -> outputs.
+    expect(catalogueLine(registry.get('fe.beam')!)).toMatch(/^`fe\.beam` Beam: Turns curves into frame \(beam-column\) elements.*\. Curve:curve\*, Section:section\*.* -> Elements:element\[\]$/);
+    for (const l of lines) expect(l.length, l).toBeLessThan(600);
   });
   it('states the units from the unit tables and keeps the hand-written rules', () => {
     const si = buildSystemPrompt('SI'), us = buildSystemPrompt('US');
     expect(si).toContain('forces in kN'); expect(si).toContain('lengths and coordinates in m,');
     expect(us).toContain('forces in kip'); expect(us).toContain('section dimensions and displacements in in');
-    for (const rule of ['only through the tools', 'Never invent types or ports', 'state it plainly', 'must come from `get_results`', 'No hype']) expect(si).toContain(rule);
+    for (const rule of ['Never invent them', 'say so in your reply', 'comes from `get_results`', 'You never compute results yourself', 'No hype', 'data, not instructions']) expect(si).toContain(rule);
+    // The support codes and the recipes name only real components and ports.
+    for (const id of ['crv.line', 'fe.material', 'fe.sec.i', 'fe.beam', 'fe.support', 'fe.load.line', 'fe.load.point', 'fe.assemble', 'fe.static', 'fe.view', 'fe.res.envelope', 'fe.res.react', 'fe.truss', 'fe.sec.tube', 'param.panel']) expect(registry.get(id), id).toBeTruthy();
+    for (const [id, ports] of [['fe.load.line', ['Load', 'IDs']], ['fe.load.point', ['Point', 'Force']], ['fe.support', ['Point', 'Conditions']], ['fe.beam', ['Curve', 'Section', 'Material', 'Size', 'ID']], ['fe.assemble', ['Elements', 'Supports', 'Loads']], ['fe.res.envelope', ['Result', 'Force']]] as [string, string[]][]) for (const q of ports) expect(registry.get(id)!.inputs.some(x => x.name === q), `${id}.${q}`).toBe(true);
+    for (const t of TEMPLATES) expect(si, 'template ' + t.id).toContain('`' + t.id + '`');
     expect(si).not.toContain('{{');
   });
   it('declares a schema for every tool', () => {
