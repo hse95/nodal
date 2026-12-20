@@ -4,6 +4,7 @@
  * so panning and zooming only change a single CSS transform.
  */
 import { createMemo, createSignal, For, Show, onCleanup, onMount, JSX, batch } from 'solid-js';
+import { spreadOut } from './store';
 import { project, mutate, pushUndo, aiTouched, animated, toggleSliderAnimation, selection, setSelection, selectedWire, setSelectedWire, runTick, engine, ui, setUi, addNode, connect, deleteSelection, copySelection, paste, groupSelection, clusterSelection, alignSelection, solvingNode, registry, portsOf, unwrap, clusterLibrary, insertCluster, toast, deleteWire, insertFragment, freeSpot, nodeById } from './store';
 import { TYPE_COLORS } from '../core/types';
 import type { NodeData, PortSpec, ComponentDef, TableValue, DType } from '../core/types';
@@ -18,23 +19,27 @@ import { pathText } from '../core/tree';
 import { graphMap } from '../components/basic';
 import { unitSystem } from '../fe/units';
 
-const HEADER = 24, ROW = 20, PAD = 6, EXPR_TEX = 40;
+import { nodeLayout, Layout, HEADER, ROW, EXPR_TEX, setTextMeasurer, TextKind } from './nodeSize';
+
+// Component sizes use the widths of their names and labels in the real font of this browser.
+{
+  const ctx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+  if (ctx) {
+    const cache = new Map<string, number>(), FONT: Record<TextKind, string> = { name: '600 12px ', label: '11px ', caption: '9.5px ' };
+    let family = '';
+    setTextMeasurer((t, k) => {
+      const key = k + '|' + t; let v = cache.get(key);
+      if (v === undefined) { family ||= getComputedStyle(document.body).fontFamily || 'sans-serif'; ctx.font = FONT[k] + family; v = Math.ceil(ctx.measureText(t).width); cache.set(key, v); }
+      return v;
+    });
+  }
+}
 export const CATEGORY_COLORS: Record<string, string> = { Params: '#7a8699', Math: '#4f8ef7', Lists: '#9b7fd1', Trees: '#8a6fc0', Vector: '#d19a2a', Curve: '#3fae6b', Surface: '#2f9e8f', Mesh: '#58a65c', Transform: '#a06cd5', Display: '#d1589b', Structure: '#d4504c', 'Form-Finding': '#e0703a', Optimization: '#c2569b', Script: '#5f6b7a', Environment: '#d99a1e' };
 
-export interface Layout { w: number; h: number; ins: PortSpec[]; outs: PortSpec[]; def: ComponentDef | undefined; body: number }
+export type { Layout, MidIcon } from './nodeSize';
 export function layoutOf(n: NodeData): Layout {
   const def = registry.get(n.type), { inputs: ins, outputs: outs } = portsOf(n, unwrap(project));
-  const rows = Math.max(ins.length, outs.length, 1);
-  let w = n.w ?? def?.width ?? 150, body = rows * ROW, extra = 0;
-  if (def?.widget === 'panel') { body = n.h ?? 110; w = n.w ?? 220; }
-  else if (def?.widget === 'note') { body = n.h ?? 54; w = n.w ?? 200; }
-  else if (def?.widget === 'graph') extra = 60;
-  else if (def?.widget === 'text') extra = n.type === 'math.expr' ? 26 + EXPR_TEX : 26;
-  else if (def?.widget === 'optimizer') extra = 58;
-  else if (def?.widget === 'chart') { extra = 140; w = n.w ?? def.width ?? 260; }
-  const longest = Math.max(0, ...ins.map(p => p.nick.length)) + Math.max(0, ...outs.map(p => p.nick.length));
-  if (!def?.widget && !n.w) w = Math.max(w, 70 + longest * 7, 60 + (n.label ?? def?.name ?? '').length * 6.4);
-  return { w, h: HEADER + body + extra + PAD, ins, outs, def, body };
+  return nodeLayout(n, def, ins, outs, ui.compLabels);
 }
 const portY = (i: number) => HEADER + ROW * i + ROW / 2;
 export const layouts = createMemo(() => new Map(project.graph.nodes.map(n => [n.id, layoutOf(n)])));
@@ -321,7 +326,7 @@ export function Canvas(): JSX.Element {
         const setMatch = (mode: 'longest' | 'shortest' | 'cross') => { const ids = new Set(selection()); mutate(p => { for (const n of p.graph.nodes) if (ids.has(n.id)) n.matching = mode; }); };
         return <div class="popup menu" style={{ left: Math.max(4, Math.min(m().x - r().left, r().width - 250)) + 'px', top: Math.max(4, Math.min(m().y - r().top, r().height - (m().node ? 420 : m().wire ? 90 : 470))) + 'px', 'max-height': r().height - 12 + 'px' }} onPointerDown={e => e.stopPropagation()}>
           <Show when={m().node} fallback={<Show when={m().wire} fallback={<>
-            {item('Add component…', () => openSearch(m().x, m().y), 'Dbl-click')}{item('Paste', () => paste({ x: m().wx, y: m().wy }), 'Ctrl V')}{item('Select all', () => setSelection(project.graph.nodes.map(n => n.id)), 'Ctrl A')}{item('Zoom to fit', () => fit(), 'F')}
+            {item('Add component…', () => openSearch(m().x, m().y), 'Dbl-click')}{item('Paste', () => paste({ x: m().wx, y: m().wy }), 'Ctrl V')}{item('Select all', () => setSelection(project.graph.nodes.map(n => n.id)), 'Ctrl A')}{item('Zoom to fit', () => fit(), 'F')}{item('Spread out overlapping components', spreadOut)}
             <hr /><div class="menu-title">Insert template here</div><For each={TEMPLATES}>{t => item(t.title, () => insertTemplate(t, { x: m().wx, y: m().wy }))}</For>
             <Show when={clusterLibrary().length}><hr /><div class="menu-title">Insert saved cluster</div><For each={clusterLibrary()}>{c => item(c.name, () => insertCluster(c, m().wx, m().wy))}</For></Show>
           </>}>
@@ -363,14 +368,17 @@ function NodeView(props: { n: NodeData; onDown: (e: PointerEvent, n: NodeData) =
       style={{ left: n.x + 'px', top: n.y + 'px', width: l().w + 'px', height: l().h + 'px', '--cat': CATEGORY_COLORS[def()?.category ?? ''] ?? '#888' }}
       onPointerDown={e => props.onDown(e, n)}>
       <Show when={def()?.widget !== 'note'}>
-        <div class="hd" title={title() + '\n\nDouble-click to rename.'} onDblClick={e => { e.stopPropagation(); const name = prompt('Label for this component', n.label ?? def()?.name ?? ''); if (name !== null) mutate(p => { const x = p.graph.nodes.find(q => q.id === n.id); if (x) x.label = name.trim() || undefined; }, { run: false }); }}><IconImg id={n.type} nick={def()?.nick} color={CATEGORY_COLORS[def()?.category ?? '']} size={14} /><span class="nm">{n.label ?? def()?.name ?? n.type}</span>
+        <div class="hd" title={title() + '\n\nDouble-click to rename.'} onDblClick={e => { e.stopPropagation(); const name = prompt('Label for this component', n.label ?? def()?.name ?? ''); if (name !== null) mutate(p => { const x = p.graph.nodes.find(q => q.id === n.id); if (x) x.label = name.trim() || undefined; }, { run: false }); }}><Show when={l().hdIcon}><IconImg id={n.type} nick={def()?.nick} color={CATEGORY_COLORS[def()?.category ?? '']} size={14} /></Show><span class="nm">{n.label ?? def()?.name ?? n.type}</span>
           <Show when={n.matching && n.matching !== 'longest'}><span class="badge" title={`Matching: ${n.matching}`}>{n.matching === 'cross' ? '×' : '≤'}</span></Show>
           <Show when={status().state === 'error' || status().state === 'warning'}><span class="flag" title={status().messages.join('\n')}>!</span></Show></div>
       </Show>
       <For each={l().ins}>{(p, i) => <div class="port in" data-port={`${n.id}|${i()}|i`} style={{ top: portY(i()) - ROW / 2 + 'px' }} title={`${p.name} (${p.type}${p.unit ? ', ' + (u() as any)[p.unit]?.label : ''})\n${p.desc}`} onPointerDown={e => props.onPort(e, n.id, i(), false)}>
-        <i style={{ background: TYPE_COLORS[p.type] }} classList={{ empty: !wired().has(i()) }} /><label>{p.nick}<Show when={n.mods?.[p.name]}><sup>{['flatten', 'graft', 'simplify', 'reverse'].filter(k => (n.mods![p.name] as any)[k]).map(k => k[0].toUpperCase()).join('')}</sup></Show></label></div>}</For>
+        <i style={{ background: TYPE_COLORS[p.type] }} classList={{ empty: !wired().has(i()) }} /><label style={l().linMax ? { 'max-width': l().linMax + 'px' } : undefined}>{l().full ? p.name : p.nick}<Show when={n.mods?.[p.name]}><sup>{['flatten', 'graft', 'simplify', 'reverse'].filter(k => (n.mods![p.name] as any)[k]).map(k => k[0].toUpperCase()).join('')}</sup></Show></label></div>}</For>
       <For each={l().outs}>{(p, i) => <div class="port out" data-port={`${n.id}|${i()}|o`} style={{ top: portY(i()) - ROW / 2 + 'px' }} title={`${p.name} (${p.type}${p.unit ? ', ' + (u() as any)[p.unit]?.label : ''})\n${p.desc}`} onPointerDown={e => props.onPort(e, n.id, i(), true)}>
-        <label>{p.nick}</label><i style={{ background: TYPE_COLORS[p.type] }} /></div>}</For>
+        <label style={l().loutMax ? { 'max-width': l().loutMax + 'px' } : undefined}>{l().full ? p.name : p.nick}</label><i style={{ background: TYPE_COLORS[p.type] }} /></div>}</For>
+      <Show when={l().icon}>{ic => <div class="node-mid" style={{ left: ic().x + 'px', top: ic().y + 'px' }} aria-hidden="true">
+        <IconImg id={n.type} nick={def()?.nick} color={CATEGORY_COLORS[def()?.category ?? '']} size={ic().size} />
+        <Show when={ic().caption}><small style={{ 'max-width': ic().capW + 'px' }}>{ic().caption}</small></Show></div>}</Show>
       <Show when={def()?.widget === 'slider'}><div class="widget slider">
         <input type="range" min={n.state.min} max={n.state.max} step={n.state.integer ? 1 : n.state.step || 'any'} value={n.state.value} aria-label={n.label ?? 'Slider'}
           onPointerDown={() => pushUndo()} onInput={e => set(s => { s.value = Number(e.currentTarget.value); }, false)} />
@@ -465,6 +473,7 @@ function PanelBody(props: { n: NodeData }): JSX.Element {
 
 function Minimap(props: { getRoot: () => HTMLDivElement }): JSX.Element {
   const W = 170, H = 110;
+  const [grabbing, setGrabbing] = createSignal(false);
   const geo = createMemo(() => {
     const ns = project.graph.nodes, L = layouts();
     if (!ns.length) return null;
@@ -472,10 +481,30 @@ function Minimap(props: { getRoot: () => HTMLDivElement }): JSX.Element {
     const s = Math.min(W / (x1 - x0), H / (y1 - y0));
     return { x0, y0, s };
   });
-  const nav = (e: PointerEvent) => { const g = geo(), root = props.getRoot(); if (!g || !root) return; const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), rr = root.getBoundingClientRect(); const wx = g.x0 + (e.clientX - r.left) / g.s, wy = g.y0 + (e.clientY - r.top) / g.s; batch(() => setUi({ panX: rr.width / 2 - wx * ui.zoom, panY: rr.height / 2 - wy * ui.zoom })); };
   return <Show when={geo()}>{g => {
+    /** The part of the canvas in view, in minimap units. */
     const view = () => { const root = props.getRoot(); if (!root) return { x: 0, y: 0, w: 0, h: 0 }; const rr = root.getBoundingClientRect(); return { x: (-ui.panX / ui.zoom - g().x0) * g().s, y: (-ui.panY / ui.zoom - g().y0) * g().s, w: rr.width / ui.zoom * g().s, h: rr.height / ui.zoom * g().s }; };
-    return <svg class="minimap" width={W} height={H} onPointerDown={e => { e.stopPropagation(); nav(e); const mv = (ev: PointerEvent) => nav({ ...ev, currentTarget: e.currentTarget, clientX: ev.clientX, clientY: ev.clientY } as any); const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); }; window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); }} aria-label="Minimap">
+    // Press inside the view rectangle and drag it from where it was grabbed; press anywhere else and the view
+    // jumps there, then follows the pointer. The pointer is captured, so the drag goes on outside the minimap.
+    const start = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      e.stopPropagation(); e.preventDefault();
+      const el = e.currentTarget as SVGSVGElement, root = props.getRoot(); if (!root) return;
+      const r = el.getBoundingClientRect(), v = view(), mx = e.clientX - r.left, my = e.clientY - r.top;
+      const inside = mx >= v.x && mx <= v.x + v.w && my >= v.y && my <= v.y + v.h;
+      const off = inside ? { x: mx - (v.x + v.w / 2), y: my - (v.y + v.h / 2) } : { x: 0, y: 0 };
+      const go = (cx: number, cy: number) => {
+        const rr = root.getBoundingClientRect(), wx = g().x0 + (cx - r.left - off.x) / g().s, wy = g().y0 + (cy - r.top - off.y) / g().s;
+        batch(() => setUi({ panX: rr.width / 2 - wx * ui.zoom, panY: rr.height / 2 - wy * ui.zoom }));
+      };
+      if (!inside) go(e.clientX, e.clientY);
+      setGrabbing(true);
+      try { el.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+      const mv = (ev: PointerEvent) => go(ev.clientX, ev.clientY);
+      const up = () => { setGrabbing(false); el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+      el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    };
+    return <svg class="minimap" classList={{ grabbing: grabbing() }} width={W} height={H} onPointerDown={start} aria-label="Minimap: click or drag to move the view">
       <For each={project.graph.nodes}>{n => <rect x={(n.x - g().x0) * g().s} y={(n.y - g().y0) * g().s} width={Math.max(2, (layouts().get(n.id)?.w ?? 150) * g().s)} height={Math.max(2, (layouts().get(n.id)?.h ?? 60) * g().s)} fill={CATEGORY_COLORS[layouts().get(n.id)?.def?.category ?? ''] ?? '#888'} opacity={selection().includes(n.id) ? 1 : 0.55} />}</For>
       <rect class="mm-view" x={view().x} y={view().y} width={view().w} height={view().h} />
     </svg>;

@@ -47,6 +47,17 @@ A template is a group of connected components that is added to the project you h
 
 Click a card to add the template below what is already on the canvas, or drag the card to where you want it; the picture follows the pointer while you drag. You can also right-click empty canvas and choose one under *Insert template here*, or type its name in the double-click search. The new components arrive selected and inside a group, so they can be moved together. Undo removes the whole template.
 
+### What components show
+
+**View → Components on the canvas** chooses what each component shows. The setting is remembered.
+
+- **Icon and full names** (the default): the component's icon in the middle, and the full name of every input and output ("Section", "Material" instead of "S", "M"). A component you have renamed also shows what it is under the icon, for example "Construct Point" under "Left support".
+- **Icon and short names**: the icon in the middle, with short port names.
+- **Full names**: full port names, with the small icon in the title.
+- **Short names (compact)**: the compact look of earlier versions.
+
+A name that does not fit is cut short with "…"; hover over the port to read it in full. Components are a little wider with full names. If that makes components in your own graph overlap, use **Edit → Spread out overlapping components** (also on the right-click menu of empty canvas): it moves components apart so that none overlaps another, in any of the four settings, and one Ctrl/Cmd+Z puts them back. Examples, templates and benchmarks opened as components are always laid out without overlaps.
+
 ### Text size
 
 **A−** and **A+** in the top bar (or **View → Text size**) make all text smaller or larger in five steps. The setting is remembered. It changes the menus, lists, inspector and 3D labels, and the size of the components on the canvas.
@@ -55,7 +66,8 @@ When the canvas is zoomed out, component titles, port names and slider values ar
 
 ### Moving around
 
-- Mouse wheel zooms; right-drag, middle-drag or Space+drag pans; **F** zooms to fit; the minimap in the corner jumps to any part of the graph.
+- Mouse wheel zooms; right-drag, middle-drag or Space+drag pans; **F** zooms to fit.
+- The **minimap** in the corner shows the whole graph, with the part in view as a blue rectangle. Drag the rectangle to move the view, or click anywhere on the minimap to jump there (and keep the button down to go on dragging).
 - Drag on empty canvas to box-select. Shift-click adds to the selection.
 - Components snap to a 10-pixel grid; hold Alt while dragging to move freely. Arrow keys nudge the selection.
 

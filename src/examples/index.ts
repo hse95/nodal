@@ -5,6 +5,7 @@
  * every one of them and checks those results.
  */
 import { makeNode, emptyProject, registry, newId } from '../core/graph';
+import { untangle } from '../ui/untangle';
 import type { NodeData, ProjectFile } from '../core/types';
 import { BENCHMARKS } from '../verify/load';
 
@@ -321,7 +322,7 @@ function benchmarkExample(id: string) {
   return { project: g.p, expected: [g.exp('All checks of this benchmark pass', 'bm', 3, 'first', 1, 0, '')] };
 }
 
-export const EXAMPLES: Example[] = [
+const LIST: Example[] = [
   { id: 'quick-truss', title: 'Quick start: a simple truss', group: 'Start here', summary: 'Three bars, two supports, one load.', description: 'The smallest complete workflow: points → lines → truss elements → supports and a load → model → analysis → results. Expected: rafters −7.07 kN, tie +5.00 kN for the default sliders.', benchmark: 'B10', build: quickTruss },
   { id: 'truss-bridge', title: 'Parametric truss bridge', group: 'Parametric structures', summary: 'Depth and panel sliders with a live weight and deflection readout.', description: 'Expected for the defaults (24 m span, 3 m deep, 8 panels, 50 kN per bottom node): steel weight about 4,537 kg and midspan deflection about 19.0 mm. Increase the depth and the deflection drops while the weight rises.', build: bridge },
   { id: 'portal-building', title: 'Portal frame building with load combinations', group: 'Parametric structures', summary: 'Five frames, three load cases, two combinations.', description: 'Expected for the defaults: largest displacement about 12.7 mm (in the 1.2DL+1.6RL combination) and a largest simplified utilization of about 0.26.', benchmark: 'B13', build: portal },
@@ -336,3 +337,5 @@ export const EXAMPLES: Example[] = [
   { id: 'evolve-beam', title: 'Evolutionary optimization of a beam', group: 'Optimization', summary: 'Minimum weight under a deflection limit.', description: 'Starting point: 300 × 600 mm, 3,600 kg, 5.99 mm deflection (limit 32 mm). After running the optimizer the width should reach 100 mm and the depth about 495 mm, giving about 990 kg.', benchmark: 'B03', build: evolve },
   ...BENCHMARKS.map(b => ({ id: 'bench-' + b.id.toLowerCase(), title: `${b.id} ${b.title}`, group: `Verification: ${b.group}`, summary: b.checks.length + ' checks against ' + (b.source.split(/[;(]/)[0].trim().slice(0, 70)), description: b.description, benchmark: b.id, build: () => benchmarkExample(b.id) })),
 ];
+/** The examples, each spread out so that no component overlaps another in any display mode. */
+export const EXAMPLES: Example[] = LIST.map(e => ({ ...e, build: () => { const r = e.build(); untangle(r.project); return r; } }));

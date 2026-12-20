@@ -26,12 +26,19 @@ export interface Pick { kind: 'node' | 'beam' | 'shell'; index: number; nodeId: 
 /** Available text sizes (View > Text size). */
 export const TEXT_SCALES: [number, string][] = [[0.9, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Larger'], [1.5, 'Largest']];
 function readTextScale(): number { const x = Number(localStorage.getItem('nodal.textScale')); return TEXT_SCALES.some(t => t[0] === x) ? x : 1; }
+import { COMP_LABELS, CompLabels } from './nodeSize';
+import { untangle } from './untangle';
+export { COMP_LABELS };
+export type { CompLabels };
+function readCompLabels(): CompLabels { const x = localStorage.getItem('nodal.compLabels'); return COMP_LABELS.some(c => c[0] === x) ? x as CompLabels : 'icon-full'; }
 export const [ui, setUi] = createStore({
   theme: (localStorage.getItem('nodal.theme') as 'light' | 'dark') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
   layout: 'split' as 'split' | 'canvas' | 'view' | 'stack', swap: false, split: 0.56,
   panX: 60, panY: 60, zoom: 1,
   /** Text size chosen in the View menu: scales the interface text and the base size of canvas components. */
   textScale: readTextScale(),
+  /** What components show on the canvas: an icon in the middle, and full or short port names. */
+  compLabels: readCompLabels(),
   /** The ribbon (components, templates, examples) is open, and which of its tabs is shown. */
   ribbon: localStorage.getItem('nodal.ribbon') !== '0', ribbonTab: 'Structure',
   /** The panel on the right: the inspector, the optional AI assistant, or hidden (a slim rail remains). */
@@ -53,6 +60,18 @@ export const [ui, setUi] = createStore({
   kernel: (['wasm', 'ts', 'reference'].includes(localStorage.getItem('nodal.kernel') ?? '') ? localStorage.getItem('nodal.kernel') : 'wasm') as Kernel,
 });
 solverKernel.choice = ui.kernel;
+/** Edit > Spread out overlapping components: move components apart until none overlaps another, in any display mode. One undo step. */
+export function spreadOut(): void {
+  const before = new Map(project.graph.nodes.map(n => [n.id, n.x + ',' + n.y]));
+  const p = JSON.parse(JSON.stringify(unwrap(project))) as ProjectFile;
+  untangle(p);
+  const moved = p.graph.nodes.filter(n => before.get(n.id) !== n.x + ',' + n.y);
+  if (!moved.length) { toast('No components overlap.'); return; }
+  const at = new Map(moved.map(n => [n.id, n]));
+  mutate(q => { for (const n of q.graph.nodes) { const m = at.get(n.id); if (m) { n.x = m.x; n.y = m.y; } } }, { run: false });
+  toast(`Moved ${moved.length} component${moved.length === 1 ? '' : 's'} so that none overlaps another. Ctrl+Z puts them back.`);
+}
+export function setCompLabels(v: CompLabels): void { setUi('compLabels', v); try { localStorage.setItem('nodal.compLabels', v); } catch { /* storage unavailable */ } }
 /** Choose the solver kernel; everything is solved again with it. */
 export function setKernel(k: Kernel): void {
   setUi('kernel', k); solverKernel.choice = k;

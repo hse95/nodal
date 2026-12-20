@@ -30,6 +30,8 @@ AI can make mistakes. Check the model and the results before you use them. Detai
 
 ## Recent versions
 
+**0.9.0**: components show their icon and the full names of their inputs and outputs (View → Components on the canvas), no overlapping components in any example, and a minimap you can drag.
+
 **0.8.0**: autosave with restore and undo, and a clearer "AI Assistant" label. The OpenRouter sign-in tried in 0.7 is removed: its free models were not reliable.
 
 **0.6.0**: a WebAssembly solver (about 12 times faster on a 50,000-DOF 3D frame), large-displacement 3D frames, springs and point masses, pushover with plastic hinges, response spectrum and time history.

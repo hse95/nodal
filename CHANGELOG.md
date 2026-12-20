@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 (2026-12-20)
+
+- **Clearer components on the canvas.** By default a component now shows its icon in the middle and the full names of its inputs and outputs ("Section", "Material" instead of "S", "M"); a renamed component also shows what it is under the icon ("Construct Point" under "Left support"). **View → Components on the canvas** chooses between *Icon and full names*, *Icon and short names*, *Full names* and *Short names (compact)*, the look of earlier versions. Sizes use the real width of the text in the browser's font; a component grows by at most 40 units, and a name that still does not fit is cut short with "…" (the tooltip has it in full). Every component shows its icon once, in the middle or, where the middle has no room, in the title.
+- **No overlaps.** Every example, template and benchmark opened as components is laid out so that no component overlaps another in any of the four settings (before, 145 pairs overlapped or touched). Components with a slider, panel or chart are never narrower than their title. **Edit → Spread out overlapping components** does the same for your own graph, in one undo step. Component titles in compact mode are no longer cut off ("Assemble Mo…").
+- **Minimap.** Dragging on the minimap works again (it stopped after the first move). Drag the view rectangle from where you grab it, or click elsewhere to jump there and keep dragging; the drag goes on past the minimap's edge.
+- The demo recorder (`npm run demo`) is removed.
+- New tests: every example, template and benchmark in all four settings, laid out in the unit tests and measured in a browser with real fonts (no overlaps, no cut-off names at 100 % zoom, icons clear of labels, labels of a row not touching), the minimap by click and by drag, and the spreading command.
+
 ## 0.8.0 (2026-12-20)
 
 - **OpenRouter sign-in removed.** The AI Assistant again uses only your own Anthropic API key. In testing on the live site, every free OpenRouter model failed within the same hour, for reasons outside Nodal: one model's only provider was down, NVIDIA's content-safety screening was unavailable, and Google's free quota, shared by all free users, was used up. A paid model would have worked, but then a key from Anthropic is as simple and needs no second account. Removed: the provider choice, the sign-in, the model list and availability checks, and the model test bench (`?dev=1`). Anything the sign-in left in the browser (its key, the chosen provider and model) is deleted when Nodal opens. If you signed in, also delete the key named "Nodal" on your OpenRouter keys page.

@@ -135,11 +135,18 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 - [x] "AI Assistant" label, sparkle icon, AI badge, provider and model in the panel, "AI can make mistakes" line, privacy note
 - [x] Model test bench at ?dev=1 with CSV export
 - [x] Handwritten sketches (SVG and PNG) and the demo recorder (live capture, honest replay)
-- [ ] Demo GIFs in the README: waiting for one live capture with an Anthropic key (`npm run demo -- --live`)
+- [x] Demo GIFs in the README: dropped, with the recorder (0.8.1)
 - [x] Sign-in tested against the real OpenRouter (2026-12-20): sign-in worked, but every free model failed for provider-side reasons
 
 ## 17 Version 0.8.0: Anthropic key only (requested)
 
 - [x] Remove the OpenRouter provider, sign-in, model list, availability checks and the ?dev=1 bench
 - [x] Delete OpenRouter data left in the browser at start-up
-- [x] Keep autosave, the AI Assistant label, the demo sketches and the recorder
+- [x] Keep autosave, the AI Assistant label and the demo sketches (the recorder was removed in 0.8.1)
+
+## 18 Version 0.9.0: clearer components, no overlaps, minimap drag (requested)
+
+- [x] Icon in the middle and full port names, with a View menu choice of four settings
+- [x] No overlapping components in any example, template or benchmark, in any setting; Edit > Spread out overlapping components
+- [x] Minimap: drag the view rectangle, click to jump, keep dragging
+- [x] Remove the demo recorder

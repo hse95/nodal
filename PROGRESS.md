@@ -1,12 +1,16 @@
 # Progress
 
-Last updated 2026-12-20 (version 0.8.0). Written so that a new session can pick up from here.
+Last updated 2026-12-20 (version 0.9.0). Written so that a new session can pick up from here.
+
+## Version 0.9.0
+
+Components on the canvas: icon in the middle and full port names by default, four settings under View; generated layouts spread out so nothing overlaps (decisions 123–125); minimap drag fixed; demo recorder removed. Tests: `tests/canvas-layout.test.ts` (every example, template and benchmark in all four settings) and `e2e/canvas-display.spec.ts` (the same measured in a browser, the minimap, the spreading command).
 
 ## Version 0.8.0
 
 OpenRouter removed (decision 122): the AI Assistant uses only the user's Anthropic key again. On 2026-12-20 every free OpenRouter model failed in the same hour for provider-side reasons, tested from Sam's browser on the live site. Kept from 0.7: autosave, the AI Assistant label and icon, the privacy note, the demo sketches and the recorder. Removed: `src/ai/orauth.ts`, `openrouter.ts`, `provider.ts`, `src/ui/DevBench.tsx` and their tests. Old OpenRouter data in a browser is deleted at start-up (`forgetOpenRouter` in `src/ai/key.ts`).
 
-Still open: the README GIFs (needs one live run with an Anthropic key, `npm run demo -- --live`).
+The demo recorder (`tools/record-demo`) was removed at Sam's request; the README has no AI Assistant GIFs.
 
 ## Version 0.7.0 (OpenRouter parts removed in 0.8.0)
 
@@ -20,9 +24,9 @@ Baseline (2026-12-20): type check clean; 600 unit tests; 40 browser tests; 42 of
 | OpenRouter sign-in | Done: `src/ai/orauth.ts` (PKCE, state check, exchange, memory key, Stay signed in), return handled at start-up in `App.tsx`; tested with OpenRouter fully mocked (`e2e/openrouter.spec.ts`, `tests/openrouter.test.ts`). Not tested against the real OpenRouter from here (the build machine cannot reach it, and signing in needs Sam's account): see "To test by hand" |
 | Models and requests | Done: `src/ai/openrouter.ts` (allowlist, live list, prices, tool calls or JSON mode, error texts), `src/ai/provider.ts`; Anthropic path unchanged (`e2e/assistant.spec.ts` now picks it explicitly) |
 | AI Assistant label | Done: `src/ui/AiIcon.tsx`, panel header line, badge, tooltip, footer line, privacy note |
-| Test bench | Done: `src/ui/DevBench.tsx` at `?dev=1`; browser test with mocked replies |
+| Test bench | Removed in 0.8.0 with OpenRouter |
 | Sketches | Done: `tools/sketches/make-sketches.mjs` → `docs/demo/sketch-beam.*`, `sketch-frame.*` (Caveat, OFL) |
-| Demo animations | Recorder done and tested with a dry run (`tools/record-demo`, `npm run demo -- --dry`). **The GIFs are not made yet**: they need real replies from Claude Sonnet 5.5, and this machine has no Anthropic key and cannot reach the API. Sam runs `npm run demo -- --live` once; then the GIFs go into the README's AI Assistant section, each with one caption line naming the model |
+| Demo animations | Dropped: the recorder was removed in 0.8.1 at Sam's request |
 | Docs | README (AI Assistant section, privacy), user guide (AI Assistant, autosave), About dialog, CHANGELOG, THIRD_PARTY_LICENSES, version 0.7.0 |
 
 End state: type check clean; 615 unit tests; 51 browser tests; 42 of 42 benchmarks.

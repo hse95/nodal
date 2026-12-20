@@ -9,6 +9,7 @@
  * calculation.
  */
 import { GB, Expected, trussBridge, BLUE, GREEN, RED, PURPLE } from '../examples';
+import { untangle } from '../ui/untangle';
 import type { ProjectFile } from '../core/types';
 
 export interface Template {
@@ -195,7 +196,7 @@ function blockResults() {
   return { project: g.p, expected: [] };
 }
 
-export const TEMPLATES: Template[] = [
+const LIST: Template[] = [
   { id: 'beam-simple', title: 'Simply supported beam', group: 'Complete models', summary: 'Uniform load, moment diagram, deflection.', build: simpleBeam },
   { id: 'beam-cantilever', title: 'Cantilever beam', group: 'Complete models', summary: 'Fixed end and a tip load.', build: cantilever },
   { id: 'beam-continuous', title: 'Continuous beam', group: 'Complete models', summary: 'Any number of equal spans.', build: continuousBeam },
@@ -207,3 +208,5 @@ export const TEMPLATES: Template[] = [
   { id: 'block-loads', title: 'Load cases and combination', group: 'Building blocks', summary: 'Dead load, live load and a factored combination.', build: blockLoads },
   { id: 'block-results', title: 'Results readout', group: 'Building blocks', summary: 'Result view, reactions and moment envelope.', build: blockResults },
 ];
+/** The templates, each spread out so that no component overlaps another in any display mode. */
+export const TEMPLATES: Template[] = LIST.map(t => ({ ...t, build: () => { const r = t.build(); untangle(r.project); return r; } }));

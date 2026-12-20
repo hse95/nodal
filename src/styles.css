@@ -98,6 +98,9 @@ p { margin: 6px 0; } .muted { color: var(--muted); } .spacer { flex: 1; } hr { b
 .port i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--card); box-shadow: 0 0 0 1px var(--line); flex: none; }
 .port i.empty { background: var(--card) !important; box-shadow: 0 0 0 1.5px var(--muted); }
 .port:hover i { transform: scale(1.35); } .port label { pointer-events: none; } .port sup { color: var(--accent); margin-left: 1px; }
+.port label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node-mid { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 1px; pointer-events: none; opacity: 0.9; }
+.node-mid small { font-size: calc(9.5px * var(--ts)); line-height: 1.15; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .widget { position: absolute; left: 12px; right: 34px; top: 24px; height: 20px; display: flex; align-items: center; gap: 6px; }
 .widget.below { right: 12px; height: auto; }
 .widget input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
@@ -126,7 +129,8 @@ p { margin: 6px 0; } .muted { color: var(--muted); } .spacer { flex: 1; } hr { b
 .result.on, .result:hover { background: var(--accent-soft); } .result.none { display: block; color: var(--muted); cursor: default; }
 .popup.menu { top: auto; left: auto; }
 .minimap { position: absolute; right: 10px; bottom: 10px; background: color-mix(in srgb, var(--card) 88%, transparent); border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }
-.mm-view { fill: none; stroke: var(--accent); stroke-width: 1.2; }
+.minimap { touch-action: none; user-select: none; } .minimap .mm-view { cursor: grab; } .minimap.grabbing, .minimap.grabbing .mm-view { cursor: grabbing; }
+.mm-view { fill: color-mix(in srgb, var(--accent) 9%, transparent); stroke: var(--accent); stroke-width: 1.2; }
 .canvas-tools { position: absolute; left: 10px; bottom: 10px; display: flex; align-items: center; gap: 7px; font-size: calc(11px * var(--ts)); color: var(--muted); }
 .canvas-tools button { padding: 2px 7px; }
 
