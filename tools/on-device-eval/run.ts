@@ -3,7 +3,7 @@
  * at hand). It asks Chrome's built-in model (Gemini Nano, through the Prompt API) and Claude Sonnet 5.5 to fill
  * the same form for the same requests and sketches, several times each, and scores every answer.
  *
- * Progress and results are kept in window.__eval (never the key). Bundle: npm run eval:bundle
+ * Progress and results are kept in window.__eval (never the key). Bundle: npm run eval:bundle (writes tools/on-device-eval/eval.bundle.js)
  */
 import { CASES, Case } from '../../src/ai/basic/cases';
 import { FORM_SCHEMA, FORM_INSTRUCTIONS, parseForm, score } from '../../src/ai/basic/form';

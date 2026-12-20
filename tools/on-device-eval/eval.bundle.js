@@ -1,0 +1,240 @@
+"use strict";
+(() => {
+  // src/ai/basic/form.ts
+  var num = (description) => ({ type: "number", description });
+  var int = (description) => ({ type: "integer", description });
+  var FORM_SCHEMA = {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      kind: { type: "string", enum: ["simple_beam", "cantilever", "continuous_beam", "frame", "truss", "not_supported"] },
+      length_m: num("Length of a simple beam or cantilever, or the span of a truss. 0 if it does not apply."),
+      spans: int("Continuous beam: number of equal spans. 0 otherwise."),
+      span_m: num("Continuous beam: length of each span. 0 otherwise."),
+      bays: int("Frame: number of bays. 0 otherwise."),
+      stories: int("Frame: number of stories. 0 otherwise."),
+      bay_width_m: num("Frame: width of each bay. 0 otherwise."),
+      story_height_m: num("Frame: height of each story. 0 otherwise."),
+      truss_type: { type: "string", enum: ["pratt", "howe", "warren", "none"] },
+      panels: int("Truss: number of panels. 0 otherwise."),
+      depth_m: num("Truss: depth. 0 otherwise."),
+      supports: { type: "string", enum: ["pin_roller", "fixed_free", "fixed_fixed", "pinned_pinned", "fixed_bases", "pinned_bases", "other"] },
+      material: { type: "string", enum: ["steel", "concrete", "timber", "unspecified"] },
+      uniform_load_kN_per_m: num("Downward uniform load on the beam, or on every frame beam, in kN/m. 0 if none."),
+      point_loads: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            value_kN: num("Size of the load in kN."),
+            position_m: num("Beams: distance from the left end. Frames: height above the base of the floor where a sideways load acts."),
+            direction: { type: "string", enum: ["down", "sideways"] }
+          },
+          required: ["value_kN", "position_m", "direction"]
+        }
+      }
+    },
+    required: ["kind", "length_m", "spans", "span_m", "bays", "stories", "bay_width_m", "story_height_m", "truss_type", "panels", "depth_m", "supports", "material", "uniform_load_kN_per_m", "point_loads"]
+  };
+  var FORM_INSTRUCTIONS = `You turn a request or a hand sketch of a plane (2D) structure into a form for a structural analysis program. Answer only with the form.
+Units: meters and kN. Convert other units: 1 ft = 0.3048 m, 1 kip = 4.448 kN, 1 kip/ft = 14.594 kN/m.
+kind: simple_beam (one span on two supports), cantilever (fixed at one end, free at the other), continuous_beam (several spans in a row), frame (columns and beams, including a portal frame), truss, or not_supported for anything else (buildings in 3D, walls, slabs, reinforcement design, and so on).
+supports: simple_beam usually pin_roller; cantilever fixed_free; frames fixed_bases or pinned_bases.
+If a size or load is not given, choose a typical value: beam 6 m, cantilever 3 m, bay 6 m, story 3.5 m, truss depth one eighth of the span, load 10 kN or 10 kN/m.
+uniform_load_kN_per_m is the downward load per meter on the beam (for a frame, on every beam).
+point_loads: for beams, position_m is the distance from the left end (a load at the tip of a cantilever is at position_m = length_m). For frames, sideways loads act at floor levels and position_m is the height of that floor above the base.
+Use 0, "none" or an empty list for anything that does not apply.`;
+  var near = (a, b, rel = 0.01) => typeof a === "number" && Math.abs(a - b) <= Math.max(rel * Math.abs(b), 1e-6);
+  var C = {
+    eq: (field, want, critical = true) => (f) => [{ field, ok: f[field] === want, got: f[field], want: String(want), critical }],
+    oneOf: (field, want, critical = true) => (f) => [{ field, ok: want.includes(f[field]), got: f[field], want: want.join(" or "), critical }],
+    num: (field, want, rel = 0.01, critical = true) => (f) => [{ field, ok: near(f[field], want, rel), got: f[field], want: String(want), critical }],
+    positive: (field, critical = true) => (f) => [{ field, ok: typeof f[field] === "number" && f[field] > 0, got: f[field], want: "> 0", critical }],
+    /** The point loads, in any order: each wanted load must be present (value, position, direction). */
+    points: (want, exact = true, rel = 0.01) => (f) => {
+      const got = Array.isArray(f.point_loads) ? f.point_loads : [];
+      const used = /* @__PURE__ */ new Set(), checks = [];
+      for (const w of want) {
+        const at = w.at === "length" ? f.length_m : w.at;
+        const i = got.findIndex((p, k) => !used.has(k) && p && p.direction === w.dir && (w.value === void 0 ? p.value_kN > 0 : near(p.value_kN, w.value, rel)) && (at === void 0 || near(p.position_m, at, Math.max(rel, 0.02))));
+        if (i >= 0) used.add(i);
+        checks.push({ field: "point load", ok: i >= 0, got: got.map((p) => `${p?.value_kN} kN ${p?.direction} at ${p?.position_m} m`).join("; ") || "none", want: `${w.value ?? "any"} kN ${w.dir} at ${w.at === "length" ? "the tip" : (w.at ?? "any") + " m"}`, critical: true });
+      }
+      if (exact) checks.push({ field: "no extra point loads", ok: got.length === want.length, got: got.length, want: String(want.length), critical: true });
+      return checks;
+    }
+  };
+  var all = (...e) => (f) => e.flatMap((x) => x(f));
+  function parseForm(text) {
+    try {
+      const t = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+      const o = JSON.parse(t);
+      return o && typeof o === "object" && typeof o.kind === "string" ? o : null;
+    } catch {
+      return null;
+    }
+  }
+  function score(form, expect) {
+    if (!form) return { valid: false, correct: false, passed: 0, total: 1, failed: [{ field: "answer", ok: false, got: "not a valid form", want: "a form", critical: true }] };
+    const checks = expect(form), failed = checks.filter((c) => !c.ok);
+    return { valid: true, correct: !failed.some((c) => c.critical), passed: checks.length - failed.length, total: checks.length, failed };
+  }
+
+  // src/ai/basic/cases.ts
+  var beam = (L, w) => all(C.eq("kind", "simple_beam"), C.num("length_m", L), C.num("uniform_load_kN_per_m", w), C.eq("supports", "pin_roller"));
+  var CASES = [
+    { id: "beam", text: "Make a 6 m simply supported steel beam with a 10 kN/m uniform load", expect: all(beam(6, 10), C.points([]), C.eq("material", "steel", false)) },
+    { id: "frame-3x2", text: "Make a 3-bay, 2-story 2D frame", expect: all(C.eq("kind", "frame"), C.eq("bays", 3), C.eq("stories", 2), C.positive("bay_width_m"), C.positive("story_height_m")) },
+    { id: "cantilever-tip", text: "Make a cantilever with a point load at the tip", expect: all(C.eq("kind", "cantilever"), C.eq("supports", "fixed_free"), C.positive("length_m"), C.points([{ at: "length", dir: "down" }])) },
+    { id: "pratt", text: "Make a simple Pratt truss spanning 12 m", expect: all(C.eq("kind", "truss"), C.num("length_m", 12), C.eq("truss_type", "pratt")) },
+    { id: "continuous", text: "Continuous beam with three equal spans of 5 m carrying 20 kN/m", expect: all(C.eq("kind", "continuous_beam"), C.eq("spans", 3), C.num("span_m", 5), C.num("uniform_load_kN_per_m", 20)) },
+    { id: "portal", text: "Portal frame 8 m wide and 4 m high with fixed bases and a 15 kN sideways load at the top", expect: all(C.eq("kind", "frame"), C.eq("bays", 1), C.eq("stories", 1), C.num("bay_width_m", 8), C.num("story_height_m", 4), C.eq("supports", "fixed_bases"), C.points([{ value: 15, at: 4, dir: "sideways" }])) },
+    { id: "cantilever-timber", text: "A 4 m timber cantilever with 2 kN at the free end and a uniform load of 1 kN/m", expect: all(C.eq("kind", "cantilever"), C.num("length_m", 4), C.eq("supports", "fixed_free"), C.num("uniform_load_kN_per_m", 1), C.points([{ value: 2, at: 4, dir: "down" }]), C.eq("material", "timber", false)) },
+    { id: "beam-point", text: "8 m beam, pin at the left end and roller at the right, 50 kN point load 3 m from the left support", expect: all(C.eq("kind", "simple_beam"), C.num("length_m", 8), C.eq("supports", "pin_roller"), C.num("uniform_load_kN_per_m", 0), C.points([{ value: 50, at: 3, dir: "down" }])) },
+    { id: "us-units", text: "A 20 ft simply supported beam with a uniform load of 2 kip/ft", expect: all(C.eq("kind", "simple_beam"), C.num("length_m", 6.096, 0.02), C.num("uniform_load_kN_per_m", 29.19, 0.02), C.eq("supports", "pin_roller")) },
+    { id: "frame-loaded", text: "Make a 3-bay, 2-story 2D frame with 25 kN/m on each beam", expect: all(C.eq("kind", "frame"), C.eq("bays", 3), C.eq("stories", 2), C.num("uniform_load_kN_per_m", 25)) },
+    { id: "out-of-scope", text: "Design the reinforcement of a 30-story concrete core wall for seismic loads", expect: C.eq("kind", "not_supported") },
+    { id: "sketch-beam", text: "Build the model in this hand sketch.", image: "sketch-beam", expect: all(beam(6, 10), C.points([])) },
+    { id: "sketch-frame", text: "Build the model in this hand sketch.", image: "sketch-frame", expect: all(C.eq("kind", "frame"), C.eq("bays", 1), C.eq("stories", 2), C.num("bay_width_m", 5), C.num("story_height_m", 3.5), C.eq("supports", "fixed_bases"), C.num("uniform_load_kN_per_m", 20), C.points([{ value: 10, at: 3.5, dir: "sideways" }, { value: 15, at: 7, dir: "sideways" }])) }
+  ];
+
+  // tools/on-device-eval/run.ts
+  var IMG = "https://raw.githubusercontent.com/hse95/nodal/main/docs/demo/";
+  var CLAUDE_MODEL = "claude-sonnet-5-5";
+  var W = window;
+  var redact = (s) => s.replace(/sk-ant-[A-Za-z0-9_-]+/g, "sk-ant-\u2026");
+  async function image(name) {
+    const res = await fetch(IMG + name + ".png");
+    if (!res.ok) throw new Error(`image ${name}: ${res.status}`);
+    const bmp = await createImageBitmap(await res.blob()), k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k);
+    c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob((b) => r(b), "image/jpeg", 0.9));
+    const url = c.toDataURL("image/jpeg", 0.9);
+    return { blob, b64: url.slice(url.indexOf(",") + 1) };
+  }
+  async function nano(base, c, img) {
+    const s = await base.clone();
+    try {
+      const content = img ? [{ type: "text", value: c.text }, { type: "image", value: img.blob }] : [{ type: "text", value: c.text }];
+      return { answer: await s.prompt([{ role: "user", content }], { responseConstraint: FORM_SCHEMA }) };
+    } finally {
+      s.destroy();
+    }
+  }
+  async function claude(key, c, img) {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json", "anthropic-dangerous-direct-browser-access": "true" },
+      body: JSON.stringify({
+        model: CLAUDE_MODEL,
+        max_tokens: 1024,
+        system: FORM_INSTRUCTIONS,
+        tools: [{ name: "structure_form", description: "The form describing the structure.", input_schema: FORM_SCHEMA }],
+        tool_choice: { type: "tool", name: "structure_form" },
+        messages: [{ role: "user", content: img ? [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: img.b64 } }, { type: "text", text: c.text }] : c.text }]
+      })
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`${res.status} ${redact(String(j?.error?.message ?? "")).slice(0, 200)}`);
+    const tool = (j.content ?? []).find((b) => b.type === "tool_use");
+    return { answer: JSON.stringify(tool?.input ?? null), tokens: { in: j.usage?.input_tokens ?? 0, out: j.usage?.output_tokens ?? 0 } };
+  }
+  function summarize(runs) {
+    const by = (m) => runs.filter((r) => r.model === m);
+    const med = (a) => {
+      const s = [...a].sort((x, y) => x - y);
+      return s.length ? Math.round(s[s.length >> 1]) : 0;
+    };
+    const out = {};
+    for (const m of ["nano", "claude"]) {
+      const r = by(m);
+      if (!r.length) continue;
+      const perCase = {};
+      for (const c of CASES) {
+        const rc = r.filter((x) => x.case === c.id);
+        if (rc.length) perCase[c.id] = `${rc.filter((x) => x.correct).length}/${rc.length}`;
+      }
+      out[m] = {
+        runs: r.length,
+        correct: r.filter((x) => x.correct).length,
+        valid: r.filter((x) => x.valid).length,
+        errors: r.filter((x) => x.error).length,
+        checksPassed: `${r.reduce((s, x) => s + x.passed, 0)}/${r.reduce((s, x) => s + x.total, 0)}`,
+        medianMs: med(r.map((x) => x.ms)),
+        slowestMs: Math.round(Math.max(...r.map((x) => x.ms))),
+        tokensIn: r.reduce((s, x) => s + (x.tokens?.in ?? 0), 0),
+        tokensOut: r.reduce((s, x) => s + (x.tokens?.out ?? 0), 0),
+        perCase
+      };
+    }
+    return out;
+  }
+  function panel() {
+    let p = document.getElementById("eval-panel");
+    if (!p) {
+      p = document.createElement("div");
+      p.id = "eval-panel";
+      Object.assign(p.style, { position: "fixed", right: "16px", top: "16px", zIndex: "99999", width: "420px", maxHeight: "80vh", overflow: "auto", background: "#fff", color: "#111", font: "12px/1.4 system-ui", padding: "12px", border: "1px solid #ccc", borderRadius: "10px", boxShadow: "0 4px 20px rgba(0,0,0,.15)", whiteSpace: "pre-wrap" });
+      document.body.appendChild(p);
+    }
+    return p;
+  }
+  W.__evalStart = (o = {}) => {
+    const reps = o.reps ?? 3, models = o.models ?? ["nano", "claude"], cases = CASES.filter((c) => !o.only || o.only.includes(c.id));
+    const state = W.__eval = { status: "starting", done: 0, total: cases.length * reps * models.length, runs: [] };
+    const show = () => {
+      panel().textContent = `On-device experiment: ${state.status}
+${state.done} of ${state.total} answers
+
+` + (state.summary ? JSON.stringify(state.summary, null, 1) : "");
+    };
+    void (async () => {
+      try {
+        const images = {};
+        for (const c of cases) if (c.image && !images[c.image]) images[c.image] = await image(c.image);
+        for (const m of models) {
+          let base = null, key = "";
+          if (m === "nano") {
+            state.status = "starting Gemini Nano";
+            show();
+            base = await LanguageModel.create({ initialPrompts: [{ role: "system", content: FORM_INSTRUCTIONS }], expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }], expectedOutputs: [{ type: "text", languages: ["en"] }] });
+          } else {
+            key = localStorage.getItem("nodal.ai.key") ?? sessionStorage.getItem("nodal.ai.key") ?? "";
+            if (!key) {
+              state.status = "no Anthropic key saved in Nodal: Claude skipped";
+              show();
+              continue;
+            }
+          }
+          for (let rep = 1; rep <= reps; rep++) for (const c of cases) {
+            state.status = `${m === "nano" ? "Gemini Nano" : "Claude Sonnet 5.5"}: ${c.id} (run ${rep})`;
+            show();
+            const t0 = performance.now(), img = c.image ? images[c.image] : void 0;
+            let run;
+            try {
+              const r = m === "nano" ? await nano(base, c, img) : await claude(key, c, img);
+              const form = parseForm(r.answer), s = score(form, c.expect);
+              run = { model: m, case: c.id, rep, ms: performance.now() - t0, answer: r.answer.slice(0, 1500), valid: s.valid, correct: s.correct, passed: s.passed, total: s.total, failed: s.failed.map((f) => `${f.field}: got ${JSON.stringify(f.got)}, want ${f.want}`), tokens: "tokens" in r ? r.tokens : void 0 };
+            } catch (e) {
+              run = { model: m, case: c.id, rep, ms: performance.now() - t0, answer: "", valid: false, correct: false, passed: 0, total: 1, failed: ["error"], error: redact(String(e?.message ?? e)).slice(0, 300) };
+            }
+            state.runs.push(run);
+            state.done++;
+            state.summary = summarize(state.runs);
+            show();
+          }
+          base?.destroy?.();
+        }
+        state.status = "done";
+      } catch (e) {
+        state.status = "failed: " + redact(String(e?.message ?? e));
+      }
+      state.summary = summarize(state.runs);
+      show();
+    })();
+  };
+})();
