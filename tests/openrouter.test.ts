@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createHash } from 'node:crypto';
 import { base64url, challengeOf, sha256Hex, authUrl, exchange, exchangeError, takeReturn } from '../src/ai/orauth';
-import { isAllowedId, buildCatalog, checkCustomModel, DEFAULT_MODELS, toOpenAiMessages, toOpenAiTools, toJsonModeMessages, parseJsonCalls, openRouterTransport, CREDIT_TEXT, LIMIT_TEXT, DOWN_TEXT, EXPIRED_TEXT } from '../src/ai/openrouter';
+import { isAllowedId, buildCatalog, checkCustomModel, DEFAULT_MODELS, toOpenAiMessages, toOpenAiTools, toJsonModeMessages, parseJsonCalls, openRouterTransport, CREDIT_TEXT, LIMIT_TEXT, DOWN_TEXT, EXPIRED_TEXT, isDown, checkDown, downModels, downText, endpointsUrl, resetCatalog } from '../src/ai/openrouter';
 import { TOOL_DEFS } from '../src/ai/tools';
 import type { Message } from '../src/ai/client';
 import { redactKeys } from '../src/ai/redact';
@@ -134,8 +134,36 @@ describe('the OpenRouter transport', () => {
     expect(await fail(401)).toBe(EXPIRED_TEXT + '|key');
     expect(await fail(402)).toBe(CREDIT_TEXT + '|credit');
     expect(await fail(429)).toBe(LIMIT_TEXT + '|busy');
-    expect(await fail(502)).toBe(DOWN_TEXT + '|server');
+    expect(await fail(502)).toBe(DOWN_TEXT + ' (OpenRouter: 502, x sk-or-…)|server');
+    // A provider failure with OpenRouter's own words and the provider's name, and one that arrives with status 200.
+    const provider = { error: { code: 502, message: 'Provider returned error', metadata: { provider_name: 'Nvidia', raw: 'upstream timeout' } } };
+    await expect(openRouterTransport({ model, fetcher: reply(502, provider) })(req)).rejects.toThrow(DOWN_TEXT + ' (OpenRouter: 502, Provider returned error: upstream timeout (provider: Nvidia))');
+    await expect(openRouterTransport({ model, fetcher: reply(200, provider) })(req)).rejects.toThrow(DOWN_TEXT + ' (OpenRouter: 502, Provider returned error: upstream timeout (provider: Nvidia))');
+    await expect(openRouterTransport({ model, fetcher: reply(503, 'not json') })(req)).rejects.toThrow(DOWN_TEXT + ' (OpenRouter: 503)');
     expect(await fail(400)).toBe('OpenRouter rejected the request (400): x sk-or-…|request');
+  });
+  it('tells a model that is not answering from one that is, using the public provider figures', async () => {
+    const eps = (...ups: unknown[]) => ({ data: { endpoints: ups.map(u => ({ provider_name: 'P', uptime_last_30m: u })) } });
+    expect(isDown(eps(0))).toBe(true);
+    expect(isDown(eps(0, 3.5))).toBe(true);
+    expect(isDown(eps(0, 100))).toBe(false);
+    expect(isDown(eps(100))).toBe(false);
+    expect(isDown({ data: { endpoints: [] } })).toBe(true);
+    expect(isDown(eps(null))).toBeNull();
+    expect(isDown({})).toBeNull();
+    expect(endpointsUrl('nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free')).toBe('https://openrouter.ai/api/v1/models/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free/endpoints');
+    resetCatalog();
+    const asked: string[] = [];
+    const fetcher = (async (url: string, init?: any) => { asked.push(url); expect(init?.headers).toBeUndefined(); return new Response(JSON.stringify(url.includes('nano') ? eps(0) : eps(99)), { status: 200 }); }) as unknown as typeof fetch;
+    const ids = DEFAULT_MODELS.slice(0, 3).map(m => m.id);
+    expect([...await downModels(ids, fetcher)]).toEqual(['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free']);
+    await downModels(ids, fetcher);
+    expect(asked.length).toBe(3);                                     // asked once per model in five minutes
+    expect(await checkDown(ids[1], fetcher, true)).toBe(true);        // a fresh check after a failed request
+    expect(asked.length).toBe(4);
+    expect(await checkDown('nvidia/x', (async () => { throw new TypeError('offline'); }) as unknown as typeof fetch)).toBeNull();
+    expect(downText(DEFAULT_MODELS[1])).toBe('NVIDIA Nemotron 3 Nano Omni (free) is not answering on OpenRouter right now. Pick another model.');
+    resetCatalog();
   });
   it('refuses a model outside the allowlist even if one reaches the transport', async () => {
     const t = openRouterTransport({ model: { id: 'deepseek/x', name: 'x', free: false, tools: true, image: true }, fetcher: (async () => { throw new Error('must not be called'); }) as unknown as typeof fetch });

@@ -84,15 +84,60 @@ export function loadCatalog(fetcher: typeof fetch = fetch): Promise<Catalog> {
   })();
   return catalogPromise;
 }
-export function resetCatalog(): void { catalogPromise = null; }
+export function resetCatalog(): void { catalogPromise = null; avail.clear(); }
+
+// ---- availability ---------------------------------------------------------------------------
+/**
+ * Whether OpenRouter's providers of a model are answering. OpenRouter publishes, for every model, its
+ * providers and the share of requests each answered in the last 30 minutes (public, no key). A model
+ * counts as down when it has no provider, or when every provider answered under 10 % of requests.
+ * Missing figures mean "not known", never "down".
+ */
+export const endpointsUrl = (id: string): string => `https://openrouter.ai/api/v1/models/${id}/endpoints`;
+export function isDown(j: unknown): boolean | null {
+  const eps = (j as { data?: { endpoints?: { uptime_last_30m?: unknown }[] } })?.data?.endpoints;
+  if (!Array.isArray(eps)) return null;
+  if (!eps.length) return true;
+  const ups = eps.map(e => e?.uptime_last_30m);
+  if (!ups.every(u => typeof u === 'number' && Number.isFinite(u))) return null;
+  return (ups as number[]).every(u => u < 10);
+}
+const AVAIL_TTL = 5 * 60_000;
+const avail = new Map<string, { t: number; p: Promise<boolean | null> }>();
+/** Whether a model is down right now (null: not known). Asked at most once per five minutes per model, unless `fresh`. */
+export function checkDown(id: string, fetcher: typeof fetch = fetch, fresh = false): Promise<boolean | null> {
+  const hit = avail.get(id);
+  if (hit && !fresh && Date.now() - hit.t < AVAIL_TTL) return hit.p;
+  const p = (async () => {
+    try { const res = await fetcher(endpointsUrl(id)); return res.ok ? isDown(await res.json()) : null; } catch { return null; }
+  })();
+  avail.set(id, { t: Date.now(), p });
+  return p;
+}
+/** The models of a list that are down now (the requests run side by side). */
+export async function downModels(ids: string[], fetcher: typeof fetch = fetch): Promise<Set<string>> {
+  const r = await Promise.all(ids.map(async id => [id, await checkDown(id, fetcher)] as const));
+  return new Set(r.filter(([, d]) => d === true).map(([id]) => id));
+}
+export const downText = (m: OrModel): string => `${modelLabel(m)} is not answering on OpenRouter right now. Pick another model.`;
 
 // ---- errors ---------------------------------------------------------------------------------
 export const CREDIT_TEXT = 'Your OpenRouter account is out of credit. Add credit on OpenRouter, or switch to a free model.';
 export const LIMIT_TEXT = 'Rate limit reached. Free models allow 50 requests per day (1,000 per day after a one-time $10 credit purchase on OpenRouter). Try again later or pick another model.';
 export const DOWN_TEXT = 'The AI service did not respond. Try again or pick another model.';
 export const EXPIRED_TEXT = 'Your OpenRouter sign-in has expired or was revoked. Please sign in again.';
+/** OpenRouter's own words about a failure, shortened, with anything that looks like a key removed. */
+function detailOf(j: any): string {
+  const e = j?.error, m = e?.message, raw = e?.metadata?.raw, who = e?.metadata?.provider_name;
+  let t = typeof m === 'string' ? m : '';
+  if (typeof raw === 'string' && raw && !t.includes(raw)) t += (t ? ': ' : '') + raw;
+  if (typeof who === 'string' && who) t += ` (provider: ${who})`;
+  return redactKeys(t.replace(/\s+/g, ' ').trim()).slice(0, 240);
+}
+/** The "did not respond" text, with the status and OpenRouter's reason when there is one. */
+export const downWith = (status: number | string, detail: string): string => `${DOWN_TEXT} (OpenRouter: ${status}${detail ? `, ${detail}` : ''})`;
 async function errorDetail(res: Response): Promise<string> {
-  try { const j = JSON.parse(await res.text()); const m = j?.error?.message; return typeof m === 'string' ? redactKeys(m).slice(0, 300) : ''; } catch { return ''; }
+  try { return detailOf(JSON.parse(await res.text())); } catch { return ''; }
 }
 
 // ---- message conversion ---------------------------------------------------------------------
@@ -190,8 +235,8 @@ export function openRouterTransport(o: OrOptions) {
       if (res.status === 401) throw new ApiError(EXPIRED_TEXT, 'key');
       if (res.status === 402) throw new ApiError(CREDIT_TEXT, 'credit');
       if (res.status === 429) throw new ApiError(LIMIT_TEXT, 'busy');
-      if (res.status >= 500) throw new ApiError(DOWN_TEXT, 'server');
       const detail = await errorDetail(res);
+      if (res.status >= 500) throw new ApiError(downWith(res.status, detail), 'server');
       throw new ApiError(`OpenRouter rejected the request (${res.status})${detail ? ': ' + detail : '.'}`, 'request');
     }
     let j: any;
@@ -202,7 +247,7 @@ export function openRouterTransport(o: OrOptions) {
       if (code === 401) throw new ApiError(EXPIRED_TEXT, 'key');
       if (code === 402) throw new ApiError(CREDIT_TEXT, 'credit');
       if (code === 429) throw new ApiError(LIMIT_TEXT, 'busy');
-      throw new ApiError(DOWN_TEXT, 'server');
+      throw new ApiError(downWith(Number.isFinite(code) && code ? code : 'error', detailOf(j)), 'server');
     }
     const msg = j?.choices?.[0]?.message ?? {}, finish = String(j?.choices?.[0]?.finish_reason ?? '');
     const usage = { input: Number(j?.usage?.prompt_tokens) || 0, output: Number(j?.usage?.completion_tokens) || 0, cacheRead: 0, cacheWrite: 0 };

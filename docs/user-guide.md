@@ -344,7 +344,7 @@ Nodal has an optional AI Assistant that builds and edits components for you from
 
 **Free and paid models (OpenRouter).** Free models need no credit but OpenRouter allows 50 requests a day with them (1,000 a day after a one-time purchase of $10 of credit). One model built from scratch can take several requests. Paid models need credit on your OpenRouter account; their price per million tokens is shown in the list.
 
-**Which models.** Only models from American labs (Anthropic, OpenAI, Google, xAI, NVIDIA and Meta) that accept images can be used, because the assistant reads photos and handwriting. This is enforced in the code: a model ID from anyone else is refused, even typed by hand under *Advanced: other model ID*, and automatic routers that may pick any model are never used. When the assistant opens with OpenRouter selected, Nodal loads OpenRouter's public model list (no key, nothing about you or your model) to show which models are available and what they cost.
+**Which models.** Only models from American labs (Anthropic, OpenAI, Google, xAI, NVIDIA and Meta) that accept images can be used, because the assistant reads photos and handwriting. This is enforced in the code: a model ID from anyone else is refused, even typed by hand under *Advanced: other model ID*, and automatic routers that may pick any model are never used. When the assistant opens with OpenRouter selected, Nodal loads OpenRouter's public model list and its figures on which models are answering (no key, nothing about you or your model) to show which models are available, what they cost and which are down.
 
 **Keys and privacy.**
 
@@ -362,7 +362,7 @@ Nodal has an optional AI Assistant that builds and edits components for you from
 
 **What it does not do.** AI can make mistakes. The assistant builds models; it does not produce results. Every result value comes from Nodal's solver, and when the assistant quotes a number it has read it from the solver. It cannot run scripts: formulas go through the same expression parser as your own, and the Script component is not available to it. It can misread a sketch or make a poor assumption, so check the model and the results before you use them.
 
-**Errors.** Out of credit, a reached rate limit, a service that does not answer, or an expired sign-in are each explained in the panel, with the next step (add credit, wait or pick another model, try again, sign in again).
+**Errors.** Out of credit, a reached rate limit, a service that does not answer, or an expired sign-in are each explained in the panel, with the next step (add credit, wait or pick another model, try again, sign in again). When a model does not answer, the message gives OpenRouter's own reason. Free models depend on one provider and are sometimes down for a while: such a model is marked *(not answering now)* in the list, and the panel says so before you send anything; pick another model.
 
 **Cost and limits.** Building a model takes several round trips, and each one sends the list of components again. A model of twenty or so components uses a few hundred thousand input tokens; the reply shows the count. One turn is limited to 25 round trips and 150 tool calls; send "continue" if it stops there. Large images are scaled down to 1568 pixels on the longest side before they are sent.
 

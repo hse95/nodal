@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 (2026-12-20)
+
+- **Models that are down are shown as such.** Free models on OpenRouter often have a single provider, which is sometimes down (NVIDIA Nemotron 3 Nano Omni was, on the day of 0.7.0, with no answers in 30 minutes). The AI Assistant now reads OpenRouter's public figures on which providers are answering (no key needed, cached for five minutes), marks such models *(not answering now)* in the list, and shows "… is not answering on OpenRouter right now. Pick another model." before anything is sent. After a request that gets no answer, the model is checked again.
+- When a model does not answer, the message now ends with OpenRouter's status and its own reason, for example "(OpenRouter: 502, Provider returned error (provider: Nvidia))", with anything that looks like a key removed.
+- A message with only an image no longer shows an empty speech bubble.
+
 ## 0.7.0 (2026-12-20)
 
 Sign in with OpenRouter for the AI Assistant, a model policy enforced in code, autosave with restore and undo, and a clear AI label. The solver, components and benchmarks are unchanged (42 of 42 pass).

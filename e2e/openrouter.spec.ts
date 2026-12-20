@@ -21,11 +21,17 @@ const live = (extra: object[] = []) => ({ data: [
   { id: 'z-ai/glm-vision', name: 'Z.ai GLM vision', architecture: { input_modalities: ['text', 'image'] }, supported_parameters: ['tools'] },
   ...extra] });
 const cors = { 'access-control-allow-origin': '*' };
+/** Which providers answer (OpenRouter's public figures): every model is up unless a test says otherwise. */
+const endpoints = (uptime: number) => ({ data: { endpoints: [{ provider_name: 'Test', uptime_last_30m: uptime }] } });
+test.beforeEach(async ({ page }) => {
+  await page.route(/^https:\/\/openrouter\.ai\/api\/v1\/models\/.+\/endpoints$/, r => r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(endpoints(100)) }));
+});
 
 /** OpenRouter's side of the sign-in: the auth page sends the browser back with a code (or without, if canceled). */
 async function fakeOpenRouter(page: Page, opts: { exchange?: number; mode?: 'ok' | 'cancel' | 'bad-state' } = {}) {
   const seen = { auth: [] as URL[], exchange: [] as any[] };
   await page.route('https://openrouter.ai/api/v1/models', r => r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(live()) }));
+  await page.route(/^https:\/\/openrouter\.ai\/api\/v1\/models\/.+\/endpoints$/, r => r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(endpoints(100)) }));
   await page.route(/^https:\/\/openrouter\.ai\/auth\?/, async (route: Route) => {
     const u = new URL(route.request().url()); seen.auth.push(u);
     const back = new URL(u.searchParams.get('callback_url')!);
@@ -187,10 +193,16 @@ test('errors are explained plainly: out of credit, rate limit, service down, and
   await expect(page.locator('.as-error').last().locator('a')).toHaveAttribute('href', /^https:\/\/openrouter\.ai\/keys\/[0-9a-f]{64}$/);
   await say('two');
   await expect(page.locator('.as-error').last()).toContainText('Rate limit reached. Free models allow 50 requests per day (1,000 per day after a one-time $10 credit purchase on OpenRouter).');
+  // The service fails; OpenRouter's figures then show the model's provider is not answering.
+  await page.route(/^https:\/\/openrouter\.ai\/api\/v1\/models\/.+\/endpoints$/, r => r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(endpoints(0)) }));
   await say('three');
-  await expect(page.locator('.as-error').last()).toContainText('The AI service did not respond. Try again or pick another model.');
+  await expect(page.locator('.as-error').last()).toContainText('The AI service did not respond. Try again or pick another model. (OpenRouter: 503');
+  await expect(page.locator('.as-down')).toContainText('NVIDIA Nemotron 3.5 Super VL (free) is not answering on OpenRouter right now. Pick another model.');
+  await page.locator('.as-down button').click();
+  await expect(page.locator('select[aria-label="OpenRouter model"] option[value="nvidia/nemotron-3.5-super-vl:free"]')).toHaveText(/\(not answering now\)$/);
+  await page.locator('.as-head button', { hasText: 'Settings' }).click();
   await say('four');
-  await expect(page.locator('.as-notice')).toContainText('Your OpenRouter sign-in has expired or was revoked');
+  await expect(page.locator('.as-notice:not(.as-down)')).toContainText('Your OpenRouter sign-in has expired or was revoked');
   await expect(page.locator('.as-signin')).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('nodal.ai.orKey'))).toBeNull();
 });

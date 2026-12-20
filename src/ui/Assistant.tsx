@@ -6,7 +6,7 @@ import { MdBlock, parseMarkdown } from '../ai/markdown';
 import { shown, draft, setDraft, pending, setPending, busy, status, sendMessage, stop, newChat, undoTurn, setScroller, restoreChat, saveEverythingNow } from '../ai/session';
 import { provider, setProvider, orModelId, setOrModelId } from '../ai/provider';
 import { orKey, setOrKey, staySignedIn, setStaySignedIn, signOut, startSignIn, authNotice, setAuthNotice, authBusy, sha256Hex } from '../ai/orauth';
-import { OrModel, loadCatalog, checkCustomModel, modelLabel, openRouterTransport, EXPIRED_TEXT, DEFAULT_MODELS } from '../ai/openrouter';
+import { OrModel, loadCatalog, checkCustomModel, modelLabel, openRouterTransport, EXPIRED_TEXT, DEFAULT_MODELS, downModels, checkDown, downText } from '../ai/openrouter';
 import { Sparkle } from './AiIcon';
 
 const MAX_SIDE = 1568, TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
@@ -54,6 +54,17 @@ export default function Assistant(): JSX.Element {
     const c = checkCustomModel(id, cat);
     return 'error' in c ? cat.models[0] ?? null : c;
   });
+  // Which models are not answering on OpenRouter now (public figures, no key): marked in the list, and the
+  // model in use gets a notice before anything is sent. Checked when the list loads and when Settings opens.
+  const [down, setDown] = createSignal<ReadonlySet<string>>(new Set());
+  const refreshDown = () => {
+    const cat = catalog(); if (provider() !== 'openrouter' || !cat) return;
+    const ids = [...cat.models.map(m => m.id), ...(orModel() ? [orModel()!.id] : [])];
+    void downModels([...new Set(ids)]).then(setDown);
+  };
+  createEffect(() => { if (catalog()) refreshDown(); });
+  createEffect(() => { if (settings()) refreshDown(); });
+  const isDownNow = (id: string) => down().has(id);
   const running = () => provider() === 'anthropic' ? `Anthropic · ${MODELS.find(m => m.id === model())?.name ?? model()}` : `OpenRouter · ${orModel() ? modelLabel(orModel()!) : 'no model available'}`;
   const ready = () => provider() === 'anthropic' ? !!key() : !!orKey();
   const signIn = async () => {
@@ -88,6 +99,11 @@ export default function Assistant(): JSX.Element {
     const r = await sendMessage(orKey(), m.id, { transport: openRouterTransport({ model: m }), service: 'OpenRouter', link: usageUrl() ? { href: usageUrl(), label: 'View usage and credits' } : undefined });
     // An expired or revoked key: forget it and offer the sign-in again.
     if (r === 'key') { setOrKey(''); setAuthNotice({ kind: 'error', text: EXPIRED_TEXT, retry: true }); }
+    // No answer: ask OpenRouter whether the model is down, so the panel can say so and suggest another one.
+    if (r === 'server' || r === 'network') {
+      const d = await checkDown(m.id, fetch, true);
+      if (d !== null) setDown(prev => { const n = new Set(prev); if (d) n.add(m.id); else n.delete(m.id); return n; });
+    }
   };
   const usageLine = (u: Usage) => `${(u.input + u.cacheRead + u.cacheWrite).toLocaleString()} tokens in${u.cacheRead ? ` (${u.cacheRead.toLocaleString()} from cache)` : ''}, ${u.output.toLocaleString()} out`;
 
@@ -115,8 +131,8 @@ export default function Assistant(): JSX.Element {
             </div>
           </Show>
           <label>Model<select value={orModel()?.id ?? ''} onChange={e => { setOrModelId(e.currentTarget.value); setCustomError(''); }} aria-label="OpenRouter model">
-            <optgroup label="Free (no credit needed, limited to 50 requests per day)"><For each={(catalog()?.models ?? DEFAULT_MODELS).filter(m => m.free)}>{m => <option value={m.id}>{modelLabel(m)}</option>}</For></optgroup>
-            <optgroup label="Paid (needs credit on your OpenRouter account)"><For each={(catalog()?.models ?? DEFAULT_MODELS).filter(m => !m.free)}>{m => <option value={m.id}>{m.name}{m.price ? ` (${money(m.price.in)} in / ${money(m.price.out)} out per million tokens)` : ''}</option>}</For></optgroup>
+            <optgroup label="Free (no credit needed, limited to 50 requests per day)"><For each={(catalog()?.models ?? DEFAULT_MODELS).filter(m => m.free)}>{m => <option value={m.id}>{modelLabel(m)}{isDownNow(m.id) ? ' (not answering now)' : ''}</option>}</For></optgroup>
+            <optgroup label="Paid (needs credit on your OpenRouter account)"><For each={(catalog()?.models ?? DEFAULT_MODELS).filter(m => !m.free)}>{m => <option value={m.id}>{m.name}{m.price ? ` (${money(m.price.in)} in / ${money(m.price.out)} out per million tokens)` : ''}{isDownNow(m.id) ? ' (not answering now)' : ''}</option>}</For></optgroup>
             <Show when={orModel() && !(catalog()?.models ?? DEFAULT_MODELS).some(m => m.id === orModel()!.id)}><optgroup label="Other"><option value={orModel()!.id}>{orModel()!.id}</option></optgroup></Show>
           </select></label>
           <Show when={catalog() && !catalog()!.live}><p class="muted">OpenRouter's model list could not be loaded; the default list is shown.</p></Show>
@@ -143,6 +159,10 @@ export default function Assistant(): JSX.Element {
       <Show when={n().retry}><button onClick={() => void signIn()}>Try again</button></Show>
       <button class="link" aria-label="Dismiss" onClick={() => setAuthNotice(null)}>×</button>
     </div>}</Show>
+    <Show when={provider() === 'openrouter' && orModel() && isDownNow(orModel()!.id) ? orModel() : null}>{m => <div class="as-notice bad as-down" role="status">
+      <span>{downText(m())}</span><span class="grow" />
+      <Show when={!settings()}><button onClick={() => setSettings(true)}>Pick a model</button></Show>
+    </div>}</Show>
 
     <div class="as-list" ref={list} aria-live="polite">
       <Show when={provider() === 'openrouter' && !orKey() && !settings()}><SignInCard busy={authBusy()} onSignIn={() => void signIn()} /></Show>
@@ -156,7 +176,7 @@ export default function Assistant(): JSX.Element {
       <For each={shown}>{(m, i) => <div class="as-msg" classList={{ user: m.role === 'user' }}>
         <Show when={m.images.length}><div class="as-imgs"><For each={m.images}>{u => <img src={u} alt="Attached image" />}</For></div></Show>
         <Show when={m.imagesDropped}><p class="muted">{m.imagesDropped === 1 ? 'An image was attached here; it was not kept when the conversation was stored.' : `${m.imagesDropped} images were attached here; they were not kept when the conversation was stored.`}</p></Show>
-        <Show when={m.role === 'user'} fallback={<Markdown text={m.text} />}><p class="as-user">{m.text}</p></Show>
+        <Show when={m.role === 'user'} fallback={<Markdown text={m.text} />}><Show when={m.text}><p class="as-user">{m.text}</p></Show></Show>
         <Show when={m.actions.length}>
           <details class="as-actions"><summary>{m.actions.filter(a => a.ok).length} action{m.actions.filter(a => a.ok).length === 1 ? '' : 's'}{m.actions.some(a => !a.ok) ? `, ${m.actions.filter(a => !a.ok).length} corrected` : ''}: {m.actions.filter(a => a.ok).slice(0, 3).map(a => a.line).join(', ')}{m.actions.length > 3 ? ' …' : ''}</summary>
             <For each={m.actions}>{a => <div classList={{ bad: !a.ok }}>{a.line}</div>}</For></details>

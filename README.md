@@ -33,6 +33,8 @@ AI can make mistakes. Check the model and the results before you use them. Detai
 
 ## Recent versions
 
+**0.7.1**: models that are down are marked, and errors give OpenRouter's reason.
+
 **0.7.0**: sign-in with OpenRouter for the AI Assistant, American image-reading models only, autosave with restore and undo, a clearer "AI Assistant" label.
 
 **0.6.0**: a WebAssembly solver (about 12 times faster on a 50,000-DOF 3D frame), large-displacement 3D frames, springs and point masses, pushover with plastic hinges, response spectrum and time history.
@@ -58,7 +60,7 @@ Details: [theory manual](docs/theory-manual.md#13-known-limitations).
 
 ## Privacy
 
-Projects are saved as `.nodal` files and in your browser's storage. Visits are counted with [GoatCounter](https://www.goatcounter.com/help/privacy), with no cookies and no personal data; it records the page, browser, screen size, country and referring site; your models never leave your computer. The optional AI Assistant sends your messages, images and the current model straight from your browser to the provider you choose (OpenRouter or Anthropic), only when you use it; Nodal has no server. Opening it with OpenRouter selected loads OpenRouter's public model list. Keys are never stored in projects, links or the autosave.
+Projects are saved as `.nodal` files and in your browser's storage. Visits are counted with [GoatCounter](https://www.goatcounter.com/help/privacy), with no cookies and no personal data; it records the page, browser, screen size, country and referring site; your models never leave your computer. The optional AI Assistant sends your messages, images and the current model straight from your browser to the provider you choose (OpenRouter or Anthropic), only when you use it; Nodal has no server. Opening it with OpenRouter selected loads OpenRouter's public model list and which models are answering (no key, nothing about you). Keys are never stored in projects, links or the autosave.
 
 ## Run it yourself
 
