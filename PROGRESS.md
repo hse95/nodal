@@ -1,6 +1,32 @@
 # Progress
 
-Last updated 2026-12-16 (version 0.6.0 released). Written so that a new session can pick up from here.
+Last updated 2026-12-20 (version 0.7.0). Written so that a new session can pick up from here.
+
+## Version 0.7.0
+
+Request: OpenRouter sign-in for the AI Assistant, American image-reading models only, autosave, a clear "AI Assistant" label, a model test bench, README demo animations from real model output. Solver, components and benchmarks unchanged. Decisions 111–119.
+
+Baseline (2026-12-20): type check clean; 600 unit tests; 40 browser tests; 42 of 42 benchmarks.
+
+| Part | State |
+|---|---|
+| Autosave | Done: `src/ui/store.ts` (1 s debounce, page-hide save with a localStorage rescue copy, layout record, Clear autosave, Saving/Saved), restore toast with Undo in `App.tsx`; `e2e/autosave.spec.ts` |
+| OpenRouter sign-in | Done: `src/ai/orauth.ts` (PKCE, state check, exchange, memory key, Stay signed in), return handled at start-up in `App.tsx`; tested with OpenRouter fully mocked (`e2e/openrouter.spec.ts`, `tests/openrouter.test.ts`). Not tested against the real OpenRouter from here (the build machine cannot reach it, and signing in needs Sam's account): see "To test by hand" |
+| Models and requests | Done: `src/ai/openrouter.ts` (allowlist, live list, prices, tool calls or JSON mode, error texts), `src/ai/provider.ts`; Anthropic path unchanged (`e2e/assistant.spec.ts` now picks it explicitly) |
+| AI Assistant label | Done: `src/ui/AiIcon.tsx`, panel header line, badge, tooltip, footer line, privacy note |
+| Test bench | Done: `src/ui/DevBench.tsx` at `?dev=1`; browser test with mocked replies |
+| Sketches | Done: `tools/sketches/make-sketches.mjs` → `docs/demo/sketch-beam.*`, `sketch-frame.*` (Caveat, OFL) |
+| Demo animations | Recorder done and tested with a dry run (`tools/record-demo`, `npm run demo -- --dry`). **The GIFs are not made yet**: they need real replies from Claude Sonnet 5.5, and this machine has no Anthropic key and cannot reach the API. Sam runs `npm run demo -- --live` once; then the GIFs go into the README's AI Assistant section, each with one caption line naming the model |
+| Docs | README (AI Assistant section, privacy), user guide (AI Assistant, autosave), About dialog, CHANGELOG, THIRD_PARTY_LICENSES, version 0.7.0 |
+
+End state: type check clean; 615 unit tests; 51 browser tests; 42 of 42 benchmarks.
+
+### To test by hand (needs Sam's OpenRouter account)
+
+1. Sign in with OpenRouter on the live site and on `npm run dev` (localhost): Authorize, cancel, and an old code (wait over 10 minutes on the authorize page) should each give the right message.
+2. After signing in, the model being edited is back exactly as it was.
+3. Text and an image with each free model; one paid model with credit.
+4. `?dev=1`: run the bench on a few models; export the CSV.
 
 ## Version 0.6.0
 

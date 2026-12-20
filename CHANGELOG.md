@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 (2026-12-20)
+
+Sign in with OpenRouter for the AI Assistant, a model policy enforced in code, autosave with restore and undo, and a clear AI label. The solver, components and benchmarks are unchanged (42 of 42 pass).
+- **Sign in with OpenRouter.** The AI Assistant has a second provider, now the default: click *Sign in with OpenRouter*, sign in there (a Google account works), and come back to your work with a key tied to your own OpenRouter account. No key to find or copy. It uses OpenRouter's OAuth flow with PKCE, entirely in the browser; the code and state are removed from the address bar at once, and a wrong state, a canceled sign-in or an expired code is explained with *Try again*. The key is kept in this tab's memory unless *Stay signed in on this device* is ticked. *View usage and credits* opens the key's page on OpenRouter; *Sign out* forgets it here.
+- **Anthropic (your own API key)** works exactly as before, as the second option.
+- **Models: American labs only, images required.** Only IDs from Anthropic, OpenAI, Google, xAI, NVIDIA and Meta that accept image input can be used, also when typed under *Advanced: other model ID*; automatic routers are never used. Four free models (NVIDIA Nemotron 3.5 Super VL, the default; NVIDIA Nemotron 3 Nano Omni; Google Gemma 4 31B and 26B A4B) and six paid ones. OpenRouter's public model list is read when the assistant opens, to hide models that no longer exist, show prices per million tokens and see which models call tools; models without tool calling answer in JSON instead.
+- **Plain error messages** for an exhausted credit (with the usage link), the free daily limit (50 requests, or 1,000 after a one-time $10 credit purchase), a service that does not answer, and an expired or revoked key (which brings the sign-in back).
+- **Autosave.** The project, the canvas view, the window layout and the AI Assistant's conversation are saved in the browser about a second after each change and when the page is hidden or closed (with a small rescue copy for the moment the page closes). "Restored your last session" with **Undo** on the next visit, a quiet *Saving… / Saved* in the toolbar, and **File → Clear autosave**. Keys are never saved with the work.
+- **"AI Assistant" label.** The panel and its button are called AI Assistant, with an original sparkle icon and an "AI" badge; the panel says which provider and model are answering, and ends with "AI can make mistakes. Check the model and results before you use them." The settings have a privacy note.
+- **Model test bench** at `?dev=1` (for the maintainer): six standard tasks (four typed prompts and two hand sketches) on any chosen models, with success, a valid-graph check, time, the raw replies and a CSV export. It works on throw-away canvases and never touches the autosaved work.
+- **Demo material.** Two handwritten sketches (`docs/demo/sketch-beam.png`, `sketch-frame.png`, with editable SVG sources drawn by `npm run sketches`) and `npm run demo`, which captures real replies from Claude Sonnet 5.5 once and records the README animations by replaying them.
+
 ## 0.6.0 (2026-12-16)
 
 Faster solver, large rotations of frames, two-node springs and point masses, pushover with plastic hinges, response spectrum and time history; a visit counter; the assistant's conversation is kept. 42 benchmarks (14 new), all passing.

@@ -249,7 +249,9 @@ if (typeof window !== 'undefined') {
 // It belongs to the autosaved project: opening any other project clears it. It is never written into .nodal
 // files or share links. A model shown inside another page (embed) neither reads nor writes it.
 const CHAT_KEY = 'autosave-chat';
-const embedded = () => document.documentElement.classList.contains('embed');
+/** The model test bench (?dev=1) works on throw-away canvases: it never reads or replaces the autosaved work. */
+export const [devMode, setDevMode] = createSignal(false);
+const embedded = () => devMode() || document.documentElement.classList.contains('embed');
 export async function saveChat(json: string): Promise<void> {
   if (embedded()) return;
   try { await idbPut(CHAT_KEY, redactKeys(json)); } catch { /* storage unavailable */ }

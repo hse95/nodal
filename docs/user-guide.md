@@ -270,7 +270,8 @@ Both output the relaxed lines, the node positions and the line forces. Feed the 
 
 ## 8 Files and formats
 
-- **Projects** are `.nodal` files (JSON with a schema version). *File → Save* downloads one; *File → Open* reads one. The current project is also autosaved in the browser (IndexedDB) and reopened next time.
+- **Projects** are `.nodal` files (JSON with a schema version). *File → Save* downloads one; *File → Open* reads one.
+- **Autosave** keeps your work in this browser (IndexedDB) as you go: about a second after each change, and again when you switch tabs or close the page. The canvas view, the window layout and the AI Assistant's conversation are kept too. The toolbar shows *Saving…* and *Saved*. On your next visit the work comes back with the note "Restored your last session"; its **Undo** opens the start page instead. **File → Clear autosave** deletes the stored copy (the open work stays). Autosave is a safety net: *File → Save* is still the way to keep a project. Keys are never part of the autosave.
 - **Import geometry** (File menu, or the `Geometry From File` component): STL, OBJ, DXF (lines, polylines, circles, arcs, 3D faces, points), 3DM (meshes, curves, points; bodies through their saved render meshes), CSV (rows of `x, y, z` become points).
 - **Export** the geometry shown in the 3D view as STL, OBJ, glTF, 3DM or DXF; the data of the selected component as CSV; the 3D view as PNG or SVG; the canvas as PNG or SVG.
 - **STEP and IGES** are not available in this version (they need a B-rep kernel).
@@ -328,34 +329,42 @@ The checks are tested against the AISC Design Examples and Manual tables and aga
 
 - **File → Share or embed** makes a link that carries the whole model after the “#”. Nothing is uploaded: that part of an address is not sent to any server. Whoever opens the link gets their own copy. Long links can be cut off by email and chat programs; for large models send the project file.
 - The same dialog gives the HTML for **embedding** a model in a course page or in documentation: a frame with the model, without the ribbon and the side panel, and a link that opens it in the full app.
-- Nodal can be **installed** from the browser's menu (Install app, or Add to Home Screen) and then opens without a connection. Everything except the optional AI assistant works offline.
+- Nodal can be **installed** from the browser's menu (Install app, or Add to Home Screen) and then opens without a connection. Everything except the optional AI Assistant works offline.
 
-## AI assistant (optional)
+## AI Assistant (optional)
 
-Nodal has an optional chat panel in which Claude, Anthropic's AI model, builds and edits components for you. It is off until you open it and enter a key, and everything else in Nodal works without it.
+Nodal has an optional AI Assistant that builds and edits components for you from typed text, photos or handwriting. It is marked with a sparkle and an "AI" badge. Everything else in Nodal works without it.
 
-**Opening it.** Click the speech-bubble button at the right end of the ribbon, or **View → Assistant**, or the *Assistant* tab of the side panel.
+**Opening it.** Click **AI Assistant** at the right end of the ribbon, or **View → AI Assistant**, or the *AI Assistant* tab of the side panel. The line under the panel's tabs always says which service and model answer you, for example "OpenRouter · NVIDIA Nemotron 3.5 Super VL (free)".
 
-**The key.** The assistant uses your own Anthropic API key. Get one at [console.anthropic.com](https://console.anthropic.com), then paste it under *Settings* in the panel and pick a model (Claude Sonnet 5.5 is the default; the larger models cost more).
+**Two ways to use it** (chosen under *Settings → Provider*):
 
-- Your messages, images and the current model are sent to Anthropic using your own API key. Usage is billed to your Anthropic account.
-- Nodal has no server. The request goes straight from your browser to Anthropic. Without a key, Nodal never contacts Anthropic.
-- By default the key is kept only until you close the tab. Tick *Remember key on this device* to store it in this browser; *Forget key* removes it. The key is never written into project files, links or logs.
+- **OpenRouter (sign in, no key needed)**, the default. Click **Sign in with OpenRouter**, sign in there (a Google account works), click *Authorize*, and you are back in Nodal with your work as you left it. Usage is billed to your own OpenRouter account; Nodal never sees your password. *View usage and credits* opens your key's page on OpenRouter. *Sign out* forgets the key in this browser; to revoke it fully, delete it on your OpenRouter keys page.
+- **Anthropic (your own API key)**: paste a key from [console.anthropic.com](https://console.anthropic.com) and pick a Claude model. Usage is billed to your Anthropic account.
 
-**Using it.** Type what you want, for example "Simply supported steel beam, 6 m, 20 kN/m, show moment and deflection", and press Enter (Shift+Enter starts a new line). You can also attach, paste or drop an image: a sketch, a handwritten problem or a textbook figure. The assistant says what it read from the image and then builds it.
+**Free and paid models (OpenRouter).** Free models need no credit but OpenRouter allows 50 requests a day with them (1,000 a day after a one-time purchase of $10 of credit). One model built from scratch can take several requests. Paid models need credit on your OpenRouter account; their price per million tokens is shown in the list.
+
+**Which models.** Only models from American labs (Anthropic, OpenAI, Google, xAI, NVIDIA and Meta) that accept images can be used, because the assistant reads photos and handwriting. This is enforced in the code: a model ID from anyone else is refused, even typed by hand under *Advanced: other model ID*, and automatic routers that may pick any model are never used. When the assistant opens with OpenRouter selected, Nodal loads OpenRouter's public model list (no key, nothing about you or your model) to show which models are available and what they cost.
+
+**Keys and privacy.**
+
+- Your messages and images go straight from your browser to the provider you choose. Nodal has no server and stores nothing. Free models on OpenRouter may be hosted by providers that log or train on prompts; you can control this in your OpenRouter privacy settings. Don't send confidential material.
+- The OpenRouter key is kept only in this tab's memory, unless you tick *Stay signed in on this device*, which saves it in this browser (only on your own computer). The Anthropic key is kept until you close the tab, unless you tick *Remember key on this device*. Keys are never written into project files, links, the autosave or logs.
+
+**Using it.** Type what you want, for example "Simply supported steel beam, 6 m, 20 kN/m, show moment and deflection", and press Enter (Shift+Enter starts a new line). You can also attach, paste or drop an image: a sketch, a handwritten problem or a textbook figure. Two sketches to try are in the repository: [a beam](demo/sketch-beam.png) and [a two-storey frame](demo/sketch-frame.png).
 
 **What it does.** The assistant adds ordinary components and wires through the same commands the editor uses, so the result is a normal graph that you can read and change. It states the assumptions it made (section, material, supports) in its reply.
 
 - Each reply that changed the canvas lists its actions (click the line to expand it) and has an **Undo AI changes** button. One Ctrl/Cmd+Z also undoes the whole turn.
 - Components it added or changed are outlined for a few seconds.
-- **Stop** interrupts a reply. **New chat** starts over. The canvas stays usable while it works.
+- **Stop** interrupts a reply. **New chat** starts over. The conversation stays when you switch to the Inspector and back.
 - Each reply shows the number of tokens it used.
 
-**What it does not do.** The assistant builds models; it does not produce results. Every result value comes from Nodal's solver, and when the assistant quotes a number it has read it from the solver. It cannot run scripts: formulas go through the same expression parser as your own, and the Script component is not available to it. It can still misread a sketch or make a poor assumption, so check the model and the results as you would check your own.
+**What it does not do.** AI can make mistakes. The assistant builds models; it does not produce results. Every result value comes from Nodal's solver, and when the assistant quotes a number it has read it from the solver. It cannot run scripts: formulas go through the same expression parser as your own, and the Script component is not available to it. It can misread a sketch or make a poor assumption, so check the model and the results before you use them.
 
-**Cost.** Building a model takes several round trips, and each one sends the list of components again. Most of that is billed at Anthropic's lower rate for repeated (cached) text, but a model of twenty or so components still uses a few hundred thousand input tokens. The reply shows the count.
+**Errors.** Out of credit, a reached rate limit, a service that does not answer, or an expired sign-in are each explained in the panel, with the next step (add credit, wait or pick another model, try again, sign in again).
 
-**Limits.** One turn is limited to 25 round trips to the model and 150 tool calls; send "continue" if it stops there. Large images are scaled down to 1568 pixels on the longest side before they are sent.
+**Cost and limits.** Building a model takes several round trips, and each one sends the list of components again. A model of twenty or so components uses a few hundred thousand input tokens; the reply shows the count. One turn is limited to 25 round trips and 150 tool calls; send "continue" if it stops there. Large images are scaled down to 1568 pixels on the longest side before they are sent.
 
 ## 10 Verification
 

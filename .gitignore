@@ -5,3 +5,7 @@ test-results
 playwright-report
 .DS_Store
 dist-solver
+
+# demo recorder scratch output
+tools/record-demo/out-dry/
+tools/record-demo/.frames/

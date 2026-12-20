@@ -234,3 +234,33 @@ test('Stay signed in keeps the key in this browser only when ticked; saved files
   expect(text).not.toContain('sk-or');
   expect(seen.exchange).toHaveLength(1);
 });
+
+test('the model test bench (?dev=1) runs the six tasks on the chosen models, exports CSV, and leaves the autosaved work alone', async ({ page }) => {
+  await page.route('https://openrouter.ai/api/v1/models', r => r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(live()) }));
+  // Some autosaved work first.
+  await page.goto('/?example=quick-truss'); await ready(page);
+  await height(page).fill('4.4'); await height(page).press('Enter');
+  await expect(page.locator('.autosave-state')).toHaveText('Saved', { timeout: 5000 });
+  await signedIn(page);
+  const steps: Step[] = [];
+  for (let i = 0; i < 12; i++) steps.push(i % 2 === 0 ? () => ({ calls: [{ name: 'add_component', input: { type: 'param.slider', label: 'L', settings: { min: 1, max: 10, value: 3 } } }] }) : () => ({ text: 'Done.' }));
+  const log = await fakeChat(page, steps);
+  await page.goto('/?dev=1'); await ready(page);
+  await expect(page.locator('.bench')).toContainText('paid models use credit');
+  await page.locator('.bench-models label', { hasText: 'Google Gemma 4 31B (free)' }).locator('input').check();
+  await page.locator('.bench button', { hasText: 'Run all prompts on 1 model' }).click();
+  await expect(page.locator('.bench-table').first()).toContainText('google/gemma-4-31b-it:free', { timeout: 60_000 });
+  await expect(page.locator('.bench-table').nth(1).locator('tbody tr')).toHaveCount(6, { timeout: 60_000 });
+  await expect(page.locator('.bench-table').first().locator('tbody tr td').nth(2)).toHaveText('6');
+  // The two sketch tasks sent their image after the prompt.
+  const withImage = log.bodies.filter(b => b.messages.some((m: any) => Array.isArray(m.content) && m.content.some((p: any) => p.type === 'image_url')));
+  expect(withImage.length).toBeGreaterThanOrEqual(2);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.bench button', { hasText: 'Export results as CSV' }).click()]);
+  const csv = await (await import('node:fs/promises')).readFile(await dl.path(), 'utf8');
+  expect(csv.split('\n')[0]).toBe('model,prompt,success,valid_graph,components,errors,time_ms,error');
+  expect(csv.split('\n')).toHaveLength(7);
+  expect(csv).toContain('google/gemma-4-31b-it:free,sketch-frame,true,true,1,0,');
+  // The autosaved work is still there.
+  await page.goto('/'); await ready(page);
+  await expect(height(page)).toHaveValue('4.4');
+});

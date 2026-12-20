@@ -44,6 +44,15 @@ rhino3dm is the MIT-licensed JavaScript/WebAssembly build of the openNURBS toolk
 | esbuild (bundles `npm run solver`) | MIT |
 | Clang/LLVM 18 with wasm-ld (compiles `src/fe/kernel/kernel.c` to WebAssembly with `npm run wasm`; only the compiled kernel is shipped, which contains no LLVM code: it is freestanding, without libc or compiler runtime, and uses the SIMD intrinsics header `wasm_simd128.h` inline) | Apache-2.0 with LLVM exception |
 
+## Added in version 0.7.0
+
+| Item | Version | License | Used for | Where |
+|---|---|---|---|---|
+| [Caveat](https://github.com/googlefonts/caveat) font (via @fontsource/caveat) | 5.3.1 | SIL Open Font License 1.1 (`docs/demo/fonts/OFL.txt`) | the handwritten labels of the two demo sketches | `docs/demo/fonts/` and embedded in `docs/demo/sketch-*.svg`; not part of the app |
+| OpenRouter API (`openrouter.ai`) | — | a web service, not code; its terms apply to the user's own account | sign-in, model list and requests of the optional AI Assistant | called from the user's browser only when the AI Assistant is used with OpenRouter; no OpenRouter code is shipped |
+
+No new packages are shipped with the app in 0.7.0. The demo recorder (`tools/record-demo`) uses Playwright (Apache-2.0, already a development tool) and the user's own ffmpeg (not distributed).
+
 ## Algorithms re-implemented from the literature
 
 No third-party source code was copied. The following were written for Nodal from the cited publications: sparse LDLᵀ factorization after T. A. Davis (2005); NURBS algorithms after Piegl & Tiller (1997); the MITC4, DKT and incompatible-mode elements after their original papers. Full references are in `docs/theory-manual.md`; the co-rotational beam after Crisfield (1990) and Battini & Pacoste (2002); the event-to-event plastic hinge analysis after Jennings & Majid (1965).

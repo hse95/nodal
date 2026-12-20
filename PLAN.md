@@ -125,3 +125,15 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 - [x] Phase 6: response spectrum and linear time history (decisions 104 to 110); benchmarks B39–B42; Plot component; seismic example
 - [ ] Phase 7: documentation and release
 
+
+## 16 Version 0.7.0: OpenRouter sign-in, autosave, AI label, model bench, demo animations (requested)
+
+- [x] Autosave: about 1 s after each change and on page hide; restore with Undo; Saving/Saved; File > Clear autosave
+- [x] Provider choice: OpenRouter (sign in, default) or Anthropic (own key, unchanged)
+- [x] OpenRouter OAuth PKCE in the browser; key in memory, optional "Stay signed in"; usage link; sign out
+- [x] American image-reading models only, enforced in code; live model list with prices; tool calls or JSON mode
+- [x] "AI Assistant" label, sparkle icon, AI badge, provider and model in the panel, "AI can make mistakes" line, privacy note
+- [x] Model test bench at ?dev=1 with CSV export
+- [x] Handwritten sketches (SVG and PNG) and the demo recorder (live capture, honest replay)
+- [ ] Demo GIFs in the README: waiting for one live capture with an Anthropic key (`npm run demo -- --live`)
+- [ ] Sign-in tested against the real OpenRouter (by hand)

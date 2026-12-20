@@ -64,11 +64,11 @@ export const [authBusy, setAuthBusy] = createSignal(false);
  * Start the sign-in: make the verifier, challenge and state, keep the verifier and state for the return
  * (sessionStorage, until then only), and leave for OpenRouter. The caller saves the work first.
  */
-export async function startSignIn(go: (url: string) => void = u => location.assign(u)): Promise<void> {
+export async function startSignIn(go: (url: string) => void = u => location.assign(u), callback = callbackUrl()): Promise<void> {
   const verifier = randomToken(32), state = randomToken(16), challenge = await challengeOf(verifier);
   storage('session')?.setItem(PKCE, JSON.stringify({ verifier, state, t: Date.now() }));
   setAuthNotice(null);
-  go(authUrl(challenge, state));
+  go(authUrl(challenge, state, callback));
 }
 
 // ---- step 2: the return ---------------------------------------------------------------------
