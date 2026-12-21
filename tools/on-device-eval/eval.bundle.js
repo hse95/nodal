@@ -244,7 +244,7 @@ Use 0, "none" or an empty list for anything that does not apply.`;
     }
     if (f.kind === "simple_beam") {
       if (has(t, /fixed at both ends|both ends fixed|fixed[- ]fixed|fixed ends/)) f.supports = "fixed_fixed";
-      else if (has(t, /\b(two pins|both pinned|pinned at both ends|pins at both ends|pin at both ends)\b/)) f.supports = "pinned_pinned";
+      else if (has(t, /\b(two pins|both pinned|pinned at both ends|pins at both ends|pin at both ends)\b|\bboth\b[^.]{0,30}\b(pins|pinned|hinged|hinges)\b|\b(pins|pinned|hinged) (at|on) both\b/)) f.supports = "pinned_pinned";
       else if (has(t, /simply[- ]supported|\broller\b/) && !has(t, /\b(no|not a|without)\s+roller/) || !["pin_roller", "pinned_pinned", "fixed_fixed", "fixed_pinned", "pinned_fixed"].includes(f.supports)) f.supports = "pin_roller";
     }
     if (has(t, /\bpropped cantilever\b/) && (f.kind === "cantilever" || f.kind === "simple_beam")) {
@@ -307,6 +307,13 @@ Use 0, "none" or an empty list for anything that does not apply.`;
   function fromRight(f, t) {
     const L = f.length_m;
     if (!(L > 0) || f.kind === "cantilever") return;
+    for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*kn\b(?!\s*\/)[^.]*?(\d+(?:\.\d+)?)\s*m\s+from\s+the\s+right\b/g)) {
+      const v = Number(m[1]), x = Number(m[2]);
+      if (x < L) {
+        for (const p of f.point_loads) if (p.direction === "down" && Math.abs(p.value_kN - v) <= 1e-6 * Math.max(1, v)) p.position_m = Math.round((L - x) * 1e3) / 1e3;
+      }
+      return;
+    }
     for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*m\s+from\s+the\s+right\b/g)) {
       const x = Number(m[1]);
       if (!(x < L)) continue;
@@ -420,6 +427,12 @@ Fill in the whole form again with that change made. Copy every other field exact
       const side = /sideways|lateral|horizontal/.test(what) || !what && out.kind === "frame" && !(current.uniform_load_kN_per_m > 0);
       out.point_loads = current.point_loads.map((p) => ({ ...p, value_kN: pts && p.direction === "down" || side && p.direction === "sideways" ? p.value_kN * k : p.value_kN }));
       out.uniform_load_kN_per_m = !pts && !side ? current.uniform_load_kN_per_m * k : current.uniform_load_kN_per_m;
+    }
+    if (out.kind === "truss") {
+      const d = t.match(/(\d+(?:\.\d+)?)\s*m\s+(?:deep|depth|high|tall)\b|\bdepth\b[^.\d]*(\d+(?:\.\d+)?)\s*m\b/);
+      if (d) out.depth_m = num2(d[1] ?? d[2]);
+      const np = t.match(/\b(\d+)\s*panels?\b/);
+      if (np) out.panels = num2(np[1]);
     }
     if (out.kind === "continuous_beam") {
       const sp = t.match(/\bspans?\b[^.\d]*(\d+(?:\.\d+)?)\s*m\b|(\d+(?:\.\d+)?)\s*m\s+spans?\b/);

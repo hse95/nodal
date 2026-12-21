@@ -1,0 +1,1119 @@
+[
+  {
+    "id": "rs-0001",
+    "image": "rs-0001.jpg",
+    "kind": "frame",
+    "truth": {
+      "kind": "frame",
+      "length_m": 0,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 1,
+      "stories": 1,
+      "bay_width_m": 6,
+      "story_height_m": 4,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_bases",
+      "material": "timber",
+      "uniform_load_kN_per_m": 5,
+      "point_loads": [
+        {
+          "value_kN": 5,
+          "position_m": 4,
+          "direction": "sideways"
+        }
+      ]
+    },
+    "note": "SI units; 1 bay, 1 story; fixed bases (hatched ground); sideways loads at floor 1; note \"timber / E = 11 GPa / draw BMD\"; pencil \"fixed bases\"; material written: timber"
+  },
+  {
+    "id": "rs-0002",
+    "image": "rs-0002.jpg",
+    "kind": "cantilever",
+    "truth": {
+      "kind": "cantilever",
+      "length_m": 4.572,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_free",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 17.793,
+          "position_m": 2.743,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "US units (ft, kips), converted; dimension split at the point loads; fixed at the left end"
+  },
+  {
+    "id": "rs-0003",
+    "image": "rs-0003.jpg",
+    "kind": "truss",
+    "truth": {
+      "kind": "truss",
+      "length_m": 10,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "warren",
+      "panels": 5,
+      "depth_m": 2,
+      "supports": "pin_roller",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 5,
+          "position_m": 5,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "SI units; span dimension split at the loads; warren pattern, 5 panels; roller left, pin right; truss type not written: read it from the pattern; title \"HW 3 – Prob. 2\""
+  },
+  {
+    "id": "rs-0004",
+    "image": "rs-0004.jpg",
+    "kind": "frame",
+    "truth": {
+      "kind": "frame",
+      "length_m": 0,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 1,
+      "stories": 1,
+      "bay_width_m": 6.5,
+      "story_height_m": 3.6,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "pinned_bases",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 10,
+      "point_loads": [
+        {
+          "value_kN": 15,
+          "position_m": 3.6,
+          "direction": "sideways"
+        }
+      ]
+    },
+    "note": "SI units; 1 bay, 1 story; pinned bases; sideways loads at floor 1; title \"Frame 1\""
+  },
+  {
+    "id": "rs-0005",
+    "image": "rs-0005.jpg",
+    "kind": "simple_beam",
+    "truth": {
+      "kind": "simple_beam",
+      "length_m": 10,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "pin_roller",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 10,
+      "point_loads": []
+    },
+    "note": "SI units; pin left, roller right; title \"Example 2\"; note \"max deflection?\"; pencil \"s.s. beam\""
+  },
+  {
+    "id": "rs-0006",
+    "image": "rs-0006.jpg",
+    "kind": "continuous_beam",
+    "truth": {
+      "kind": "continuous_beam",
+      "length_m": 0,
+      "spans": 3,
+      "span_m": 4.267,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "other",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 29.188,
+      "point_loads": [
+        {
+          "value_kN": 26.689,
+          "position_m": 6.401,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "US units (ft, kips), converted; 3 equal spans, pin at support 1; point load at the middle of span 2; title \"Ex. 9.1\"; note \"find reactions\""
+  },
+  {
+    "id": "rs-0007",
+    "image": "rs-0007.jpg",
+    "kind": "cantilever",
+    "truth": {
+      "kind": "cantilever",
+      "length_m": 2,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_free",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 15,
+          "position_m": 2,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "SI units; fixed at the left end; load at the tip; note \"check deflection\""
+  },
+  {
+    "id": "rs-0008",
+    "image": "rs-0008.jpg",
+    "kind": "simple_beam",
+    "truth": {
+      "kind": "simple_beam",
+      "length_m": 10,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "pin_roller",
+      "material": "steel",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 15,
+          "position_m": 5,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "SI units; pin left, roller right; total length also given; dimension split at the point loads; title \"Ex. 9.1\"; note \"steel beam / E = 200 GPa / find reactions\"; pencil \"simply supported\"; material written: steel"
+  },
+  {
+    "id": "rs-0009",
+    "image": "rs-0009.jpg",
+    "kind": "frame",
+    "truth": {
+      "kind": "frame",
+      "length_m": 0,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 3,
+      "stories": 3,
+      "bay_width_m": 7,
+      "story_height_m": 3.6,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_bases",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 30,
+      "point_loads": []
+    },
+    "note": "SI units; 3 bays, 3 stories; fixed bases (hatched ground)"
+  },
+  {
+    "id": "rs-0010",
+    "image": "rs-0010.jpg",
+    "kind": "cantilever",
+    "truth": {
+      "kind": "cantilever",
+      "length_m": 3.048,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_free",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 36.485,
+      "point_loads": [
+        {
+          "value_kN": 35.586,
+          "position_m": 3.048,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "US units (ft, kips), converted; fixed at the left end; load at the tip; title \"Quiz 2\"; note \"find V and M\"; pencil \"cantilever\""
+  },
+  {
+    "id": "rs-0011",
+    "image": "rs-0011.jpg",
+    "kind": "truss",
+    "truth": {
+      "kind": "truss",
+      "length_m": 7.5,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "warren",
+      "panels": 5,
+      "depth_m": 2,
+      "supports": "pin_roller",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 24,
+          "position_m": 3.75,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "SI units; warren pattern, 5 panels; pin left, roller right; truss type not written: read it from the pattern; title \"Ex. 4.7\"; note \"find member forces\""
+  },
+  {
+    "id": "rs-0012",
+    "image": "rs-0012.jpg",
+    "kind": "frame",
+    "truth": {
+      "kind": "frame",
+      "length_m": 0,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 3,
+      "stories": 3,
+      "bay_width_m": 7.5,
+      "story_height_m": 3,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_bases",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 12,
+          "position_m": 3,
+          "direction": "sideways"
+        },
+        {
+          "value_kN": 15,
+          "position_m": 6,
+          "direction": "sideways"
+        },
+        {
+          "value_kN": 15,
+          "position_m": 9,
+          "direction": "sideways"
+        }
+      ]
+    },
+    "note": "SI units; bays given as \"n @ w\"; 3 bays, 3 stories; fixed bases (hatched ground); sideways loads at floors 1, 2, 3; title \"HW 6 #1\"; pencil \"fixed supports\""
+  },
+  {
+    "id": "rs-0013",
+    "image": "rs-0013.jpg",
+    "kind": "simple_beam",
+    "truth": {
+      "kind": "simple_beam",
+      "length_m": 11,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "pin_roller",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 25,
+      "point_loads": []
+    },
+    "note": "SI units; pin left, roller right; title \"Ex. 9.1\"; note \"find V and M\"; pencil \"simply supported\""
+  },
+  {
+    "id": "rs-0014",
+    "image": "rs-0014.jpg",
+    "kind": "continuous_beam",
+    "truth": {
+      "kind": "continuous_beam",
+      "length_m": 0,
+      "spans": 3,
+      "span_m": 4.572,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "other",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 14.594,
+      "point_loads": []
+    },
+    "note": "US units (ft, kips), converted; 3 equal spans, pin at support 2; spans given as \"n @ s\"; note \"max deflection?\""
+  },
+  {
+    "id": "rs-0015",
+    "image": "rs-0015.jpg",
+    "kind": "cantilever",
+    "truth": {
+      "kind": "cantilever",
+      "length_m": 5,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_free",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 60,
+      "point_loads": [
+        {
+          "value_kN": 20,
+          "position_m": 5,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "SI units; fixed at the left end; load at the tip"
+  },
+  {
+    "id": "rs-0016",
+    "image": "rs-0016.jpg",
+    "kind": "simple_beam",
+    "truth": {
+      "kind": "simple_beam",
+      "length_m": 5.5,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "pinned_fixed",
+      "material": "timber",
+      "uniform_load_kN_per_m": 16,
+      "point_loads": []
+    },
+    "note": "SI units; pin left, fixed right; note \"wood (timber) / E = 11 GPa\"; pencil \"propped cantilever\"; material written: timber"
+  },
+  {
+    "id": "rs-0017",
+    "image": "rs-0017.jpg",
+    "kind": "frame",
+    "truth": {
+      "kind": "frame",
+      "length_m": 0,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 3,
+      "stories": 2,
+      "bay_width_m": 5,
+      "story_height_m": 3,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "pinned_bases",
+      "material": "steel",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 8,
+          "position_m": 3,
+          "direction": "sideways"
+        },
+        {
+          "value_kN": 10,
+          "position_m": 6,
+          "direction": "sideways"
+        }
+      ]
+    },
+    "note": "SI units; 3 bays, 2 stories; pinned bases; sideways loads at floors 1, 2; note \"steel\"; material written: steel"
+  },
+  {
+    "id": "rs-0018",
+    "image": "rs-0018.jpg",
+    "kind": "simple_beam",
+    "truth": {
+      "kind": "simple_beam",
+      "length_m": 7.5,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_fixed",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 3,
+      "point_loads": []
+    },
+    "note": "SI units; fixed at both ends; title \"Q3\"; note \"EI = const.\""
+  },
+  {
+    "id": "rs-0019",
+    "image": "rs-0019.jpg",
+    "kind": "truss",
+    "truth": {
+      "kind": "truss",
+      "length_m": 12,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "pratt",
+      "panels": 8,
+      "depth_m": 3,
+      "supports": "pin_roller",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 45,
+          "position_m": 6,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "SI units; joints drawn as circles; pratt pattern, 8 panels; pin left, roller right; note \"find reactions\""
+  },
+  {
+    "id": "rs-0020",
+    "image": "rs-0020.jpg",
+    "kind": "cantilever",
+    "truth": {
+      "kind": "cantilever",
+      "length_m": 5,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_free",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 45,
+          "position_m": 3.5,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "SI units; dimension split at the point loads; fixed at the RIGHT end (positions from the fixed end)"
+  },
+  {
+    "id": "rs-0021",
+    "image": "rs-0021.jpg",
+    "kind": "simple_beam",
+    "truth": {
+      "kind": "simple_beam",
+      "length_m": 9.5,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "pin_roller",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 6,
+      "point_loads": [
+        {
+          "value_kN": 24,
+          "position_m": 7,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "SI units; pin left, roller right; total length also given; dimension split at the point loads; title \"Ex. 4.7\"; note \"max deflection?\""
+  },
+  {
+    "id": "rs-0022",
+    "image": "rs-0022.jpg",
+    "kind": "frame",
+    "truth": {
+      "kind": "frame",
+      "length_m": 0,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 1,
+      "stories": 1,
+      "bay_width_m": 8,
+      "story_height_m": 3.6,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "pinned_bases",
+      "material": "concrete",
+      "uniform_load_kN_per_m": 16,
+      "point_loads": []
+    },
+    "note": "SI units; 1 bay, 1 story; pinned bases; title \"HW 3 – Prob. 2\"; note \"concrete frame\"; material written: concrete"
+  },
+  {
+    "id": "rs-0023",
+    "image": "rs-0023.jpg",
+    "kind": "cantilever",
+    "truth": {
+      "kind": "cantilever",
+      "length_m": 4,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_free",
+      "material": "steel",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 5,
+          "position_m": 2.5,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "SI units; dimension split at the point loads; fixed at the RIGHT end (positions from the fixed end); title \"Example 2\"; note \"steel\"; material written: steel"
+  },
+  {
+    "id": "rs-0024",
+    "image": "rs-0024.jpg",
+    "kind": "truss",
+    "truth": {
+      "kind": "truss",
+      "length_m": 10,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "warren",
+      "panels": 5,
+      "depth_m": 2.5,
+      "supports": "pin_roller",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 50,
+          "position_m": 5,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "SI units; span dimension split at the loads; warren pattern, 5 panels; pin left, roller right; truss type not written: read it from the pattern; title \"Ex. 4.7\""
+  },
+  {
+    "id": "rs-0025",
+    "image": "rs-0025.jpg",
+    "kind": "frame",
+    "truth": {
+      "kind": "frame",
+      "length_m": 0,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 1,
+      "stories": 3,
+      "bay_width_m": 4.5,
+      "story_height_m": 3,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_bases",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 12,
+          "position_m": 9,
+          "direction": "sideways"
+        }
+      ]
+    },
+    "note": "SI units; 1 bay, 3 stories; fixed bases (hatched ground); sideways loads at floor 3; title \"Ex. 4.7\"; note \"find M at joints\""
+  },
+  {
+    "id": "rs-0026",
+    "image": "rs-0026.jpg",
+    "kind": "simple_beam",
+    "truth": {
+      "kind": "simple_beam",
+      "length_m": 8,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_fixed",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 50,
+          "position_m": 3,
+          "direction": "down"
+        },
+        {
+          "value_kN": 30,
+          "position_m": 4.5,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "SI units; fixed at both ends; dimension split at the point loads"
+  },
+  {
+    "id": "rs-0027",
+    "image": "rs-0027.jpg",
+    "kind": "continuous_beam",
+    "truth": {
+      "kind": "continuous_beam",
+      "length_m": 0,
+      "spans": 2,
+      "span_m": 8,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "other",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 10,
+      "point_loads": []
+    },
+    "note": "SI units; 2 equal spans, pin at support 1; spans given as \"n @ s\""
+  },
+  {
+    "id": "rs-0028",
+    "image": "rs-0028.jpg",
+    "kind": "cantilever",
+    "truth": {
+      "kind": "cantilever",
+      "length_m": 3.5,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_free",
+      "material": "timber",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 12,
+          "position_m": 3.5,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "SI units; fixed at the left end; load at the tip; title \"HW 3 – Prob. 2\"; note \"timber beam\"; pencil \"cantilever\"; material written: timber"
+  },
+  {
+    "id": "rs-0029",
+    "image": "rs-0029.jpg",
+    "kind": "simple_beam",
+    "truth": {
+      "kind": "simple_beam",
+      "length_m": 3,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "pin_roller",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 12.5,
+      "point_loads": []
+    },
+    "note": "SI units; roller left, pin right; title \"Problem 3.4\"; pencil \"simply supported\""
+  },
+  {
+    "id": "rs-0030",
+    "image": "rs-0030.jpg",
+    "kind": "frame",
+    "truth": {
+      "kind": "frame",
+      "length_m": 0,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 2,
+      "stories": 1,
+      "bay_width_m": 6.5,
+      "story_height_m": 4,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "pinned_bases",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 15,
+      "point_loads": [
+        {
+          "value_kN": 20,
+          "position_m": 4,
+          "direction": "sideways"
+        }
+      ]
+    },
+    "note": "SI units; 2 bays, 1 story; pinned bases; sideways loads at floor 1; title \"Ex. 4.7\""
+  },
+  {
+    "id": "rs-0031",
+    "image": "rs-0031.jpg",
+    "kind": "simple_beam",
+    "truth": {
+      "kind": "simple_beam",
+      "length_m": 8,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "pin_roller",
+      "material": "steel",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 20,
+          "position_m": 4,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "SI units; pin left, roller right; dimension split at the point loads; note \"W-section\"; material written: steel"
+  },
+  {
+    "id": "rs-0032",
+    "image": "rs-0032.jpg",
+    "kind": "truss",
+    "truth": {
+      "kind": "truss",
+      "length_m": 12,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "pratt",
+      "panels": 6,
+      "depth_m": 3,
+      "supports": "pin_roller",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 35,
+          "position_m": 6,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "SI units; joints drawn as circles; pratt pattern, 6 panels; pin left, roller right"
+  },
+  {
+    "id": "rs-0033",
+    "image": "rs-0033.jpg",
+    "kind": "frame",
+    "truth": {
+      "kind": "frame",
+      "length_m": 0,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 2,
+      "stories": 2,
+      "bay_width_m": 5,
+      "story_height_m": 4,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_bases",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 10,
+          "position_m": 4,
+          "direction": "sideways"
+        },
+        {
+          "value_kN": 25,
+          "position_m": 8,
+          "direction": "sideways"
+        }
+      ]
+    },
+    "note": "SI units; 2 bays, 2 stories; fixed bases (hatched ground); sideways loads at floors 1, 2; title \"HW 3 – Prob. 2\""
+  },
+  {
+    "id": "rs-0034",
+    "image": "rs-0034.jpg",
+    "kind": "simple_beam",
+    "truth": {
+      "kind": "simple_beam",
+      "length_m": 11,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "pin_roller",
+      "material": "concrete",
+      "uniform_load_kN_per_m": 12.5,
+      "point_loads": []
+    },
+    "note": "SI units; pin left, roller right; title \"Problem 3.4\"; note \"concrete beam / find M max\"; pencil \"simply supported\"; material written: concrete"
+  },
+  {
+    "id": "rs-0035",
+    "image": "rs-0035.jpg",
+    "kind": "continuous_beam",
+    "truth": {
+      "kind": "continuous_beam",
+      "length_m": 0,
+      "spans": 3,
+      "span_m": 5.486,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "other",
+      "material": "concrete",
+      "uniform_load_kN_per_m": 51.079,
+      "point_loads": [
+        {
+          "value_kN": 26.689,
+          "position_m": 8.23,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "US units (ft, kips), converted; 3 equal spans, pin at support 1; point load at the middle of span 2; note \"concrete / E = 4000 ksi\"; material written: concrete"
+  },
+  {
+    "id": "rs-0036",
+    "image": "rs-0036.jpg",
+    "kind": "cantilever",
+    "truth": {
+      "kind": "cantilever",
+      "length_m": 2.5,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_free",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 24,
+      "point_loads": []
+    },
+    "note": "SI units; fixed at the left end; title \"Q3\""
+  },
+  {
+    "id": "rs-0037",
+    "image": "rs-0037.jpg",
+    "kind": "truss",
+    "truth": {
+      "kind": "truss",
+      "length_m": 10,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "pratt",
+      "panels": 4,
+      "depth_m": 2,
+      "supports": "pin_roller",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": []
+    },
+    "note": "SI units; pratt pattern, 4 panels; pin left, roller right; title \"Example 3\"; note \"method of joints\""
+  },
+  {
+    "id": "rs-0038",
+    "image": "rs-0038.jpg",
+    "kind": "frame",
+    "truth": {
+      "kind": "frame",
+      "length_m": 0,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 1,
+      "stories": 2,
+      "bay_width_m": 5,
+      "story_height_m": 4,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "fixed_bases",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 8,
+      "point_loads": [
+        {
+          "value_kN": 25,
+          "position_m": 4,
+          "direction": "sideways"
+        },
+        {
+          "value_kN": 40,
+          "position_m": 8,
+          "direction": "sideways"
+        }
+      ]
+    },
+    "note": "SI units; 1 bay, 2 stories; fixed bases (hatched ground); sideways loads at floors 1, 2"
+  },
+  {
+    "id": "rs-0039",
+    "image": "rs-0039.jpg",
+    "kind": "simple_beam",
+    "truth": {
+      "kind": "simple_beam",
+      "length_m": 4.267,
+      "spans": 0,
+      "span_m": 0,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "pin_roller",
+      "material": "unspecified",
+      "uniform_load_kN_per_m": 0,
+      "point_loads": [
+        {
+          "value_kN": 53.379,
+          "position_m": 1.524,
+          "direction": "down"
+        },
+        {
+          "value_kN": 35.586,
+          "position_m": 2.743,
+          "direction": "down"
+        }
+      ]
+    },
+    "note": "US units (ft, kips), converted; pin left, roller right; dimension split at the point loads; title \"Example 2\""
+  },
+  {
+    "id": "rs-0040",
+    "image": "rs-0040.jpg",
+    "kind": "continuous_beam",
+    "truth": {
+      "kind": "continuous_beam",
+      "length_m": 0,
+      "spans": 2,
+      "span_m": 4.5,
+      "bays": 0,
+      "stories": 0,
+      "bay_width_m": 0,
+      "story_height_m": 0,
+      "truss_type": "none",
+      "panels": 0,
+      "depth_m": 0,
+      "supports": "other",
+      "material": "steel",
+      "uniform_load_kN_per_m": 50,
+      "point_loads": []
+    },
+    "note": "SI units; 2 equal spans, pin at support 1; spans given as \"n @ s\"; note \"steel, W-section / E = 200 GPa / EI = const.\"; pencil \"continuous\"; material written: steel"
+  }
+]
