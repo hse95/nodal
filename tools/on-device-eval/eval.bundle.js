@@ -520,10 +520,9 @@ sideways_loads: one entry for each horizontal arrow with a force, from the top d
       diagonals: { type: "string", enum: ["zigzag", "down to the middle", "up to the middle"] },
       written_name: { type: "string", enum: ["Pratt", "Howe", "Warren", "none"] },
       panels: { type: "integer" },
-      bottom_joints: { type: "integer" },
       point_loads: nums
     },
-    required: ["total", "lengths", "depth", "verticals", "diagonals", "written_name", "panels", "bottom_joints", "point_loads"]
+    required: ["total", "lengths", "depth", "verticals", "diagonals", "written_name", "panels", "point_loads"]
   };
   var TRUSS_PROMPT = `Read this hand sketch of a truss. Write each number as it is written, without units.
 total: the overall span if it is written as one number (like "L = ..." or a single dimension under the whole truss). Otherwise 0.
@@ -533,7 +532,6 @@ verticals: true if there are vertical bars inside the truss.
 diagonals: "zigzag" if the diagonal bars go up and down in turn, making V shapes. "down to the middle" if the diagonals slope down toward the middle of the truss. "up to the middle" if they slope up toward the middle.
 written_name: the name of the truss if it is written (Pratt, Howe or Warren). Otherwise none.
 panels: the number of pieces the bottom chord is divided into by its joints.
-bottom_joints: the number of joints along the bottom chord, where bars meet it, counting both ends.
 point_loads: the values of the arrows with a force, from left to right.`;
   var FT = 0.3048;
   var KIP = 4.44822;
@@ -593,8 +591,8 @@ point_loads: the values of the arrows with a force, from left to right.`;
     if (look.structure === "frame") {
       const n2 = numbers;
       const bays = list(n2.bay_widths), heights = list(n2.story_heights), width = bays.length ? sum(bays) / bays.length : 0, totalW = pos(n2.total_width);
-      const cols = Math.round(pos(n2.columns));
-      const nb = totalW > 0 && width > 0 && Math.round(totalW / width) >= 1 ? Math.round(totalW / width) : cols >= 2 ? cols - 1 : bays.length;
+      const cols = Math.round(pos(n2.columns)), own = totalW > 0 && width > 0 && !close(totalW, sum(bays));
+      const nb = own && Math.round(totalW / width) >= 1 ? Math.round(totalW / width) : cols >= 2 ? cols - 1 : bays.length;
       const stories = Math.max(1, Math.round(pos(n2.floors)) || heights.length), h = len(heights.length ? sum(heights) / heights.length : 0);
       const raw = Array.isArray(n2.sideways_loads) ? n2.sideways_loads : [];
       const counting = raw.length >= 2 && raw.every((p) => typeof p === "object" && p && p.value === p.level);
@@ -603,7 +601,7 @@ point_loads: the values of the arrows with a force, from left to right.`;
       return completeForm({
         kind: "frame",
         bays: Math.max(1, nb),
-        bay_width_m: len(totalW > 0 ? totalW / Math.max(1, nb) : width),
+        bay_width_m: len(own ? totalW / Math.max(1, nb) : width),
         stories,
         story_height_m: h,
         // The model answers "pinned" for most bases; a hatched line it reads as a wall at either end means fixed.
@@ -904,9 +902,14 @@ ${state.done} of ${state.total}
         const instructions = o.alt && W.__instructions ? W.__instructions : FORM_INSTRUCTIONS;
         const base = await LanguageModel.create({ initialPrompts: [{ role: "system", content: instructions }], expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }], expectedOutputs: [{ type: "text", languages: ["en"] }] });
         const reader = o.twoStep ? await LanguageModel.create({ expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }], expectedOutputs: [{ type: "text", languages: ["en"] }] }) : null;
-        const plain = o.read ? await LanguageModel.create({ expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }], expectedOutputs: [{ type: "text", languages: ["en"] }] }) : null;
+        const make = () => LanguageModel.create({ expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }], expectedOutputs: [{ type: "text", languages: ["en"] }], ...o.sampling ?? {} });
+        let plain = o.read ? await make() : null;
         const images = /* @__PURE__ */ new Map();
         for (let rep = 1; rep <= reps; rep++) for (const c of cases) {
+          if (o.read && rep > 1 && c === cases[0]) {
+            plain?.destroy?.();
+            plain = await make();
+          }
           state.status = `${c.id} (run ${rep})`;
           show2();
           const t0 = performance.now();
