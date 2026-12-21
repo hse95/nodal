@@ -6,10 +6,13 @@
  */
 import { createMemo, createSignal, For, JSX, Show } from 'solid-js';
 
-type Katex = { renderToString(tex: string, opt: Record<string, unknown>): string };
+export type Katex = { renderToString(tex: string, opt: Record<string, unknown>): string; render(tex: string, el: HTMLElement, opt: Record<string, unknown>): void };
+/** KaTeX once it has loaded, otherwise null. */
 const [katex, setKatex] = createSignal<Katex | null>(null);
+export { katex };
 let loading = false;
-function load(): void {
+/** Starts loading KaTeX and its stylesheet, once. */
+export function loadKatex(): void {
   if (loading) return;
   loading = true;
   Promise.all([import('katex'), import('katex/dist/katex.min.css')]).then(([m]) => setKatex(() => (m.default ?? m) as unknown as Katex)).catch(() => { /* stays as plain text */ });
@@ -24,7 +27,7 @@ export function texToPlain(tex: string): string {
 
 /** `big` keeps fractions at full size inside a line of text or a table cell. */
 export function Tex(props: { tex: string; block?: boolean; big?: boolean }): JSX.Element {
-  load();
+  loadKatex();
   const html = createMemo(() => { const k = katex(); if (!k) return null; try { return k.renderToString((props.big ? '\\displaystyle ' : '') + props.tex, { throwOnError: false, displayMode: !!props.block, strict: false }); } catch { return null; } });
   return <Show when={html()} fallback={<span class="tex-plain">{texToPlain(props.tex)}</span>}><span class="tex" classList={{ block: !!props.block }} innerHTML={html()!} /></Show>;
 }
