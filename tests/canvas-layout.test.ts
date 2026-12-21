@@ -30,6 +30,17 @@ function overlaps(p: ProjectFile, mode: CompLabels): string[] {
   }
   return out;
 }
+/** Group frames (the same margins as on the canvas) that cross each other without one holding the other's components. */
+function groupOverlaps(p: ProjectFile, mode: CompLabels): string[] {
+  const b = new Map(boxes(p, mode).map((q, i) => [p.graph.nodes[i].id, q])), out: string[] = [];
+  const f = p.graph.groups.map(g => { const q = g.nodes.map(id => b.get(id)!).filter(Boolean); return { name: g.label, ids: new Set(g.nodes), x0: Math.min(...q.map(r => r.x)) - 14, y0: Math.min(...q.map(r => r.y)) - 30, x1: Math.max(...q.map(r => r.x + r.w)) + 14, y1: Math.max(...q.map(r => r.y + r.h)) + 14 }; });
+  for (let i = 0; i < f.length; i++) {
+    for (let j = i + 1; j < f.length; j++) if (f[i].x0 < f[j].x1 && f[j].x0 < f[i].x1 && f[i].y0 < f[j].y1 && f[j].y0 < f[i].y1) out.push(`${f[i].name} / ${f[j].name}`);
+    // A component standing inside a frame it does not belong to reads as part of that group.
+    for (const n of p.graph.nodes) { const q = b.get(n.id)!; if (!f[i].ids.has(n.id) && q.x < f[i].x1 && f[i].x0 < q.x + q.w && q.y < f[i].y1 && f[i].y0 < q.y + q.h) out.push(`${q.name} in ${f[i].name}`); }
+  }
+  return out;
+}
 function insideTrouble(p: ProjectFile, mode: CompLabels): string[] {
   const out: string[] = [];
   for (const n of p.graph.nodes) {
@@ -53,6 +64,12 @@ const graphs: [string, () => ProjectFile][] = [
   ...TEMPLATES.map(t => ['template ' + t.id, () => t.build().project] as [string, () => ProjectFile]),
   ...BENCHMARKS.map(b => ['benchmark ' + b.id + ' as components', () => benchmarkAsComponents(b)] as [string, () => ProjectFile]),
 ];
+
+describe('group frames', () => {
+  it('no two groups cross and no other component stands inside a group, in any example, template or benchmark', () => {
+    expect(COMP_LABELS.flatMap(([mode]) => graphs.flatMap(([name, build]) => groupOverlaps(build(), mode).map(o => `${name} [${mode}]: ${o}`)))).toEqual([]);
+  });
+});
 
 describe('canvas layout in every display mode', () => {
   for (const [mode, label] of COMP_LABELS) {

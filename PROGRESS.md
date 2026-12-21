@@ -1,6 +1,10 @@
 # Progress
 
-Last updated 2026-12-21 (version 0.12.0). Written so that a new session can pick up from here.
+Last updated 2026-12-21 (version 0.13.0). Written so that a new session can pick up from here.
+
+## Version 0.13.0
+
+Interface sweep; no solver change (decisions 139–143). New files: `src/ui/UiIcon.tsx` (interface icons), `src/ui/Tip.tsx` (one tooltip layer for `data-tip="Name|text"`), `src/ui/glb.ts` (glTF export, moved out of the removed `render.ts`). `src/ui/Ribbon.tsx` `settle()` picks how many names fit. `src/ui/untangle.ts` `tidy()` also separates groups. `src/ui/scene.ts` `loads()` moves arrows that would lie inside a member. The 3D bars use CSS container queries on `.v-bars`. Tests: `e2e/interface.spec.ts`. `scripts/record-ai-media.mjs` records both README assistant animations from saved answers.
 
 ## Version 0.12.0
 

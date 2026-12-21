@@ -11,10 +11,11 @@ import { emptyProject } from '../core/graph';
 import type { ProjectFile } from '../core/types';
 import { Canvas, layouts, CATEGORY_COLORS } from './Canvas';
 import { SidePanel } from './SidePanel';
-import { RenderDialog } from './RenderDialog';
 import { TeachDialog, ShareDialog, GrasshopperDialog } from './Dialogs';
 import { sharedCode, decodeProject } from './share';
 import { Ribbon } from './Ribbon';
+import { UiIcon } from './UiIcon';
+import { TipLayer } from './Tip';
 import { benchmarkAsComponents } from '../verify/explode';
 
 import { Tex, texToPlain } from './Tex';
@@ -28,7 +29,7 @@ import { cancelSolver } from './workers';
 import { TYPE_COLORS } from '../core/types';
 import { formatValue } from '../core/graph';
 
-const VERSION = '0.12.0';
+const VERSION = '0.13.0';
 const CREDIT = 'Built by Sam Smith at K-State (email me for feedback: samsmith@ksu.edu)';
 
 /** Geometry currently shown in the 3D view, for the export commands. */
@@ -127,11 +128,11 @@ export function openBenchmark(id: string, asComponents: boolean): void {
 
 const TOUR: { title: string; text: string; keys: string[] }[] = [
   { title: 'Welcome to Nodal', text: 'Nodal is a canvas of components joined by wires. Data flows from left to right, and the 3D view updates as you go. This short tour builds a small truss in five steps. You can skip it at any time.', keys: [] },
-  { title: '1. Geometry from sliders', text: 'Two sliders set the span and the height. Three points are built from them, and three lines join the points. To add components yourself, pick them from the ribbon at the top, or double-click the canvas and type a name.', keys: ['span', 'height', 'half', 'A', 'B', 'C', 'l1', 'l2', 'l3'] },
-  { title: '2. Structural elements', text: 'A Tube Section and a Truss component turn the three lines into bars. Element components always need a curve and a cross-section; the material defaults to steel.', keys: ['sec', 'truss'] },
-  { title: '3. Supports and a load', text: 'Supports and loads are placed by position: each one attaches to the node at its point. Here a pin, a roller, and a 10 kN load at the apex. Because the truss is flat, the apex is also held against moving out of its plane.', keys: ['sA', 'sB', 'sC', 'load', 'neg', 'F', 'pl'] },
-  { title: '4. Assemble and analyze', text: 'Assemble Model joins everything at shared nodes and checks the model. Linear Static solves it in a background worker and reports an equilibrium check.', keys: ['model', 'static'] },
-  { title: '5. Results', text: 'Result View draws the deformed shape and the axial forces; the panel lists them: −7.07 kN in the rafters and +5.00 kN in the tie. Now drag the Height slider and watch the forces change. Click any bar in the 3D view to read its results.', keys: ['view', 'axial', 'panel'] },
+  { title: 'Geometry from sliders', text: 'Two sliders set the span and the height. Three points are built from them, and three lines join the points. To add components yourself, pick them from the ribbon at the top, or double-click the canvas and type a name.', keys: ['span', 'height', 'half', 'A', 'B', 'C', 'l1', 'l2', 'l3'] },
+  { title: 'Structural elements', text: 'A Tube Section and a Truss component turn the three lines into bars. Element components always need a curve and a cross-section; the material defaults to steel.', keys: ['sec', 'truss'] },
+  { title: 'Supports and a load', text: 'Supports and loads are placed by position: each one attaches to the node at its point. Here a pin, a roller, and a 10 kN load at the apex. Because the truss is flat, the apex is also held against moving out of its plane.', keys: ['sA', 'sB', 'sC', 'load', 'neg', 'F', 'pl'] },
+  { title: 'Assemble and analyze', text: 'Assemble Model joins everything at shared nodes and checks the model. Linear Static solves it in a background worker and reports an equilibrium check.', keys: ['model', 'static'] },
+  { title: 'Results', text: 'Result View draws the deformed shape and the axial forces; the panel lists them: −7.07 kN in the rafters and +5.00 kN in the tie. Now drag the Height slider and watch the forces change. Click any bar in the 3D view to read its results.', keys: ['view', 'axial', 'panel'] },
 ];
 function showTourStep(step: number): void {
   const ex = EXAMPLES.find(e => e.id === 'quick-truss')!.build().project;
@@ -167,6 +168,8 @@ export function App(): JSX.Element {
     const query = new URLSearchParams(location.search), example = query.get('example'), blank = query.has('new');
     const saved = example || blank || sharedCode() ? null : await loadAutosave();
     const shared = sharedCode(), embedded = query.has('embed');
+    // A small screen starts with room for the model: no side panel or ribbon, and the 3D view above the canvas.
+    if (!embedded && window.innerWidth < 820) setUi({ side: 'hidden', ribbon: false, layout: 'stack', swap: true, split: 0.55 });
     if (embedded) { document.documentElement.classList.add('embed'); const lay = query.get('layout'); setUi({ ribbon: false, side: 'hidden', layout: lay === 'split' || lay === 'canvas' ? lay : 'view' }); }
     if (shared) {
       // A model carried in the link. It is data from someone else: it goes through the same checks as an opened file.
@@ -196,7 +199,9 @@ export function App(): JSX.Element {
   const Menu = (p: { name: string; label: string; children: JSX.Element }) => <div class="menu-root">
     <button class="menu-btn" classList={{ on: menu() === p.name }} aria-haspopup="true" aria-expanded={menu() === p.name} onClick={() => setMenu(menu() === p.name ? null : p.name)} onPointerEnter={() => { if (menu()) setMenu(p.name); }}>{p.label}</button>
     <Show when={menu() === p.name}><div class="menu-drop" role="menu" onClick={() => setMenu(null)}>{p.children}</div></Show></div>;
-  const Item = (p: { label: string; key?: string; onClick: () => void; disabled?: boolean; title?: string }) => <button role="menuitem" disabled={p.disabled} title={p.title} onClick={p.onClick}>{p.label}<kbd>{p.key ?? ''}</kbd></button>;
+  const Item = (p: { label: string; key?: string; onClick: () => void; disabled?: boolean; title?: string }) => <button role="menuitem" disabled={p.disabled} title={p.title} onClick={p.onClick}>{p.label}<Show when={p.key}><kbd>{p.key}</kbd></Show></button>;
+  /** One of several choices: the current one has a check mark. */
+  const Choice = (p: { label: string; on: boolean; onClick: () => void }) => <button role="menuitemradio" class="choice" aria-checked={p.on} onClick={p.onClick}><Show when={p.on} fallback={<i />}><UiIcon name="check" size={14} /></Show>{p.label}</button>;
   const stats = createMemo(() => { runTick(); let err = 0, warn = 0; for (const n of project.graph.nodes) { const s = engine.status(n.id).state; if (s === 'error') err++; else if (s === 'warning') warn++; } return { err, warn }; });
   const first = () => (ui.swap ? 'view' : 'canvas');
   const paneStyle = (which: 'canvas' | 'view') => { if (ui.layout === 'canvas') return { display: which === 'canvas' ? '' : 'none', flex: '1' }; if (ui.layout === 'view') return { display: which === 'view' ? '' : 'none', flex: '1' }; const isFirst = first() === which; return { flex: `${isFirst ? ui.split : 1 - ui.split} 1 0`, order: isFirst ? 0 : 2 }; };
@@ -218,22 +223,22 @@ export function App(): JSX.Element {
           <Menu name="edit" label="Edit"><Item label="Undo" key="Ctrl Z" onClick={undo} /><Item label="Redo" key="Ctrl Y" onClick={redo} /><hr /><Item label="Add component…" key="Ctrl K" onClick={() => window.dispatchEvent(new CustomEvent('nodal:palette'))} /><Item label="Spread out overlapping components" onClick={spreadOut} /><Item label="Recompute everything" onClick={() => { engine.invalidate(); mutate(() => undefined, { undo: false }); }} /><Item label="Cancel running analysis" onClick={() => { cancelSolver(); engine.cancel(); }} /></Menu>
           <Menu name="solver" label="Solver">
             <div class="menu-title">Factorization kernel</div>
-            <For each={['wasm', 'ts', 'reference'] as Kernel[]}>{k => <Item label={(ui.kernel === k ? '● ' : '○ ') + KERNEL_NAMES[k] + (k === 'wasm' ? ' (default)' : '')} onClick={() => setKernel(k)} />}</For>
+            <For each={['wasm', 'ts', 'reference'] as Kernel[]}>{k => <Choice on={ui.kernel === k} label={KERNEL_NAMES[k] + (k === 'wasm' ? ' (default)' : '')} onClick={() => setKernel(k)} />}</For>
             <div class="menu-note">All three give the same results to rounding error. WebAssembly is the fastest; the others are kept for comparison and as a fallback.</div>
           </Menu>
           <Menu name="units" label={`Units: ${project.units}`}>
-            <Item label={(project.units === 'SI' ? '● ' : '○ ') + 'SI: kN, m, MPa (sections in mm)'} onClick={() => mutate(p => { p.units = 'SI'; })} />
-            <Item label={(project.units === 'US' ? '● ' : '○ ') + 'US: kip, ft, ksi (sections in inches)'} onClick={() => mutate(p => { p.units = 'US'; })} />
+            <Choice on={project.units === 'SI'} label={'SI: kN, m, MPa (sections in mm)'} onClick={() => mutate(p => { p.units = 'SI'; })} />
+            <Choice on={project.units === 'US'} label={'US: kip, ft, ksi (sections in inches)'} onClick={() => mutate(p => { p.units = 'US'; })} />
             <div class="menu-note">Switching units changes how the numbers on the canvas are read; it does not convert them.</div>
           </Menu>
           <Menu name="view" label="View">
-            <Item label="Canvas and 3D view side by side" onClick={() => setUi('layout', 'split')} /><Item label="Stacked" onClick={() => setUi('layout', 'stack')} /><Item label="Canvas only" onClick={() => setUi('layout', 'canvas')} /><Item label="3D view only" onClick={() => setUi('layout', 'view')} /><Item label="Swap sides" onClick={() => setUi('swap', !ui.swap)} /><hr />
+            <div class="menu-title">Layout</div><Choice on={ui.layout === 'split'} label="Side by side" onClick={() => setUi('layout', 'split')} /><Choice on={ui.layout === 'stack'} label="Stacked" onClick={() => setUi('layout', 'stack')} /><Choice on={ui.layout === 'canvas'} label="Canvas only" onClick={() => setUi('layout', 'canvas')} /><Choice on={ui.layout === 'view'} label="3D view only" onClick={() => setUi('layout', 'view')} /><hr /><Item label="Swap sides" onClick={() => setUi('swap', !ui.swap)} /><hr />
             <Item label={(ui.ribbon ? 'Hide' : 'Show') + ' ribbon'} onClick={() => { const open = !ui.ribbon; setUi('ribbon', open); try { localStorage.setItem('nodal.ribbon', open ? '1' : '0'); } catch { /* storage unavailable */ } }} /><Item label={(ui.side === 'hidden' ? 'Show' : 'Hide') + ' side panel'} onClick={() => setSide(ui.side === 'hidden' ? 'inspector' : 'hidden')} /><Item label="AI Assistant" title={AI_TOOLTIP} onClick={() => setSide('assistant')} /><hr />
             <Item label={ui.theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={() => setTheme(ui.theme === 'dark' ? 'light' : 'dark')} /><hr />
             <div class="menu-title">Components on the canvas</div>
-            <For each={COMP_LABELS}>{([val, name]) => <Item label={(ui.compLabels === val ? '● ' : '○ ') + name} onClick={() => setCompLabels(val)} />}</For><hr />
+            <For each={COMP_LABELS}>{([val, name]) => <Choice on={ui.compLabels === val} label={name} onClick={() => setCompLabels(val)} />}</For><hr />
             <div class="menu-title">Text size</div>
-            <For each={TEXT_SCALES}>{([val, name]) => <Item label={(ui.textScale === val ? '● ' : '○ ') + name} onClick={() => setTextScale(val)} />}</For>
+            <For each={TEXT_SCALES}>{([val, name]) => <Choice on={ui.textScale === val} label={name} onClick={() => setTextScale(val)} />}</For>
           </Menu>
           <Menu name="help" label="Help"><Item label="Take the tour" onClick={startTour} /><Item label="Coming from Grasshopper…" onClick={() => setUi('dialog', 'grasshopper')} /><Item label="Stiffness method, step by step…" onClick={() => setUi('dialog', 'teach')} /><Item label="Examples…" onClick={() => setUi('dialog', 'examples')} /><Item label="Verification…" onClick={() => setUi('dialog', 'verification')} /><Item label="Keyboard shortcuts" onClick={() => setUi('dialog', 'shortcuts')} /><Item label="User guide" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/user-guide.md', '_blank', 'noopener')} /><Item label="Theory manual" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/theory-manual.md', '_blank', 'noopener')} /><Item label="About Nodal" onClick={() => setUi('dialog', 'about')} /></Menu>
         </nav>
@@ -245,16 +250,18 @@ export function App(): JSX.Element {
             <span class="busy">Solving {registry.get(project.graph.nodes.find(n => n.id === solvingNode())?.type ?? '')?.name ?? ''}…</span><button class="link" onClick={() => { cancelSolver(); engine.cancel(); }}>Cancel</button></Show>
         </div>
         <div class="layout-btns" role="group" aria-label="Text size">
-          <button title="Smaller text" aria-label="Smaller text" disabled={ui.textScale === TEXT_SCALES[0][0]} onClick={() => stepTextScale(-1)}><span style={{ 'font-size': '0.85em' }}>A</span>−</button>
-          <button title="Larger text" aria-label="Larger text" disabled={ui.textScale === TEXT_SCALES[TEXT_SCALES.length - 1][0]} onClick={() => stepTextScale(1)}><span style={{ 'font-size': '1.15em' }}>A</span>+</button>
+          <button data-tip="Smaller text" aria-label="Smaller text" disabled={ui.textScale === TEXT_SCALES[0][0]} onClick={() => stepTextScale(-1)}><UiIcon name="smaller" /></button>
+          <button data-tip="Larger text" aria-label="Larger text" disabled={ui.textScale === TEXT_SCALES[TEXT_SCALES.length - 1][0]} onClick={() => stepTextScale(1)}><UiIcon name="larger" /></button>
         </div>
         <div class="layout-btns" role="group" aria-label="Layout">
-          <button title="Side by side" aria-label="Side by side" classList={{ on: ui.layout === 'split' }} onClick={() => setUi('layout', 'split')}>▯▯</button>
-          <button title="Stacked" aria-label="Stacked" classList={{ on: ui.layout === 'stack' }} onClick={() => setUi('layout', 'stack')}>▭</button>
-          <button title="Swap canvas and 3D view" aria-label="Swap canvas and 3D view" onClick={() => setUi('swap', !ui.swap)}>⇄</button>
-          <button title="Maximize canvas" aria-label="Maximize canvas" classList={{ on: ui.layout === 'canvas' }} onClick={() => setUi('layout', ui.layout === 'canvas' ? 'split' : 'canvas')}>◧</button>
-          <button title="Maximize 3D view" aria-label="Maximize 3D view" classList={{ on: ui.layout === 'view' }} onClick={() => setUi('layout', ui.layout === 'view' ? 'split' : 'view')}>◨</button>
-          <button title={ui.theme === 'dark' ? 'Light theme' : 'Dark theme'} aria-label="Toggle theme" onClick={() => setTheme(ui.theme === 'dark' ? 'light' : 'dark')}>{ui.theme === 'dark' ? '☀' : '☾'}</button>
+          <button data-tip="Side by side|Canvas and 3D view next to each other." aria-label="Side by side" aria-pressed={ui.layout === 'split'} classList={{ on: ui.layout === 'split' }} onClick={() => setUi('layout', 'split')}><UiIcon name="split" /></button>
+          <button data-tip="Stacked|Canvas and 3D view one above the other." aria-label="Stacked" aria-pressed={ui.layout === 'stack'} classList={{ on: ui.layout === 'stack' }} onClick={() => setUi('layout', 'stack')}><UiIcon name="stack" /></button>
+          <button data-tip="Canvas only" aria-label="Maximize canvas" aria-pressed={ui.layout === 'canvas'} classList={{ on: ui.layout === 'canvas' }} onClick={() => setUi('layout', ui.layout === 'canvas' ? 'split' : 'canvas')}><UiIcon name="canvas" /></button>
+          <button data-tip="3D view only" aria-label="Maximize 3D view" aria-pressed={ui.layout === 'view'} classList={{ on: ui.layout === 'view' }} onClick={() => setUi('layout', ui.layout === 'view' ? 'split' : 'view')}><UiIcon name="view" /></button>
+          <button data-tip="Swap canvas and 3D view" aria-label="Swap canvas and 3D view" onClick={() => setUi('swap', !ui.swap)}><UiIcon name="swap" /></button>
+        </div>
+        <div class="layout-btns theme-btn">
+          <button data-tip={ui.theme === 'dark' ? 'Light theme' : 'Dark theme'} aria-label="Toggle theme" onClick={() => setTheme(ui.theme === 'dark' ? 'light' : 'dark')}><UiIcon name={ui.theme === 'dark' ? 'sun' : 'moon'} /></button>
         </div>
       </header>
       <Ribbon onExample={openExample} onAllExamples={() => setUi('dialog', 'examples')} onVerify={() => setUi('dialog', 'verification')} onBenchmark={openBenchmark} />
@@ -266,8 +273,8 @@ export function App(): JSX.Element {
         </main>
         <SidePanel />
       </div>
+      <TipLayer />
       <Show when={ui.toast}><div class="toast" role="alert">{ui.toast}<Show when={toastAction()}>{a => <button class="toast-act" onClick={() => a().run()}>{a().label}</button>}</Show></div></Show>
-      <Show when={ui.dialog === 'render'}><RenderDialog /></Show>
       <Show when={ui.dialog === 'teach'}><TeachDialog /></Show>
       <Show when={ui.dialog === 'share'}><ShareDialog /></Show>
       <Show when={ui.dialog === 'grasshopper'}><GrasshopperDialog /></Show>
@@ -281,9 +288,9 @@ export function App(): JSX.Element {
         <p>Source code, user guide, theory manual and verification report: <a href="https://github.com/hse95/nodal" target="_blank" rel="noopener">github.com/hse95/nodal</a></p>
         <p class="muted">Uses Solid, Three.js, KaTeX, Manifold and rhino3dm. See THIRD_PARTY_LICENSES.md in the repository.</p></div></Dialog></Show>
       <Show when={ui.dialog === 'shortcuts'}><Dialog title="Keyboard shortcuts"><table class="kv shortcuts"><tbody>
-        <For each={[['Double-click canvas', 'Add a component by name'], ['Ctrl/Cmd + K', 'Command palette'], ['Drag from a port', 'Connect (Shift adds a second wire)'], ['Drop a wire on empty canvas', 'Choose a component to connect it to'], ['Drop a wire on a component', 'Connect to its first fitting port'], ['Right-click a wire', 'Delete it, or show its data in a panel'], ['Double-click a title', 'Rename a component'], ['Drag from the left list', 'Place a component or a template'], ['Mouse wheel', 'Zoom the canvas'], ['Right- or middle-drag, or Space + drag', 'Pan the canvas'], ['Drag on empty canvas', 'Box select'], ['Delete', 'Delete selection or selected wire'], ['Ctrl/Cmd + Z / Y', 'Undo / redo'], ['Ctrl/Cmd + C / X / V', 'Copy / cut / paste (also between projects)'], ['Ctrl/Cmd + D', 'Duplicate'], ['Ctrl/Cmd + A', 'Select all'], ['Ctrl/Cmd + G', 'Group selection'], ['Arrow keys', 'Nudge selection (Shift: larger steps)'], ['Alt while dragging', 'Move without snapping'], ['F', 'Zoom canvas to fit'], ['P', 'Toggle preview of the selection'], ['Ctrl/Cmd + S / O', 'Save / open project'], ['Right-click', 'Context menu'], ['Esc', 'Close menus and dialogs']]}>{([k, d]) => <tr><th><kbd>{k}</kbd></th><td>{d}</td></tr>}</For></tbody></table></Dialog></Show>
+        <For each={[['Double-click canvas', 'Add a component by name'], ['Ctrl/Cmd + K', 'Command palette'], ['Drag from a port', 'Connect (Shift adds a second wire)'], ['Drop a wire on empty canvas', 'Choose a component to connect it to'], ['Drop a wire on a component', 'Connect to its first fitting port'], ['Right-click a wire', 'Delete it, or show its data in a panel'], ['Double-click a title', 'Rename a component'], ['Drag from the ribbon', 'Place a component or a template'], ['Mouse wheel', 'Zoom the canvas'], ['Right- or middle-drag, or Space + drag', 'Pan the canvas'], ['Drag on empty canvas', 'Box select'], ['Delete', 'Delete selection or selected wire'], ['Ctrl/Cmd + Z / Y', 'Undo / redo'], ['Ctrl/Cmd + C / X / V', 'Copy / cut / paste (also between projects)'], ['Ctrl/Cmd + D', 'Duplicate'], ['Ctrl/Cmd + A', 'Select all'], ['Ctrl/Cmd + G', 'Group selection'], ['Arrow keys', 'Nudge selection (Shift: larger steps)'], ['Alt while dragging', 'Move without snapping'], ['F', 'Zoom canvas to fit'], ['P', 'Toggle preview of the selection'], ['Ctrl/Cmd + S / O', 'Save / open project'], ['Right-click', 'Context menu'], ['Esc', 'Close menus and dialogs']]}>{([k, d]) => <tr><th><kbd>{k}</kbd></th><td>{d}</td></tr>}</For></tbody></table></Dialog></Show>
       <Show when={ui.tour >= 0}><div class="tour" role="dialog" aria-label="Tour">
-        <div class="tour-step">{ui.tour === 0 ? 'Tour' : `Step ${ui.tour} of ${TOUR.length - 1}`}</div><h3>{TOUR[ui.tour].title}</h3><p>{TOUR[ui.tour].text}</p>
+        <Show when={ui.tour > 0}><div class="tour-step">Step {ui.tour} of {TOUR.length - 1}</div></Show><h3>{TOUR[ui.tour].title}</h3><p>{TOUR[ui.tour].text}</p>
         <div class="row"><button class="link" onClick={() => { endTour(); if (ui.tour < 0 && !project.graph.nodes.length) openExample('quick-truss'); }}>{ui.tour === TOUR.length - 1 ? 'Close' : 'Skip the tour'}</button><div class="spacer" />
           <Show when={ui.tour > 0}><button onClick={() => { setUi('tour', ui.tour - 1); showTourStep(ui.tour); }}>Back</button></Show>
           <Show when={ui.tour < TOUR.length - 1} fallback={<button class="primary" onClick={endTour}>Done</button>}><button class="primary" onClick={() => { setUi('tour', ui.tour + 1); showTourStep(ui.tour); }}>{ui.tour === 0 ? 'Start' : 'Next'}</button></Show></div>

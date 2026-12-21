@@ -19,7 +19,7 @@ Nodal was written from scratch. It contains no code, icons or text from Grasshop
 | Bake | There is no Rhino document. Use File → Export (3DM, OBJ, STL, DXF, glTF) to take geometry elsewhere, and Geometry From File to bring it in. |
 | Units come from the Rhino document | Units are a project setting (SI or US). Ports say which unit they expect; structural quantities are converted for you. |
 | Structural analysis needs an add-on | It is built in: the Structure tab has materials, sections, elements, supports, loads, analyses, results and code checks. |
-| Rendering needs a render plug-in | The Render button path-traces a still picture of the 3D view. Options → Export glTF takes the model to Blender or Unreal Engine. |
+| Rendering needs a render plug-in | Options → Export glTF takes the model to Blender or Unreal Engine for rendering. |
 
 ## Data trees
 

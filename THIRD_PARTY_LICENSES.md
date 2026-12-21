@@ -24,8 +24,6 @@ rhino3dm is the MIT-licensed JavaScript/WebAssembly build of the openNURBS toolk
 
 | Package or data | Use | License |
 |---|---|---|
-| three-gpu-pathtracer 0.0.23 | The Render button (path tracing); loaded on demand | MIT |
-| three-mesh-bvh 0.7.8 | Used by the path tracer | MIT |
 | three.js example modules (RoomEnvironment, EffectComposer, GTAOPass, OutputPass, GLTFExporter) | Lighting, ambient occlusion, glTF export | MIT |
 | AISC shape dimensions and properties (W and rectangular HSS), values of the AISC Shapes Database v15.0 as distributed with the steelpy package | The AISC Shape component and the AISC 360 check | steelpy: Apache-2.0. The values are published by the American Institute of Steel Construction; check them against the current Steel Construction Manual. |
 

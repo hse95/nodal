@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.13.0 (2026-12-21)
+
+A pass over the whole interface. The solver and the results are unchanged.
+
+- **3D view.** The controls sit in two slim bars that cover much less of the model: the camera and the display in one, the load case, the diagram and what is drawn in the other. What is on is tinted instead of solid blue. Every button has an icon and a tooltip, and its name where the view is wide enough.
+- **Render is removed**, with the path tracer it used. *Export glTF* stays for pictures made in other programs.
+- **Ribbon.** Component names are written beside the icons where they fit, in three rows. Tooltips open under the ribbon, so they no longer cover the icons next to them. Nothing runs off a narrow window any more.
+- **Icons.** 42 component icons are redrawn: larger, readable at small size, and closer to what they mean (a load combination is "D+L", a lumped mass stands on a stick, the deformed shape is a swayed frame). The symbols in the top bar, the menus and the canvas are drawn icons instead of text characters.
+- **Canvas.** Component titles are tinted by category, and unconnected inputs are small rings in the color of their data type. In every example, template and benchmark opened as components, groups no longer cross and no other component stands inside a group.
+- **Start screen.** An empty canvas offers four ways to start: a beam, the AI Assistant, templates and examples.
+- **Side panel.** It opened at its smallest width for new visitors; it now opens at the intended one. The project panel is a short table, with the canvas help folded away. The AI Assistant's opening text is shorter, and says what Gemini Nano needs as a list.
+- **Phones.** Nodal starts with the model in view, the side panel and the ribbon closed, and menus that fit the screen.
+- **Fixed:** *Fit* now leaves room for the values above the model, which could slide under the toolbar. Loads on the bottom chord of a truss were drawn inside the verticals and could not be seen; they now hang below the chord. The *Coming from Grasshopper* page was cut off at the right.
+- New tests: `e2e/interface.spec.ts` (window sizes from 1920 px to a phone, names, tooltips, start screen) and a check of the group frames in `tests/canvas-layout.test.ts`.
+
 ## 0.12.0 (2026-12-21)
 
 - **Gemini Nano reads hand sketches better.** Measured on random hand-drawn sketches with known answers (beams, cantilevers, continuous beams, frames and trusses, in SI and US units), Gemini Nano filling the whole form from a sketch was right about 1 time in 10. A sketch is now read with two short questions: what is drawn (beam, frame or truss, the symbol at each end, the units, the material), then the numbers as written. Code does the rest: the kind and supports from the symbols, feet and kips to meters and kN, lengths from the dimension line, and where the point loads sit (at the tick marks, as they are drawn). On 24 new sketches kept aside for the test, two runs each, the model was fully right 16 times out of 48, against 5 with the old way: cantilevers 7 of 10, simple beams 5 of 14, continuous beams 2 of 6, frames 2 of 10, trusses 0 of 8 (it cannot count truss panels). The reply now says what to check after reading a sketch. Details and what was learned: `tools/on-device-eval/RESULTS.md`.

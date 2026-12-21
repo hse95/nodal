@@ -171,3 +171,10 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 - [x] Two short questions and code rules; held-out 16 of 48 against 5 of 48
 - [x] Fixed-pinned beams; follow-up fixes from Sam's screenshot
 - [ ] Truss panels and frame counts from a sketch (the model cannot count them)
+
+## 22 Version 0.13.0: interface sweep (requested)
+
+- [x] Remove Render
+- [x] 3D view bars, ribbon with names, icons, start screen, side panel, phone layout
+- [x] Groups apart in all generated graphs; hidden chord loads made visible
+- [x] Tests from 1920 px down to a phone

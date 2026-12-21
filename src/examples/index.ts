@@ -5,7 +5,7 @@
  * every one of them and checks those results.
  */
 import { makeNode, emptyProject, registry, newId } from '../core/graph';
-import { untangle } from '../ui/untangle';
+import { tidy } from '../ui/untangle';
 import type { NodeData, ProjectFile } from '../core/types';
 import { BENCHMARKS } from '../verify/load';
 
@@ -338,4 +338,4 @@ const LIST: Example[] = [
   ...BENCHMARKS.map(b => ({ id: 'bench-' + b.id.toLowerCase(), title: `${b.id} ${b.title}`, group: `Verification: ${b.group}`, summary: b.checks.length + ' checks against ' + (b.source.split(/[;(]/)[0].trim().slice(0, 70)), description: b.description, benchmark: b.id, build: () => benchmarkExample(b.id) })),
 ];
 /** The examples, each spread out so that no component overlaps another in any display mode. */
-export const EXAMPLES: Example[] = LIST.map(e => ({ ...e, build: () => { const r = e.build(); untangle(r.project); return r; } }));
+export const EXAMPLES: Example[] = LIST.map(e => ({ ...e, build: () => { const r = e.build(); tidy(r.project); return r; } }));

@@ -229,7 +229,7 @@ test('the 3D view fits on request and offers the display styles', async ({ page 
   expect(errors).toEqual([]);
 });
 
-test('view options: shadows can be hidden, the view exports glTF, and Render makes a path-traced picture', async ({ page }) => {
+test('view options: shadows can be hidden, and the view exports glTF', async ({ page }) => {
   test.setTimeout(240_000);
   const errors = watch(page);
   await open(page, 'bench-b02');
@@ -248,20 +248,8 @@ test('view options: shadows can be hidden, the view exports glTF, and Render mak
   expect(buf.subarray(0, 4).toString('latin1')).toBe('glTF'); expect(buf.readUInt32LE(4)).toBe(2);
   const jsonLen = buf.readUInt32LE(12), gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
   expect(gltf.meshes.length).toBeGreaterThan(0); expect(gltf.materials.length).toBeGreaterThan(0);
-  // Render with the ground shadow on (the ground is part of the path-traced scene).
-  await page.locator('.v-menu > button').click(); await page.locator('.v-pop label', { hasText: 'Shadows' }).locator('input').check(); await page.locator('.v-menu > button').click();
-  // Render: the picture appears and refines; it can be stopped and saved.
-  await page.locator('.v-toolbar button.render').click();
-  await expect(page.locator('.render-dialog')).toBeVisible();
-  await page.locator('.render-bar select[aria-label="Picture width"]').selectOption('1200');
-  await expect(page.locator('.render-canvas')).toBeVisible({ timeout: 120_000 });
-  await expect(page.locator('.render-bar .muted')).toContainText(/[1-9]\d* of \d+ samples|Finished/, { timeout: 180_000 });
-  await expect(page.locator('.render-dialog [role="alert"]')).toHaveCount(0);
-  const lit = await page.evaluate(() => { const c = document.querySelector('.render-canvas') as HTMLCanvasElement, t = document.createElement('canvas'); t.width = 64; t.height = 40; const g = t.getContext('2d')!; g.drawImage(c, 0, 0, 64, 40); const d = g.getImageData(0, 0, 64, 40).data; let min = 255, max = 0; for (let i = 0; i < d.length; i += 4) { min = Math.min(min, d[i]); max = Math.max(max, d[i]); } return max - min; });
-  expect(lit).toBeGreaterThan(20);                                 // not a blank picture
-  const stop = page.locator('.render-bar button', { hasText: 'Stop' }); if (await stop.count()) await stop.click();
-  await expect(page.locator('.render-bar .primary')).toBeEnabled();
-  await page.locator('.render-dialog .dialog-head button').click();
+  // There is no Render button any more (removed in 0.13.0).
+  await expect(page.locator('.viewport button', { hasText: /^Render/ })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -269,7 +257,8 @@ test('Grasshopper habits: familiar names and typing shortcuts in the search, and
   const errors = watch(page);
   await page.addInitScript(() => { localStorage.setItem('nodal.tourDone', '1'); });
   await page.goto('/?new=1'); await ready(page);
-  const search = async (text: string) => { await page.locator('.canvas').dblclick({ position: { x: 300, y: 300 } }); await page.locator('.search input').fill(text); };
+  // An empty canvas shows the start screen in its middle: double-click beside its tiles.
+  const search = async (text: string) => { const empty = await page.locator('.empty-state').count(); await page.locator('.canvas').dblclick({ position: empty ? { x: 40, y: 40 } : { x: 300, y: 300 } }); await page.locator('.search input').fill(text); };
   await search('galapagos'); await expect(page.locator('.search .result b').first()).toHaveText('Evolutionary Optimizer'); await page.keyboard.press('Escape');
   await search('IntCrv'); await expect(page.locator('.search .result b').first()).toHaveText('Interpolate'); await page.keyboard.press('Escape');
   await search('catmull'); await expect(page.locator('.search .result b').first()).toHaveText('Subdivide Mesh'); await page.keyboard.press('Escape');

@@ -9,7 +9,7 @@
  * calculation.
  */
 import { GB, Expected, trussBridge, BLUE, GREEN, RED, PURPLE } from '../examples';
-import { untangle } from '../ui/untangle';
+import { tidy } from '../ui/untangle';
 import type { ProjectFile } from '../core/types';
 
 export interface Template {
@@ -209,4 +209,4 @@ const LIST: Template[] = [
   { id: 'block-results', title: 'Results readout', group: 'Building blocks', summary: 'Result view, reactions and moment envelope.', build: blockResults },
 ];
 /** The templates, each spread out so that no component overlaps another in any display mode. */
-export const TEMPLATES: Template[] = LIST.map(t => ({ ...t, build: () => { const r = t.build(); untangle(r.project); return r; } }));
+export const TEMPLATES: Template[] = LIST.map(t => ({ ...t, build: () => { const r = t.build(); tidy(r.project); return r; } }));

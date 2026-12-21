@@ -31,6 +31,7 @@ import { untangle } from './untangle';
 export { COMP_LABELS };
 export type { CompLabels };
 function readCompLabels(): CompLabels { const x = localStorage.getItem('nodal.compLabels'); return COMP_LABELS.some(c => c[0] === x) ? x as CompLabels : 'icon-full'; }
+function savedSideWidth(): number { const w = Number(localStorage.getItem('nodal.sideWidth')) || 0; return w ? Math.min(640, Math.max(240, w)) : 0; }
 export const [ui, setUi] = createStore({
   theme: (localStorage.getItem('nodal.theme') as 'light' | 'dark') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
   layout: 'split' as 'split' | 'canvas' | 'view' | 'stack', swap: false, split: 0.56,
@@ -43,12 +44,13 @@ export const [ui, setUi] = createStore({
   ribbon: localStorage.getItem('nodal.ribbon') !== '0', ribbonTab: 'Structure',
   /** The panel on the right: the inspector, the optional AI assistant, or hidden (a slim rail remains). */
   side: (['inspector', 'assistant', 'hidden'].includes(localStorage.getItem('nodal.side') ?? '') ? localStorage.getItem('nodal.side') : 'inspector') as 'inspector' | 'assistant' | 'hidden',
-  sideWidth: Math.min(640, Math.max(240, Number(localStorage.getItem('nodal.sideWidth')) || 0)) || 0,
+  /** Width chosen by dragging the panel's edge; 0 = the default for the open tab. */
+  sideWidth: savedSideWidth(),
   /** Shadows on the ground in the realistic display. */
   shadows: localStorage.getItem('nodal.shadows') !== '0',
   /** Soft contact shading where surfaces meet (ambient occlusion). 'auto' = on unless the graphics are drawn in software. */
   ao: (localStorage.getItem('nodal.ao') ?? 'auto') as 'auto' | '1' | '0',
-  dialog: null as null | 'examples' | 'verification' | 'about' | 'shortcuts' | 'help' | 'render' | 'teach' | 'share' | 'grasshopper',
+  dialog: null as null | 'examples' | 'verification' | 'about' | 'shortcuts' | 'help' | 'teach' | 'share' | 'grasshopper',
   toast: '', tour: -1,
   pick: null as Pick | null,
   /** How the 3D view draws: realistic solids with shadows, simple lines, wireframe, or see-through. */

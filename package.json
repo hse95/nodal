@@ -1,6 +1,6 @@
 {
   "name": "nodal",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Browser-based parametric modeling and structural finite element analysis",
   "license": "MIT",
   "private": true,
@@ -24,9 +24,7 @@
     "manifold-3d": "^3.5.5",
     "rhino3dm": "^8.35.0",
     "solid-js": "^1.9.0",
-    "three": "^0.170.0",
-    "three-gpu-pathtracer": "^0.0.23",
-    "three-mesh-bvh": "^0.7.8"
+    "three": "^0.170.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.48.0",

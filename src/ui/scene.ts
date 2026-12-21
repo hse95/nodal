@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { V3, v, add, sub, mul, isV3, isPlane, unit, cross, len } from '../geom/vec';
+import { V3, v, add, dot, sub, mul, isV3, isPlane, unit, cross, len } from '../geom/vec';
 import * as cv from '../geom/curve';
 import * as sf from '../geom/surface';
 import * as ms from '../geom/mesh';
@@ -494,10 +494,16 @@ export class SceneBuilder {
     const L = size * 0.09, lineLabels = new Map<string, { mid: V3; base: V3 }[]>(), pointLabels = new Map<string, { mid: V3; base: V3 }[]>();
     let shown = 0, byNode: Map<number, number[]> | null = null;
     const atNode = () => { if (!byNode) { byNode = new Map(); if (this.skin) m.beams.forEach((b, e) => { for (const n of b.n) { const q = byNode!.get(n); if (q) q.push(e); else byNode!.set(n, [e]); } }); } return byNode; };
+    // An arrow that comes in along a member would be hidden inside it (a load on the bottom chord, under a vertical):
+    // it is drawn leaving the node on the other side instead, unless a member or a support is there too.
+    const dirs = new Map<number, V3[]>(), holds = (n: number, d: V3) => m.supports.some(q => q.node === n && (!!q.axes || [d.x, d.y, d.z].some((c, i) => Math.abs(c) > 0.1 && (q.fix[i] || !!q.spring?.[i]))));
+    for (const b of m.beams) { const [i, j] = [b.n[0], b.n[b.n.length - 1]], u = sub(this.P(m, j), this.P(m, i)), k = len(u); if (k > 0) for (const [n, w] of [[i, 1 / k], [j, -1 / k]]) { const q = dirs.get(n), e = mul(u, w); if (q) q.push(e); else dirs.set(n, [e]); } }
+    const near = (n: number, d: V3) => (dirs.get(n) ?? []).some(e => dot(e, d) > 0.985);
+    const along = (n: number, back: V3) => near(n, back) && !near(n, mul(back, -1)) && !holds(n, back);
     for (const l of list) {
       if (l.t === 'node') {
         const p0 = this.P(m, l.node), p = p0, mag = Math.hypot(l.f[0], l.f[1], l.f[2]);
-        if (mag > 0) { const back = mul(v(l.f[0], l.f[1], l.f[2]), -1 / mag); let off = 0; for (const e of atNode().get(l.node) ?? []) off = Math.max(off, this.surface(m, e, back)); const p = add(p0, mul(back, off * f)); const d = mul(v(l.f[0], l.f[1], l.f[2]), L * (0.45 + 0.55 * mag / maxP) / mag), text = `${fmtNum(mag / this.u.force.f, 4)} ${this.u.force.label}`; this.arrow(sub(p, d), p, C.load); if (values) { const l2 = pointLabels.get(text); if (l2) l2.push({ mid: sub(p, d), base: p }); else pointLabels.set(text, [{ mid: sub(p, d), base: p }]); } }
+        if (mag > 0) { const back = mul(v(l.f[0], l.f[1], l.f[2]), -1 / mag); let off = 0; for (const e of atNode().get(l.node) ?? []) off = Math.max(off, this.surface(m, e, back)); const d = mul(v(l.f[0], l.f[1], l.f[2]), L * (0.45 + 0.55 * mag / maxP) / mag); const below = along(l.node, back); if (below) off = -off - len(d) / f; const p = add(p0, mul(back, off * f)), text = `${fmtNum(mag / this.u.force.f, 4)} ${this.u.force.label}`; this.arrow(sub(p, d), p, C.load); if (values) { const l2 = pointLabels.get(text); const at = below ? { mid: p, base: sub(p, d) } : { mid: sub(p, d), base: p }; if (l2) l2.push(at); else pointLabels.set(text, [at]); } }
         const mm = Math.hypot(l.f[3], l.f[4], l.f[5]);
         if (mm > 0) { const at = this.momentArc(p, v(l.f[3], l.f[4], l.f[5]), C.load, L * 0.42); if (values) this.label(at, `${fmtNum(mm / this.u.moment.f, 4)} ${this.u.moment.label}`, 'load', undefined, 2, sub(at, p)); }
       } else if (l.t === 'line' && shown < 3000) {

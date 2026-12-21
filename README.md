@@ -47,6 +47,8 @@ Both animations replay the models' real answers, recorded through Nodal and sped
 
 ## Recent versions
 
+**0.13.0**: a clearer interface: slimmer controls over the 3D view, component names in the ribbon, redrawn icons, a start screen, and a layout that works on a phone.
+
 **0.12.0**: Gemini Nano reads hand sketches better (16 of 48 fully right on new test sketches, against 5 before), and beams fixed at one end and pinned at the other.
 
 **0.11.0**: with Gemini Nano, the model is built at once and shown in a table, and follow-up messages change it. Chat replies show tables and typeset formulas.

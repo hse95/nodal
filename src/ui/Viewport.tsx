@@ -4,6 +4,7 @@
  * export. The scene is rebuilt after every graph solve; rendering happens on
  * demand (and continuously only while a mode shape or deformation animates).
  */
+import { UiIcon, UiName } from './UiIcon';
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, JSX } from 'solid-js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -23,10 +24,10 @@ import { rampColor } from '../components/geometry';
 
 type ViewName = 'perspective' | 'top' | 'front' | 'right';
 /** Handle used by export commands elsewhere in the app. */
-export const viewportApi: { png?: () => string; svg?: () => string; fit?: () => void; glb?: () => Promise<ArrayBuffer>; render?: (o: { width: number; samples: number; onProgress(done: number, of: number): void }) => Promise<import('./render').RenderJob> } = {};
+export const viewportApi: { png?: () => string; svg?: () => string; fit?: () => void; glb?: () => Promise<ArrayBuffer> } = {};
 
 export function Viewport(): JSX.Element {
-  let host!: HTMLDivElement, labelLayer!: HTMLDivElement;
+  let host!: HTMLDivElement, labelLayer!: HTMLDivElement, triad!: SVGSVGElement;
   const [legend, setLegend] = createSignal<Legend | null>(null);
   const [info, setInfo] = createSignal<string[]>([]);
   const [viewName, setViewName] = createSignal<ViewName>('perspective');
@@ -68,6 +69,19 @@ export function Viewport(): JSX.Element {
   const clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
 
   const invalidate = () => { needsRender = true; };
+  /** Turn the small X, Y, Z axes in the corner with the camera. The axis nearest the eye is drawn last. */
+  const drawTriad = () => {
+    if (!triad) return;
+    const q = camera.quaternion.clone().invert(), len = 17;
+    const axes = ['x', 'y', 'z'].map((k, i) => { const v = new THREE.Vector3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0).applyQuaternion(q); return { k, x: v.x * len, y: -v.y * len, z: v.z }; }).sort((a, b) => a.z - b.z);
+    for (const a of axes) {
+      const g = triad.querySelector(`[data-axis="${a.k}"]`)!, l = g.querySelector('line')!, t = g.querySelector('text')!, flat = Math.hypot(a.x, a.y) < 4;
+      l.setAttribute('x2', a.x.toFixed(1)); l.setAttribute('y2', a.y.toFixed(1));
+      t.setAttribute('x', (a.x * 1.42).toFixed(1)); t.setAttribute('y', (a.y * 1.42 + 3.4).toFixed(1));
+      (g as SVGGElement).style.opacity = flat ? '0' : '1';        // an axis that points at the eye has no direction to show
+      triad.appendChild(g);
+    }
+  };
   const resize = () => {
     if (!renderer) return;
     const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
@@ -89,8 +103,8 @@ export function Viewport(): JSX.Element {
    */
   /** How far the toolbar (top), the notes (bottom) and the legend (right) reach into the picture, in pixels. */
   const insets = () => {
-    const top = (host.querySelector('.v-bars') as HTMLElement | null)?.offsetHeight ?? 0, info = host.querySelector('.v-info') as HTMLElement | null, lg = host.querySelector('.v-legend') as HTMLElement | null;
-    return { top, bottom: info ? info.offsetHeight + 34 : 24, side: lg && host.clientWidth > 760 ? lg.offsetWidth + 14 : 0 };
+    const bars = host.querySelector('.v-bars') as HTMLElement | null, top = bars ? bars.offsetTop + bars.offsetHeight + 8 : 0, info = host.querySelector('.v-info') as HTMLElement | null, lg = host.querySelector('.v-legend') as HTMLElement | null;
+    return { top, bottom: info ? info.offsetHeight + 18 : 24, side: lg && host.clientWidth > 760 ? lg.offsetWidth + 14 : 0 };
   };
   let fitInsets = 0;
   const fit = () => {
@@ -263,7 +277,7 @@ export function Viewport(): JSX.Element {
     scene.add(sun); scene.add(sun.target);
     const fill = new THREE.DirectionalLight(0xdfe8ff, 0.45); fill.position.set(-8, 6, 5); scene.add(fill);
     // A ground that only shows shadows: it gives solids a footing without hiding the grid.
-    ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.2 })); ground.receiveShadow = true; ground.visible = false; scene.add(ground);
+    ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.2, depthWrite: false })); ground.renderOrder = -1; ground.receiveShadow = true; ground.visible = false; scene.add(ground);
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     controls = new OrbitControls(persp, renderer.domElement);
     controls.enableDamping = false; controls.screenSpacePanning = true; controls.zoomToCursor = true;
@@ -307,6 +321,7 @@ export function Viewport(): JSX.Element {
       needsRender = false;
       draw();
       placeLabels();
+      drawTriad();
     };
     raf = requestAnimationFrame(loop);
     // Picking: a click without a drag selects the structural node / element under the cursor.
@@ -331,8 +346,7 @@ export function Viewport(): JSX.Element {
       setUi('pick', { kind: pk.kind, index, nodeId: pk.nodeId }); setSide('inspector');
     });
     viewportApi.png = () => { draw(); return renderer.domElement.toDataURL('image/png'); };
-    viewportApi.glb = async () => { const { exportGLB } = await import('./render'); return exportGLB(builder?.group ?? scene); };
-    viewportApi.render = async (o) => { const { pathTrace } = await import('./render'); const size = renderer.getSize(new THREE.Vector2()), k = o.width / Math.max(1, size.x); return pathTrace({ root: builder?.group ?? scene, camera, width: o.width, height: Math.max(2, Math.round(size.y * k)), samples: o.samples, dark: ui.theme === 'dark', ground: ui.shadows, sun: sun.position.clone().sub(sun.target.position), onProgress: o.onProgress }); };
+    viewportApi.glb = async () => { const { exportGLB } = await import('./glb'); return exportGLB(builder?.group ?? scene); };
     viewportApi.fit = () => fit();
     viewportApi.svg = () => {
       // Vector export of every line object, projected with the current camera.
@@ -392,42 +406,47 @@ export function Viewport(): JSX.Element {
   const keep = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } };
   const closeOptions = (e: PointerEvent) => { if (options() && !(e.target as HTMLElement).closest('.v-menu')) setOptions(false); };
   window.addEventListener('pointerdown', closeOptions); onCleanup(() => window.removeEventListener('pointerdown', closeOptions));
-  const Btn = (p: { label: string; title: string; on?: boolean; onClick: () => void }) => <button classList={{ on: !!p.on }} title={p.title} aria-label={p.title} aria-pressed={p.on} onClick={p.onClick}>{p.label}</button>;
   return (
     <div class="viewport" ref={host} tabIndex={0} aria-label="3D view">
       <div class="v-labels" ref={labelLayer} />
       <Show when={failed()}><div class="empty-state">{failed()}</div></Show>
       <div class="v-bars">
-        <div class="v-toolbar" role="toolbar" aria-label="3D view">
-          <div class="seg"><For each={['perspective', 'top', 'front', 'right'] as ViewName[]}>{n => <Btn label={n === 'perspective' ? '3D' : n[0].toUpperCase() + n.slice(1)} title={`${n[0].toUpperCase() + n.slice(1)} view`} on={viewName() === n && !turned()} onClick={() => setView(n)} />}</For></div>
-          <div class="seg"><button class="fit" title="Zoom so that everything fits the view (F, or double-click the background)" onClick={() => fit()}>⤢ Fit all</button>
-            <Btn label="Auto" title="Keep everything in view: fit again whenever the model changes" on={ui.autoFit} onClick={() => { const on = !ui.autoFit; setUi('autoFit', on); try { localStorage.setItem('nodal.autoFit', on ? '1' : '0'); } catch { /* storage unavailable */ } if (on) fit(); }} /></div>
-          <select value={ui.display} title="Realistic: members as solids with their cross-sections, with shadows. Lines: members as lines." aria-label="Display mode" onChange={e => setUi('display', e.currentTarget.value as 'shaded')}><option value="shaded">Realistic</option><option value="lines">Lines</option><option value="wireframe">Wireframe</option><option value="ghosted">See-through</option></select>
-          <div class="v-menu">
-            <button classList={{ on: options(), rec: recording() }} aria-expanded={options()} aria-label="View options" title="Grid, shadows, section plane, save and export" onClick={() => setOptions(!options())}>Options ▾</button>
-            <Show when={options()}><div class="v-pop" role="menu" aria-label="View options">
-              <label><input type="checkbox" checked={ui.grid} onChange={e => setUi('grid', e.currentTarget.checked)} /> Grid</label>
-              <label title="Shadows on the ground (Realistic display)"><input type="checkbox" checked={ui.shadows} onChange={e => { setUi('shadows', e.currentTarget.checked); keep('nodal.shadows', e.currentTarget.checked ? '1' : '0'); }} /> Shadows</label>
-              <label title="Soft shading where surfaces meet (ambient occlusion). Costs some speed on large models."><input type="checkbox" checked={ui.ao === '1' || (ui.ao === 'auto' && !softwareGL())} onChange={e => { const v = e.currentTarget.checked ? '1' : '0'; setUi('ao', v); keep('nodal.ao', v); }} /> Contact shading</label>
-              <label><input type="checkbox" checked={ui.sectionOn} onChange={e => setUi('sectionOn', e.currentTarget.checked)} /> Section plane</label>
-              <Show when={ui.sectionOn}><div class="row"><select value={ui.sectionAxis} onChange={e => setUi('sectionAxis', e.currentTarget.value as 'x')} aria-label="Section axis"><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select>
-                <input type="range" min="0" max="1" step="0.005" value={ui.sectionPos} onInput={e => setUi('sectionPos', Number(e.currentTarget.value))} aria-label="Section position" /></div></Show>
-              <hr />
-              <button role="menuitem" onClick={() => { setOptions(false); const url = viewportApi.png?.(); if (url) { const a = document.createElement('a'); a.href = url; a.download = 'nodal-view.png'; a.click(); } else toast('The 3D view is not available.'); }}>Save picture (PNG)</button>
-              <button role="menuitem" onClick={() => { setOptions(false); const svg = viewportApi.svg?.(); if (svg) download('nodal-view.svg', svg, 'image/svg+xml'); }}>Save drawing (SVG, lines and values)</button>
-              <button role="menuitem" title="Record the 3D view as a video while you move sliders, play an animation or turn the view" onClick={() => { setOptions(false); toggleRecording(); }}>{recording() ? 'Stop recording and save the video' : 'Record video (WebM)'}</button>
-              <button role="menuitem" title="The solids shown here as a binary glTF file, for Blender, Unreal Engine and other renderers" onClick={() => { setOptions(false); void viewportApi.glb?.().then(buf => download('nodal-model.glb', buf, 'model/gltf-binary'), e => toast((e as Error).message, 7000)); }}>Export glTF (.glb) for Blender or Unreal</button>
-            </div></Show>
+        <div class="v-row">
+          <div class="v-toolbar" role="toolbar" aria-label="3D view">
+            <div class="seg"><For each={['perspective', 'top', 'front', 'right'] as ViewName[]}>{n => <button classList={{ on: viewName() === n && !turned() }} aria-pressed={viewName() === n && !turned()} aria-label={`${n[0].toUpperCase() + n.slice(1)} view`} onClick={() => setView(n)}>{n === 'perspective' ? '3D' : n[0].toUpperCase() + n.slice(1)}</button>}</For></div>
+            <i class="v-sep" />
+            <button class="fit tool" data-tip="Fit|Zoom so that everything fits the view. Shortcut: F, or double-click the background." aria-label="Fit the model to the view" onClick={() => fit()}><UiIcon name="fit" /><span>Fit</span></button>
+            <button class="tool" classList={{ on: ui.autoFit }} aria-pressed={ui.autoFit} data-tip="Auto-fit|Fit again whenever the model changes." aria-label="Auto-fit" onClick={() => { const on = !ui.autoFit; setUi('autoFit', on); keep('nodal.autoFit', on ? '1' : '0'); if (on) fit(); }}><UiIcon name="auto" /><span>Auto-fit</span></button>
           </div>
-          <button class="render" title="Make one high-quality picture of this view by path tracing (for papers and slides). The live view stays as it is." onClick={() => setUi('dialog', 'render')}>Render</button>
+          <div class="v-toolbar">
+            <select value={ui.display} data-tip="Display style|Realistic draws members as solids with their cross-sections. Lines draws them as lines." aria-label="Display mode" onChange={e => setUi('display', e.currentTarget.value as 'shaded')}><option value="shaded">Realistic</option><option value="lines">Lines</option><option value="wireframe">Wireframe</option><option value="ghosted">See-through</option></select>
+            <div class="v-menu">
+              <button class="tool" classList={{ on: options(), rec: recording() }} aria-expanded={options()} aria-haspopup="menu" aria-label="View options" data-tip="Options|Grid, shadows, section plane, saving pictures and video." onClick={() => setOptions(!options())}><UiIcon name="options" /><span>Options</span></button>
+              <Show when={options()}><div class="v-pop" role="menu" aria-label="View options">
+                <div class="menu-title">Show</div>
+                <label><input type="checkbox" checked={ui.grid} onChange={e => setUi('grid', e.currentTarget.checked)} /> Grid</label>
+                <label title="Shadows on the ground (Realistic display)"><input type="checkbox" checked={ui.shadows} onChange={e => { setUi('shadows', e.currentTarget.checked); keep('nodal.shadows', e.currentTarget.checked ? '1' : '0'); }} /> Shadows</label>
+                <label title="Soft shading where surfaces meet (ambient occlusion). Costs some speed on large models."><input type="checkbox" checked={ui.ao === '1' || (ui.ao === 'auto' && !softwareGL())} onChange={e => { const v = e.currentTarget.checked ? '1' : '0'; setUi('ao', v); keep('nodal.ao', v); }} /> Contact shading</label>
+                <label><input type="checkbox" checked={ui.sectionOn} onChange={e => setUi('sectionOn', e.currentTarget.checked)} /> Section plane</label>
+                <Show when={ui.sectionOn}><div class="row"><select value={ui.sectionAxis} onChange={e => setUi('sectionAxis', e.currentTarget.value as 'x')} aria-label="Section axis"><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select>
+                  <input type="range" min="0" max="1" step="0.005" value={ui.sectionPos} onInput={e => setUi('sectionPos', Number(e.currentTarget.value))} aria-label="Section position" /></div></Show>
+                <hr />
+                <div class="menu-title">Save</div>
+                <button role="menuitem" onClick={() => { setOptions(false); const url = viewportApi.png?.(); if (url) { const a = document.createElement('a'); a.href = url; a.download = 'nodal-view.png'; a.click(); } else toast('The 3D view is not available.'); }}><UiIcon name="image" />Save picture (PNG)</button>
+                <button role="menuitem" title="Lines and values as a vector drawing, for papers and slides" onClick={() => { setOptions(false); const svg = viewportApi.svg?.(); if (svg) download('nodal-view.svg', svg, 'image/svg+xml'); }}><UiIcon name="drawing" />Save drawing (SVG)</button>
+                <button role="menuitem" title="Record the 3D view while you move sliders, play an animation or turn the view" onClick={() => { setOptions(false); toggleRecording(); }}><UiIcon name="record" />{recording() ? 'Stop and save the video' : 'Record video (WebM)'}</button>
+                <button role="menuitem" title="The solids shown here as a binary glTF file, for Blender, Unreal Engine and other renderers" onClick={() => { setOptions(false); void viewportApi.glb?.().then(buf => download('nodal-model.glb', buf, 'model/gltf-binary'), e => toast((e as Error).message, 7000)); }}><UiIcon name="box" />Export glTF (.glb)</button>
+              </div></Show>
+            </div>
+          </div>
         </div>
         <ResultBar />
       </div>
-      <Show when={info().length}><div class="v-info"><For each={info()}>{l => <div>{l}</div>}</For></div></Show>
+      <Show when={info().length}><div class="v-info"><For each={info()}>{l => { const k = l.endsWith(')') ? l.lastIndexOf(' (') : -1; return <div>{k > 0 ? l.slice(0, k) : l}<Show when={k > 0}><span> {l.slice(k + 1)}</span></Show></div>; }}</For></div></Show>
       <Show when={legend()}>{lg => <div class="v-legend" aria-label="Legend"><b>{lg().title}</b>
         <div class="ramp" style={{ background: `linear-gradient(to top, ${[0, 0.25, 0.5, 0.75, 1].map(rampColor).join(', ')})` }} />
         <div class="ticks"><For each={[1, 0.75, 0.5, 0.25, 0]}>{t => <span>{fmtNum(lg().min + (lg().max - lg().min) * t, 4)} {lg().unit}</span>}</For></div></div>}</Show>
-      <div class="v-axes" aria-hidden="true"><span style={{ color: '#d1495b' }}>X</span> <span style={{ color: '#3fae6b' }}>Y</span> <span style={{ color: '#2f6fd6' }}>Z up</span> · {unitSystem(project.units).len.label}</div>
+<div class="v-axes" aria-hidden="true"><svg ref={triad} viewBox="-29 -29 58 58"><For each={['x', 'y', 'z']}>{k => <g data-axis={k} class={'ax-' + k}><line x1="0" y1="0" /><text text-anchor="middle">{k.toUpperCase()}</text></g>}</For></svg><span>{unitSystem(project.units).len.label}</span></div>
     </div>
   );
 }
@@ -445,19 +464,19 @@ function ResultBar(): JSX.Element {
   /** An analysis component whose result is not wired to any Result View yet. */
   const loose = createMemo(() => { runTick(); if (views().length) return null; const proj = unwrap(project); for (const n of project.graph.nodes) { if (n.enabled === false || !registry.get(n.type)) continue; const out = portsOf(n, proj).outputs.findIndex(p => p.type === 'result'); if (out >= 0 && firstResult(n.id)) return { n, out }; } return null; });
   const set = (k: string, val: unknown) => { const id = active()?.id; if (id) mutate(p => { const x = p.graph.nodes.find(q => q.id === id); if (x) x.state[k] = val; }); };
-  const Tog = (p: { k: string; label: string; title: string }) => <button classList={{ on: !!active()?.state[p.k] }} aria-pressed={!!active()?.state[p.k]} title={p.title} onClick={() => set(p.k, !active()?.state[p.k])}>{p.label}</button>;
+  const Tog = (p: { k: string; icon: UiName; label: string; title: string }) => <button class="tool" classList={{ on: !!active()?.state[p.k] }} aria-pressed={!!active()?.state[p.k]} aria-label={p.label} data-tip={`${p.label}|${p.title}`} onClick={() => set(p.k, !active()?.state[p.k])}><UiIcon name={p.k === 'animate' && active()?.state[p.k] ? 'pause' : p.icon} /><span>{p.label}</span></button>;
   const addView = () => { const l = loose(); if (!l) return; const w = layouts().get(l.n.id)?.w ?? 150; const id = addNode('fe.view', l.n.x + w + 60, l.n.y); connect(l.n.id, l.out, id, 0); setSelection([id]); };
   return <>
-    <Show when={!active() && loose()}><div class="v-toolbar v-results"><button class="hint" title="Adds a Result View component and connects it to the analysis" onClick={addView}>Show diagrams and result options…</button></div></Show>
+    <Show when={!active() && loose()}><div class="v-toolbar v-results"><button class="hint" data-tip="Result View|Adds a Result View component and connects it to the analysis." onClick={addView}>Show diagrams and results</button></div></Show>
     <Show when={active() && res()}>{r => <div class="v-toolbar v-results" role="toolbar" aria-label="Results">
-      <Show when={views().length > 1}><select value={active()!.id} title="Which Result View these controls change" aria-label="Result view" onChange={e => setSelection([e.currentTarget.value])}><For each={views()}>{n => <option value={n.id}>{n.label ?? 'Result View'}</option>}</For></select></Show>
+      <Show when={views().length > 1}><select value={active()!.id} aria-label="Result view" data-tip="Result View|The component that these controls change." onChange={e => setSelection([e.currentTarget.value])}><For each={views()}>{n => <option value={n.id}>{n.label ?? 'Result View'}</option>}</For></select></Show>
       <Show when={r().kind === 'history'}><label class="v-step" title="Time history: 0 is the moment of the peak response, then the stored frames in time order"><span>Frame</span><input type="range" min="0" max={r().cases.length - 1} step="1" value={Math.min(active()!.state.caseIndex ?? 0, r().cases.length - 1)} aria-label="Time history frame" onInput={e => set('caseIndex', Number(e.currentTarget.value))} /><b>{r().cases[Math.min(active()!.state.caseIndex ?? 0, r().cases.length - 1)]?.name}</b></label></Show>
       <Show when={r().kind === 'pushover'}><label class="v-step" title="Pushover step: hinges up to this step are shown"><span>Step</span><input type="range" min="0" max={r().cases.length - 1} step="1" value={Math.min(active()!.state.caseIndex ?? 0, r().cases.length - 1)} aria-label="Pushover step" onInput={e => set('caseIndex', Number(e.currentTarget.value))} /><b>{Math.min(active()!.state.caseIndex ?? 0, r().cases.length - 1)}</b></label></Show>
-      <Show when={r().modes.length} fallback={<Show when={r().cases.length > 1 && r().kind !== 'pushover' && r().kind !== 'history'}><select value={active()!.state.caseIndex} title="Load case or combination" aria-label="Load case" onChange={e => set('caseIndex', Number(e.currentTarget.value))}><For each={r().cases}>{(c, i) => <option value={i()}>{c.name}</option>}</For></select></Show>}>
-        <select value={active()!.state.mode} title="Mode shape" aria-label="Mode" onChange={e => set('mode', Number(e.currentTarget.value))}><For each={r().modes}>{(m, i) => <option value={i()}>{m.label}</option>}</For></select></Show>
-      <Show when={r().model.beams.length && !r().modes.length}><select value={active()!.state.diagram} title="Member force diagram" aria-label="Member diagram" onChange={e => set('diagram', e.currentTarget.value)}><For each={DIAGRAMS}>{([k, name]) => <option value={k}>{name}</option>}</For></select></Show>
-      <Show when={r().model.shells.length}><select value={active()!.state.contour} title="Shell contour" aria-label="Shell contour" onChange={e => set('contour', e.currentTarget.value)}><option value="none">No contour</option><For each={Object.entries(CONTOUR_NAMES)}>{([k, name]) => <option value={k}>{name}</option>}</For></select></Show>
-      <div class="seg"><Tog k="deformed" label="Deformed" title="Draw the deflected shape" /><Tog k="loads" label="Loads" title="Draw the loads of this case" /><Tog k="reactions" label="Reactions" title="Draw the support reactions" /><Tog k="values" label="Values" title="Write values next to diagrams, loads and reactions" /><Tog k="nodes" label="Nodes" title="Number the nodes (the same numbers as in the result tables and the step-by-step view)" /><Show when={r().model.beams.length}><Tog k="sections" label="Sections" title="Draw the cross-section shapes" /></Show><Tog k="animate" label="Animate" title="Animate the deformation" /></div>
+      <Show when={r().modes.length} fallback={<Show when={r().cases.length > 1 && r().kind !== 'pushover' && r().kind !== 'history'}><select value={active()!.state.caseIndex} aria-label="Load case" data-tip="Load case|The case or combination that is shown." onChange={e => set('caseIndex', Number(e.currentTarget.value))}><For each={r().cases}>{(c, i) => <option value={i()}>{c.name}</option>}</For></select></Show>}>
+        <select value={active()!.state.mode} aria-label="Mode" data-tip="Mode|The mode shape that is shown." onChange={e => set('mode', Number(e.currentTarget.value))}><For each={r().modes}>{(m, i) => <option value={i()}>{m.label}</option>}</For></select></Show>
+      <Show when={r().model.beams.length && !r().modes.length}><select value={active()!.state.diagram} aria-label="Member diagram" data-tip="Diagram|The internal force drawn along the members." onChange={e => set('diagram', e.currentTarget.value)}><For each={DIAGRAMS}>{([k, name]) => <option value={k}>{name}</option>}</For></select></Show>
+      <Show when={r().model.shells.length}><select value={active()!.state.contour} aria-label="Shell contour" data-tip="Contour|The result colored on the shells." onChange={e => set('contour', e.currentTarget.value)}><option value="none">No contour</option><For each={Object.entries(CONTOUR_NAMES)}>{([k, name]) => <option value={k}>{name}</option>}</For></select></Show>
+      <div class="togs"><Tog k="deformed" icon="deformed" label="Deformed" title="The deflected shape, exaggerated." /><Tog k="loads" icon="loads" label="Loads" title="The loads of this case." /><Tog k="reactions" icon="reactions" label="Reactions" title="The forces and moments at the supports." /><Tog k="values" icon="values" label="Values" title="Numbers next to diagrams, loads and reactions." /><Tog k="nodes" icon="nodes" label="Nodes" title="Node numbers, the same as in the result tables and the step-by-step view." /><Show when={r().model.beams.length}><Tog k="sections" icon="sections" label="Sections" title="Members with their cross-section shapes." /></Show><Tog k="animate" icon="play" label="Animate" title="Play the deformation." /></div>
     </div>}</Show>
   </>;
 }

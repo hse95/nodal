@@ -8,9 +8,9 @@ Contents: [Getting started](#1-getting-started) · [The canvas](#2-the-canvas) �
 
 ## 1 Getting started
 
-The window has four parts: the **ribbon** across the top, the **canvas** where you build the graph, the **3D view**, and the **side panel** on the right, which holds the inspector and the optional AI assistant. The side panel can be made wider by dragging its left edge, and hidden with the » button at its top (a slim rail stays, from which it opens again). The top bar above the ribbon holds the menus, the solve status and the layout buttons.
+The window has four parts: the **ribbon** across the top, the **canvas** where you build the graph, the **3D view**, and the **side panel** on the right, which holds the inspector and the optional AI assistant. The side panel can be made wider by dragging its left edge, and hidden with the arrows at its top right (a slim rail stays, from which it opens again). The top bar above the ribbon holds the menus, the solve status, the text size, the layout buttons and the theme. On a phone, Nodal starts with the 3D view above the canvas and with the side panel and the ribbon closed; the layout is in the **View** menu.
 
-The ribbon has one tab for each family of components (Params, Math, Lists, Trees, Vector, Curve, Surface, Mesh, Transform, Display, Structure, Tools) and three more for **Templates**, **Examples** and **Verification**. Every component has its own icon; hover over one to see its name and what it does. Click an icon to add the component to the middle of the canvas, or drag it to where you want it. The search field at the right end of the ribbon looks through all tabs. The small arrow next to it hides the ribbon to leave more room (also **View → Hide ribbon**); click any tab to bring it back. The choice is remembered.
+The ribbon has one tab for each family of components (Params, Math, Lists, Trees, Vector, Curve, Surface, Mesh, Transform, Display, Structure, Tools) and three more for **Templates**, **Examples** and **Verification**. Every component has its own icon, and its name is written beside it where the window is wide enough; hover over any icon to see its name and what it does. Click an icon to add the component to the middle of the canvas, or drag it to where you want it. The search field at the right end of the ribbon looks through all tabs. The small arrow next to it hides the ribbon to leave more room (also **View → Hide ribbon**); click any tab to bring it back. The choice is remembered.
 
 The quickest start is a **template**: open the **Templates** tab of the ribbon and click *Simply supported beam*. A complete model appears on the canvas, with sliders for the span and the load, and the 3D view shows the beam, its bending moment diagram and its deflection. Drag a slider to see everything update. Templates are described in section 2.
 
@@ -56,7 +56,7 @@ Click a card to add the template below what is already on the canvas, or drag th
 - **Full names**: full port names, with the small icon in the title.
 - **Short names (compact)**: the compact look of earlier versions.
 
-A name that does not fit is cut short with "…"; hover over the port to read it in full. Components are a little wider with full names. If that makes components in your own graph overlap, use **Edit → Spread out overlapping components** (also on the right-click menu of empty canvas): it moves components apart so that none overlaps another, in any of the four settings, and one Ctrl/Cmd+Z puts them back. Examples, templates and benchmarks opened as components are always laid out without overlaps.
+A name that does not fit is cut short with "…"; hover over the port to read it in full. Components are a little wider with full names. If that makes components in your own graph overlap, use **Edit → Spread out overlapping components** (also on the right-click menu of empty canvas): it moves components apart so that none overlaps another, in any of the four settings, and one Ctrl/Cmd+Z puts them back. Examples, templates and benchmarks opened as components are always laid out without overlaps, and their groups stand clear of each other.
 
 ### Text size
 
@@ -225,9 +225,11 @@ A structure passes through several components: curves, elements, the assembled m
 
 A model that lies in the vertical X–Z plane (a beam, a plane truss or frame) opens in the **Front** view, where loads and diagrams are seen square-on. Everything else opens in the 3D view. The buttons at the top of the 3D view switch between them.
 
-**Fit all** brings everything that is drawn into view, clear of the toolbar, the notes and the legend. Double-clicking the 3D view, or pressing **F** while it has the focus, does the same. With **Auto** on (the default), the view fits again whenever the model outgrows it, for example when a slider makes the span longer. With Auto off, the view follows the model only until you turn, pan or zoom it yourself.
+**Fit** brings everything that is drawn into view, clear of the toolbar, the notes and the legend. Double-clicking the 3D view, or pressing **F** while it has the focus, does the same. With **Auto-fit** on (the default), the view fits again whenever the model outgrows it, for example when a slider makes the span longer. With Auto-fit off, the view follows the model only until you turn, pan or zoom it yourself.
 
-The display list next to these buttons has four styles. **Realistic** (the default) draws members as solids with their real cross-sections, colored by material, with soft shadows on the ground. **Lines** draws members as bold lines, which is faster for very large models and closer to a textbook sketch. **Wireframe** and **See-through** are for looking inside solids and shells.
+When a Result View is drawn, a second bar holds the load case, the diagram and one button for each thing the picture can show: the deflected shape, loads, reactions, values, node numbers, sections and animation. A tinted button is on. Hover over a button to read what it does; on a wide view the names are written out.
+
+The display list at the right has four styles. **Realistic** (the default) draws members as solids with their real cross-sections, colored by material, with soft shadows on the ground. **Lines** draws members as bold lines, which is faster for very large models and closer to a textbook sketch. **Wireframe** and **See-through** are for looking inside solids and shells.
 
 ### Reading the picture
 
@@ -241,7 +243,7 @@ The display list next to these buttons has four styles. **Realistic** (the defau
   - *roller*: the same pyramid on two rollers, which lie across the direction the node is free to move in;
   - *spring*: a zigzag down to a plate;
   - a node held only sideways has a short bar along each held direction.
-- **Loads** are orange arrows with solid heads. A distributed load is a row of arrows joined by a line, with a light band down to the member; with solid members the arrows end on the member's surface. An applied moment is an arc with an arrowhead. Equal loads on many nodes or members are labelled once.
+- **Loads** are orange arrows with solid heads. A distributed load is a row of arrows joined by a line, with a light band down to the member; with solid members the arrows end on the member's surface. A point load that comes in along a member, such as a load on the bottom chord under a vertical, is drawn hanging from the joint, so that the member does not hide it. An applied moment is an arc with an arrowhead. Equal loads on many nodes or members are labelled once.
 - **Reactions** are purple: an arrow for the force, drawn clear of the support symbol, and an arc with its value for a moment.
 - **Node numbers** (the **Nodes** button, off by default) are small blue tags next to the nodes, counted from 1. They are the same numbers as in the result tables, the node inspector and the step-by-step view. Each tag sits on the side of its node away from the members, so it does not cover them; where tags would overlap load or reaction values, the values win. Models with more than 400 nodes are not numbered.
 
@@ -298,9 +300,9 @@ Switching the unit system changes how the numbers in the graph are read; it does
 
 If you know Grasshopper, most of what you know carries over: see [Coming from Grasshopper](grasshopper.md), or **Help → Coming from Grasshopper** in the app. In short: double-click the canvas to search (names used in Grasshopper find the Nodal component), type a number to get a slider, `0<5<10` for a slider with a range, `"text` for a panel and `// text` for a note; Ctrl+G groups; right-click a slider to animate it.
 
-## Realistic display, rendering and export
+## Realistic display and export
 
-**Options** in the 3D view toolbar holds the switches for the view:
+**Options** (the button with two sliders at the right of the 3D view) holds the switches for the view:
 
 - **Grid**, **Shadows** (the shadows on the ground of the Realistic display; turn them off if they distract) and **Contact shading** (soft shading where surfaces meet, known as ambient occlusion; it is off by default on computers that draw graphics in software).
 - **Section plane**, with its axis and position.
@@ -309,8 +311,6 @@ If you know Grasshopper, most of what you know carries over: see [Coming from Gr
 - **Export glTF (.glb)**: the solids shown in the view (members with their real sections, supports, shells, geometry) as one file that Blender, Unreal Engine and most renderers open. Use this when you want a cinematic picture or animation made elsewhere.
 
 In the Realistic display the model is lit by a neutral studio environment as well as by the sun, and steel, aluminum, concrete and timber each have their own surface.
-
-**Render** makes one high-quality picture of the current view by path tracing: light is followed as it bounces between surfaces, which gives soft shadows and reflections. The picture refines while you watch; stop and save it at any time. It shows the solids of the Realistic display without diagrams, labels and lines. On a computer without a graphics card it is slow.
 
 ## Design aids: shapes, load combinations and code checks
 
@@ -345,9 +345,9 @@ The checks are tested against the AISC Design Examples and Manual tables and aga
 
 ## AI Assistant (optional)
 
-Nodal has an optional AI Assistant that builds and edits components for you from typed text, photos or handwriting. It can use one of two models, chosen under *Settings → AI model*: Claude by Anthropic, with your own API key, or Gemini Nano, free, on your own computer (see *Gemini Nano* below). It is marked with a sparkle and an "AI" badge. Everything else in Nodal works without it.
+Nodal has an optional AI Assistant that builds and edits components for you from typed text, photos or handwriting. It can use one of two models, chosen under *Settings → AI model*: Claude by Anthropic, with your own API key, or Gemini Nano, free, on your own computer (see *Gemini Nano* below). It is marked with a sparkle. Everything else in Nodal works without it.
 
-**Opening it.** Click **AI Assistant** at the right end of the ribbon, or **View → AI Assistant**, or the *AI Assistant* tab of the side panel. The line under the panel's tabs says which model answers you, for example "Anthropic · Claude Sonnet 5.5".
+**Opening it.** Click **AI Assistant** at the right end of the ribbon, or **View → AI Assistant**, or the *AI Assistant* tab of the side panel. The line under the panel's tabs says which model answers you, for example "Claude Sonnet 5.5".
 
 **The key.** The assistant uses Claude with your own Anthropic API key. Get one at [console.anthropic.com](https://console.anthropic.com), then paste it under *Settings* in the panel and pick a model (Claude Sonnet 5.5 is the default; the larger models cost more).
 
@@ -371,7 +371,7 @@ Nodal has an optional AI Assistant that builds and edits components for you from
 
 **Cost and limits.** Building a model takes several round trips. The instructions and the list of all components (about 48,000 characters) are sent with the first and kept in Anthropic's cache, so later round trips cost about a tenth for that part. A model of twenty or so components uses a few hundred thousand input tokens; the reply shows the count. One turn is limited to 25 round trips and 150 tool calls; send "continue" if it stops there. Large images are scaled down to 1568 pixels on the longest side before they are sent.
 
-**Gemini Nano.** Gemini Nano is the small model built into desktop Chrome (version 148 or later, on Windows, macOS, Linux or ChromeOS). Choose *Gemini Nano (free, runs on this computer)* under *Settings → AI model*. It needs no key and no account, and nothing you type or attach leaves your computer.
+**Gemini Nano.** Gemini Nano is the small model built into desktop Chrome (version 148 or later, on Windows, macOS, Linux or ChromeOS). Choose *Gemini Nano (free, local)* under *Settings → AI model*. It needs no key and no account, and nothing you type or attach leaves your computer.
 
 - **Download.** Chrome downloads the model once, about 4 GB, when you click *Download Gemini Nano (about 4 GB)*; nothing is downloaded before you click. Chrome needs 22 GB of free disk space on the drive of its profile, and a graphics card with more than 4 GB of memory, or 16 GB of RAM and 4 processor cores. The panel shows the progress. If Chrome cannot run the model, the panel says so and what it needs.
 - **Speed.** Expect it to be slower than Claude: a few seconds per answer with a good graphics card, longer on a computer without one.

@@ -29,10 +29,11 @@ async function readImage(file: File): Promise<{ block: ImageBlock; url: string }
 export const PRIVACY_TEXT = "Your messages and images go straight from your browser to Anthropic. Nodal has no server and stores nothing. Don't send confidential material.";
 
 export const NANO_TEXT = {
-  what: 'Gemini Nano is the small model built into desktop Chrome. It runs on this computer: free, no key, and nothing you type or attach leaves your computer.',
+  what: 'Gemini Nano is the small model built into desktop Chrome. It is free, needs no key, and nothing you type or attach leaves your computer.',
   download: 'Chrome downloads it once, about 4 GB, and keeps it for every site that uses it. It needs 22 GB of free disk space. Expect it to be slower than Claude: a few seconds per answer with a good graphics card, longer on a computer without one.',
-  missing: 'Gemini Nano is not available in this browser. It needs desktop Chrome 148 or later (Windows 10 or 11, macOS 13 or later, Linux, or a Chromebook Plus), 22 GB of free disk space, and either a graphics card with more than 4 GB of memory or 16 GB of RAM. Choose Claude instead.',
-  scope: 'Basic mode: it builds simple 2D models only (beams, cantilevers, continuous beams, trusses and plane frames). It builds the model at once and shows what it read and assumed in a table; type a change, such as "the right support is a roller", to fix anything. For anything else, choose Claude.',
+  missing: 'Gemini Nano is not available in this browser.',
+  needs: ['desktop Chrome 148 or later (Windows 10 or 11, macOS 13 or later, Linux, or a Chromebook Plus)', '22 GB of free disk space', 'a graphics card with more than 4 GB of memory, or 16 GB of RAM'],
+  scope: 'It builds simple 2D models only: beams, trusses and plane frames. It shows what it read and assumed in a table, and you can type a change to fix anything. For anything else, choose Claude.',
 };
 type Engine = 'claude' | 'nano';
 const readEngine = (): Engine => { try { return localStorage.getItem('nodal.ai.engine') === 'nano' ? 'nano' : 'claude'; } catch { return 'claude'; } };
@@ -44,7 +45,7 @@ export default function Assistant(): JSX.Element {
   const [settings, setSettings] = createSignal(engine() === 'claude' && !saved.key), [over, setOver] = createSignal(false);
   const setEngine = (e: Engine) => { setEngineValue(e); try { localStorage.setItem('nodal.ai.engine', e); } catch { /* storage unavailable */ } if (e === 'nano') void checkNano(); };
   if (engine() === 'nano') void checkNano();
-  const running = () => engine() === 'nano' ? 'On this computer · Gemini Nano (basic mode)' : `Anthropic · ${MODELS.find(m => m.id === model())?.name ?? model()}`;
+  const running = () => engine() === 'nano' ? 'Gemini Nano, on this computer' : `${MODELS.find(m => m.id === model())?.name ?? model()}, from Anthropic`;
   const ready = () => engine() === 'nano' ? nanoState() === 'available' : !!key();
   // The conversation itself lives in src/ai/session.ts, so hiding this panel neither clears it nor stops a turn.
   let list!: HTMLDivElement, input!: HTMLTextAreaElement;
@@ -72,7 +73,7 @@ export default function Assistant(): JSX.Element {
     onDragOver={e => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
     onDrop={e => { e.preventDefault(); setOver(false); if (e.dataTransfer?.files.length) void attach(e.dataTransfer.files); }}>
     <div class="as-head">
-      <span class="as-running" title={`Answers come from ${running()}`}><Sparkle size={14} /><span>{running()}</span></span>
+      <span class="as-running" title={`Answers come from ${running()}`}><Sparkle size={14} /><span>{running().split(',')[0]}</span></span>
       <span class="grow" />
       <button class="link" onClick={startNewChat} title="Start a new conversation">New chat</button>
       <button class="link" classList={{ on: settings() }} onClick={() => setSettings(!settings())} aria-expanded={settings()}>Settings</button>
@@ -80,10 +81,10 @@ export default function Assistant(): JSX.Element {
     <Show when={settings()}>
       <div class="as-settings" aria-label="AI Assistant settings">
         <label>AI model<select onChange={e => setEngine(e.currentTarget.value as Engine)} aria-label="AI model">
-          <option value="claude" selected={engine() === 'claude'}>Claude (your Anthropic API key)</option>
-          <option value="nano" selected={engine() === 'nano'}>Gemini Nano (free, runs on this computer)</option>
+          <option value="claude" selected={engine() === 'claude'}>Claude (your API key)</option>
+          <option value="nano" selected={engine() === 'nano'}>Gemini Nano (free, local)</option>
         </select></label>
-        <Show when={engine() === 'nano'}><NanoCard /></Show>
+        <Show when={engine() === 'nano'}><NanoCard useClaude={() => setEngine('claude')} /></Show>
         <Show when={engine() === 'claude'}>
         <label>Anthropic API key<input type="password" autocomplete="off" spellcheck={false} placeholder="sk-ant-…" value={key()} onInput={e => applyKey(e.currentTarget.value, remember())} aria-label="Anthropic API key" /></label>
         <label>Model<select onChange={e => { setModel(e.currentTarget.value); saveModel(e.currentTarget.value); }} aria-label="Model"><For each={MODELS}>{m => <option value={m.id} selected={model() === m.id}>{m.name} ({m.note})</option>}</For></select></label>
@@ -96,12 +97,14 @@ export default function Assistant(): JSX.Element {
     </Show>
 
     <div class="as-list" ref={list} aria-live="polite">
-      <Show when={engine() === 'nano' && nanoState() !== 'available' && !settings()}><NanoCard /></Show>
+      <Show when={engine() === 'nano' && nanoState() !== 'available' && !settings()}><NanoCard useClaude={() => { setEngine('claude'); if (!key()) setSettings(true); }} /></Show>
       <Show when={!shown.length}>
         <div class="as-empty">
-          <p>Describe a structure, or paste a sketch or a photo of a problem, and the assistant builds it from ordinary components that you can then edit.</p>
+          <h3>What should it build?</h3>
+          <p>Describe a structure, or paste a sketch or a photo of a problem. The assistant builds it from ordinary components that you can then edit.</p>
+          <p class="muted">Try one of these:</p>
           <For each={engine() === 'nano' ? ['Simply supported beam, 6 m span, 20 kN/m uniform load.', 'Cantilever, 3 m, 10 kN at the free end.', 'Two-bay, two-story frame, 6 m bays, 3.5 m stories, 20 kN/m on the beams.'] : ['Simply supported steel beam, 6 m span, 20 kN/m uniform load. Show moment and deflection.', 'Cantilever, 3 m, 10 kN at the tip.', 'Portal frame 8 m wide and 4 m high, fixed bases, 15 kN sideways at the eave.']}>{t => <button class="as-hint" onClick={() => { setDraft(t); input.focus(); }}>{t}</button>}</For>
-          <p class="muted">The assistant builds the model. Every result comes from Nodal's solver. Check models and results before relying on them.</p>
+          <p class="muted">Every result comes from Nodal's solver, not from the AI.</p>
         </div>
       </Show>
       <For each={shown}>{(m, i) => <div class="as-msg" classList={{ user: m.role === 'user' }}>
@@ -141,12 +144,16 @@ export default function Assistant(): JSX.Element {
 
 
 /** Gemini Nano: what it is, whether this browser has it, and the one-time download. */
-function NanoCard(): JSX.Element {
+function NanoCard(p: { useClaude: () => void }): JSX.Element {
   return <div class="as-nano">
     <p>{NANO_TEXT.what}</p>
     <Switch>
       <Match when={nanoState() === 'checking'}><p class="muted">Checking this browser…</p></Match>
-      <Match when={nanoState() === 'unsupported' || nanoState() === 'unavailable'}><p class="as-warn">{NANO_TEXT.missing}</p></Match>
+      <Match when={nanoState() === 'unsupported' || nanoState() === 'unavailable'}>
+        <p class="as-warn">{NANO_TEXT.missing}</p>
+        <div>It needs:<ul><For each={NANO_TEXT.needs}>{t => <li>{t}</li>}</For></ul></div>
+        <button onClick={() => p.useClaude()}>Use Claude instead</button>
+      </Match>
       <Match when={nanoState() === 'downloadable'}>
         <p>{NANO_TEXT.download}</p>
         <Show when={nanoError()}><p class="as-warn">The last attempt failed: {nanoError()}</p></Show>

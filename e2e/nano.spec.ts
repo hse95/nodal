@@ -74,7 +74,7 @@ test('Gemini Nano is offered with its download size and speed; the download runs
   await card.locator('button', { hasText: 'Download Gemini Nano (about 4 GB)' }).click();
   await expect(card).toContainText('Ready on this computer.', { timeout: 10_000 });
   expect(await page.evaluate(() => (window as any).__nano.system)).toContain('fill in a form');
-  await expect(page.locator('.as-running')).toContainText('On this computer · Gemini Nano (basic mode)');
+  await expect(page.locator('.as-running')).toHaveAttribute('title', 'Answers come from Gemini Nano, on this computer');
   await page.reload(); await ready(page);
   if (!(await page.locator('.assistant').isVisible())) await page.locator('.rb-ai').click();
   await expect(page.locator('.as-running')).toContainText('Gemini Nano');
@@ -85,10 +85,10 @@ test('a browser without Gemini Nano is told why and what it needs; Claude stays 
   await fakeNano(page, null);
   await page.goto('/?new=1'); await ready(page);
   await page.locator('.rb-ai').click();
-  await expect(page.locator('.as-running')).toContainText('Anthropic');
+  await expect(page.locator('.as-running')).toHaveAttribute('title', /from Anthropic$/);
   await expect(page.locator('.as-settings')).toBeVisible();
   await page.locator('select[aria-label="AI model"]').selectOption('nano');
-  await expect(page.locator('.as-settings .as-nano .as-warn')).toContainText('Gemini Nano is not available in this browser. It needs desktop Chrome 148 or later');
+  await expect(page.locator('.as-settings .as-nano')).toContainText(/Gemini Nano is not available in this browser\..*It needs:.*desktop Chrome 148 or later.*22 GB of free disk space/s);
 });
 
 const last = (page: Page) => page.locator('.as-msg').last();

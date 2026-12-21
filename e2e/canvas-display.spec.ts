@@ -60,7 +60,7 @@ async function problems(page: Page): Promise<string[]> {
 
 async function setMode(page: Page, label: string): Promise<void> {
   await page.locator('.menubar .menu-btn', { hasText: /^View$/ }).click();
-  await page.locator('[role="menuitem"]', { hasText: new RegExp('^[●○] ' + label.replace(/[()]/g, '\\$&') + '$') }).click();
+  await page.locator('[role="menuitemradio"]', { hasText: new RegExp('^' + label.replace(/[()]/g, '\\$&') + '$') }).click();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -96,7 +96,7 @@ test('the display mode is a View menu choice that is remembered; full names and 
   await page.reload(); await ready(page);
   await expect(page.locator('.world .node-mid')).toHaveCount(0);
   await page.locator('.menubar .menu-btn', { hasText: /^View$/ }).click();
-  await expect(page.locator('[role="menuitem"]', { hasText: 'Short names (compact)' })).toHaveText(/^● /);
+  await expect(page.locator('[role="menuitemradio"]', { hasText: 'Short names (compact)' })).toHaveAttribute('aria-checked', 'true');
 });
 
 test('the minimap moves the view: drag the view rectangle, click elsewhere to jump there, and keep dragging past its edge', async ({ page }) => {

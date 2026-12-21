@@ -13,7 +13,7 @@ test('the solver runs with the WebAssembly kernel, and the Solver menu switches 
   await expect(outputs).toContainText('WebAssembly kernel', { timeout: 20_000 });
   for (const [label, shown] of [['TypeScript (supernodal)', 'TypeScript (supernodal) kernel'], ['TypeScript (reference, version 0.5)', 'TypeScript (reference) kernel'], ['WebAssembly', 'WebAssembly kernel']]) {
     await page.locator('.menu-btn', { hasText: 'Solver' }).click();
-    await page.getByRole('menuitem', { name: new RegExp(label.replace(/[()]/g, '\\$&')) }).click();
+    await page.getByRole('menuitemradio', { name: new RegExp(label.replace(/[()]/g, '\\$&')) }).click();
     await expect(outputs).toContainText(shown, { timeout: 20_000 });
     await ready(page);
   }

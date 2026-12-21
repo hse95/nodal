@@ -9,7 +9,7 @@ import type { ProjectFile } from '../../core/types';
 import { TEMPLATES } from '../../templates';
 import { GB, BLUE, GREEN, RED, PURPLE, ORANGE } from '../../examples';
 import { makeNode, registry, newId } from '../../core/graph';
-import { untangle } from '../../ui/untangle';
+import { tidy } from '../../ui/untangle';
 import type { StructureForm, PointLoad } from './form';
 
 export type Built = { project: ProjectFile; template: string; notBuilt: string[] } | { error: string };
@@ -134,7 +134,7 @@ function useMaterial(p: ProjectFile, material: StructureForm['material']): void 
 
 export function buildFromForm(f: StructureForm): Built {
   const notBuilt: string[] = [], loads = Array.isArray(f.point_loads) ? f.point_loads : [];
-  const done = (project: ProjectFile, template: string): Built => { useMaterial(project, f.material); untangle(project); return { project, template, notBuilt }; };
+  const done = (project: ProjectFile, template: string): Built => { useMaterial(project, f.material); tidy(project); return { project, template, notBuilt }; };
   switch (f.kind) {
     case 'simple_beam': case 'cantilever': {
       if (!pos(f.length_m)) return { error: `The ${f.kind === 'cantilever' ? 'cantilever' : 'beam'} has no length.` };

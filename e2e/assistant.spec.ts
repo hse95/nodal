@@ -107,7 +107,7 @@ test('text: a simply supported beam with a uniform load is built, solved and mat
   // One undo step for the whole turn: the button, then Ctrl+Z / redo behave as usual.
   await page.locator('.as-undo').click();
   await expect(page.locator('.node')).toHaveCount(0);
-  await page.locator('.canvas').click({ position: { x: 200, y: 300 } }); await page.keyboard.press('Control+Shift+z');
+  await page.locator('.canvas').click({ position: { x: 20, y: 20 } }); await page.keyboard.press('Control+Shift+z');   // beside the start screen
   await expect(page.locator('.node')).toHaveCount(14);
   await page.keyboard.press('Control+z');
   await expect(page.locator('.node')).toHaveCount(0);

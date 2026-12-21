@@ -13,7 +13,7 @@
  * suite opens every benchmark this way and requires all checks to pass.
  */
 import { GB, BLUE, GREEN, RED, PURPLE, ORANGE } from '../examples';
-import { untangle } from '../ui/untangle';
+import { tidy } from '../ui/untangle';
 import { registry } from '../core/graph';
 import type { ProjectFile } from '../core/types';
 import type { BeamPart, ShellPart, SpringPart, MassPart, SupportPart, LoadPart, Material, Section } from '../fe/model';
@@ -194,6 +194,6 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
   if (elementKeys.length) g.group('Elements', elementKeys, BLUE);
   if (supportKeys.length || loadKeys.length) g.group('Supports and loads', [...supportKeys, ...loadKeys], RED);
   g.group('Model, analysis and check', [model, analysis, view, check, table], PURPLE);
-  untangle(g.p);
+  tidy(g.p);
   return g.p;
 }

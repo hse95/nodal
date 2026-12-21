@@ -2,6 +2,7 @@ import { JSX, Show, lazy, Suspense } from 'solid-js';
 import { ui, setUi, setSide } from './store';
 import { Inspector } from './Inspector';
 import { Sparkle, AI_TOOLTIP } from './AiIcon';
+import { UiIcon } from './UiIcon';
 
 // The assistant is optional: its code is only loaded when the tab is opened.
 const Assistant = lazy(() => import('./Assistant'));
@@ -26,7 +27,7 @@ export function SidePanel(): JSX.Element {
       <div class="side-tabs" role="tablist">
         {tab('inspector', 'Inspector')}{tab('assistant', <><Sparkle size={15} />AI Assistant</>, AI_TOOLTIP)}
         <span class="grow" />
-        <button class="side-hide" title="Hide side panel" aria-label="Hide side panel" onClick={() => setSide('hidden')}>»</button>
+        <button class="side-hide" title="Hide side panel" aria-label="Hide side panel" onClick={() => setSide('hidden')}><UiIcon name="hide" size={16} /></button>
       </div>
       <Show when={ui.side === 'inspector'}><Inspector /></Show>
       <Show when={ui.side === 'assistant'}><Suspense fallback={<p class="muted pad">Loading…</p>}><Assistant /></Suspense></Show>

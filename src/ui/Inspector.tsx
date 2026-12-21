@@ -38,10 +38,12 @@ function ProjectPanel(): JSX.Element {
     <h3>Project</h3>
     <label class="field"><span>Name</span><input type="text" value={project.name} onChange={e => mutate(p => { p.name = e.currentTarget.value; }, { run: false })} /></label>
     <label class="field"><span>Notes</span><textarea rows="4" value={project.description ?? ''} onChange={e => mutate(p => { p.description = e.currentTarget.value; }, { run: false })} /></label>
-    <p class="muted">{project.graph.nodes.length} components, {project.graph.wires.length} wires. {stats().err ? `${stats().err} with errors. ` : ''}{stats().warn ? `${stats().warn} with warnings. ` : ''}Last solve {stats().ms.toFixed(0)} ms.</p>
-    <p class="muted">Units: {project.units === 'SI' ? 'SI (kN, m, MPa; section sizes in mm)' : 'US customary (kip, ft, ksi; section sizes in inches)'}. One model unit is one {unitSystem(project.units).len.label === 'm' ? 'meter' : 'foot'}.</p>
-    <h4>Getting around</h4>
-    <ul class="tips"><li>Pick a component from the ribbon at the top: click it, or drag it onto the canvas. Double-clicking the canvas searches by name.</li><li>The Templates tab of the ribbon adds whole groups, such as a complete beam model.</li><li>Drag from an output dot to an input dot to connect. Let go on empty canvas to pick what to connect to.</li><li>Right-click a wire to delete it.</li><li>Select a component to see its settings and help here.</li><li>Click a node or member in the 3D view to read its results. Press F there to fit the view.</li><li>The A− and A+ buttons at the top change the text size.</li></ul>
+    <table class="kv facts"><tbody>
+      <tr><th>Components</th><td>{project.graph.nodes.length}</td></tr><tr><th>Wires</th><td>{project.graph.wires.length}</td></tr>
+      <Show when={stats().err}><tr class="bad"><th>With errors</th><td>{stats().err}</td></tr></Show><Show when={stats().warn}><tr class="warn"><th>With warnings</th><td>{stats().warn}</td></tr></Show>
+      <tr><th>Last solve</th><td>{stats().ms.toFixed(0)} ms</td></tr><tr><th>Units</th><td>{project.units === 'SI' ? 'kN, m, MPa' : 'kip, ft, ksi'}</td></tr><tr><th>Section sizes</th><td>{project.units === 'SI' ? 'mm' : 'in'}</td></tr>
+    </tbody></table>
+    <details class="howto"><summary>How to use the canvas</summary><ul class="tips"><li>Pick a component from the ribbon at the top: click it, or drag it onto the canvas. Double-clicking the canvas searches by name.</li><li>The Templates tab of the ribbon adds whole groups, such as a complete beam model.</li><li>Drag from an output dot to an input dot to connect. Let go on empty canvas to pick what to connect to.</li><li>Right-click a wire to delete it.</li><li>Select a component to see its settings and help here.</li><li>Click a node or member in the 3D view to read its results. Press F there to fit the view.</li><li>The two A buttons at the top right change the text size.</li></ul></details>
   </div>;
 }
 

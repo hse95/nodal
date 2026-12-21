@@ -3,8 +3,11 @@
  * menu and minimap. Components are DOM elements inside one transformed layer,
  * so panning and zooming only change a single CSS transform.
  */
+import { UiIcon } from './UiIcon';
+import { FRAME } from './untangle';
+import { Sparkle } from './AiIcon';
 import { createMemo, createSignal, For, Show, onCleanup, onMount, JSX, batch } from 'solid-js';
-import { spreadOut } from './store';
+import { spreadOut, setSide } from './store';
 import { project, mutate, pushUndo, aiTouched, animated, toggleSliderAnimation, selection, setSelection, selectedWire, setSelectedWire, runTick, engine, ui, setUi, addNode, connect, deleteSelection, copySelection, paste, groupSelection, clusterSelection, alignSelection, solvingNode, registry, portsOf, unwrap, clusterLibrary, insertCluster, toast, deleteWire, insertFragment, freeSpot, nodeById } from './store';
 import { TYPE_COLORS } from '../core/types';
 import type { NodeData, PortSpec, ComponentDef, TableValue, DType } from '../core/types';
@@ -13,7 +16,7 @@ import { exprToTex } from '../core/expr';
 import { Tex, RichText, hasMath } from './Tex';
 import { TEMPLATES, Template } from '../templates';
 import { thumbFor } from './icons';
-import { Icon, IconImg } from './Icon';
+import { Icon, IconImg, Thumb } from './Icon';
 import { ALIASES } from '../core/aliases';
 import { pathText } from '../core/tree';
 import { graphMap } from '../components/basic';
@@ -184,6 +187,8 @@ export function Canvas(): JSX.Element {
     // because a layer kept that way would go soft when zoomed.
     track(e, (_ev, dx, dy) => { setPanning(true); setUi({ panX: px + dx, panY: py + dy }); }, (ev, moved) => { setPanning(false); if (!moved) onClick?.(ev); });
   };
+  /** Spacing of the background dots on screen: one per 20 units, thinned out when zoomed far out. */
+  const dots = () => 20 * ui.zoom * (ui.zoom < 0.25 ? 5 : ui.zoom < 0.55 ? 2.5 : 1);
   const onBackgroundDown = (e: PointerEvent) => {
     if ((e.target as HTMLElement).closest('.node, .popup, .minimap, .wire-hit')) return;
     setMenu(null); setSearch(null);
@@ -261,7 +266,7 @@ export function Canvas(): JSX.Element {
   };
   const onKeyUp = (e: KeyboardEvent) => { if (e.key === ' ') setSpaceDown(false); };
   const togglePreview = () => { const ids = new Set(selection()); if (ids.size) mutate(p => { for (const n of p.graph.nodes) if (ids.has(n.id)) n.preview = n.preview === false; }, { run: false }); };
-  const openSearch = (cx: number, cy: number, link?: Link) => { const r = root.getBoundingClientRect(), w = toWorld(cx, cy, root); setSearch({ x: Math.max(4, Math.min(cx - r.left, r.width - 290)), y: Math.max(4, Math.min(cy - r.top, r.height - 330)), wx: w.x, wy: w.y, q: '', i: 0, link }); };
+  const openSearch = (cx: number, cy: number, link?: Link) => { const r = root.getBoundingClientRect(), w = toWorld(cx, cy, root); setSearch({ x: Math.max(4, Math.min(cx - r.left, r.width - 330)), y: Math.max(4, Math.min(cy - r.top, r.height - 354)), wx: w.x, wy: w.y, q: '', i: 0, link }); };
   onMount(() => { const pal = (ev: Event) => { const r = root.getBoundingClientRect(); openSearch(r.left + r.width / 2 - 130, r.top + 80); void ev; }; window.addEventListener('nodal:palette', pal); onCleanup(() => window.removeEventListener('nodal:palette', pal)); });
 
   /** Wire curve from an output (x1, y1) to an input (x2, y2). A wire that runs backward gets a wider loop so that it clears both components. */
@@ -271,11 +276,11 @@ export function Canvas(): JSX.Element {
   return (
     <div class="canvas" ref={root} tabindex="0" onWheel={onWheel} onPointerDown={onBackgroundDown} onKeyDown={onKey} onKeyUp={onKeyUp} onContextMenu={e => e.preventDefault()}
       onDblClick={e => { if (!(e.target as HTMLElement).closest('.node, .popup, .minimap')) openSearch(e.clientX, e.clientY); }}
-      style={{ 'background-position': `${ui.panX}px ${ui.panY}px`, 'background-size': `${20 * ui.zoom}px ${20 * ui.zoom}px`, cursor: spaceDown() ? 'grab' : 'default' }}>
+      style={{ 'background-position': `${ui.panX}px ${ui.panY}px`, 'background-size': `${dots()}px ${dots()}px`, cursor: spaceDown() ? 'grab' : 'default' }}>
       <div class="world" classList={{ panning: panning() }} style={{ transform: `translate(${ui.panX}px, ${ui.panY}px) scale(${ui.zoom})`, '--z': String(ui.zoom), '--tsz': String(ui.textScale) }}>
         <For each={project.graph.groups}>{g => {
-          const box = createMemo(() => { const L = layouts(), ns = g.nodes.map(id => nodeMap().get(id)).filter(Boolean) as NodeData[]; if (!ns.length) return null; const x0 = Math.min(...ns.map(n => n.x)) - 14, y0 = Math.min(...ns.map(n => n.y)) - 30; return { x: x0, y: y0, w: Math.max(...ns.map(n => n.x + (L.get(n.id)?.w ?? 150))) + 14 - x0, h: Math.max(...ns.map(n => n.y + (L.get(n.id)?.h ?? 60))) + 14 - y0 }; });
-          return <Show when={box()}>{b => <div class="group" style={{ left: b().x + 'px', top: b().y + 'px', width: b().w + 'px', height: b().h + 'px', 'border-color': g.color, background: g.color + '14' }}>
+          const box = createMemo(() => { const L = layouts(), ns = g.nodes.map(id => nodeMap().get(id)).filter(Boolean) as NodeData[]; if (!ns.length) return null; const x0 = Math.min(...ns.map(n => n.x)) - FRAME.side, y0 = Math.min(...ns.map(n => n.y)) - FRAME.top; return { x: x0, y: y0, w: Math.max(...ns.map(n => n.x + (L.get(n.id)?.w ?? 150))) + FRAME.side - x0, h: Math.max(...ns.map(n => n.y + (L.get(n.id)?.h ?? 60))) + FRAME.side - y0 }; });
+          return <Show when={box()}>{b => <div class="group" style={{ left: b().x + 'px', top: b().y + 'px', width: b().w + 'px', height: b().h + 'px', 'border-color': g.color + '66', background: g.color + '12' }}>
             <span class="group-label" style={{ color: g.color }} title="Double-click to rename, right-click to remove" onDblClick={e => { e.stopPropagation(); const name = prompt('Group name', g.label); if (name !== null) mutate(p => { const x = p.graph.groups.find(q => q.id === g.id); if (x) x.label = name; }, { run: false }); }}
               onContextMenu={e => { e.preventDefault(); e.stopPropagation(); mutate(p => { p.graph.groups = p.graph.groups.filter(q => q.id !== g.id); }, { run: false }); }}>{g.label}</span></div>}</Show>;
         }}</For>
@@ -293,8 +298,14 @@ export function Canvas(): JSX.Element {
         <For each={project.graph.nodes}>{n => <NodeView n={n} onDown={onNodeDown} onPort={onPortDown} />}</For>
         <Show when={band()}>{b => <div class="band" style={{ left: b().x0 + 'px', top: b().y0 + 'px', width: b().x1 - b().x0 + 'px', height: b().y1 - b().y0 + 'px' }} />}</Show>
       </div>
-      <Show when={!project.graph.nodes.length && ui.tour < 0}><div class="empty-state"><h3>Start with a template, or add a component</h3><p>A template drops a small complete model onto the canvas. To build from scratch, double-click anywhere and type a name, such as <b>line</b>, <b>slider</b> or <b>beam</b>.</p>
-        <div class="row center"><button class="primary" onClick={() => insertTemplate(TEMPLATES[0], { x: 60, y: 60 })}>Insert a simply supported beam</button><button onClick={() => setUi({ ribbon: true, ribbonTab: 'Templates' })}>All templates</button><button onClick={() => setUi('dialog', 'examples')}>Examples</button></div></div></Show>
+      <Show when={!project.graph.nodes.length && ui.tour < 0}><div class="empty-state start"><h3>Start a model</h3>
+        <div class="start-grid">
+          <button onClick={() => insertTemplate(TEMPLATES[0], { x: 60, y: 60 })}><Thumb id={TEMPLATES[0].id} color="#d4504c" /><b>Insert a simply supported beam</b><small>The quickest way to see results</small></button>
+          <button onClick={() => setSide('assistant')}><Sparkle size={26} /><b>Describe it or attach a sketch</b><small>The AI Assistant builds the model</small></button>
+          <button onClick={() => setUi({ ribbon: true, ribbonTab: 'Templates' })}><Thumb id="frame-portal" color="#d4504c" /><b>Templates</b><small>Beams, trusses, frames, plates</small></button>
+          <button onClick={() => setUi('dialog', 'examples')}><Thumb id="gridshell" color="#2f6fd6" /><b>Examples</b><small>Finished models to explore</small></button>
+        </div>
+        <p>Or double-click the canvas and type a name, such as <b>line</b>, <b>slider</b> or <b>beam</b>.</p></div></Show>
       <Show when={search()}>{s => {
         const results = createMemo(() => searchAll(s().q, s().link, 10));
         const pick = (f: Found) => {
@@ -345,7 +356,7 @@ export function Canvas(): JSX.Element {
         </div>;
       }}</Show>
       <Minimap getRoot={() => root} />
-      <div class="canvas-tools"><button title="Zoom to fit (F)" onClick={() => fit()} aria-label="Zoom canvas to fit">⤢</button><span>{Math.round(ui.zoom * 100)}%</span></div>
+      <div class="canvas-tools"><button data-tip="Fit|Show the whole canvas. Shortcut: F" onClick={() => fit()} aria-label="Zoom canvas to fit"><UiIcon name="fit" size={16} /></button><span>{Math.round(ui.zoom * 100)}%</span></div>
     </div>
   );
 }
@@ -373,7 +384,7 @@ function NodeView(props: { n: NodeData; onDown: (e: PointerEvent, n: NodeData) =
           <Show when={status().state === 'error' || status().state === 'warning'}><span class="flag" title={status().messages.join('\n')}>!</span></Show></div>
       </Show>
       <For each={l().ins}>{(p, i) => <div class="port in" data-port={`${n.id}|${i()}|i`} style={{ top: portY(i()) - ROW / 2 + 'px' }} title={`${p.name} (${p.type}${p.unit ? ', ' + (u() as any)[p.unit]?.label : ''})\n${p.desc}`} onPointerDown={e => props.onPort(e, n.id, i(), false)}>
-        <i style={{ background: TYPE_COLORS[p.type] }} classList={{ empty: !wired().has(i()) }} /><label style={l().linMax ? { 'max-width': l().linMax + 'px' } : undefined}>{l().full ? p.name : p.nick}<Show when={n.mods?.[p.name]}><sup>{['flatten', 'graft', 'simplify', 'reverse'].filter(k => (n.mods![p.name] as any)[k]).map(k => k[0].toUpperCase()).join('')}</sup></Show></label></div>}</For>
+        <i style={{ background: TYPE_COLORS[p.type], '--pt': TYPE_COLORS[p.type] }} classList={{ empty: !wired().has(i()) }} /><label style={l().linMax ? { 'max-width': l().linMax + 'px' } : undefined}>{l().full ? p.name : p.nick}<Show when={n.mods?.[p.name]}><sup>{['flatten', 'graft', 'simplify', 'reverse'].filter(k => (n.mods![p.name] as any)[k]).map(k => k[0].toUpperCase()).join('')}</sup></Show></label></div>}</For>
       <For each={l().outs}>{(p, i) => <div class="port out" data-port={`${n.id}|${i()}|o`} style={{ top: portY(i()) - ROW / 2 + 'px' }} title={`${p.name} (${p.type}${p.unit ? ', ' + (u() as any)[p.unit]?.label : ''})\n${p.desc}`} onPointerDown={e => props.onPort(e, n.id, i(), true)}>
         <label style={l().loutMax ? { 'max-width': l().loutMax + 'px' } : undefined}>{l().full ? p.name : p.nick}</label><i style={{ background: TYPE_COLORS[p.type] }} /></div>}</For>
       <Show when={l().icon}>{ic => <div class="node-mid" style={{ left: ic().x + 'px', top: ic().y + 'px' }} aria-hidden="true">
