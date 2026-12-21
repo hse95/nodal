@@ -461,26 +461,26 @@ Fill in the whole form again with that change made. Copy every other field exact
   }
 
   // src/ai/basic/sketch.ts
-  var ENDS2 = ["wall", "pin", "roller", "free"];
   var nums = { type: "array", items: { type: "number" }, maxItems: 8 };
   var LOOK_SCHEMA = {
     type: "object",
     additionalProperties: false,
     properties: {
       structure: { type: "string", enum: ["beam", "frame", "truss"] },
-      left_end: { type: "string", enum: ENDS2 },
-      right_end: { type: "string", enum: ENDS2 },
-      middle_supports: { type: "integer" },
+      walls: { type: "string", enum: ["none", "left end", "right end", "both ends"] },
+      free_end: { type: "string", enum: ["none", "left end", "right end"] },
+      triangles: { type: "integer" },
       base: { type: "string", enum: ["fixed", "pinned"] },
       units: { type: "string", enum: ["m and kN", "ft and kips"] },
       material: { type: "string", enum: ["steel", "concrete", "timber", "unspecified"] }
     },
-    required: ["structure", "left_end", "right_end", "middle_supports", "base", "units", "material"]
+    required: ["structure", "walls", "free_end", "triangles", "base", "units", "material"]
   };
   var LOOK_PROMPT = `Look at this hand sketch of a structure and answer what is drawn.
 structure: "truss" if it is made of triangles of bars with diagonal members. "frame" if vertical columns stand on the ground with horizontal beams joining them, like a building. "beam" if it is one horizontal beam on supports or built into a wall.
-left_end and right_end, for a beam: the symbol at that end of the beam. "wall": a vertical line with short slanted hatch strokes that the beam is built into. "pin": a triangle. "roller": a triangle standing on small circles. "free": no symbol, the beam just ends.
-middle_supports: how many supports (triangles) are under the beam between its two ends. 0 if none.
+walls: which ends of the beam are built into a wall, drawn as a vertical line with short slanted hatch strokes: none, left end, right end, or both ends.
+free_end: which end of the beam has no support at all and just ends in the air: none, left end, or right end.
+triangles: how many support triangles (with or without small circles under them) are drawn under the beam or the columns.
 base, for a frame: "pinned" if the columns stand on triangles, "fixed" if they stand on hatched lines without triangles.
 units: "ft and kips" if the numbers are written with ft, ', k, kip or k/ft. Otherwise "m and kN".
 material: steel if steel or a steel section (like W-section) is written, concrete, or timber if timber or wood is written. Otherwise unspecified.`;
@@ -498,7 +498,7 @@ point_loads: the values of the single arrows that each have their own force (P =
   var FRAME_SCHEMA = {
     type: "object",
     additionalProperties: false,
-    properties: { columns: { type: "integer" }, bay_widths: nums, total_width: { type: "number" }, floors: { type: "integer" }, story_heights: nums, uniform_load: { type: "number" }, sideways_loads: nums },
+    properties: { columns: { type: "integer" }, bay_widths: nums, total_width: { type: "number" }, floors: { type: "integer" }, story_heights: nums, uniform_load: { type: "number" }, sideways_loads: { type: "array", maxItems: 6, items: { type: "object", additionalProperties: false, properties: { value: { type: "number" }, level: { type: "integer" } }, required: ["value", "level"] } } },
     required: ["columns", "bay_widths", "total_width", "floors", "story_heights", "uniform_load", "sideways_loads"]
   };
   var FRAME_PROMPT = `Read the numbers written on this hand sketch of a frame. Write each number as it is written, without units.
@@ -506,9 +506,9 @@ columns: how many columns stand on the ground.
 bay_widths: the widths written along the bottom, one for each space between two columns, from left to right, each once. If it is written like "3 @ 7.5 = 22.5", write 7.5 three times.
 total_width: the overall width if it is written (like the 22.5 in "3 @ 7.5 = 22.5"). Otherwise 0.
 floors: how many levels of horizontal beams there are above the ground.
-story_heights: the heights written along the side, one for each story, from the bottom up, each once.
+story_heights: the heights written along the side, one for each story, from the bottom up.
 uniform_load: the value of the load spread along the beams, drawn as rows of small arrows (w = ..., q = ..., per m or per ft). 0 if there is none.
-sideways_loads: the values of the horizontal arrows with a force, from the top down.`;
+sideways_loads: one entry for each horizontal arrow with a force, from the top down. value: its number. level: the floor it points at.`;
   var TRUSS_SCHEMA = {
     type: "object",
     additionalProperties: false,
@@ -551,6 +551,8 @@ point_loads: the values of the arrows with a force, from left to right.`;
     const half = lengths.length / 2;
     if (total > 0 && lengths.length % 2 === 0 && close(sum(lengths), 2 * total) && lengths.slice(0, half).every((x, i) => x === lengths[half + i])) lengths = lengths.slice(0, half);
     if (total > 0 && lengths.length === 2 && lengths.every((x) => close(x, total))) lengths = [total];
+    const repeated = lengths.length >= 2 && total > 0 && !close(sum(lengths), total) && lengths.every((x) => close(x, lengths[0]));
+    if (repeated) lengths = [total];
     const L = lengths.length >= 2 ? sum(lengths) : total > 0 ? total : sum(lengths);
     if (!lengths.length && L > 0) lengths = [L];
     return { lengths, L };
@@ -567,11 +569,18 @@ point_loads: the values of the arrows with a force, from left to right.`;
     while (out.length < n) out.push(rest);
     return out;
   }
+  function endsOf(look) {
+    if (look.walls !== void 0) {
+      const w = look.walls, f = look.free_end;
+      return { wallL: w === "left end" || w === "both ends", wallR: w === "right end" || w === "both ends", freeL: f === "left end", freeR: f === "right end", triangles: Math.round(pos(look.triangles)) };
+    }
+    const tri = (e) => e === "pin" || e === "roller" ? 1 : 0;
+    return { wallL: look.left_end === "wall", wallR: look.right_end === "wall", freeL: look.left_end === "free", freeR: look.right_end === "free", triangles: tri(look.left_end) + tri(look.right_end) + Math.round(pos(look.middle_supports)) };
+  }
   function beamKind(look) {
-    const L = look.left_end, R = look.right_end;
-    const wallL = L === "wall", wallR = R === "wall";
-    if (look.middle_supports >= 1) return { kind: "continuous_beam", supports: "other", fixedRight: false };
-    if (L === "free" !== (R === "free")) return { kind: "cantilever", supports: "fixed_free", fixedRight: L === "free" };
+    const { wallL, wallR, freeL, freeR, triangles } = endsOf(look);
+    if (triangles >= 3 && !wallL && !wallR) return { kind: "continuous_beam", supports: "other", fixedRight: false };
+    if (freeL !== freeR) return { kind: "cantilever", supports: "fixed_free", fixedRight: wallR && !wallL ? true : wallL && !wallR ? false : freeL };
     if (wallL && wallR) return { kind: "simple_beam", supports: "fixed_fixed", fixedRight: false };
     if (wallL || wallR) return { kind: "simple_beam", supports: wallR && !wallL ? "pinned_fixed" : "fixed_pinned", fixedRight: false };
     return { kind: "simple_beam", supports: "pin_roller", fixedRight: false };
@@ -587,16 +596,16 @@ point_loads: the values of the arrows with a force, from left to right.`;
       const cols = Math.round(pos(n2.columns));
       const nb = totalW > 0 && width > 0 && Math.round(totalW / width) >= 1 ? Math.round(totalW / width) : cols >= 2 ? cols - 1 : bays.length;
       const stories = Math.max(1, Math.round(pos(n2.floors)) || heights.length), h = len(heights.length ? sum(heights) / heights.length : 0);
-      const side = list(n2.sideways_loads);
+      const side = list((Array.isArray(n2.sideways_loads) ? n2.sideways_loads : []).map((p) => typeof p === "number" ? p : p?.value));
       const loads2 = side.map((v, i) => ({ value_kN: force(v), position_m: r3(h * Math.max(1, stories - i)), direction: "sideways" }));
       return completeForm({
         kind: "frame",
         bays: Math.max(1, nb),
-        bay_width_m: len(bays.length ? sum(bays) / bays.length : 0),
+        bay_width_m: len(totalW > 0 ? totalW / Math.max(1, nb) : width),
         stories,
         story_height_m: h,
         // The model answers "pinned" for most bases; a hatched line it reads as a wall at either end means fixed.
-        supports: look.base === "fixed" || look.left_end === "wall" || look.right_end === "wall" ? "fixed_bases" : "pinned_bases",
+        supports: look.base === "fixed" || endsOf(look).wallL || endsOf(look).wallR ? "fixed_bases" : "pinned_bases",
         material,
         uniform_load_kN_per_m: line(pos(n2.uniform_load)),
         point_loads: loads2
@@ -627,7 +636,7 @@ point_loads: the values of the arrows with a force, from left to right.`;
     const loads = loadsAt(values, at.map((x) => fixedRight ? L - x : x));
     if (kind === "continuous_beam") {
       const equal = lengths.length >= 2 && lengths.length <= 8 && lengths.every((x) => close(x, lengths[0]));
-      const spans = equal ? lengths.length : Math.max(2, Math.round(look.middle_supports) + 1);
+      const spans = equal ? lengths.length : Math.max(2, endsOf(look).triangles - 1);
       return completeForm({ kind, spans, span_m: len(L / spans), supports, material, uniform_load_kN_per_m: w, point_loads: loads });
     }
     return completeForm({ kind, length_m: len(L), supports, material, uniform_load_kN_per_m: w, point_loads: loads });
