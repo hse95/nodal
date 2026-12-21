@@ -462,7 +462,7 @@ Fill in the whole form again with that change made. Copy every other field exact
 
   // src/ai/basic/sketch.ts
   var ENDS2 = ["wall", "pin", "roller", "free"];
-  var placed = { type: "array", items: { type: "object", additionalProperties: false, properties: { value: { type: "number" }, at: { type: "integer" } }, required: ["value", "at"] } };
+  var placed = { type: "array", items: { type: "object", additionalProperties: false, properties: { value: { type: "number" }, after: { type: "number" } }, required: ["value", "after"] } };
   var nums = { type: "array", items: { type: "number" } };
   var LOOK_SCHEMA = {
     type: "object",
@@ -495,16 +495,18 @@ material: steel, concrete or timber if one of them (or wood) is written; otherwi
 total: the overall length of the beam if it is written as one number (like "L = 10 m", "span 11 m", a single dimension under the whole beam, or a longer dimension line under the others). Otherwise 0.
 lengths: the pieces of the dimension line under the beam, between its tick marks, from left to right, each once. If it is written like "3 @ 15 = 45", write 15 three times.
 uniform_load: the value of a load spread along the beam, drawn as a row of small arrows (w = ..., q = ..., per m or per ft). 0 if there is none.
-point_loads: one entry for each single arrow with its own force (P = ..., a value in kN or kips). value: its number. at: how many of the lengths lie to the left of the arrow (0 at the left end of the beam, 1 at the end of the first length, and so on).`;
+point_loads: one entry for each single arrow with its own force (P = ..., a value in kN or kips). value: its number. after: the number written on the piece of the dimension line just to the left of the arrow's position, or 0 if the arrow is at the left end of the beam.`;
   var FRAME_SCHEMA = {
     type: "object",
     additionalProperties: false,
-    properties: { bay_widths: nums, story_heights: nums, uniform_load: { type: "number" }, sideways_loads: { type: "array", items: { type: "object", additionalProperties: false, properties: { value: { type: "number" }, level: { type: "integer" } }, required: ["value", "level"] } } },
-    required: ["bay_widths", "story_heights", "uniform_load", "sideways_loads"]
+    properties: { columns: { type: "integer" }, bay_widths: nums, floors: { type: "integer" }, story_heights: nums, uniform_load: { type: "number" }, sideways_loads: { type: "array", items: { type: "object", additionalProperties: false, properties: { value: { type: "number" }, level: { type: "integer" } }, required: ["value", "level"] } } },
+    required: ["columns", "bay_widths", "floors", "story_heights", "uniform_load", "sideways_loads"]
   };
   var FRAME_PROMPT = `Read the numbers written on this hand sketch of a frame. Write each number as it is written, without units.
-bay_widths: the widths written along the bottom, one for each space between two columns, from left to right. If it is written like "3 @ 7.5 = 22.5", write 7.5 three times.
-story_heights: the heights written along the side, one for each story, from the bottom up.
+columns: how many columns stand on the ground.
+bay_widths: the widths written along the bottom, one for each space between two columns, from left to right, each once. If it is written like "3 @ 7.5 = 22.5", write 7.5 three times.
+floors: how many levels of horizontal beams there are above the ground.
+story_heights: the heights written along the side, one for each story, from the bottom up, each once.
 uniform_load: the value of the load spread along the beams, drawn as rows of small arrows (w = ..., q = ..., per m or per ft). 0 if there is none.
 sideways_loads: one entry for each horizontal arrow with a force. value: its number. level: the floor it points at, counted from the ground: 1 for the first beam above the ground, 2 for the next one up, and so on.`;
   var TRUSS_SCHEMA = {
@@ -530,7 +532,7 @@ verticals: true if there are vertical bars inside the truss.
 diagonals: "zigzag" if the diagonal bars go up and down in turn, making V shapes. "down to the middle" if the diagonals slope down toward the middle of the truss. "up to the middle" if they slope up toward the middle.
 written_name: the name of the truss if it is written (Pratt, Howe or Warren). Otherwise none.
 panels: the number of pieces the bottom chord is divided into by its joints.
-point_loads: one entry for each arrow with a force. value: its number. at: how many of the lengths lie to the left of the arrow.`;
+point_loads: one entry for each arrow with a force. value: its number. after: the number written on the piece of the dimension line just to the left of the arrow's position, or 0 if the arrow is at the left end.`;
   var FT = 0.3048;
   var KIP = 4.44822;
   var KIP_FT = 14.5939;
@@ -539,26 +541,30 @@ point_loads: one entry for each arrow with a force. value: its number. at: how m
   var list = (a) => Array.isArray(a) ? a.map(pos).filter((x) => x > 0) : [];
   var sum = (a) => a.reduce((s, x) => s + x, 0);
   var close = (a, b) => Math.abs(a - b) <= 0.02 * Math.max(a, b);
-  function lengthsOf(lengths0, total0) {
+  var total0 = (n) => pos(n.total);
+  function lengthsOf(lengths0, total02) {
     let lengths = list(lengths0);
-    const total = pos(total0);
+    const total = pos(total02);
     if (lengths.length >= 3 && close(lengths[lengths.length - 1], sum(lengths.slice(0, -1)))) lengths = lengths.slice(0, -1);
     const half = lengths.length / 2;
     if (total > 0 && lengths.length % 2 === 0 && close(sum(lengths), 2 * total) && lengths.slice(0, half).every((x, i) => x === lengths[half + i])) lengths = lengths.slice(0, half);
     if (total > 0 && lengths.length === 2 && lengths.every((x) => close(x, total))) lengths = [total];
-    const L = total > 0 ? total : sum(lengths);
+    const L = lengths.length >= 2 ? sum(lengths) : total > 0 ? total : sum(lengths);
     if (!lengths.length && L > 0) lengths = [L];
     return { lengths, L };
   }
-  function positionOf(at, lengths, L) {
-    const k = Math.max(0, Math.round(typeof at === "number" && Number.isFinite(at) ? at : 0));
-    return Math.min(L, sum(lengths.slice(0, k)));
+  function positionOf(after, lengths, L) {
+    const a = pos(after);
+    if (a === 0) return 0;
+    const i = lengths.findIndex((x) => close(x, a));
+    if (i >= 0) return Math.min(L, sum(lengths.slice(0, i + 1)));
+    return a <= L ? a : L;
   }
   function beamKind(look) {
     const L = look.left_end, R = look.right_end;
     const wallL = L === "wall", wallR = R === "wall";
     if (look.middle_supports >= 1) return { kind: "continuous_beam", supports: "other", fixedRight: false };
-    if (wallL !== wallR && (L === "free" || R === "free")) return { kind: "cantilever", supports: "fixed_free", fixedRight: wallR && !wallL };
+    if (L === "free" !== (R === "free")) return { kind: "cantilever", supports: "fixed_free", fixedRight: L === "free" };
     if (wallL && wallR) return { kind: "simple_beam", supports: "fixed_fixed", fixedRight: false };
     if (wallL || wallR) return { kind: "simple_beam", supports: wallR && !wallL ? "pinned_fixed" : "fixed_pinned", fixedRight: false };
     if (L === "pin" && R === "pin") return { kind: "simple_beam", supports: "pinned_pinned", fixedRight: false };
@@ -571,11 +577,12 @@ point_loads: one entry for each arrow with a force. value: its number. at: how m
     if (look.structure === "frame") {
       const n2 = numbers;
       const bays = list(n2.bay_widths), heights = list(n2.story_heights);
-      const stories = Math.max(1, heights.length), h = len(heights.length ? sum(heights) / heights.length : 0);
+      const nb = Math.round(pos(n2.columns)) >= 2 ? Math.round(pos(n2.columns)) - 1 : bays.length, ns = Math.round(pos(n2.floors)) >= 1 ? Math.round(pos(n2.floors)) : heights.length;
+      const stories = Math.max(1, ns), h = len(heights.length ? sum(heights) / heights.length : 0);
       const loads2 = (Array.isArray(n2.sideways_loads) ? n2.sideways_loads : []).filter((p) => pos(p?.value) > 0).map((p) => ({ value_kN: force(p.value), position_m: r3(h * Math.min(stories, Math.max(1, Math.round(pos(p.level) || stories)))), direction: "sideways" }));
       return completeForm({
         kind: "frame",
-        bays: Math.max(1, bays.length),
+        bays: Math.max(1, nb),
         bay_width_m: len(bays.length ? sum(bays) / bays.length : 0),
         stories,
         story_height_m: h,
@@ -592,13 +599,13 @@ point_loads: one entry for each arrow with a force. value: its number. at: how m
       const type = n2.written_name && n2.written_name !== "none" ? n2.written_name.toLowerCase() : !n2.verticals || n2.diagonals === "zigzag" ? "warren" : n2.diagonals === "up to the middle" ? "howe" : "pratt";
       return completeForm({
         kind: "truss",
-        length_m: len(L2),
+        length_m: len(total0(n2) > 0 ? total0(n2) : L2),
         depth_m: len(pos(n2.depth)),
         panels: equal ? lengths2.length : Math.round(pos(n2.panels)),
         truss_type: type,
         supports: "pin_roller",
         material,
-        point_loads: (Array.isArray(n2.point_loads) ? n2.point_loads : []).filter((p) => pos(p?.value) > 0).map((p) => ({ value_kN: force(p.value), position_m: len(positionOf(p.at, lengths2, L2)), direction: "down" }))
+        point_loads: (Array.isArray(n2.point_loads) ? n2.point_loads : []).filter((p) => pos(p?.value) > 0).map((p) => ({ value_kN: force(p.value), position_m: len(positionOf(p.after, lengths2, L2)), direction: "down" }))
       });
     }
     const n = numbers;
@@ -606,7 +613,7 @@ point_loads: one entry for each arrow with a force. value: its number. at: how m
     const { kind, supports, fixedRight } = beamKind(look);
     const w = line(pos(n.uniform_load));
     const loads = (Array.isArray(n.point_loads) ? n.point_loads : []).filter((p) => pos(p?.value) > 0).map((p) => {
-      const x = positionOf(p.at, lengths, L);
+      const x = positionOf(p.after, lengths, L);
       return { value_kN: force(p.value), position_m: len(fixedRight ? L - x : x), direction: "down" };
     });
     if (kind === "continuous_beam") {
