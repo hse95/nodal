@@ -194,7 +194,16 @@ Use 0, "none" or an empty list for anything that does not apply.`;
     { id: "h-no-udl", held: true, base: FRAME, text: "Remove the load on the beams", expect: all(C.num("uniform_load_kN_per_m", 0), C.same(FRAME, ["uniform_load_kN_per_m"])) },
     { id: "h-cant-udl", held: true, base: CANT, text: "Add 3 kN/m along the cantilever", expect: all(C.num("uniform_load_kN_per_m", 3), C.same(CANT, ["uniform_load_kN_per_m"])) },
     { id: "h-truss-span", held: true, base: TRUSS, text: "Span 16 m", expect: all(C.num("length_m", 16), C.same(TRUSS, ["length_m"])) },
-    { id: "h-cont-6", held: true, base: CONT, text: "Spans of 6 m", expect: all(C.num("span_m", 6), C.same(CONT, ["span_m"])) }
+    { id: "h-cont-6", held: true, base: CONT, text: "Spans of 6 m", expect: all(C.num("span_m", 6), C.same(CONT, ["span_m"])) },
+    // A second held-out set, written after the rules made for the first one.
+    { id: "h2-middle", held: true, base: BEAM, text: "Use a 40 kN load at the middle", expect: all(C.points([{ value: 40, at: 4, dir: "down" }]), C.same(BEAM, ["point_loads", ...S_BEAM])) },
+    { id: "h2-span", held: true, base: BEAM, text: "Span is 7.5 m", expect: all(C.num("length_m", 7.5), C.same(BEAM, ["length_m", ...S_BEAM])) },
+    { id: "h2-pin-roller", held: true, base: BEAM_PP, text: "Make the supports a pin and a roller", expect: all(C.eq("supports", "pin_roller"), C.same(BEAM_PP, ["supports", ...S_BEAM])) },
+    { id: "h2-two-stories", held: true, base: FRAME, text: "Two stories", expect: all(C.eq("stories", 2), C.same(FRAME, ["stories"])) },
+    { id: "h2-fixed-bases", held: true, base: { ...FRAME, supports: "pinned_bases" }, text: "The bases are fixed", expect: all(C.eq("supports", "fixed_bases"), C.same({ ...FRAME, supports: "pinned_bases" }, ["supports"])) },
+    { id: "h2-double", held: true, base: CANT, text: "Double the tip load", expect: all(C.points([{ value: 20, at: 3, dir: "down" }]), C.same(CANT, ["point_loads"])) },
+    { id: "h2-howe", held: true, base: TRUSS, text: "Howe truss please", expect: all(C.eq("truss_type", "howe"), C.same(TRUSS, ["truss_type"])) },
+    { id: "h2-concrete", held: true, base: BEAM, text: "Change the material to concrete", expect: all(C.eq("material", "concrete"), C.same(BEAM, ["material", ...S_BEAM])) }
   ];
 
   // src/ai/basic/refine.ts
