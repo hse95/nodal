@@ -1,0 +1,29 @@
+/* The assistant's replies: tables, formulas and the rest of the markdown it may write.
+   The base .md rules (paragraphs, lists, code) are in styles.css; colors come from its theme variables. */
+.md em { font-style: italic; }
+.md s { color: var(--muted); }
+.md .li.ol { grid-template-columns: minmax(12px, auto) 1fr; gap: 5px; }
+.md .li.ol > span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.md .md-h { margin-top: 2px; }
+.md .md-hr { margin: 2px 0; border: 0; border-top: 1px solid var(--line); }
+
+/* Tables: as wide as their content, never wider than the reply; wider ones scroll sideways. */
+.md .md-table { justify-self: start; width: fit-content; max-width: 100%; min-width: 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 7px; background: var(--card); }
+.md .md-table table { border-collapse: collapse; font-size: .95em; line-height: 1.4; overflow-wrap: normal; font-variant-numeric: tabular-nums; }
+.md .md-table th, .md .md-table td { padding: 4px 10px; text-align: left; vertical-align: middle; white-space: nowrap; border-bottom: 1px solid var(--line-soft); }
+.md .md-table .wrap { white-space: normal; min-width: 12em; overflow-wrap: anywhere; }
+.md .md-table th { font-weight: 600; color: var(--muted); background: color-mix(in srgb, var(--line-soft) 45%, var(--card)); border-bottom-color: var(--line); }
+.md .md-table th + th, .md .md-table td + td { border-left: 1px solid var(--line-soft); }
+.md .md-table tbody tr:last-child td { border-bottom: 0; }
+.md .md-table .a-right { text-align: right; } .md .md-table .a-center { text-align: center; }
+.md .md-table code { white-space: nowrap; }
+
+/* Formulas */
+.md .md-math .katex { font-size: 1.1em; }
+.md .md-math.plain { font-family: var(--mono); font-size: .92em; }
+.md .md-math.display { display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: 3px 0; }
+.md .md-math.display .katex-display { margin: 0; }
+.md .md-math.display .katex { font-size: 1.15em; }
+.md .md-math.display.plain { text-align: center; }
+.md .md-display { min-width: 0; }
+.md .md-table .md-math.display { padding: 0; }

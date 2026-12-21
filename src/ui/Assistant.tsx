@@ -2,7 +2,7 @@ import { For, JSX, Match, Show, Switch, createSignal, onCleanup, onMount } from 
 import { toast } from './store';
 import type { ImageBlock, Usage } from '../ai/client';
 import { MODELS, forgetKey, loadKey, loadModel, saveKey, saveModel } from '../ai/key';
-import { MdBlock, parseMarkdown } from '../ai/markdown';
+import { Markdown } from './Markdown';
 import { shown, draft, setDraft, pending, setPending, busy, status, sendMessage, sendBasic, rebuildWith, currentBasic, stop, newChat, undoTurn, setScroller, restoreChat, Shown } from '../ai/session';
 import { nanoState, nanoProgress, nanoError, checkNano, downloadNano, readForm, correctForm } from '../ai/nano';
 import { describeForm } from '../ai/basic/describe';
@@ -24,13 +24,6 @@ async function readImage(file: File): Promise<{ block: ImageBlock; url: string }
   }
   bitmap.close?.();
   return { url, block: { type: 'image', source: { type: 'base64', media_type: type, data: url.slice(url.indexOf(',') + 1) } } };
-}
-
-/** Model text drawn with text nodes only: nothing in it can become markup. */
-function Markdown(props: { text: string }): JSX.Element {
-  const spans = (b: MdBlock) => <For each={b.spans}>{s => s.t === 'bold' ? <b>{s.s}</b> : s.t === 'code' ? <code>{s.s}</code> : <>{s.s}</>}</For>;
-  return <div class="md"><For each={parseMarkdown(props.text)}>{b =>
-    b.k === 'pre' ? <pre>{b.spans[0].s}</pre> : b.k === 'li' ? <div class="li"><span>•</span><div>{spans(b)}</div></div> : b.k === 'oli' ? <div class="li"><span>–</span><div>{spans(b)}</div></div> : b.k === 'h' ? <p><b>{spans(b)}</b></p> : <p>{spans(b)}</p>}</For></div>;
 }
 
 export const PRIVACY_TEXT = "Your messages and images go straight from your browser to Anthropic. Nodal has no server and stores nothing. Don't send confidential material.";
