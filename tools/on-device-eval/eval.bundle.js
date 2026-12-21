@@ -460,6 +460,181 @@ Fill in the whole form again with that change made. Copy every other field exact
     return refineForm(carryLoads(current, applyPhrases(current, guardForm(current, completeForm(f), r), r), r), r);
   }
 
+  // src/ai/basic/sketch.ts
+  var ENDS2 = ["wall", "pin", "roller", "free"];
+  var placed = { type: "array", items: { type: "object", additionalProperties: false, properties: { value: { type: "number" }, at: { type: "integer" } }, required: ["value", "at"] } };
+  var nums = { type: "array", items: { type: "number" } };
+  var LOOK_SCHEMA = {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      structure: { type: "string", enum: ["beam", "frame", "truss"] },
+      left_end: { type: "string", enum: ENDS2 },
+      right_end: { type: "string", enum: ENDS2 },
+      middle_supports: { type: "integer" },
+      base: { type: "string", enum: ["fixed", "pinned"] },
+      units: { type: "string", enum: ["m and kN", "ft and kips"] },
+      material: { type: "string", enum: ["steel", "concrete", "timber", "unspecified"] },
+      note: { type: "string", enum: ["simply supported", "pinned at both ends", "fixed at both ends", "propped cantilever", "cantilever", "continuous", "none"] }
+    },
+    required: ["structure", "left_end", "right_end", "middle_supports", "base", "units", "material", "note"]
+  };
+  var LOOK_PROMPT = `Look at this hand sketch of a structure and answer what is drawn.
+structure: "truss" if it is made of triangles of bars with diagonal members. "frame" if vertical columns stand on the ground with horizontal beams joining them, like a building. "beam" if it is one horizontal beam on supports or built into a wall.
+left_end and right_end, for a beam: the symbol at that end of the beam. "wall": a vertical line with short slanted hatch strokes that the beam is built into. "pin": a triangle. "roller": a triangle standing on small circles. "free": no symbol, the beam just ends.
+middle_supports: how many supports (triangles) are under the beam between its two ends. 0 if none.
+base, for a frame: "pinned" if the columns stand on triangles, "fixed" if they stand on hatched lines without triangles.
+units: "ft and kips" if the numbers are written with ft, ', k, kip or k/ft. Otherwise "m and kN".
+material: steel, concrete or timber if one of them (or wood) is written; otherwise unspecified.
+note: the words written on the sheet that describe the supports, if any; otherwise none.`;
+  var BEAM_SCHEMA = {
+    type: "object",
+    additionalProperties: false,
+    properties: { lengths: nums, total: { type: "number" }, uniform_load: { type: "number" }, point_loads: placed },
+    required: ["lengths", "total", "uniform_load", "point_loads"]
+  };
+  var BEAM_PROMPT = `Read the numbers written on this hand sketch of a beam. Write each number as it is written, without units.
+lengths: the lengths written along the dimension line under the beam, between its tick marks, from left to right. If it is written like "3 @ 15 = 45", write 15 three times.
+total: the overall length if it is written by itself (like "L = 10 m", "span 11 m", or a longer dimension line under the others). Otherwise 0.
+uniform_load: the value of a load spread along the beam, drawn as a row of small arrows (w = ..., q = ..., per m or per ft). 0 if there is none.
+point_loads: one entry for each single arrow with its own force (P = ..., a value in kN or kips). value: its number. at: how many of the lengths lie to the left of the arrow (0 at the left end of the beam, 1 at the end of the first length, and so on).`;
+  var FRAME_SCHEMA = {
+    type: "object",
+    additionalProperties: false,
+    properties: { bay_widths: nums, story_heights: nums, uniform_load: { type: "number" }, sideways_loads: { type: "array", items: { type: "object", additionalProperties: false, properties: { value: { type: "number" }, level: { type: "integer" } }, required: ["value", "level"] } } },
+    required: ["bay_widths", "story_heights", "uniform_load", "sideways_loads"]
+  };
+  var FRAME_PROMPT = `Read the numbers written on this hand sketch of a frame. Write each number as it is written, without units.
+bay_widths: the widths written along the bottom, one for each space between two columns, from left to right. If it is written like "3 @ 7.5 = 22.5", write 7.5 three times.
+story_heights: the heights written along the side, one for each story, from the bottom up.
+uniform_load: the value of the load spread along the beams, drawn as rows of small arrows (w = ..., q = ..., per m or per ft). 0 if there is none.
+sideways_loads: one entry for each horizontal arrow with a force. value: its number. level: the floor it points at, counted from the ground: 1 for the first beam above the ground, 2 for the next one up, and so on.`;
+  var TRUSS_SCHEMA = {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      lengths: nums,
+      total: { type: "number" },
+      depth: { type: "number" },
+      verticals: { type: "boolean" },
+      diagonals: { type: "string", enum: ["zigzag", "down to the middle", "up to the middle"] },
+      written_name: { type: "string", enum: ["Pratt", "Howe", "Warren", "none"] },
+      panels: { type: "integer" },
+      point_loads: placed
+    },
+    required: ["lengths", "total", "depth", "verticals", "diagonals", "written_name", "panels", "point_loads"]
+  };
+  var TRUSS_PROMPT = `Read this hand sketch of a truss. Write each number as it is written, without units.
+lengths: the lengths written along the dimension line under the truss, between its tick marks, from left to right. If it is written like "6 @ 2 = 12", write 2 six times.
+total: the overall span if it is written by itself (like "L = 12 m"). Otherwise 0.
+depth: the height of the truss, written beside a vertical dimension line at the side (like "h = 2.5 m", "d = 3 m" or "2 m").
+verticals: true if there are vertical bars inside the truss.
+diagonals: "zigzag" if the diagonal bars go up and down in turn, making V shapes. "down to the middle" if the diagonals slope down toward the middle of the truss. "up to the middle" if they slope up toward the middle.
+written_name: the name of the truss if it is written (Pratt, Howe or Warren). Otherwise none.
+panels: the number of pieces the bottom chord is divided into by its joints.
+point_loads: one entry for each arrow with a force. value: its number. at: how many of the lengths lie to the left of the arrow.`;
+  var FT = 0.3048;
+  var KIP = 4.44822;
+  var KIP_FT = 14.5939;
+  var r3 = (x) => Math.round(x * 1e3) / 1e3;
+  var pos = (x) => typeof x === "number" && Number.isFinite(x) && x > 0 ? x : 0;
+  var list = (a) => Array.isArray(a) ? a.map(pos).filter((x) => x > 0) : [];
+  var sum = (a) => a.reduce((s, x) => s + x, 0);
+  var close = (a, b) => Math.abs(a - b) <= 0.02 * Math.max(a, b);
+  function lengthsOf(lengths0, total0) {
+    let lengths = list(lengths0);
+    const total = pos(total0);
+    if (lengths.length >= 3 && close(lengths[lengths.length - 1], sum(lengths.slice(0, -1)))) lengths = lengths.slice(0, -1);
+    const L = total > 0 ? total : sum(lengths);
+    if (!lengths.length && L > 0) lengths = [L];
+    return { lengths, L };
+  }
+  function positionOf(at, lengths, L) {
+    const k = Math.max(0, Math.round(typeof at === "number" && Number.isFinite(at) ? at : 0));
+    return Math.min(L, sum(lengths.slice(0, k)));
+  }
+  function beamKind(look) {
+    const L = look.left_end, R = look.right_end, note = look.note;
+    const wallL = L === "wall", wallR = R === "wall";
+    if (note === "continuous" || look.middle_supports >= 1) return { kind: "continuous_beam", supports: "other", fixedRight: false };
+    if (note === "cantilever" || wallL !== wallR && (L === "free" || R === "free")) return { kind: "cantilever", supports: "fixed_free", fixedRight: wallR && !wallL };
+    if (note === "fixed at both ends" || wallL && wallR) return { kind: "simple_beam", supports: "fixed_fixed", fixedRight: false };
+    if (note === "propped cantilever" || wallL || wallR) return { kind: "simple_beam", supports: wallR && !wallL ? "pinned_fixed" : "fixed_pinned", fixedRight: false };
+    if (note === "pinned at both ends" || L === "pin" && R === "pin") return { kind: "simple_beam", supports: "pinned_pinned", fixedRight: false };
+    return { kind: "simple_beam", supports: "pin_roller", fixedRight: false };
+  }
+  function sketchToForm(look, numbers) {
+    const us = look.units === "ft and kips";
+    const len = (x) => r3(us ? x * FT : x), force = (x) => r3(us ? x * KIP : x), line = (x) => r3(us ? x * KIP_FT : x);
+    const material = look.material ?? "unspecified";
+    if (look.structure === "frame") {
+      const n2 = numbers;
+      const bays = list(n2.bay_widths), heights = list(n2.story_heights);
+      const stories = Math.max(1, heights.length), h = len(heights.length ? sum(heights) / heights.length : 0);
+      const loads2 = (Array.isArray(n2.sideways_loads) ? n2.sideways_loads : []).filter((p) => pos(p?.value) > 0).map((p) => ({ value_kN: force(p.value), position_m: r3(h * Math.min(stories, Math.max(1, Math.round(pos(p.level) || stories)))), direction: "sideways" }));
+      return completeForm({
+        kind: "frame",
+        bays: Math.max(1, bays.length),
+        bay_width_m: len(bays.length ? sum(bays) / bays.length : 0),
+        stories,
+        story_height_m: h,
+        supports: look.base === "pinned" || look.note === "pinned at both ends" ? "pinned_bases" : "fixed_bases",
+        material,
+        uniform_load_kN_per_m: line(pos(n2.uniform_load)),
+        point_loads: loads2
+      });
+    }
+    if (look.structure === "truss") {
+      const n2 = numbers;
+      const { lengths: lengths2, L: L2 } = lengthsOf(n2.lengths, n2.total);
+      const equal = lengths2.length >= 3 && lengths2.every((x) => close(x, lengths2[0]));
+      const type = n2.written_name && n2.written_name !== "none" ? n2.written_name.toLowerCase() : !n2.verticals || n2.diagonals === "zigzag" ? "warren" : n2.diagonals === "up to the middle" ? "howe" : "pratt";
+      return completeForm({
+        kind: "truss",
+        length_m: len(L2),
+        depth_m: len(pos(n2.depth)),
+        panels: equal ? lengths2.length : Math.round(pos(n2.panels)),
+        truss_type: type,
+        supports: "pin_roller",
+        material,
+        point_loads: (Array.isArray(n2.point_loads) ? n2.point_loads : []).filter((p) => pos(p?.value) > 0).map((p) => ({ value_kN: force(p.value), position_m: len(positionOf(p.at, lengths2, L2)), direction: "down" }))
+      });
+    }
+    const n = numbers;
+    const { lengths, L } = lengthsOf(n.lengths, n.total);
+    const { kind, supports, fixedRight } = beamKind(look);
+    const w = line(pos(n.uniform_load));
+    const loads = (Array.isArray(n.point_loads) ? n.point_loads : []).filter((p) => pos(p?.value) > 0).map((p) => {
+      const x = positionOf(p.at, lengths, L);
+      return { value_kN: force(p.value), position_m: len(fixedRight ? L - x : x), direction: "down" };
+    });
+    if (kind === "continuous_beam") {
+      const spans = Math.max(2, Math.round(look.middle_supports) + 1);
+      return completeForm({ kind, spans, span_m: len(L / spans), supports, material, uniform_load_kN_per_m: w, point_loads: loads });
+    }
+    return completeForm({ kind, length_m: len(L), supports, material, uniform_load_kN_per_m: w, point_loads: loads });
+  }
+  function numbersQuestion(look) {
+    return look.structure === "frame" ? { prompt: FRAME_PROMPT, schema: FRAME_SCHEMA } : look.structure === "truss" ? { prompt: TRUSS_PROMPT, schema: TRUSS_SCHEMA } : { prompt: BEAM_PROMPT, schema: BEAM_SCHEMA };
+  }
+  function parseJSON(raw) {
+    try {
+      const v = JSON.parse(raw);
+      return v && typeof v === "object" ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  async function readSketch(ask, prompts) {
+    const look = parseJSON(await ask(prompts?.look ?? LOOK_PROMPT, LOOK_SCHEMA));
+    if (!look) return null;
+    const q = numbersQuestion(look);
+    const p = prompts?.[look.structure === "frame" ? "frame" : look.structure === "truss" ? "truss" : "beam"] ?? q.prompt;
+    const numbers = parseJSON(await ask(p, q.schema));
+    if (!numbers) return null;
+    return { form: sketchToForm(look, numbers), look, numbers };
+  }
+
   // tools/on-device-eval/run.ts
   var IMG = "https://raw.githubusercontent.com/hse95/nodal/main/docs/demo/";
   var CLAUDE_MODEL = "claude-sonnet-5-5";
@@ -698,6 +873,7 @@ ${state.done} of ${state.total}
         const instructions = o.alt && W.__instructions ? W.__instructions : FORM_INSTRUCTIONS;
         const base = await LanguageModel.create({ initialPrompts: [{ role: "system", content: instructions }], expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }], expectedOutputs: [{ type: "text", languages: ["en"] }] });
         const reader = o.twoStep ? await LanguageModel.create({ expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }], expectedOutputs: [{ type: "text", languages: ["en"] }] }) : null;
+        const plain = o.read ? await LanguageModel.create({ expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }], expectedOutputs: [{ type: "text", languages: ["en"] }] }) : null;
         const images = /* @__PURE__ */ new Map();
         for (let rep = 1; rep <= reps; rep++) for (const c of cases) {
           state.status = `${c.id} (run ${rep})`;
@@ -707,6 +883,36 @@ ${state.done} of ${state.total}
           try {
             if (!images.has(c.image)) images.set(c.image, await (await fetch(o.base + c.image)).blob());
             const blob = images.get(c.image);
+            if (o.read) {
+              const ask = async (prompt, schema) => {
+                const s2 = await plain.clone();
+                try {
+                  return String(await s2.prompt([{ role: "user", content: [{ type: "text", value: prompt }, { type: "image", value: blob }] }], { responseConstraint: schema }));
+                } finally {
+                  s2.destroy();
+                }
+              };
+              const got = await readSketch(ask, W.__sketchPrompts);
+              const sc2 = score(got?.form ?? null, sketchChecks(c.truth));
+              run = {
+                model: "nano",
+                case: c.id,
+                rep,
+                ms: performance.now() - t0,
+                answer: JSON.stringify(got?.form ?? null).slice(0, 1200),
+                valid: sc2.valid,
+                correct: sc2.correct,
+                passed: sc2.passed,
+                total: sc2.total,
+                failed: sc2.failed.map((x) => `${x.field}: got ${JSON.stringify(x.got)}, want ${x.want}`)
+              };
+              Object.assign(run, { rawCorrect: sc2.correct, kind: c.truth.kind, look: got?.look, numbers: got?.numbers });
+              state.runs.push(run);
+              state.done++;
+              state.summary = { correct: state.runs.filter((r) => r.correct).length, of: state.done, medianMs: Math.round([...state.runs].map((r) => r.ms).sort((a, b) => a - b)[Math.floor(state.runs.length / 2)]) };
+              show2();
+              continue;
+            }
             let request = "Build the model in this hand sketch.";
             if (reader) {
               const r = await reader.clone();
@@ -750,6 +956,7 @@ ${state.done} of ${state.total}
         }
         base.destroy?.();
         reader?.destroy?.();
+        plain?.destroy?.();
         state.status = "done";
       } catch (e) {
         state.status = "failed: " + redact(String(e?.message ?? e));
