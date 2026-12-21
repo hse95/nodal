@@ -8,6 +8,7 @@
 import type { ProjectFile } from '../../core/types';
 import { TEMPLATES } from '../../templates';
 import { GB, BLUE, GREEN, RED, PURPLE, ORANGE } from '../../examples';
+import { makeNode, registry, newId } from '../../core/graph';
 import { untangle } from '../../ui/untangle';
 import type { StructureForm, PointLoad } from './form';
 
@@ -49,7 +50,7 @@ function beam(f: StructureForm, notBuilt: string[]): ProjectFile {
   g.n('pa', 'param.panel', 0, 0, { label: 'Segment starts', state: { text: cuts.slice(0, -1).map(x => pt(x, 0)).join('\n') }, w: 150, h: panelH(cuts.length - 1) });
   g.n('pb', 'param.panel', 0, 2, { label: 'Segment ends', state: { text: cuts.slice(1).map(x => pt(x, 0)).join('\n') }, w: 150, h: panelH(cuts.length - 1) });
   g.n('axis', 'crv.line', 1, 0.5, { label: 'Beam axis' }); g.w('pa', 'axis', 'A').w('pb', 'axis', 'B');
-  g.n('mat', 'fe.material', 1, 2.2, { label: f.material === 'timber' ? 'Material (choose timber in the inspector)' : f.material === 'concrete' ? 'Material (choose concrete in the inspector)' : 'Material' });
+  g.n('mat', 'fe.material', 1, 2.2);
   g.n('sec', 'fe.sec.i', 1, 3.4);
   g.n('el', 'fe.beam', 2, 0.5, { consts: { Size: r(L / 20), ID: 'beam' } }); g.w('axis', 'el', 'Curve').w('sec', 'el', 'Section').w('mat', 'el', 'Material');
   const keys = ['pa', 'pb', 'axis', 'mat', 'sec', 'el'], sup: string[] = [], loads: string[] = [];
@@ -110,9 +111,28 @@ function frame(f: StructureForm, notBuilt: string[]): ProjectFile {
   return g.p;
 }
 
+const PRESET: Record<StructureForm['material'], string | null> = { steel: null, unspecified: null, concrete: 'Concrete C30/37', timber: 'Timber GL24h' };
+/** Use the material of the form: set every Material component to it, or add one wired to every beam (steel is the default). */
+function useMaterial(p: ProjectFile, material: StructureForm['material']): void {
+  const name = PRESET[material]; if (!name) return;
+  const def = registry.get('fe.material')!, items = (def.state?.items ?? []) as { name: string; value: string }[], index = Math.max(0, items.findIndex(i => i.value === name));
+  let mats = p.graph.nodes.filter(n => n.type === 'fe.material');
+  if (!mats.length) {
+    const beams = p.graph.nodes.filter(n => n.type === 'fe.beam'); if (!beams.length) return;
+    const m = makeNode('fe.material', Math.min(...beams.map(b => b.x)) - 230, Math.max(...beams.map(b => b.y)) + 90, {} as any);
+    p.graph.nodes.push(m); mats = [m];
+    for (const b of beams) {
+      const ins = registry.get('fe.beam')!.inputs, ii = ins.findIndex(x => x.name === 'Material');
+      p.graph.wires = p.graph.wires.filter(w => !(w.to === b.id && w.inp === ii));
+      p.graph.wires.push({ id: newId('w'), from: m.id, out: 0, to: b.id, inp: ii });
+    }
+  }
+  for (const m of mats) m.state = { ...JSON.parse(JSON.stringify(def.state ?? {})), ...m.state, index };
+}
+
 export function buildFromForm(f: StructureForm): Built {
   const notBuilt: string[] = [], loads = Array.isArray(f.point_loads) ? f.point_loads : [];
-  const done = (project: ProjectFile, template: string): Built => { untangle(project); return { project, template, notBuilt }; };
+  const done = (project: ProjectFile, template: string): Built => { useMaterial(project, f.material); untangle(project); return { project, template, notBuilt }; };
   switch (f.kind) {
     case 'simple_beam': case 'cantilever': {
       if (!pos(f.length_m)) return { error: `The ${f.kind === 'cantilever' ? 'cantilever' : 'beam'} has no length.` };

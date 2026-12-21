@@ -372,3 +372,15 @@ table.gh td { vertical-align: top; } table.gh td:first-child { width: 38%; } .gh
 .as-form .ff-load { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: center; }
 .as-form .ff-load .ff { grid-template-columns: 1fr; gap: 2px; }
 .as-form > button.primary { justify-self: start; margin-top: 4px; }
+/* Basic mode (Gemini Nano): what was read and assumed */
+.as-assume { display: grid; gap: 6px; margin-top: 2px; }
+.as-changed { margin: 0; font-size: 12.5px; }
+.as-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12.5px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.as-table th, .as-table td { text-align: left; vertical-align: top; padding: 5px 9px; border-top: 1px solid var(--line-soft); }
+.as-table tr:first-child th, .as-table tr:first-child td { border-top: 0; }
+.as-table th { width: 38%; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.as-table tr.assumed td { color: var(--muted); }
+.as-tag { display: inline-block; font-size: 10.5px; line-height: 1.5; padding: 0 5px; border-radius: 999px; background: var(--line-soft); color: var(--muted); vertical-align: 1px; }
+.as-hint { margin: 0; font-size: 12px; color: var(--muted); }
+.as-hint .link { padding: 0; font-size: inherit; }
+.as-assume .row { display: flex; gap: 8px; align-items: center; }

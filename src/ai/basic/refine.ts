@@ -31,7 +31,8 @@ export function refineForm(form: StructureForm, request: string): StructureForm 
   if (has(t, /\b(reinforc\w*|rebar|slabs?|shear walls?|core walls?|retaining walls?|foundations?|footings?)\b/)) { f.kind = 'not_supported'; return f; }
   if (f.kind === 'simple_beam') {
     if (has(t, /fixed at both ends|both ends fixed|fixed[- ]fixed|fixed ends/)) f.supports = 'fixed_fixed';
-    else if (has(t, /simply[- ]supported/) || !['pin_roller', 'pinned_pinned', 'fixed_fixed'].includes(f.supports)) f.supports = 'pin_roller';
+    else if (has(t, /\b(two pins|both pinned|pinned at both ends|pins at both ends|pin at both ends)\b/)) f.supports = 'pinned_pinned';
+    else if (has(t, /simply[- ]supported|\broller\b/) && !has(t, /\b(no|not a|without)\s+roller/) || !['pin_roller', 'pinned_pinned', 'fixed_fixed'].includes(f.supports)) f.supports = 'pin_roller';
   }
   if (f.kind === 'cantilever') {
     f.supports = 'fixed_free';
@@ -50,6 +51,9 @@ export function refineForm(form: StructureForm, request: string): StructureForm 
     else if (has(t, /\bfixed\b/) && !has(t, /\bpinned\b/)) f.supports = 'fixed_bases';
   }
   if (f.kind === 'frame' && f.stories >= 1 && f.story_height_m > 0) {
+    // "10 kN sideways at every floor": the value is in the request, so the loads are made here even if the model gave none.
+    const every = t.match(/(\d+(?:\.\d+)?)\s*kn\s+(?:sideways|lateral|horizontal(?:ly)?)\b[^.]*\b(?:every|each)\s+(?:floor|story|storey|level)\b/);
+    if (every) f.point_loads = [...f.point_loads.filter(p => p.direction !== 'sideways'), { value_kN: Number(every[1]), position_m: f.story_height_m, direction: 'sideways' as const }];
     const side = f.point_loads.filter(p => p.direction === 'sideways'), top = f.stories * f.story_height_m;
     // "At every floor": one sideways load at each floor height.
     if (side.length >= 1 && has(t, /\b(every|each) (floor|story|storey|level)\b/)) {

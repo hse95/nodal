@@ -70,6 +70,26 @@ If a load is asked for without a size, use 10 kN or 10 kN/m.
 SKETCHES. Read every number written on the sketch. In a frame: bays = number of columns minus 1. The dimension under the frame is the bay width; the dimensions beside it are story heights. An arrow pointing sideways at a floor is a sideways load at that floor's height. Arrows pointing down along a beam are a uniform load.
 
 Use 0, "none" or an empty list for anything that does not apply.`;
+  function completeForm(f) {
+    const n = (x) => typeof x === "number" && Number.isFinite(x) ? x : 0;
+    return {
+      kind: f.kind ?? "not_supported",
+      length_m: n(f.length_m),
+      spans: Math.round(n(f.spans)),
+      span_m: n(f.span_m),
+      bays: Math.round(n(f.bays)),
+      stories: Math.round(n(f.stories)),
+      bay_width_m: n(f.bay_width_m),
+      story_height_m: n(f.story_height_m),
+      truss_type: f.truss_type ?? "none",
+      panels: Math.round(n(f.panels)),
+      depth_m: n(f.depth_m),
+      supports: f.supports ?? "other",
+      material: f.material ?? "unspecified",
+      uniform_load_kN_per_m: n(f.uniform_load_kN_per_m),
+      point_loads: (Array.isArray(f.point_loads) ? f.point_loads : []).filter((p) => p && typeof p === "object").map((p) => ({ value_kN: n(p.value_kN), position_m: n(p.position_m), direction: p.direction === "sideways" ? "sideways" : "down" }))
+    };
+  }
   var near = (a, b, rel = 0.01) => typeof a === "number" && Math.abs(a - b) <= Math.max(rel * Math.abs(b), 1e-6);
   var C = {
     eq: (field, want, critical = true) => (f) => [{ field, ok: f[field] === want, got: f[field], want: String(want), critical }],
@@ -88,7 +108,12 @@ Use 0, "none" or an empty list for anything that does not apply.`;
       }
       if (exact) checks.push({ field: "no extra point loads", ok: got.length === want.length, got: got.length, want: String(want.length), critical: true });
       return checks;
-    }
+    },
+    /** Every field except `except` is as in `base` (a correction must leave the rest alone). */
+    same: (base, except) => (f) => Object.keys(base).filter((k) => !except.includes(k)).map((k) => {
+      const a = JSON.stringify(f[k]), b = JSON.stringify(base[k]);
+      return { field: `${k} unchanged`, ok: typeof base[k] === "number" ? near(f[k], base[k]) || f[k] === base[k] : a === b, got: f[k], want: b, critical: true };
+    })
   };
   var all = (...e) => (f) => e.flatMap((x) => x(f));
   function parseForm(text) {
@@ -132,6 +157,45 @@ Use 0, "none" or an empty list for anything that does not apply.`;
     { id: "held-portal-roof", held: true, text: "Portal frame 6 m wide and 3.5 m tall, pinned bases, 12 kN horizontal load at roof level", expect: all(C.eq("kind", "frame"), C.eq("bays", 1), C.eq("stories", 1), C.num("bay_width_m", 6), C.num("story_height_m", 3.5), C.eq("supports", "pinned_bases"), C.points([{ value: 12, at: 3.5, dir: "sideways" }])) },
     { id: "sketch-frame", text: "Build the model in this hand sketch.", image: "sketch-frame", expect: all(C.eq("kind", "frame"), C.eq("bays", 1), C.eq("stories", 2), C.num("bay_width_m", 5), C.num("story_height_m", 3.5), C.eq("supports", "fixed_bases"), C.num("uniform_load_kN_per_m", 20), C.points([{ value: 10, at: 3.5, dir: "sideways" }, { value: 15, at: 7, dir: "sideways" }])) }
   ];
+  var F = (f) => ({ kind: "simple_beam", length_m: 0, spans: 0, span_m: 0, bays: 0, stories: 0, bay_width_m: 0, story_height_m: 0, truss_type: "none", panels: 0, depth_m: 0, supports: "other", material: "unspecified", uniform_load_kN_per_m: 0, point_loads: [], ...f });
+  var BEAM_PP = F({ kind: "simple_beam", length_m: 8, span_m: 8, supports: "pinned_pinned", material: "steel", uniform_load_kN_per_m: 15 });
+  var BEAM = { ...BEAM_PP, supports: "pin_roller" };
+  var CANT = F({ kind: "cantilever", length_m: 3, supports: "fixed_free", point_loads: [{ value_kN: 10, position_m: 3, direction: "down" }] });
+  var FRAME = F({ kind: "frame", bays: 2, stories: 3, bay_width_m: 6, story_height_m: 3.5, supports: "fixed_bases", uniform_load_kN_per_m: 20 });
+  var TRUSS = F({ kind: "truss", length_m: 12, truss_type: "pratt", panels: 6, depth_m: 1.5, supports: "pin_roller" });
+  var CONT = F({ kind: "continuous_beam", spans: 3, span_m: 5, supports: "other", uniform_load_kN_per_m: 20 });
+  var S_BEAM = ["span_m"];
+  var CORRECTION_CASES = [
+    { id: "fix-roller", base: BEAM_PP, text: "The right support is a roller, not a pin", expect: all(C.eq("supports", "pin_roller"), C.same(BEAM_PP, ["supports", ...S_BEAM])) },
+    { id: "fix-fixed-ends", base: BEAM, text: "Both ends are fixed", expect: all(C.eq("supports", "fixed_fixed"), C.same(BEAM, ["supports", ...S_BEAM])) },
+    { id: "fix-load", base: BEAM, text: "The load is 20 kN/m", expect: all(C.num("uniform_load_kN_per_m", 20), C.same(BEAM, ["uniform_load_kN_per_m", ...S_BEAM])) },
+    { id: "fix-span", base: BEAM, text: "Make the span 10 m", expect: all(C.num("length_m", 10), C.same(BEAM, ["length_m", ...S_BEAM])) },
+    { id: "add-point", base: BEAM, text: "Add a 30 kN point load at midspan", expect: all(C.points([{ value: 30, at: 4, dir: "down" }]), C.same(BEAM, ["point_loads", ...S_BEAM])) },
+    { id: "us-load", base: BEAM, text: "Change the load to 2 kip/ft", expect: all(C.num("uniform_load_kN_per_m", 29.19, 0.02), C.same(BEAM, ["uniform_load_kN_per_m", ...S_BEAM])) },
+    { id: "material", base: BEAM, text: "It is a timber beam", expect: all(C.eq("material", "timber"), C.same(BEAM, ["material", ...S_BEAM])) },
+    { id: "cant-tip", base: CANT, text: "The tip load is 12 kN", expect: all(C.points([{ value: 12, at: 3, dir: "down" }]), C.same(CANT, ["point_loads"])) },
+    { id: "cant-longer", base: CANT, text: "Make it 5 m long", expect: all(C.num("length_m", 5), C.points([{ value: 10, at: 5, dir: "down" }]), C.same(CANT, ["length_m", "point_loads", "span_m"])) },
+    { id: "cant-swap", base: CANT, text: "Remove the point load and put 4 kN/m on it", expect: all(C.points([]), C.num("uniform_load_kN_per_m", 4), C.same(CANT, ["point_loads", "uniform_load_kN_per_m"])) },
+    { id: "frame-stories", base: FRAME, text: "Make it 4 stories", expect: all(C.eq("stories", 4), C.same(FRAME, ["stories"])) },
+    { id: "frame-bays", base: FRAME, text: "The bays are 7 m wide", expect: all(C.num("bay_width_m", 7), C.same(FRAME, ["bay_width_m", "length_m"])) },
+    { id: "frame-lateral", base: FRAME, text: "Add 10 kN sideways at every floor", expect: all(C.points([{ value: 10, at: 3.5, dir: "sideways" }, { value: 10, at: 7, dir: "sideways" }, { value: 10, at: 10.5, dir: "sideways" }]), C.same(FRAME, ["point_loads"])) },
+    { id: "frame-pinned", base: FRAME, text: "The bases are pinned", expect: all(C.eq("supports", "pinned_bases"), C.same(FRAME, ["supports"])) },
+    { id: "truss-type", base: TRUSS, text: "Use a Warren truss", expect: all(C.eq("truss_type", "warren"), C.same(TRUSS, ["truss_type"])) },
+    { id: "truss-depth", base: TRUSS, text: "Make it 2 m deep with 8 panels", expect: all(C.num("depth_m", 2), C.eq("panels", 8), C.same(TRUSS, ["depth_m", "panels"])) },
+    { id: "cont-spans", base: CONT, text: "Four spans", expect: all(C.eq("spans", 4), C.same(CONT, ["spans"])) },
+    { id: "to-cantilever", base: BEAM, text: "Actually it's a cantilever", expect: all(C.eq("kind", "cantilever"), C.num("length_m", 8), C.num("uniform_load_kN_per_m", 15), C.eq("supports", "fixed_free")) },
+    // Held out: written after the code rules above, to measure them on messages they were not made for.
+    { id: "h-point-at", held: true, base: BEAM, text: "Put a 25 kN load 2 m from the left end", expect: all(C.points([{ value: 25, at: 2, dir: "down" }]), C.same(BEAM, ["point_loads", ...S_BEAM])) },
+    { id: "h-longer", held: true, base: BEAM, text: "Make it 12 m long", expect: all(C.num("length_m", 12), C.same(BEAM, ["length_m", ...S_BEAM])) },
+    { id: "h-carries", held: true, base: BEAM, text: "The beam carries 8 kN/m", expect: all(C.num("uniform_load_kN_per_m", 8), C.same(BEAM, ["uniform_load_kN_per_m", ...S_BEAM])) },
+    { id: "h-pins", held: true, base: BEAM, text: "Both supports are pins", expect: all(C.eq("supports", "pinned_pinned"), C.same(BEAM, ["supports", ...S_BEAM])) },
+    { id: "h-3bays", held: true, base: FRAME, text: "Use 3 bays", expect: all(C.eq("bays", 3), C.same(FRAME, ["bays"])) },
+    { id: "h-story-h", held: true, base: FRAME, text: "Stories are 4 m high", expect: all(C.num("story_height_m", 4), C.same(FRAME, ["story_height_m"])) },
+    { id: "h-no-udl", held: true, base: FRAME, text: "Remove the load on the beams", expect: all(C.num("uniform_load_kN_per_m", 0), C.same(FRAME, ["uniform_load_kN_per_m"])) },
+    { id: "h-cant-udl", held: true, base: CANT, text: "Add 3 kN/m along the cantilever", expect: all(C.num("uniform_load_kN_per_m", 3), C.same(CANT, ["uniform_load_kN_per_m"])) },
+    { id: "h-truss-span", held: true, base: TRUSS, text: "Span 16 m", expect: all(C.num("length_m", 16), C.same(TRUSS, ["length_m"])) },
+    { id: "h-cont-6", held: true, base: CONT, text: "Spans of 6 m", expect: all(C.num("span_m", 6), C.same(CONT, ["span_m"])) }
+  ];
 
   // src/ai/basic/refine.ts
   var fmt = (x) => String(Math.round(x * 1e3) / 1e3);
@@ -158,7 +222,8 @@ Use 0, "none" or an empty list for anything that does not apply.`;
     }
     if (f.kind === "simple_beam") {
       if (has(t, /fixed at both ends|both ends fixed|fixed[- ]fixed|fixed ends/)) f.supports = "fixed_fixed";
-      else if (has(t, /simply[- ]supported/) || !["pin_roller", "pinned_pinned", "fixed_fixed"].includes(f.supports)) f.supports = "pin_roller";
+      else if (has(t, /\b(two pins|both pinned|pinned at both ends|pins at both ends|pin at both ends)\b/)) f.supports = "pinned_pinned";
+      else if (has(t, /simply[- ]supported|\broller\b/) && !has(t, /\b(no|not a|without)\s+roller/) || !["pin_roller", "pinned_pinned", "fixed_fixed"].includes(f.supports)) f.supports = "pin_roller";
     }
     if (f.kind === "cantilever") {
       f.supports = "fixed_free";
@@ -180,6 +245,8 @@ Use 0, "none" or an empty list for anything that does not apply.`;
       else if (has(t, /\bfixed\b/) && !has(t, /\bpinned\b/)) f.supports = "fixed_bases";
     }
     if (f.kind === "frame" && f.stories >= 1 && f.story_height_m > 0) {
+      const every = t.match(/(\d+(?:\.\d+)?)\s*kn\s+(?:sideways|lateral|horizontal(?:ly)?)\b[^.]*\b(?:every|each)\s+(?:floor|story|storey|level)\b/);
+      if (every) f.point_loads = [...f.point_loads.filter((p) => p.direction !== "sideways"), { value_kN: Number(every[1]), position_m: f.story_height_m, direction: "sideways" }];
       const side = f.point_loads.filter((p) => p.direction === "sideways"), top = f.stories * f.story_height_m;
       if (side.length >= 1 && has(t, /\b(every|each) (floor|story|storey|level)\b/)) {
         f.point_loads = [...f.point_loads.filter((p) => p.direction !== "sideways"), ...Array.from({ length: f.stories }, (_, k) => ({ value_kN: side[0].value_kN, position_m: (k + 1) * f.story_height_m, direction: "sideways" }))];
@@ -188,426 +255,122 @@ Use 0, "none" or an empty list for anything that does not apply.`;
     return f;
   }
 
-  // node_modules/solid-js/dist/solid.js
-  var IS_DEV = false;
-  var equalFn = (a, b) => a === b;
-  var signalOptions = {
-    equals: equalFn
-  };
-  var ERROR = null;
-  var runEffects = runQueue;
-  var STALE = 1;
-  var PENDING = 2;
-  var Owner = null;
-  var Transition = null;
-  var Scheduler = null;
-  var ExternalSourceConfig = null;
-  var Listener = null;
-  var Updates = null;
-  var Effects = null;
-  var ExecCount = 0;
-  function createSignal(value, options) {
-    options = options ? Object.assign({}, signalOptions, options) : signalOptions;
-    const s = {
-      value,
-      observers: null,
-      observerSlots: null,
-      comparator: options.equals || void 0
-    };
-    const setter = (value2) => {
-      if (typeof value2 === "function") {
-        if (Transition && Transition.running && Transition.sources.has(s)) value2 = value2(s.tValue);
-        else value2 = value2(s.value);
-      }
-      return writeSignal(s, value2);
-    };
-    return [readSignal.bind(s), setter];
-  }
-  function untrack(fn) {
-    if (!ExternalSourceConfig && Listener === null) return fn();
-    const listener = Listener;
-    Listener = null;
-    try {
-      if (ExternalSourceConfig) return ExternalSourceConfig.untrack(fn);
-      return fn();
-    } finally {
-      Listener = listener;
-    }
-  }
-  var [transPending, setTransPending] = /* @__PURE__ */ createSignal(false);
-  function repairObserverSlots(source) {
-    source.observerSlots = source.observers.map((observer, slot) => {
-      const sources = observer.sources;
-      if (!sources) return -1;
-      for (let i = sources.length - 1; i >= 0; i--) {
-        if (sources[i] === source && observer.sourceSlots && observer.sourceSlots[i] === slot) return i;
-      }
-      return sources.lastIndexOf(source);
-    });
-  }
-  function readSignal() {
-    const runningTransition = Transition && Transition.running;
-    if (this.sources && (runningTransition ? this.tState : this.state)) {
-      if ((runningTransition ? this.tState : this.state) === STALE) updateComputation(this);
-      else {
-        const updates = Updates;
-        Updates = null;
-        runUpdates(() => lookUpstream(this), false);
-        Updates = updates;
-      }
-    }
-    if (Listener) {
-      const observers = this.observers;
-      if (!observers || observers[observers.length - 1] !== Listener) {
-        const sSlot = observers ? observers.length : 0;
-        if (!Listener.sources) {
-          const sources = [this];
-          const sourceSlots = [sSlot];
-          Listener.sources = sources;
-          Listener.sourceSlots = sourceSlots;
-        } else {
-          Listener.sources.push(this);
-          Listener.sourceSlots.push(sSlot);
-        }
-        if (!observers) {
-          const newObservers = [Listener];
-          const newObserverSlots = [Listener.sources.length - 1];
-          this.observers = newObservers;
-          this.observerSlots = newObserverSlots;
-        } else {
-          if (!this.observerSlots || this.observerSlots.length !== observers.length) repairObserverSlots(this);
-          observers.push(Listener);
-          this.observerSlots.push(Listener.sources.length - 1);
-        }
-      }
-    }
-    if (runningTransition && Transition.sources.has(this)) return this.tValue;
-    return this.value;
-  }
-  function writeSignal(node, value, isComp) {
-    let current = Transition && Transition.running && Transition.sources.has(node) ? node.tValue : node.value;
-    if (!node.comparator || !node.comparator(current, value)) {
-      if (Transition) {
-        const TransitionRunning = Transition.running;
-        if (TransitionRunning || !isComp && Transition.sources.has(node)) {
-          Transition.sources.add(node);
-          node.tValue = value;
-        }
-        if (!TransitionRunning) node.value = value;
-      } else node.value = value;
-      if (node.observers && node.observers.length) {
-        runUpdates(() => {
-          for (let i = 0; i < node.observers.length; i += 1) {
-            const o = node.observers[i];
-            const TransitionRunning = Transition && Transition.running;
-            if (TransitionRunning && Transition.disposed.has(o)) continue;
-            if (TransitionRunning ? !o.tState : !o.state) {
-              if (o.pure) Updates.push(o);
-              else Effects.push(o);
-              if (o.observers) markDownstream(o);
-            }
-            if (!TransitionRunning) o.state = STALE;
-            else o.tState = STALE;
-          }
-          if (Updates.length > 1e6) {
-            Updates = [];
-            if (IS_DEV) ;
-            throw new Error();
-          }
-        }, false);
-      }
-    }
-    return value;
-  }
-  function updateComputation(node) {
-    if (!node.fn) return;
-    cleanNode(node, true);
-    const time = ExecCount;
-    runComputation(node, Transition && Transition.running && Transition.sources.has(node) ? node.tValue : node.value, time);
-    if (Transition && !Transition.running && Transition.sources.has(node)) {
-      queueMicrotask(() => {
-        runUpdates(() => {
-          Transition && (Transition.running = true);
-          Listener = Owner = node;
-          runComputation(node, node.tValue, time);
-          Listener = Owner = null;
-        }, false);
-      });
-    }
-  }
-  function runComputation(node, value, time) {
-    let nextValue;
-    const owner = Owner, listener = Listener;
-    Listener = Owner = node;
-    try {
-      nextValue = node.fn(value);
-    } catch (err) {
-      if (node.pure) {
-        if (Transition && Transition.running) {
-          node.tState = STALE;
-          node.tOwned && node.tOwned.forEach((n) => cleanNode(n));
-          node.tOwned = void 0;
-        } else {
-          node.state = STALE;
-          node.owned && node.owned.forEach((n) => cleanNode(n));
-          node.owned = null;
-        }
-      }
-      node.updatedAt = time + 1;
-      return handleError(err);
-    } finally {
-      Listener = listener;
-      Owner = owner;
-    }
-    if (!node.updatedAt || node.updatedAt <= time) {
-      if (node.updatedAt != null && "observers" in node) {
-        writeSignal(node, nextValue, true);
-      } else if (Transition && Transition.running && node.pure) {
-        if (!Transition.sources.has(node)) node.value = nextValue;
-        Transition.sources.add(node);
-        node.tValue = nextValue;
-      } else node.value = nextValue;
-      node.updatedAt = time;
-    }
-  }
-  function runTop(node) {
-    const runningTransition = Transition && Transition.running;
-    if ((runningTransition ? node.tState : node.state) === 0) return;
-    if ((runningTransition ? node.tState : node.state) === PENDING) return lookUpstream(node);
-    if (node.suspense && untrack(node.suspense.inFallback)) return node.suspense.effects.push(node);
-    const ancestors = [node];
-    while ((node = node.owner) && (!node.updatedAt || node.updatedAt < ExecCount)) {
-      if (runningTransition && Transition.disposed.has(node)) return;
-      if (runningTransition ? node.tState : node.state) ancestors.push(node);
-    }
-    for (let i = ancestors.length - 1; i >= 0; i--) {
-      node = ancestors[i];
-      if (runningTransition) {
-        let top = node, prev = ancestors[i + 1];
-        while ((top = top.owner) && top !== prev) {
-          if (Transition.disposed.has(top)) return;
-        }
-      }
-      if ((runningTransition ? node.tState : node.state) === STALE) {
-        updateComputation(node);
-      } else if ((runningTransition ? node.tState : node.state) === PENDING) {
-        const updates = Updates;
-        Updates = null;
-        runUpdates(() => lookUpstream(node, ancestors[0]), false);
-        Updates = updates;
-      }
-    }
-  }
-  function runUpdates(fn, init) {
-    if (Updates) return fn();
-    let wait = false;
-    if (!init) Updates = [];
-    if (Effects) wait = true;
-    else Effects = [];
-    ExecCount++;
-    try {
-      const res = fn();
-      completeUpdates(wait);
-      return res;
-    } catch (err) {
-      if (!wait) Effects = null;
-      Updates = null;
-      handleError(err);
-    }
-  }
-  function completeUpdates(wait) {
-    if (Updates) {
-      if (Scheduler && Transition && Transition.running) scheduleQueue(Updates);
-      else runQueue(Updates);
-      Updates = null;
-    }
-    if (wait) return;
-    let res;
-    if (Transition) {
-      if (!Transition.promises.size && !Transition.queue.size) {
-        const sources = Transition.sources;
-        const disposed = Transition.disposed;
-        Effects.push.apply(Effects, Transition.effects);
-        res = Transition.resolve;
-        for (const e2 of Effects) {
-          "tState" in e2 && (e2.state = e2.tState);
-          delete e2.tState;
-        }
-        Transition = null;
-        runUpdates(() => {
-          for (const d of disposed) cleanNode(d);
-          for (const v of sources) {
-            v.value = v.tValue;
-            if (v.owned) {
-              for (let i = 0, len = v.owned.length; i < len; i++) cleanNode(v.owned[i]);
-            }
-            if (v.tOwned) v.owned = v.tOwned;
-            delete v.tValue;
-            delete v.tOwned;
-            v.tState = 0;
-          }
-          setTransPending(false);
-        }, false);
-      } else if (Transition.running) {
-        Transition.running = false;
-        Transition.effects.push.apply(Transition.effects, Effects);
-        Effects = null;
-        setTransPending(true);
-        return;
-      }
-    }
-    const e = Effects;
-    Effects = null;
-    if (e.length) runUpdates(() => runEffects(e), false);
-    if (res) res();
-  }
-  function runQueue(queue) {
-    for (let i = 0; i < queue.length; i++) runTop(queue[i]);
-  }
-  function scheduleQueue(queue) {
-    for (let i = 0; i < queue.length; i++) {
-      const item = queue[i];
-      const tasks = Transition.queue;
-      if (!tasks.has(item)) {
-        tasks.add(item);
-        Scheduler(() => {
-          tasks.delete(item);
-          runUpdates(() => {
-            Transition.running = true;
-            runTop(item);
-          }, false);
-          Transition && (Transition.running = false);
-        });
-      }
-    }
-  }
-  function lookUpstream(node, ignore) {
-    const runningTransition = Transition && Transition.running;
-    if (runningTransition) node.tState = 0;
-    else node.state = 0;
-    for (let i = 0; i < node.sources.length; i += 1) {
-      const source = node.sources[i];
-      if (source.sources) {
-        const state = runningTransition ? source.tState : source.state;
-        if (state === STALE) {
-          if (source !== ignore && (!source.updatedAt || source.updatedAt < ExecCount)) runTop(source);
-        } else if (state === PENDING) lookUpstream(source, ignore);
-      }
-    }
-  }
-  function markDownstream(node) {
-    const runningTransition = Transition && Transition.running;
-    for (let i = 0; i < node.observers.length; i += 1) {
-      const o = node.observers[i];
-      if (runningTransition ? !o.tState : !o.state) {
-        if (runningTransition) o.tState = PENDING;
-        else o.state = PENDING;
-        if (o.pure) Updates.push(o);
-        else Effects.push(o);
-        o.observers && markDownstream(o);
-      }
-    }
-  }
-  function releaseTransitionSource(node) {
-    if (Transition && Transition.sources.has(node)) {
-      Transition.sources.delete(node);
-      delete node.tValue;
-    }
-  }
-  function cleanNode(node, recompute) {
-    let i;
-    if (node.sources) {
-      while (node.sources.length) {
-        const source = node.sources.pop(), index = node.sourceSlots.pop(), obs = source.observers;
-        if (obs && obs.length) {
-          if (!source.observerSlots || source.observerSlots.length !== obs.length) repairObserverSlots(source);
-          const n = obs.pop(), s = source.observerSlots.pop();
-          if (index < obs.length) {
-            n.sourceSlots[s] = index;
-            obs[index] = n;
-            source.observerSlots[index] = s;
-          }
-        }
-        if (!recompute && (!obs || !obs.length) && Transition) releaseTransitionSource(source);
-      }
-    }
-    if (node.tOwned) {
-      for (i = node.tOwned.length - 1; i >= 0; i--) cleanNode(node.tOwned[i]);
-      delete node.tOwned;
-    }
-    if (Transition && Transition.running && node.pure) {
-      reset(node, true);
-    } else if (node.owned) {
-      for (i = node.owned.length - 1; i >= 0; i--) cleanNode(node.owned[i]);
-      node.owned = null;
-    }
-    if (!recompute) releaseTransitionSource(node);
-    if (node.cleanups) {
-      for (i = node.cleanups.length - 1; i >= 0; i--) node.cleanups[i]();
-      node.cleanups = null;
-    }
-    if (Transition && Transition.running) node.tState = 0;
-    else node.state = 0;
-  }
-  function reset(node, top) {
-    if (!top) {
-      node.tState = 0;
-      Transition.disposed.add(node);
-      releaseTransitionSource(node);
-    }
-    if (node.owned) {
-      for (let i = 0; i < node.owned.length; i++) reset(node.owned[i]);
-    }
-  }
-  function castError(err) {
-    if (err instanceof Error) return err;
-    return new Error(typeof err === "string" ? err : "Unknown error", {
-      cause: err
-    });
-  }
-  function runErrors(err, fns, owner) {
-    try {
-      for (const f of fns) f(err);
-    } catch (e) {
-      handleError(e, owner && owner.owner || null);
-    }
-  }
-  function handleError(err, owner = Owner) {
-    const fns = ERROR && owner && owner.context && owner.context[ERROR];
-    const error = castError(err);
-    if (!fns) throw error;
-    if (Effects) Effects.push({
-      fn() {
-        runErrors(error, fns, owner);
-      },
-      state: STALE
-    });
-    else runErrors(error, fns, owner);
-  }
+  // src/ai/basic/correct.ts
+  var clone = (f) => JSON.parse(JSON.stringify(f));
+  var show = (f) => JSON.stringify(f);
+  function correctionPrompt(current, request) {
+    return `This is the form for the current model:
+${show(current)}
 
-  // src/ai/nano.ts
-  var [nanoState, setNanoState] = createSignal("checking");
-  var [nanoProgress, setNanoProgress] = createSignal(0);
-  var [nanoError, setNanoError] = createSignal("");
-  function completeForm(f) {
-    const n = (x) => typeof x === "number" && Number.isFinite(x) ? x : 0;
-    return {
-      kind: f.kind ?? "not_supported",
-      length_m: n(f.length_m),
-      spans: Math.round(n(f.spans)),
-      span_m: n(f.span_m),
-      bays: Math.round(n(f.bays)),
-      stories: Math.round(n(f.stories)),
-      bay_width_m: n(f.bay_width_m),
-      story_height_m: n(f.story_height_m),
-      truss_type: f.truss_type ?? "none",
-      panels: Math.round(n(f.panels)),
-      depth_m: n(f.depth_m),
-      supports: f.supports ?? "other",
-      material: f.material ?? "unspecified",
-      uniform_load_kN_per_m: n(f.uniform_load_kN_per_m),
-      point_loads: (Array.isArray(f.point_loads) ? f.point_loads : []).filter((p) => p && typeof p === "object").map((p) => ({ value_kN: n(p.value_kN), position_m: n(p.position_m), direction: p.direction === "sideways" ? "sideways" : "down" }))
-    };
+The user asks for this change: "${request}"
+
+Fill in the whole form again with that change made. Copy every other field exactly as it is. If the user asks for a different kind of structure, change "kind" and fill in the fields of that kind.`;
+  }
+  var KIND_WORDS = {
+    simple_beam: /\b(simply supported|simple beam|beam on two supports|single span|just a beam|it'?s a beam|a beam\b)/,
+    cantilever: /\bcantilever/,
+    continuous_beam: /\b(continuous|spans\b)/,
+    frame: /\b(frame|portal|bays?\b|stor(y|ey|ies|eys))/,
+    truss: /\b(truss|pratt|howe|warren)/,
+    not_supported: /^$/
+  };
+  var N = String.raw`(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten)`;
+  var GROUPS = [
+    { fields: ["length_m"], words: /\b(span|length|long|longer|shorter)\b|\d(\.\d+)?\s*m\b(?!\s*\/)(?!\s+(wide|high|tall|deep))/ },
+    { fields: ["spans", "span_m"], words: /\bspans?\b/ },
+    { fields: ["bays"], words: new RegExp(String.raw`\b${N}[\s-]*bays?\b|\bbays?\s*(count|number)|\bnumber of bays`) },
+    { fields: ["bay_width_m"], words: /\b(wide|width)\b|\bbays?\b[^.]*\d\s*m\b/ },
+    { fields: ["stories"], words: new RegExp(String.raw`\b${N}[\s-]*(stor(y|ey|ies|eys)|floors?|levels?)\b|\bnumber of (stories|floors)`) },
+    { fields: ["story_height_m"], words: /\b(height|high|tall)\b|\b(stor(y|ey|ies|eys)|floors?)\b[^.]*\d\s*m\b/ },
+    { fields: ["truss_type"], words: /\b(truss|pratt|howe|warren)\b/ },
+    { fields: ["panels"], words: /\bpanels?\b/ },
+    { fields: ["depth_m"], words: /\b(deep|depth)\b/ },
+    { fields: ["supports"], words: /\b(supports?|supported|pins?|pinned|rollers?|fixed|fix|hinged?|clamped|bases?|restrain\w*|free)\b/ },
+    { fields: ["material"], words: /\b(steel|timber|wood|wooden|glulam|concrete|material)\b/ },
+    { fields: ["uniform_load_kN_per_m"], words: /\b(udl|distributed|uniform|kn\/m|weight|unloaded|line load)\b|kn\s*\/\s*m|\b(remove|delete|drop|no|without|zero)\b[^.]*\bloads?\b/ },
+    { fields: ["point_loads"], words: /\b(point|concentrated|forces?|sideways|lateral|horizontal|tip|midspan|mid-span|free end|remove|delete|without|unloaded)\b|kn\b(?!\s*\/)/ }
+  ];
+  function guardForm(current, next, request) {
+    const t = request.toLowerCase();
+    if (next.kind !== current.kind && !KIND_WORDS[next.kind].test(t)) next = { ...next, kind: current.kind };
+    const out = clone(next), cur = clone(current);
+    if (next.kind !== current.kind) {
+      const beamLike = (k) => k === "simple_beam" || k === "cantilever" || k === "truss";
+      const shared = ["material", "uniform_load_kN_per_m"];
+      if (beamLike(next.kind) && beamLike(current.kind)) shared.push("length_m");
+      for (const g of GROUPS) if (!g.words.test(t)) {
+        for (const k of g.fields) if (shared.includes(k)) out[k] = cur[k];
+      }
+      return out;
+    }
+    for (const g of GROUPS) if (!g.words.test(t)) for (const k of g.fields) out[k] = cur[k];
+    const unused = out.kind === "continuous_beam" || out.kind === "frame" ? ["length_m"] : out.kind === "simple_beam" || out.kind === "cantilever" ? ["span_m", "spans"] : [];
+    for (const k of unused) out[k] = cur[k];
+    return out;
+  }
+  var near2 = (a, b) => Math.abs(a - b) <= Math.max(0.01 * Math.abs(b), 1e-6);
+  function carryLoads(current, next, request) {
+    const out = clone(next), t = request.toLowerCase();
+    if (out.kind !== current.kind) return out;
+    const L0 = current.length_m, L1 = out.length_m;
+    if (L0 > 0 && L1 > 0 && !near2(L0, L1) && !/\bat\s+\d/.test(t)) {
+      for (const p of out.point_loads) if (p.direction === "down") {
+        if (near2(p.position_m, L0)) p.position_m = L1;
+        else if (near2(p.position_m, L0 / 2)) p.position_m = L1 / 2;
+      }
+    }
+    const h0 = current.story_height_m, h1 = out.story_height_m;
+    if (out.kind === "frame" && h0 > 0 && h1 > 0 && !near2(h0, h1)) {
+      for (const p of out.point_loads) if (p.direction === "sideways") {
+        const k = Math.round(p.position_m / h0);
+        if (k >= 1 && near2(p.position_m, k * h0)) p.position_m = k * h1;
+      }
+    }
+    if (out.kind === "frame" && out.stories > 0 && out.story_height_m > 0) {
+      const top = out.stories * out.story_height_m;
+      out.point_loads = out.point_loads.filter((p) => p.direction !== "sideways" || p.position_m <= top + 1e-6);
+    }
+    const len = out.kind === "continuous_beam" ? out.spans * out.span_m : out.length_m;
+    if (out.kind !== "frame" && len > 0) out.point_loads = out.point_loads.filter((p) => p.direction !== "down" || p.position_m >= -1e-6 && p.position_m <= len + 1e-6);
+    return out;
+  }
+  function applyPhrases(current, next, request) {
+    const out = clone(next), t = request.toLowerCase(), num2 = (x) => Number(x);
+    const perM = [...t.matchAll(/(\d+(?:\.\d+)?)\s*kn\s*\/\s*m\b/g)];
+    if (perM.length === 1 && out.kind !== "truss") {
+      const w = num2(perM[0][1]);
+      out.uniform_load_kN_per_m = w;
+      if (!/\b(point|concentrated)\b|kn\b(?!\s*\/)/.test(t.replace(perM[0][0], ""))) out.point_loads = out.point_loads.filter((p) => !(near2(p.value_kN, w) && !current.point_loads.some((q) => near2(q.value_kN, p.value_kN) && near2(q.position_m, p.position_m))));
+    }
+    if (/\b(remove|delete|drop|no|without|take away)\b[^.]*\bpoint loads?\b|\bno point loads?\b/.test(t)) out.point_loads = out.point_loads.filter((p) => p.direction !== "down");
+    else if (/\b(remove|delete|drop|without|take away|take off)\b[^.]*\bloads?\b|\bno loads?\b/.test(t) && !/\b(point|concentrated|sideways|lateral|horizontal)\b|kn\b/.test(t)) {
+      out.uniform_load_kN_per_m = 0;
+      out.point_loads = out.point_loads.filter((p) => p.direction !== "down");
+    }
+    if (out.kind === "continuous_beam") {
+      const sp = t.match(/\bspans?\b[^.\d]*(\d+(?:\.\d+)?)\s*m\b|(\d+(?:\.\d+)?)\s*m\s+spans?\b/);
+      if (sp) out.span_m = num2(sp[1] ?? sp[2]);
+      const ns = t.match(/\b(\d+)[\s-]*spans?\b(?!\s*of)/);
+      if (ns && !/\d\s*m\s+spans?/.test(t)) out.spans = num2(ns[1]);
+    }
+    if (/\b(remove|delete|drop|no|without)\b[^.]*\b(sideways|lateral|horizontal) (loads?|forces?)\b/.test(t)) out.point_loads = out.point_loads.filter((p) => p.direction !== "sideways");
+    if (out.kind === "frame") {
+      const w = t.match(/\bbays?\b[^.\d]*(\d+(?:\.\d+)?)\s*m\b|(\d+(?:\.\d+)?)\s*m\s+(?:wide|bays?)\b/);
+      if (w) out.bay_width_m = num2(w[1] ?? w[2]);
+      const nb = t.match(/\b(\d+)[\s-]*bays?\b/);
+      if (nb) out.bays = num2(nb[1]);
+      const h = t.match(/\b(?:stor(?:y|ey|ies|eys)|floors?)\b[^.\d]*(\d+(?:\.\d+)?)\s*m\b|(\d+(?:\.\d+)?)\s*m\s+(?:high|tall)\b/);
+      if (h) out.story_height_m = num2(h[1] ?? h[2]);
+      const ns = t.match(/\b(\d+)[\s-]*(?:stor(?:y|ey|ies|eys)|floors)\b/);
+      if (ns) out.stories = num2(ns[1]);
+    }
+    return out;
+  }
+  function finishCorrection(current, raw, request) {
+    const f = parseForm(raw);
+    if (!f) return null;
+    const r = toSI(request);
+    return refineForm(carryLoads(current, applyPhrases(current, guardForm(current, completeForm(f), r), r), r), r);
   }
 
   // tools/on-device-eval/run.ts
@@ -703,7 +466,7 @@ Use 0, "none" or an empty list for anything that does not apply.`;
     const reps = o.reps ?? 3, models = o.models ?? ["nano", "claude"], cases = CASES.filter((c) => (!o.only || o.only.includes(c.id)) && (o.held === void 0 || !!c.held === o.held));
     const INSTR = o.v1 ? FORM_INSTRUCTIONS_V1 : FORM_INSTRUCTIONS;
     const state = W.__eval = { status: "starting", done: 0, total: cases.length * reps * models.length, runs: [] };
-    const show = () => {
+    const show2 = () => {
       panel().textContent = `On-device experiment: ${state.status}
 ${state.done} of ${state.total} answers
 
@@ -717,19 +480,19 @@ ${state.done} of ${state.total} answers
           let base = null, key = "";
           if (m === "nano") {
             state.status = "starting Gemini Nano";
-            show();
+            show2();
             base = await LanguageModel.create({ initialPrompts: [{ role: "system", content: INSTR }], expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }], expectedOutputs: [{ type: "text", languages: ["en"] }] });
           } else {
             key = localStorage.getItem("nodal.ai.key") ?? sessionStorage.getItem("nodal.ai.key") ?? "";
             if (!key) {
               state.status = "no Anthropic key saved in Nodal: Claude skipped";
-              show();
+              show2();
               continue;
             }
           }
           for (let rep = 1; rep <= reps; rep++) for (const c of cases) {
             state.status = `${m === "nano" ? "Gemini Nano" : "Claude Sonnet 5.5"}: ${c.id} (run ${rep})`;
-            show();
+            show2();
             const t0 = performance.now(), img = c.image ? images[c.image] : void 0;
             let run;
             try {
@@ -742,7 +505,7 @@ ${state.done} of ${state.total} answers
             state.runs.push(run);
             state.done++;
             state.summary = summarize(state.runs);
-            show();
+            show2();
           }
           base?.destroy?.();
         }
@@ -751,7 +514,65 @@ ${state.done} of ${state.total} answers
         state.status = "failed: " + redact(String(e?.message ?? e));
       }
       state.summary = summarize(state.runs);
-      show();
+      show2();
+    })();
+  };
+  W.__corrStart = (o = {}) => {
+    const reps = o.reps ?? 3, cases = CORRECTION_CASES.filter((c) => !o.only || o.only.includes(c.id));
+    const state = W.__eval = { status: "starting", done: 0, total: cases.length * reps, runs: [] };
+    const show2 = () => {
+      panel().textContent = `Corrections: ${state.status}
+${state.done} of ${state.total}
+
+` + (state.summary ? JSON.stringify(state.summary, null, 1) : "");
+    };
+    void (async () => {
+      try {
+        const base = await LanguageModel.create({ initialPrompts: [{ role: "system", content: FORM_INSTRUCTIONS }], expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }], expectedOutputs: [{ type: "text", languages: ["en"] }] });
+        for (let rep = 1; rep <= reps; rep++) for (const c of cases) {
+          state.status = `${c.id} (run ${rep})`;
+          show2();
+          const t0 = performance.now();
+          let run;
+          try {
+            const s = await base.clone();
+            let raw = "";
+            try {
+              raw = String(await s.prompt([{ role: "user", content: [{ type: "text", value: correctionPrompt(c.base, toSI(c.text)) }] }], { responseConstraint: FORM_SCHEMA }));
+            } finally {
+              s.destroy();
+            }
+            const rawForm = parseForm(raw), rs = score(rawForm ? completeForm(rawForm) : null, c.expect);
+            const fin = finishCorrection(c.base, raw, c.text), fs = score(fin, c.expect);
+            run = {
+              model: "nano",
+              case: c.id,
+              rep,
+              ms: performance.now() - t0,
+              answer: JSON.stringify(fin).slice(0, 1500),
+              valid: fs.valid,
+              correct: fs.correct,
+              passed: fs.passed,
+              total: fs.total,
+              failed: fs.failed.map((f) => `${f.field}: got ${JSON.stringify(f.got)}, want ${f.want}`),
+              error: rs.correct ? void 0 : "raw: " + rs.failed.map((f) => `${f.field}: got ${JSON.stringify(f.got)}`).join("; ").slice(0, 400)
+            };
+            run.rawCorrect = rs.correct;
+          } catch (e) {
+            run = { model: "nano", case: c.id, rep, ms: performance.now() - t0, answer: "", valid: false, correct: false, passed: 0, total: 1, failed: ["error"], error: redact(String(e?.message ?? e)).slice(0, 300) };
+          }
+          state.runs.push(run);
+          state.done++;
+          const rawOk = state.runs.filter((r) => r.rawCorrect).length;
+          state.summary = { ...summarize(state.runs), rawCorrect: rawOk };
+          show2();
+        }
+        base.destroy?.();
+        state.status = "done";
+      } catch (e) {
+        state.status = "failed: " + redact(String(e?.message ?? e));
+      }
+      show2();
     })();
   };
 })();

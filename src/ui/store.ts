@@ -355,6 +355,17 @@ export function deleteSelection(): void {
   });
   setSelection([]); setSelectedWire(null);
 }
+/** Remove these components, their wires and empty groups (one mutation; part of the caller's undo group). */
+export function removeNodes(list: string[]): void {
+  const ids = new Set(list);
+  if (!ids.size) return;
+  mutate(p => {
+    p.graph.nodes = p.graph.nodes.filter(n => !ids.has(n.id));
+    p.graph.wires = p.graph.wires.filter(w => !ids.has(w.from) && !ids.has(w.to));
+    p.graph.groups = p.graph.groups.map(g => ({ ...g, nodes: g.nodes.filter(n => !ids.has(n)) })).filter(g => g.nodes.length);
+  });
+  setSelection(selection().filter(id => !ids.has(id)));
+}
 interface Clip { nodes: NodeData[]; wires: WireData[]; clusters: Record<string, ClusterDef> }
 export function copySelection(): void {
   const ids = new Set(selection());

@@ -1,0 +1,64 @@
+import { describe, it, expect } from 'vitest';
+import '../src/components';
+import { finishCorrection, guardForm, carryLoads, isNewRequest, correctionPrompt } from '../src/ai/basic/correct';
+import { CORRECTION_CASES } from '../src/ai/basic/cases';
+import { score, StructureForm } from '../src/ai/basic/form';
+import { buildFromForm } from '../src/ai/basic/build';
+
+const byId = (id: string) => CORRECTION_CASES.find(c => c.id === id)!;
+const edit = (f: StructureForm, ch: Partial<StructureForm>) => JSON.stringify({ ...JSON.parse(JSON.stringify(f)), ...ch });
+
+describe('basic mode: follow-up corrections', () => {
+  it('a correct answer from the model passes every case, and every corrected form builds', () => {
+    const right: Record<string, Partial<StructureForm>> = {
+      'fix-roller': { supports: 'pin_roller' }, 'fix-fixed-ends': { supports: 'fixed_fixed' }, 'fix-load': { uniform_load_kN_per_m: 20 }, 'fix-span': { length_m: 10, span_m: 10 },
+      'add-point': { point_loads: [{ value_kN: 30, position_m: 4, direction: 'down' }] }, 'us-load': { uniform_load_kN_per_m: 29.188 }, material: { material: 'timber' },
+      'cant-tip': { point_loads: [{ value_kN: 12, position_m: 3, direction: 'down' }] }, 'cant-longer': { length_m: 5 }, 'cant-swap': { point_loads: [], uniform_load_kN_per_m: 4 },
+      'frame-stories': { stories: 4 }, 'frame-bays': { bay_width_m: 7 }, 'frame-lateral': { point_loads: [3.5, 7, 10.5].map(z => ({ value_kN: 10, position_m: z, direction: 'sideways' as const })) },
+      'frame-pinned': { supports: 'pinned_bases' }, 'truss-type': { truss_type: 'warren' }, 'truss-depth': { depth_m: 2, panels: 8 }, 'cont-spans': { spans: 4 },
+      'to-cantilever': { kind: 'cantilever', supports: 'fixed_free' },
+      'h-point-at': { point_loads: [{ value_kN: 25, position_m: 2, direction: 'down' }] }, 'h-longer': { length_m: 12 }, 'h-carries': { uniform_load_kN_per_m: 8 }, 'h-pins': { supports: 'pinned_pinned' },
+      'h-3bays': { bays: 3 }, 'h-story-h': { story_height_m: 4 }, 'h-no-udl': { uniform_load_kN_per_m: 0 }, 'h-cant-udl': { uniform_load_kN_per_m: 3 }, 'h-truss-span': { length_m: 16 }, 'h-cont-6': { span_m: 6 },
+    };
+    for (const c of CORRECTION_CASES) {
+      const f = finishCorrection(c.base, edit(c.base, right[c.id]), c.text)!;
+      const s = score(f, c.expect);
+      expect(s.failed.map(x => `${c.id} ${x.field}: ${JSON.stringify(x.got)}`)).toEqual([]);
+      expect('error' in buildFromForm(f), c.id).toBe(false);
+    }
+  });
+  it('code moves the tip load with a longer cantilever, and keeps fields the message does not mention', () => {
+    const c = byId('cant-longer');
+    expect(finishCorrection(c.base, edit(c.base, { length_m: 5 }), c.text)!.point_loads).toEqual([{ value_kN: 10, position_m: 5, direction: 'down' }]);
+    const b = byId('fix-load');                                   // the model also changed the span and supports: put back
+    const f = finishCorrection(b.base, edit(b.base, { uniform_load_kN_per_m: 20, length_m: 6, supports: 'fixed_fixed', material: 'concrete' }), b.text)!;
+    expect([f.uniform_load_kN_per_m, f.length_m, f.supports, f.material]).toEqual([20, 8, 'pin_roller', 'steel']);
+    const r = byId('fix-roller');                                 // a change of kind that was not asked for is undone
+    expect(guardForm(r.base, { ...r.base, kind: 'cantilever', supports: 'pin_roller' }, r.text).kind).toBe('simple_beam');
+    const fr = byId('frame-stories');                             // taller stories move the sideways loads; loads above the top go
+    const g = carryLoads({ ...fr.base, point_loads: [{ value_kN: 5, position_m: 7, direction: 'sideways' }] }, { ...fr.base, story_height_m: 4, point_loads: [{ value_kN: 5, position_m: 7, direction: 'sideways' }] }, 'stories are 4 m high');
+    expect(g.point_loads[0].position_m).toBe(8);
+    expect(carryLoads(fr.base, { ...fr.base, stories: 1, point_loads: [{ value_kN: 5, position_m: 7, direction: 'sideways' }] }, 'one story').point_loads).toEqual([]);
+  });
+  it('fixes the mistakes Gemini Nano made on these cases in the first test on a real computer', () => {
+    // The model's own answers (from the first run on Sam's PC): each one is wrong; code must give the right form.
+    const bad: Record<string, Partial<StructureForm>> = {
+      'fix-roller': {}, 'fix-load': { point_loads: [{ value_kN: 20, position_m: 0, direction: 'down' }] }, 'us-load': {}, 'cant-swap': {},
+      'frame-bays': { bays: 7 }, 'frame-lateral': {},
+      // From the second run (held-out cases and one tuned case), fixed in code afterwards:
+      'to-cantilever': { kind: 'cantilever', supports: 'fixed_free', uniform_load_kN_per_m: 0 }, 'h-no-udl': {}, 'h-cont-6': { length_m: 6 },
+    };
+    for (const [id, ch] of Object.entries(bad)) {
+      const c = byId(id), f = finishCorrection(c.base, edit(c.base, ch), c.text)!;
+      expect(score(f, c.expect).failed.map(x => `${id} ${x.field}: ${JSON.stringify(x.got)}`)).toEqual([]);
+    }
+  });
+  it('tells a new request from a change, and the prompt carries the current form', () => {
+    expect(isNewRequest('Make a 3-bay, 2-story frame', false)).toBe(true);
+    expect(isNewRequest('Now build a Pratt truss spanning 20 m', false)).toBe(true);
+    expect(isNewRequest('Build the model in this sketch', true)).toBe(true);
+    for (const t of ['Make the span 10 m', 'make it a cantilever', 'The right support is a roller', 'Both ends are fixed', 'Add a 30 kN point load at midspan', 'make the load 20 kN/m']) expect(isNewRequest(t, false), t).toBe(false);
+    const p = correctionPrompt(byId('fix-load').base, 'The load is 20 kN/m');
+    expect(p).toContain('"uniform_load_kN_per_m":15'); expect(p).toContain('The load is 20 kN/m');
+  });
+});

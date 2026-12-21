@@ -23,7 +23,14 @@ async function fakeNano(page: Page, availability: 'available' | 'downloadable' |
         const text = msgs[0].content.find((c: any) => c.type === 'text').value as string;
         w.__nano.asked.push(text); w.__nano.schema = !!opts?.responseConstraint;
         await new Promise(r => setTimeout(r, 300));
-        return JSON.stringify(/frame|reinforcement/i.test(text) ? frame : beam);
+        const cur = text.match(/^This is the form for the current model:\n(.*)$/m);
+        if (cur) {                                   // a follow-up: change the current form as a small model might
+          const f = JSON.parse(cur[1]), ask = text.match(/The user asks for this change: "([^"]*)"/)![1];
+          if (/fixed/i.test(ask)) { f.supports = 'fixed_fixed'; f.uniform_load_kN_per_m = 99; }   // 99: a field it was not asked to change
+          if (/roller/i.test(ask)) f.supports = 'pin_roller';
+          return JSON.stringify(f);
+        }
+        return JSON.stringify(/frame|reinforcement/i.test(text) ? frame : /cantilever/i.test(text) ? { ...beam, kind: 'cantilever', length_m: 4, supports: 'fixed_free', uniform_load_kN_per_m: 0, point_loads: [{ value_kN: 10, position_m: 4, direction: 'down' }] } : beam);
       },
     };
     w.LanguageModel = {
@@ -78,49 +85,66 @@ test('a browser without Gemini Nano is told why and what it needs; Claude stays 
   await expect(page.locator('.as-settings .as-nano .as-warn')).toContainText('Gemini Nano is not available in this browser. It needs desktop Chrome 148 or later');
 });
 
-test('basic mode: Nano fills a form, the user corrects it, Nodal builds and solves it (wL²/8), and one undo removes it', async ({ page }) => {
+const last = (page: Page) => page.locator('.as-msg').last();
+const statics = (page: Page) => page.locator('.world .node', { hasText: 'Linear Static' });
+
+test('basic mode: Nano builds at once and shows what it read; a follow-up changes the model in place; undo and the value editor work', async ({ page }) => {
   const errors = watch(page);
   await fakeNano(page, 'available');
   const anthropic: string[] = []; page.on('request', r => { if (r.url().includes('anthropic.com')) anthropic.push(r.url()); });
   await openNano(page);
   await page.locator('.as-head button', { hasText: 'Settings' }).click();
   await say(page, 'Make a 20 ft simply supported steel beam with 2 kip/ft');
-  const form = page.locator('.as-form');
-  await expect(form).toBeVisible({ timeout: 10_000 });
-  // Units were converted by code before the model saw the request; the model was held to the form.
+  // Units were converted by code before the model saw the request; the model was held to the form; the model is built at once.
+  await expect(last(page)).toContainText("Built and solved. Nodal's solver: bending moments from 0 to 45 kN·m", { timeout: 30_000 });
   expect(await page.evaluate(() => (window as any).__nano.asked[0])).toBe('Make a 6.096 m simply supported steel beam with 29.188 kN/m');
   expect(await page.evaluate(() => (window as any).__nano.schema)).toBe(true);
-  await expect(form.locator('select[aria-label="Structure"]')).toHaveValue('simple_beam');
-  await expect(form.locator('input[aria-label="Length"]')).toHaveValue('6');
-  await expect(form.locator('input[aria-label="Uniform load"]')).toHaveValue('10');
-  expect(await page.locator('.world .node').count()).toBe(0);                          // nothing built before the user says so
-  await form.locator('input[aria-label="Uniform load"]').fill('20'); await form.locator('input[aria-label="Uniform load"]').press('Tab');
-  await form.locator('button', { hasText: 'Build this model' }).click();
-  await expect(page.locator('.as-msg').last()).toContainText("Built and solved. Nodal's solver: bending moments from 0 to 90 kN·m", { timeout: 30_000 });
-  expect(await page.locator('.world .node').count()).toBeGreaterThan(8);
-  await expect(form.locator('button', { hasText: 'Build this model' })).toHaveCount(0);
-  await expect(form.locator('input[aria-label="Length"]')).toBeDisabled();
-  await page.locator('.as-undo').click();
-  await expect(page.locator('.world .node')).toHaveCount(0);
+  const table = last(page).locator('table.as-table');
+  await expect(table.locator('tr:has(th:text-is("Structure"))')).toContainText('Beam on two supports');
+  await expect(table.locator('tr:has(th:text-is("Length"))')).toContainText('6 m');
+  await expect(table.locator('tr:has(th:text-is("Supports"))')).toContainText('Pin and roller');
+  await expect(table.locator('tr:has(th:text-is("Uniform load"))')).toContainText('10 kN/m');
+  await expect(table.locator('tr:has(th:text-is("Section"))')).toContainText('assumed');
+  await expect(statics(page)).toHaveCount(1);
+  await expect(page.locator('.as-input textarea')).toHaveAttribute('placeholder', /Type a change/);
+
+  // A follow-up: the model gets the current form; the field it changed without being asked is put back by code.
+  await say(page, 'Both ends are fixed');
+  await expect(last(page)).toContainText('Rebuilt and solved. Nodal\'s solver: bending moments from −30 to 15 kN·m', { timeout: 30_000 });   // −wL²/12, +wL²/24
+  await expect(last(page)).toContainText('Changed: Supports: Pin and roller → Fixed at both ends');
+  expect(await page.evaluate(() => (window as any).__nano.asked[1])).toContain('"supports":"pin_roller"');
+  await expect(last(page).locator('table.as-table tr:has(th:text-is("Uniform load"))')).toContainText('10 kN/m');
+  await expect(statics(page)).toHaveCount(1);                                         // replaced, not added
+
+  // Undo the follow-up: the first model is back, and the next change applies to it.
+  await last(page).locator('.as-undo').click();
+  await expect(statics(page)).toHaveCount(1);
+  await expect(page.locator('.world .node', { hasText: 'Span [m]' })).toHaveCount(1);   // the template's slider: the first model
+  // Edit the values of the model on the canvas and rebuild.
+  const first = page.locator('.as-msg').nth(1);
+  await first.locator('button', { hasText: 'edit the values' }).click();
+  await first.locator('input[aria-label="Uniform load"]').fill('20'); await first.locator('input[aria-label="Uniform load"]').press('Tab');
+  await first.locator('button', { hasText: 'Rebuild' }).click();
+  await expect(last(page)).toContainText('Rebuilt and solved. Nodal\'s solver: bending moments from 0 to 90 kN·m', { timeout: 30_000 });
+  await expect(last(page)).toContainText('Changed: Uniform load: 10 kN/m → 20 kN/m');
+  await expect(statics(page)).toHaveCount(1);
   expect(anthropic).toEqual([]);
   expect(errors).toEqual([]);
 });
 
-test('basic mode builds a frame with several bays and stories; an out-of-scope request is refused without a Build button', async ({ page }) => {
+test('basic mode: a frame builds at once; an out-of-scope change leaves it alone; a new request builds a second model', async ({ page }) => {
   await fakeNano(page, 'available');
   await openNano(page);
   await page.locator('.as-head button', { hasText: 'Settings' }).click();
   await say(page, 'Two-bay, two-story frame, 6 m bays, 3.5 m stories, 20 kN/m on the beams');
-  const form = page.locator('.as-form').last();
-  await expect(form.locator('input[aria-label="Bays"]')).toHaveValue('2', { timeout: 10_000 });
-  await expect(form.locator('select[aria-label="Bases"]')).toHaveValue('fixed_bases');
-  // Add a sideways load at the top, then build.
-  await form.locator('button', { hasText: '+ sideways load' }).click();
-  await expect(form.locator('input[aria-label="at height"]')).toHaveValue('7');
-  await form.locator('button', { hasText: 'Build this model' }).click();
-  await expect(page.locator('.as-msg').last()).toContainText('Built and solved.', { timeout: 30_000 });
+  await expect(last(page)).toContainText('Built and solved.', { timeout: 30_000 });
+  await expect(last(page).locator('table.as-table tr:has(th:text-is("Bays"))')).toContainText('2 × 6 m');
+  await expect(last(page).locator('table.as-table tr:has(th:text-is("Stories"))')).toContainText('2 × 3.5 m');
   await expect(page.locator('.world .node', { hasText: 'Beam: columns' })).toHaveCount(1);
   await say(page, 'Design the reinforcement of a concrete core wall');
-  await expect(page.locator('.as-msg').last()).toContainText('This is outside what the basic mode can build', { timeout: 10_000 });
-  await expect(page.locator('.as-form').last().locator('button', { hasText: 'Build this model' })).toHaveCount(0);
+  await expect(last(page)).toContainText('That change is outside what the basic mode can build, so the model is unchanged', { timeout: 10_000 });
+  await expect(page.locator('.world .node', { hasText: 'Beam: columns' })).toHaveCount(1);
+  await say(page, 'Make a 4 m cantilever with 10 kN at the tip');
+  await expect(last(page)).toContainText('Built and solved. Nodal\'s solver: bending moments from −40 to 0 kN·m', { timeout: 30_000 });
+  await expect(statics(page)).toHaveCount(2);                                          // a new request adds a model
 });

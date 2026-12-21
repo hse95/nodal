@@ -7,9 +7,11 @@
  */
 import { createSignal } from 'solid-js';
 import { createStore, produce, unwrap } from 'solid-js/store';
-import { project, mutate, settled, engine, beginUndoGroup, endUndoGroup, undoDepth, undoTo, setAiTouched, saveChat, loadChat, clearChat, onProjectOpened, chatResetSinceLoad, autosave, insertFragment, freeSpot } from '../ui/store';
+import { project, mutate, settled, engine, beginUndoGroup, endUndoGroup, undoDepth, undoTo, setAiTouched, saveChat, loadChat, clearChat, onProjectOpened, chatResetSinceLoad, autosave, insertFragment, freeSpot, removeNodes } from '../ui/store';
 import type { StructureForm } from './basic/form';
 import { buildFromForm } from './basic/build';
+import { isNewRequest } from './basic/correct';
+import { formChanges } from './basic/describe';
 import { runTurn } from './agent';
 import type { Block, ImageBlock, Message, Reply, Request, Usage, ApiError } from './client';
 import type { GraphHost } from './tools';
@@ -18,7 +20,8 @@ import { capChat, StoredChat } from './chat-cap';
 
 export interface Shown { role: 'user' | 'assistant'; text: string; images: string[]; imagesDropped?: number; actions: { line: string; ok: boolean }[]; usage?: Usage; note?: string; error?: string; link?: { href: string; label: string }; undoTo?: number; undone?: boolean; busy?: boolean;
   /** Basic mode (Gemini Nano): the form it filled, which the user checks and edits before building. */
-  form?: StructureForm; built?: boolean }
+  /** Basic mode: the form the model filled, whether it was built, the components built, and what a follow-up changed. */
+  form?: StructureForm; built?: boolean; ids?: string[]; changed?: string[] }
 export interface PendingImage { block: ImageBlock; url: string }
 
 /** The editor's own command layer, as the assistant's tools see it. */
@@ -129,26 +132,51 @@ export async function sendMessage(key: string, model: string, via: { transport?:
   return r.errorKind;
 }
 // ---- basic mode (Gemini Nano) ----------------------------------------------------------
+type Read = (text: string, images: Blob[], signal: AbortSignal) => Promise<StructureForm>;
+type Correct = (current: StructureForm, text: string, signal: AbortSignal) => Promise<StructureForm>;
+const copy = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
+
+/** The message whose model is on the canvas now: the last one built in this chat, not undone, still present. */
+export function currentBasic(): number {
+  const have = new Set(project.graph.nodes.map(n => n.id));
+  for (let i = shown.length - 1; i >= 0; i--) { const m = shown[i]; if (m.form && m.built && !m.undone && m.ids?.some(id => have.has(id))) return i; }
+  return -1;
+}
+
 /**
- * Send the draft to the on-device model, which fills the form. Nothing is built yet: the form appears in
- * the conversation for the user to check. `read` is the model call (see nano.ts).
+ * Send the draft to the on-device model. A first request (or a new sketch, or "make a …") is read into a new form;
+ * anything else is a change to the model built last, which the model applies to that form. Either way Nodal builds
+ * and solves the result at once, and the reply shows what was read and assumed in a table.
  */
-export async function sendBasic(read: (text: string, images: Blob[], signal: AbortSignal) => Promise<StructureForm>): Promise<void> {
+export async function sendBasic(read: Read, correct: Correct): Promise<void> {
   const text = draft().trim(), images = pending();
   if (busy() || (!text && !images.length)) return;
   const gen = generation, mine = () => gen === generation;
-  setDraftValue(''); setPending([]); setBusy(true); setStatus('Gemini Nano is reading your request on this computer…');
+  const prev = currentBasic(), fresh = prev < 0 || isNewRequest(text, images.length > 0);
+  setDraftValue(''); setPending([]); setBusy(true);
+  setStatus(fresh ? 'Gemini Nano is reading your request on this computer…' : 'Gemini Nano is changing the model on this computer…');
   setShown(produce(s => { s.push({ role: 'user', text, images: images.map(i => i.url), actions: [] }); s.push({ role: 'assistant', text: '', images: [], actions: [], busy: true }); }));
   const at = shown.length - 1, ctrl = new AbortController(); abort = ctrl;
   scroll();
   try {
     const blobs = await Promise.all(images.map(i => fetch(i.url).then(r => r.blob())));
-    const form = await read(text, blobs, ctrl.signal);
+    const before = fresh ? null : copy(shown[prev].form!);
+    const form = fresh ? await read(text, blobs, ctrl.signal) : await correct(before!, text, ctrl.signal);
     if (!mine()) return;
-    setShown(at, produce(m => {
-      m.busy = false; m.form = form;
-      m.text = form.kind === 'not_supported' ? 'This is outside what the basic mode can build (2D beams, cantilevers, continuous beams, trusses and plane frames). Choose Claude in Settings for it.' : 'Here is what I read. Check the numbers and change any that are wrong, then build.';
-    }));
+    if (form.kind === 'not_supported') {
+      setShown(at, produce(m => { m.busy = false; m.text = fresh
+        ? 'This is outside what the basic mode can build: 2D beams, cantilevers, continuous beams, trusses and plane frames. Choose Claude in Settings for it.'
+        : 'That change is outside what the basic mode can build, so the model is unchanged. Choose Claude in Settings for it.'; }));
+      return;
+    }
+    const changed = before ? formChanges(before, form) : [];
+    if (before && !changed.length) {
+      setShown(at, produce(m => { m.busy = false; m.text = `I did not find a change to make in "${text.slice(0, 120)}". Say what to change, for example "the right support is a roller" or "make the load 20 kN/m".`; }));
+      return;
+    }
+    setShown(at, produce(m => { m.form = form; m.changed = changed; }));
+    setStatus(fresh ? 'Building and solving…' : 'Rebuilding and solving…');
+    await buildInto(at, fresh ? -1 : prev);
   } catch (e) {
     if (!mine()) return;
     const stopped = ctrl.signal.aborted || (e as Error)?.name === 'AbortError';
@@ -157,26 +185,38 @@ export async function sendBasic(read: (text: string, images: Blob[], signal: Abo
     if (mine()) { setBusy(false); setStatus(''); abort = null; scroll(); void persistNow(); }
   }
 }
-/** Change one field of the form shown in message i (before it is built). */
-export function editForm(i: number, change: (f: StructureForm) => void): void {
-  if (!shown[i]?.form || shown[i].built) return;
-  setShown(i, 'form', produce(f => { change(f as StructureForm); }));
-  void persistNow();
+
+/** Values typed into the table of the current model: rebuild with them, as a new message with its own undo. */
+export async function rebuildWith(form: StructureForm): Promise<void> {
+  const prev = currentBasic();
+  if (busy() || prev < 0) return;
+  const changed = formChanges(shown[prev].form!, form);
+  if (!changed.length) return;
+  setBusy(true);
+  setShown(produce(s => { s.push({ role: 'assistant', text: '', images: [], actions: [], busy: true, form: copy(form), changed }); }));
+  try { await buildInto(shown.length - 1, prev); } finally { setBusy(false); setStatus(''); scroll(); void persistNow(); }
 }
+
 const first = (v: any): any => v?.branches ? first(v.branches[0]?.items?.[0]) : v?.items ? v.items[0] : Array.isArray(v) ? first(v[0]) : v;
 const fmt = (x: number) => { const t = (Math.abs(x) >= 100 ? x.toFixed(1) : x.toFixed(2)).replace(/\.?0+$/, ''); return t === '-0' ? '0' : t.replace('-', '−'); };
-/** Build the model of the form in message i, as one undo step, and report what Nodal's solver found. */
-export async function buildBasic(i: number): Promise<void> {
-  const m = shown[i]; if (!m?.form || m.built) return;
-  if (project.units !== 'SI') { setShown(i, 'error', 'The basic mode builds in SI units (m, kN). Switch Units to SI, then build again.'); return; }
-  const b = buildFromForm(JSON.parse(JSON.stringify(m.form)));
-  if ('error' in b) { setShown(i, 'error', b.error); return; }
-  const depth = undoDepth(), empty = !project.graph.nodes.length, spot = empty ? { x: 60, y: 60 } : freeSpot();
+/**
+ * Build the form of message i and report what Nodal's solver found. With `replace` (the message of the model on the
+ * canvas), that model's components are removed and the new ones put in their place, in the same undo step.
+ */
+async function buildInto(i: number, replace: number): Promise<void> {
+  const m = shown[i];
+  const fail = (error: string) => setShown(i, produce(x => { x.busy = false; x.error = error; }));
+  if (project.units !== 'SI') return fail('The basic mode builds in SI units (m, kN). Switch Units to SI, then send your message again.');
+  const b = buildFromForm(copy(m.form!));
+  if ('error' in b) return fail(b.error);
+  const old = replace >= 0 ? (shown[replace].ids ?? []) : [], oldNodes = project.graph.nodes.filter(n => old.includes(n.id));
+  const depth = undoDepth(), empty = !project.graph.nodes.length;
+  const spot = oldNodes.length ? { x: Math.min(...oldNodes.map(n => n.x)), y: Math.min(...oldNodes.map(n => n.y)) } : empty ? { x: 60, y: 60 } : freeSpot();
   beginUndoGroup();
   let ids: string[] = [];
-  try { ids = insertFragment(b.project.graph, spot.x, spot.y); } finally { endUndoGroup(); }
+  try { removeNodes(old); ids = insertFragment(b.project.graph, spot.x, spot.y); } finally { endUndoGroup(); }
   setAiTouched(new Set(ids));
-  setShown(i, produce(x => { x.built = true; x.error = undefined; x.undoTo = depth; x.text = 'Built. Nodal is solving it…'; }));
+  setShown(i, produce(x => { x.built = true; x.ids = ids; x.error = undefined; x.undoTo = depth; x.text = replace >= 0 ? 'Rebuilt. Nodal is solving it…' : 'Built. Nodal is solving it…'; }));
   window.dispatchEvent(new CustomEvent('nodal:fit'));
   await settled();
   const nodes = project.graph.nodes.filter(n => ids.includes(n.id)), out = (type: string, o: number) => { const n = nodes.find(x => x.type === type); return n ? first(engine.outputs(n.id)[o]) : undefined; };
@@ -185,8 +225,10 @@ export async function buildBasic(i: number): Promise<void> {
   if (typeof hi === 'number' && typeof lo === 'number') parts.push(`bending moments from ${fmt(lo)} to ${fmt(hi)} kN·m`);
   if (typeof d === 'number') parts.push(`largest displacement ${fmt(d)} mm`);
   setShown(i, produce(x => {
-    x.text = errors ? `Built, but ${errors} component${errors === 1 ? ' reports' : 's report'} an error: see the canvas.`
-      : `Built and solved. Nodal's solver: ${parts.join(', ') || 'see the result panels on the canvas'}. The Result View shows the diagram.`;
+    x.busy = false;
+    const what = replace >= 0 ? 'Rebuilt and solved' : 'Built and solved';
+    x.text = errors ? `${replace >= 0 ? 'Rebuilt' : 'Built'}, but ${errors} component${errors === 1 ? ' reports' : 's report'} an error: see the canvas.`
+      : `${what}. Nodal's solver: ${parts.join(', ') || 'see the result panels on the canvas'}. Below is what I read and assumed; tell me what to change.`;
     if (b.notBuilt.length) x.note = 'Not built: ' + b.notBuilt.join('; ') + '.';
   }));
   fadeTimer = window.setTimeout(() => setAiTouched(new Set<string>()), 4000);

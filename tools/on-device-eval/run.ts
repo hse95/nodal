@@ -5,10 +5,11 @@
  *
  * Progress and results are kept in window.__eval (never the key). Bundle: npm run eval:bundle (writes tools/on-device-eval/eval.bundle.js)
  */
-import { CASES, Case } from '../../src/ai/basic/cases';
+import { CASES, Case, CORRECTION_CASES } from '../../src/ai/basic/cases';
 import { FORM_SCHEMA, FORM_INSTRUCTIONS, FORM_INSTRUCTIONS_V1, parseForm, score } from '../../src/ai/basic/form';
 import { toSI, refineForm } from '../../src/ai/basic/refine';
-import { completeForm } from '../../src/ai/nano';
+import { completeForm } from '../../src/ai/basic/form';
+import { correctionPrompt, finishCorrection } from '../../src/ai/basic/correct';
 
 declare const LanguageModel: any;
 const IMG = 'https://raw.githubusercontent.com/hse95/nodal/main/docs/demo/';
@@ -16,7 +17,7 @@ const CLAUDE_MODEL = 'claude-sonnet-5-5';
 type Model = 'nano' | 'claude';
 interface Run { model: Model; case: string; rep: number; ms: number; answer: string; valid: boolean; correct: boolean; passed: number; total: number; failed: string[]; error?: string; tokens?: { in: number; out: number } }
 interface State { status: string; done: number; total: number; runs: Run[]; summary?: unknown }
-const W = window as unknown as { __eval: State; __evalStart: (o?: { reps?: number; models?: Model[]; only?: string[]; held?: boolean; v1?: boolean }) => void };
+const W = window as unknown as { __eval: State; __evalStart: (o?: { reps?: number; models?: Model[]; only?: string[]; held?: boolean; v1?: boolean }) => void; __corrStart: (o?: { reps?: number; only?: string[] }) => void };
 const redact = (s: string) => s.replace(/sk-ant-[A-Za-z0-9_-]+/g, 'sk-ant-…');
 
 async function image(name: string): Promise<{ blob: Blob; b64: string }> {
@@ -126,5 +127,41 @@ W.__evalStart = (o = {}) => {
       state.status = 'done';
     } catch (e) { state.status = 'failed: ' + redact(String((e as Error)?.message ?? e)); }
     state.summary = summarize(state.runs); show();
+  })();
+};
+
+/**
+ * Follow-up corrections with Gemini Nano: the current form and a message, as in the app (nano.ts correctForm).
+ * Each answer is scored twice: the model's own answer ("raw") and after the code guards ("final").
+ */
+W.__corrStart = (o = {}) => {
+  const reps = o.reps ?? 3, cases = CORRECTION_CASES.filter(c => !o.only || o.only.includes(c.id));
+  const state: State = W.__eval = { status: 'starting', done: 0, total: cases.length * reps, runs: [] };
+  const show = () => { panel().textContent = `Corrections: ${state.status}\n${state.done} of ${state.total}\n\n` + (state.summary ? JSON.stringify(state.summary, null, 1) : ''); };
+  void (async () => {
+    try {
+      const base = await LanguageModel.create({ initialPrompts: [{ role: 'system', content: FORM_INSTRUCTIONS }], expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }], expectedOutputs: [{ type: 'text', languages: ['en'] }] });
+      for (let rep = 1; rep <= reps; rep++) for (const c of cases) {
+        state.status = `${c.id} (run ${rep})`; show();
+        const t0 = performance.now(); let run: Run;
+        try {
+          const s = await base.clone();
+          let raw = '';
+          try { raw = String(await s.prompt([{ role: 'user', content: [{ type: 'text', value: correctionPrompt(c.base, toSI(c.text)) }] }], { responseConstraint: FORM_SCHEMA })); } finally { s.destroy(); }
+          const rawForm = parseForm(raw), rs = score(rawForm ? completeForm(rawForm) : null, c.expect);
+          const fin = finishCorrection(c.base, raw, c.text), fs = score(fin, c.expect);
+          run = { model: 'nano', case: c.id, rep, ms: performance.now() - t0, answer: JSON.stringify(fin).slice(0, 1500), valid: fs.valid, correct: fs.correct, passed: fs.passed, total: fs.total,
+            failed: fs.failed.map(f => `${f.field}: got ${JSON.stringify(f.got)}, want ${f.want}`), error: rs.correct ? undefined : 'raw: ' + rs.failed.map(f => `${f.field}: got ${JSON.stringify(f.got)}`).join('; ').slice(0, 400) };
+          (run as any).rawCorrect = rs.correct;
+        } catch (e) {
+          run = { model: 'nano', case: c.id, rep, ms: performance.now() - t0, answer: '', valid: false, correct: false, passed: 0, total: 1, failed: ['error'], error: redact(String((e as Error)?.message ?? e)).slice(0, 300) };
+        }
+        state.runs.push(run); state.done++;
+        const rawOk = state.runs.filter(r => (r as any).rawCorrect).length;
+        state.summary = { ...(summarize(state.runs) as object), rawCorrect: rawOk }; show();
+      }
+      base.destroy?.(); state.status = 'done';
+    } catch (e) { state.status = 'failed: ' + redact(String((e as Error)?.message ?? e)); }
+    show();
   })();
 };

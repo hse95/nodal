@@ -1,10 +1,8 @@
 /**
- * Experiment (branch experiment/on-device-ai): a "basic mode" for the AI Assistant that a small on-device model
- * can manage. Instead of building the graph with dozens of tool calls, the model fills one short form that
- * describes a plane structure; Nodal then builds the components itself (see build.ts).
- *
- * The same form, instructions and scoring are used for every model in the comparison (Chrome's built-in
- * Gemini Nano and Claude), so the results compare like with like.
+ * The basic mode of the AI Assistant, for a small model that runs on the user's computer (Gemini Nano in Chrome).
+ * Instead of building the graph with dozens of tool calls, the model fills one short form that describes a
+ * plane structure; Nodal then builds the components itself (build.ts). Follow-up messages change the form
+ * (correct.ts). The same form and scoring are used to measure the models (tools/on-device-eval).
  */
 
 export type Kind = 'simple_beam' | 'cantilever' | 'continuous_beam' | 'frame' | 'truss' | 'not_supported';
@@ -100,6 +98,17 @@ SKETCHES. Read every number written on the sketch. In a frame: bays = number of 
 
 Use 0, "none" or an empty list for anything that does not apply.`;
 
+/** Fill every field the model left out, so the form is always complete. */
+export function completeForm(f: Partial<StructureForm>): StructureForm {
+  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+  return {
+    kind: f.kind ?? 'not_supported', length_m: n(f.length_m), spans: Math.round(n(f.spans)), span_m: n(f.span_m), bays: Math.round(n(f.bays)), stories: Math.round(n(f.stories)),
+    bay_width_m: n(f.bay_width_m), story_height_m: n(f.story_height_m), truss_type: f.truss_type ?? 'none', panels: Math.round(n(f.panels)), depth_m: n(f.depth_m),
+    supports: f.supports ?? 'other', material: f.material ?? 'unspecified', uniform_load_kN_per_m: n(f.uniform_load_kN_per_m),
+    point_loads: (Array.isArray(f.point_loads) ? f.point_loads : []).filter(p => p && typeof p === 'object').map(p => ({ value_kN: n(p.value_kN), position_m: n(p.position_m), direction: p.direction === 'sideways' ? 'sideways' : 'down' })),
+  };
+}
+
 // ---- checking an answer against the correct one -------------------------------------------------------
 export interface Check { field: string; ok: boolean; got: unknown; want: string; critical: boolean }
 export type Expect = (f: StructureForm) => Check[];
@@ -122,6 +131,11 @@ export const C = {
     if (exact) checks.push({ field: 'no extra point loads', ok: got.length === want.length, got: got.length, want: String(want.length), critical: true });
     return checks;
   },
+  /** Every field except `except` is as in `base` (a correction must leave the rest alone). */
+  same: (base: StructureForm, except: (keyof StructureForm)[]): Expect => f => (Object.keys(base) as (keyof StructureForm)[]).filter(k => !except.includes(k)).map(k => {
+    const a = JSON.stringify(f[k]), b = JSON.stringify(base[k]);
+    return { field: `${k} unchanged`, ok: typeof base[k] === 'number' ? near(f[k], base[k] as number) || f[k] === base[k] : a === b, got: f[k], want: b, critical: true };
+  }),
 };
 export const all = (...e: Expect[]): Expect => f => e.flatMap(x => x(f));
 

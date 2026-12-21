@@ -6,7 +6,8 @@
  * Chrome downloads the model once (about 4 GB) the first time a site asks for it, and only after a click.
  */
 import { createSignal } from 'solid-js';
-import { FORM_INSTRUCTIONS, FORM_SCHEMA, parseForm, StructureForm } from './basic/form';
+import { FORM_INSTRUCTIONS, FORM_SCHEMA, parseForm, completeForm, StructureForm } from './basic/form';
+import { correctionPrompt, finishCorrection } from './basic/correct';
 import { toSI, refineForm } from './basic/refine';
 
 declare const LanguageModel: any;
@@ -47,16 +48,7 @@ export function downloadNano(): void {
   void baseSession().catch(() => undefined);
 }
 
-/** Fill every field the model left out, so the form is always complete. */
-export function completeForm(f: Partial<StructureForm>): StructureForm {
-  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
-  return {
-    kind: f.kind ?? 'not_supported', length_m: n(f.length_m), spans: Math.round(n(f.spans)), span_m: n(f.span_m), bays: Math.round(n(f.bays)), stories: Math.round(n(f.stories)),
-    bay_width_m: n(f.bay_width_m), story_height_m: n(f.story_height_m), truss_type: f.truss_type ?? 'none', panels: Math.round(n(f.panels)), depth_m: n(f.depth_m),
-    supports: f.supports ?? 'other', material: f.material ?? 'unspecified', uniform_load_kN_per_m: n(f.uniform_load_kN_per_m),
-    point_loads: (Array.isArray(f.point_loads) ? f.point_loads : []).filter(p => p && typeof p === 'object').map(p => ({ value_kN: n(p.value_kN), position_m: n(p.position_m), direction: p.direction === 'sideways' ? 'sideways' : 'down' })),
-  };
-}
+export { completeForm };
 
 /** Ask Gemini Nano to fill the form for a request and any attached images. */
 export async function readForm(text: string, images: Blob[], signal?: AbortSignal): Promise<StructureForm> {
@@ -68,5 +60,16 @@ export async function readForm(text: string, images: Blob[], signal?: AbortSigna
     const form = parseForm(String(raw));
     if (!form) throw new Error('Gemini Nano did not return a form. Try again, or describe the structure in other words.');
     return refineForm(completeForm(form), request);
+  } finally { s.destroy?.(); }
+}
+
+/** Ask Gemini Nano to change the current form as the user asks (a follow-up message). */
+export async function correctForm(current: StructureForm, text: string, signal?: AbortSignal): Promise<StructureForm> {
+  const s = await (await baseSession()).clone();
+  try {
+    const raw = await s.prompt([{ role: 'user', content: [{ type: 'text', value: correctionPrompt(current, toSI(text)) }] }], { responseConstraint: FORM_SCHEMA, signal });
+    const form = finishCorrection(current, String(raw), text);
+    if (!form) throw new Error('Gemini Nano did not return a form. Try again, or say the change in other words.');
+    return form;
   } finally { s.destroy?.(); }
 }
