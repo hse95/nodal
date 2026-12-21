@@ -24,12 +24,14 @@ Place components on a canvas, wire them together, and drag a slider: the geometr
 The AI Assistant builds a model from typed text, a photo or a handwritten sketch, using ordinary components you can read and change. Try it with these sketches: [a beam](docs/demo/sketch-beam.png) and [a two-storey frame](docs/demo/sketch-frame.png).
 
 - **Claude**, with your own Anthropic API key from [console.anthropic.com](https://console.anthropic.com), builds anything Nodal can model. Usage is billed to your Anthropic account.
-- **Gemini Nano**, the small model built into desktop Chrome, is free and needs no key. Chrome downloads it once (about 4 GB, with 22 GB of free disk space needed) and it runs on your computer, so nothing leaves it. It is slower and simpler: it fills in a short form for a beam, cantilever, continuous beam, truss or plane frame, you check the numbers, and Nodal builds and solves the model.
+- **Gemini Nano**, the small model built into desktop Chrome, is free and needs no key. Chrome downloads it once (about 4 GB, with 22 GB of free disk space needed) and it runs on your computer, so nothing leaves it. It is slower and simpler: it reads a beam, cantilever, continuous beam, truss or plane frame from your message or sketch, Nodal builds and solves it at once and shows what was read and assumed in a table, and you fix anything by typing a change ("the right support is a roller").
 - **Autosave** keeps your work and the conversation in the browser.
 
 AI can make mistakes. Check the model and the results before you use them. Details: [user guide](docs/user-guide.md#ai-assistant-optional).
 
 ## Recent versions
+
+**0.11.0**: with Gemini Nano, the model is built at once and shown in a table, and follow-up messages change it. Chat replies show tables and typeset formulas.
 
 **0.10.0**: Gemini Nano as a free AI model that runs on your computer, and clearer instructions for Claude, with every component listed by category.
 

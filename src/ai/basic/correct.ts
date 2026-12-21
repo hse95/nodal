@@ -19,11 +19,13 @@ export function correctionPrompt(current: StructureForm, request: string): strin
 }
 
 /** Is this message a new structure rather than a change to the current one? */
+const STRUCTURE = /\b(beams?|cantilevers?|frames?|portals?|truss(es)?|structures?|models?|bridges?|girders?|columns?)\b/;
 export function isNewRequest(text: string, hasImage: boolean): boolean {
   if (hasImage) return true;
   const t = text.trim().toLowerCase();
-  return /^(please\s+)?(now\s+)?(make|build|create|draw|model|design|analy[sz]e)\s+(me\s+)?(a|an|another|one|the following)\b/.test(t)
-    || /^(new|another)\s+(model|structure|beam|frame|truss|cantilever)\b/.test(t);
+  if (/\b(a|another|one more)\s+new\b|\bnew\s+(model|structure|beam|frame|truss|cantilever|portal)\b|^(another|one more)\b/.test(t)) return true;
+  // "Make a 10 m beam …" is new; "make a roller at the right end" or "make it 10 m" is a change.
+  return /^(please\s+)?(now\s+)?(make|build|create|draw|model|design|analy[sz]e)\s+(me\s+)?(a|an|another|one|the following)\b/.test(t) && STRUCTURE.test(t);
 }
 
 // Which words let a correction change which fields. A field whose words do not appear keeps its value.
@@ -66,6 +68,8 @@ export function guardForm(current: StructureForm, next: StructureForm, request: 
   // Fields this kind does not use stay as they were, whatever the model wrote in them.
   const unused: (keyof StructureForm)[] = out.kind === 'continuous_beam' || out.kind === 'frame' ? ['length_m'] : out.kind === 'simple_beam' || out.kind === 'cantilever' ? ['span_m', 'spans'] : [];
   for (const k of unused) (out as any)[k] = cur[k];
+  // A size cannot become zero: keep the old one (the small model sometimes blanks a field it did not mean to change).
+  for (const k of ['length_m', 'spans', 'span_m', 'bays', 'stories', 'bay_width_m', 'story_height_m', 'panels', 'depth_m'] as const) if (!(out[k] > 0) && cur[k] > 0) (out as any)[k] = cur[k];
   return out;
 }
 

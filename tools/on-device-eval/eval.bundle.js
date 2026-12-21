@@ -247,8 +247,10 @@ Use 0, "none" or an empty list for anything that does not apply.`;
         else if (!(f.bay_width_m > 0) && f.bays > 1) f.bay_width_m = f.bays;
         if (high) f.story_height_m = Number(high[1]);
         else if (!(f.story_height_m > 0) && f.stories > 1) f.story_height_m = f.stories;
-        f.bays = 1;
-        f.stories = 1;
+        const n = "(\\d+|one|two|three|four|five|six)", words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+        const st = t.match(new RegExp(n + "[\\s-]*(stor(y|ey|ies|eys)|floors?)")), by = t.match(new RegExp(n + "[\\s-]*bays?"));
+        f.bays = by ? words[by[1]] ?? Number(by[1]) : 1;
+        f.stories = st ? words[st[1]] ?? Number(st[1]) : 1;
       }
       if (has(t, /\bpinned\b|\bpin[- ]?(?:based|bases|supports?)\b/) && !has(t, /\bfixed\b/)) f.supports = "pinned_bases";
       else if (has(t, /\bfixed\b/) && !has(t, /\bpinned\b/)) f.supports = "fixed_bases";
@@ -315,6 +317,7 @@ Fill in the whole form again with that change made. Copy every other field exact
     for (const g of GROUPS) if (!g.words.test(t)) for (const k of g.fields) out[k] = cur[k];
     const unused = out.kind === "continuous_beam" || out.kind === "frame" ? ["length_m"] : out.kind === "simple_beam" || out.kind === "cantilever" ? ["span_m", "spans"] : [];
     for (const k of unused) out[k] = cur[k];
+    for (const k of ["length_m", "spans", "span_m", "bays", "stories", "bay_width_m", "story_height_m", "panels", "depth_m"]) if (!(out[k] > 0) && cur[k] > 0) out[k] = cur[k];
     return out;
   }
   var near2 = (a, b) => Math.abs(a - b) <= Math.max(0.01 * Math.abs(b), 1e-6);

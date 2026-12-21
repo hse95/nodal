@@ -16,7 +16,7 @@ export const SUPPORT_LABEL: Record<StructureForm['supports'], string> = {
 export const MATERIAL_LABEL: Record<StructureForm['material'], string> = { steel: 'Steel S355', concrete: 'Concrete C30/37', timber: 'Timber GL24h', unspecified: 'Steel S355' };
 const load = (p: PointLoad, cantilever: boolean) => p.direction === 'sideways'
   ? `${fmt(p.value_kN)} kN sideways at ${fmt(p.position_m)} m height`
-  : `${fmt(p.value_kN)} kN down at ${fmt(p.position_m)} m from the ${cantilever ? 'fixed' : 'left'} end`;
+  : `${fmt(Math.abs(p.value_kN))} kN ${p.value_kN < 0 ? 'up' : 'down'} at ${fmt(p.position_m)} m from the ${cantilever ? 'fixed' : 'left'} end`;
 const loadsText = (f: StructureForm, dir: PointLoad['direction']) => {
   const l = f.point_loads.filter(p => p.direction === dir);
   return l.length ? l.map(p => load(p, f.kind === 'cantilever')).join('; ') : 'none';
@@ -40,6 +40,8 @@ export function describeForm(f: StructureForm): Row[] {
       rows.push({ label: 'Span', value: `${fmt(f.length_m)} m` },
         f.depth_m > 0 ? { label: 'Depth', value: `${fmt(f.depth_m)} m` } : { label: 'Depth', value: `${fmt(f.length_m / 8)} m (span / 8)`, assumed: true },
         f.panels >= 2 ? { label: 'Panels', value: String(f.panels) } : { label: 'Panels', value: '6', assumed: true },
+        { label: 'Pattern', value: f.truss_type === 'none' || f.truss_type === 'pratt' ? 'Verticals and diagonals' : `${f.truss_type === 'howe' ? 'Howe' : 'Warren'} read; built with verticals and diagonals`, assumed: f.truss_type !== 'none' && f.truss_type !== 'pratt' },
+        { label: 'Loads', value: f.point_loads.length || f.uniform_load_kN_per_m > 0 ? 'Read, but the template loads every bottom node (see the note)' : 'Every bottom node (template)', assumed: true },
         { label: 'Members', value: 'Tubes 219.1 × 8 mm', assumed: true });
       break;
     case 'frame':
@@ -55,8 +57,7 @@ export function describeForm(f: StructureForm): Row[] {
 /** What a follow-up changed, in words: "Supports: Two pins → Pin and roller". */
 export function formChanges(a: StructureForm, b: StructureForm): string[] {
   const ra = describeForm(a), rb = describeForm(b), out: string[] = [];
-  if (a.kind !== b.kind) return [`Structure: ${KIND_LABEL[a.kind]} → ${KIND_LABEL[b.kind]}`];
-  for (const r of rb) { const o = ra.find(x => x.label === r.label); if (o && o.value !== r.value) out.push(`${r.label}: ${o.value} → ${r.value}`); }
+  for (const r of rb) { const o = ra.find(x => x.label === r.label); if (o ? o.value !== r.value : a.kind !== b.kind && r.label !== 'Structure') out.push(o ? `${r.label}: ${o.value} → ${r.value}` : `${r.label}: ${r.value}`); }
   return out;
 }
 /** True when a follow-up changed nothing the table shows. */

@@ -10,7 +10,7 @@ import { createStore, produce, unwrap } from 'solid-js/store';
 import { project, mutate, settled, engine, beginUndoGroup, endUndoGroup, undoDepth, undoTo, setAiTouched, saveChat, loadChat, clearChat, onProjectOpened, chatResetSinceLoad, autosave, insertFragment, freeSpot, removeNodes } from '../ui/store';
 import type { StructureForm } from './basic/form';
 import { buildFromForm } from './basic/build';
-import { isNewRequest } from './basic/correct';
+import { isNewRequest, carryLoads } from './basic/correct';
 import { formChanges } from './basic/describe';
 import { runTurn } from './agent';
 import type { Block, ImageBlock, Message, Reply, Request, Usage, ApiError } from './client';
@@ -21,7 +21,9 @@ import { capChat, StoredChat } from './chat-cap';
 export interface Shown { role: 'user' | 'assistant'; text: string; images: string[]; imagesDropped?: number; actions: { line: string; ok: boolean }[]; usage?: Usage; note?: string; error?: string; link?: { href: string; label: string }; undoTo?: number; undone?: boolean; busy?: boolean;
   /** Basic mode (Gemini Nano): the form it filled, which the user checks and edits before building. */
   /** Basic mode: the form the model filled, whether it was built, the components built, and what a follow-up changed. */
-  form?: StructureForm; built?: boolean; ids?: string[]; changed?: string[] }
+  form?: StructureForm; built?: boolean; ids?: string[]; changed?: string[];
+  /** Fingerprints of the built components (with and without slider values), to notice edits made on the canvas. */
+  fp?: string; fpShape?: string }
 export interface PendingImage { block: ImageBlock; url: string }
 
 /** The editor's own command layer, as the assistant's tools see it. */
@@ -136,6 +138,30 @@ type Read = (text: string, images: Blob[], signal: AbortSignal) => Promise<Struc
 type Correct = (current: StructureForm, text: string, signal: AbortSignal) => Promise<StructureForm>;
 const copy = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 
+/** A short hash of the built components (not their positions, not the result views), with or without slider values. */
+function fingerprint(ids: string[], sliders: boolean): string {
+  const set = new Set(ids), nodes = project.graph.nodes.filter(n => set.has(n.id) && n.type !== 'fe.view').sort((a, b) => a.id.localeCompare(b.id));
+  const body = JSON.stringify([nodes.map(n => [n.type, n.label ?? '', n.type === 'param.slider' && !sliders ? { ...n.state, value: 0 } : n.state, n.consts, n.mods ?? null, n.matching ?? null, n.enabled ?? true]),
+    project.graph.wires.filter(w => set.has(w.from) && set.has(w.to)).map(w => [w.from, w.out, w.to, w.inp]).sort()]);
+  let h = 2166136261;
+  for (let k = 0; k < body.length; k++) { h ^= body.charCodeAt(k); h = Math.imul(h, 16777619) >>> 0; }
+  return h.toString(36);
+}
+/** Values the user changed with the sliders of a template on the canvas, put back into the form. */
+function fromSliders(f: StructureForm, ids: string[]): StructureForm {
+  const out = copy(f), set = new Set(ids);
+  const val = (label: string) => { const n = project.graph.nodes.find(q => set.has(q.id) && q.type === 'param.slider' && q.label === label); return n && typeof n.state.value === 'number' ? n.state.value as number : undefined; };
+  const span = val('Span [m]'), load = val('Load [kN/m]'), len = val('Length [m]'), tip = val('Tip load [kN]'), spans = val('Spans'), depth = val('Depth [m]'), panels = val('Panels');
+  if (span !== undefined) { if (out.kind === 'continuous_beam') out.span_m = span; else out.length_m = span; }
+  if (load !== undefined) out.uniform_load_kN_per_m = load;
+  if (spans !== undefined) out.spans = Math.round(spans);
+  if (depth !== undefined) out.depth_m = depth;
+  if (panels !== undefined) out.panels = Math.round(panels);
+  if (len !== undefined) { const moved = carryLoads(out, { ...out, length_m: len }, ''); out.length_m = len; out.point_loads = moved.point_loads; }
+  if (tip !== undefined) { const p = out.point_loads.find(q => q.direction === 'down' && Math.abs(q.position_m - out.length_m) <= 0.02 * out.length_m); if (p) p.value_kN = tip; else if (tip) out.point_loads.push({ value_kN: tip, position_m: out.length_m, direction: 'down' }); }
+  return out;
+}
+
 /** The message whose model is on the canvas now: the last one built in this chat, not undone, still present. */
 export function currentBasic(): number {
   const have = new Set(project.graph.nodes.map(n => n.id));
@@ -153,6 +179,10 @@ export async function sendBasic(read: Read, correct: Correct): Promise<void> {
   if (busy() || (!text && !images.length)) return;
   const gen = generation, mine = () => gen === generation;
   const prev = currentBasic(), fresh = prev < 0 || isNewRequest(text, images.length > 0);
+  if (project.units !== 'SI') {
+    setShown(produce(s => { s.push({ role: 'user', text, images: images.map(i => i.url), actions: [] }); s.push({ role: 'assistant', text: '', images: [], actions: [], error: 'The basic mode builds in SI units (m, kN). Switch Units to SI, then send your message again.' }); }));
+    setDraftValue(''); setPending([]); scroll(); void persistNow(); return;
+  }
   setDraftValue(''); setPending([]); setBusy(true);
   setStatus(fresh ? 'Gemini Nano is reading your request on this computer…' : 'Gemini Nano is changing the model on this computer…');
   setShown(produce(s => { s.push({ role: 'user', text, images: images.map(i => i.url), actions: [] }); s.push({ role: 'assistant', text: '', images: [], actions: [], busy: true }); }));
@@ -160,7 +190,11 @@ export async function sendBasic(read: Read, correct: Correct): Promise<void> {
   scroll();
   try {
     const blobs = await Promise.all(images.map(i => fetch(i.url).then(r => r.blob())));
-    const before = fresh ? null : copy(shown[prev].form!);
+    // A follow-up starts from the model as it is on the canvas: slider values the user changed are read back;
+    // other edits on the canvas cannot be read back, and are replaced (the reply says so; undo brings them back).
+    const ids = fresh ? [] : shown[prev].ids ?? [];
+    const before = fresh ? null : (fingerprint(ids, true) !== shown[prev].fp ? fromSliders(shown[prev].form!, ids) : copy(shown[prev].form!));
+    const lostEdits = !fresh && !!shown[prev].fpShape && fingerprint(ids, false) !== shown[prev].fpShape;
     const form = fresh ? await read(text, blobs, ctrl.signal) : await correct(before!, text, ctrl.signal);
     if (!mine()) return;
     if (form.kind === 'not_supported') {
@@ -171,12 +205,14 @@ export async function sendBasic(read: Read, correct: Correct): Promise<void> {
     }
     const changed = before ? formChanges(before, form) : [];
     if (before && !changed.length) {
-      setShown(at, produce(m => { m.busy = false; m.text = `I did not find a change to make in "${text.slice(0, 120)}". Say what to change, for example "the right support is a roller" or "make the load 20 kN/m".`; }));
+      const quote = text.slice(0, 120).replace(/[`*_$|\\~#<>[\]]/g, '');
+      setShown(at, produce(m => { m.busy = false; m.text = `I did not find a change to make in "${quote}". Say what to change, for example "the right support is a roller" or "make the load 20 kN/m".`; }));
       return;
     }
     setShown(at, produce(m => { m.form = form; m.changed = changed; }));
     setStatus(fresh ? 'Building and solving…' : 'Rebuilding and solving…');
     await buildInto(at, fresh ? -1 : prev);
+    if (lostEdits && shown[at].built) setShown(at, produce(m => { m.note = [m.note, 'Edits you made on the canvas to this model, other than its sliders, were replaced. Undo AI changes brings them back.'].filter(Boolean).join(' '); }));
   } catch (e) {
     if (!mine()) return;
     const stopped = ctrl.signal.aborted || (e as Error)?.name === 'AbortError';
@@ -190,6 +226,7 @@ export async function sendBasic(read: Read, correct: Correct): Promise<void> {
 export async function rebuildWith(form: StructureForm): Promise<void> {
   const prev = currentBasic();
   if (busy() || prev < 0) return;
+  form = carryLoads(shown[prev].form!, form, '');
   const changed = formChanges(shown[prev].form!, form);
   if (!changed.length) return;
   setBusy(true);
@@ -198,7 +235,7 @@ export async function rebuildWith(form: StructureForm): Promise<void> {
 }
 
 const first = (v: any): any => v?.branches ? first(v.branches[0]?.items?.[0]) : v?.items ? v.items[0] : Array.isArray(v) ? first(v[0]) : v;
-const fmt = (x: number) => { const t = (Math.abs(x) >= 100 ? x.toFixed(1) : x.toFixed(2)).replace(/\.?0+$/, ''); return t === '-0' ? '0' : t.replace('-', '−'); };
+const fmt = (x: number) => { const t = (Math.abs(x) >= 1000 ? x.toFixed(0) : x.toFixed(2)).replace(/\.0+$|(\.\d*?)0+$/, '$1'); return t === '-0' ? '0' : t.replace('-', '−'); };
 /**
  * Build the form of message i and report what Nodal's solver found. With `replace` (the message of the model on the
  * canvas), that model's components are removed and the new ones put in their place, in the same undo step.
@@ -219,6 +256,7 @@ async function buildInto(i: number, replace: number): Promise<void> {
   setShown(i, produce(x => { x.built = true; x.ids = ids; x.error = undefined; x.undoTo = depth; x.text = replace >= 0 ? 'Rebuilt. Nodal is solving it…' : 'Built. Nodal is solving it…'; }));
   window.dispatchEvent(new CustomEvent('nodal:fit'));
   await settled();
+  setShown(i, produce(x => { x.fp = fingerprint(ids, true); x.fpShape = fingerprint(ids, false); }));
   const nodes = project.graph.nodes.filter(n => ids.includes(n.id)), out = (type: string, o: number) => { const n = nodes.find(x => x.type === type); return n ? first(engine.outputs(n.id)[o]) : undefined; };
   const hi = out('fe.res.envelope', 3), lo = out('fe.res.envelope', 2), d = out('fe.static', 1), errors = nodes.filter(n => engine.status(n.id).state === 'error').length;
   const parts: string[] = [];
@@ -243,7 +281,8 @@ export function undoTurn(i: number): void {
   const d = shown[i]?.undoTo;
   if (d === undefined) return;
   undoTo(d);
-  setShown(i, produce(m => { m.undone = true; m.undoTo = undefined; }));
+  // Undo goes back to the state before reply i, so the changes of every later reply are gone too.
+  setShown(produce(s => { for (let j = i; j < s.length; j++) if (j === i || s[j].undoTo !== undefined) { s[j].undone = true; s[j].undoTo = undefined; } }));
   setAiTouched(new Set<string>());
   history.push({ role: 'user', content: [{ type: 'text', text: '(The user undid the changes of your last turn. Call get_graph before editing again.)' }] }, { role: 'assistant', content: [{ type: 'text', text: 'Understood.' }] });
   void persistNow();

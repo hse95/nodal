@@ -28,6 +28,7 @@ async function fakeNano(page: Page, availability: 'available' | 'downloadable' |
           const f = JSON.parse(cur[1]), ask = text.match(/The user asks for this change: "([^"]*)"/)![1];
           if (/fixed/i.test(ask)) { f.supports = 'fixed_fixed'; f.uniform_load_kN_per_m = 99; }   // 99: a field it was not asked to change
           if (/roller/i.test(ask)) f.supports = 'pin_roller';
+          const w = ask.match(/(\d+(?:\.\d+)?) kN\/m/); if (w) f.uniform_load_kN_per_m = Number(w[1]);
           return JSON.stringify(f);
         }
         return JSON.stringify(/frame|reinforcement/i.test(text) ? frame : /cantilever/i.test(text) ? { ...beam, kind: 'cantilever', length_m: 4, supports: 'fixed_free', uniform_load_kN_per_m: 0, point_loads: [{ value_kN: 10, position_m: 4, direction: 'down' }] } : beam);
@@ -148,3 +149,29 @@ test('basic mode: a frame builds at once; an out-of-scope change leaves it alone
   await expect(last(page)).toContainText('Built and solved. Nodal\'s solver: bending moments from −40 to 0 kN·m', { timeout: 30_000 });
   await expect(statics(page)).toHaveCount(2);                                          // a new request adds a model
 });
+
+test('basic mode: a follow-up keeps slider values changed on the canvas; undoing a reply also marks the later replies as undone', async ({ page }) => {
+  const errors = watch(page);
+  await fakeNano(page, 'available');
+  await openNano(page);
+  await page.locator('.as-head button', { hasText: 'Settings' }).click();
+  await say(page, 'Simply supported steel beam');
+  await expect(last(page)).toContainText('Built and solved.', { timeout: 30_000 });
+  // The user changes the span with the template's slider on the canvas, then asks for a different load.
+  const span = page.locator('.world .node', { hasText: 'Span [m]' }).locator('input.num');
+  await span.fill('9'); await span.press('Enter');
+  await say(page, 'make the load 30 kN/m');
+  await expect(last(page)).toContainText('bending moments from 0 to 303.75 kN·m', { timeout: 30_000 });   // 30 × 9² / 8: the 9 m span was kept
+  await expect(last(page).locator('table.as-table tr:has(th:text-is("Length"))')).toContainText('9 m');
+  await say(page, 'Both ends are fixed');
+  await expect(last(page)).toContainText('Rebuilt and solved.', { timeout: 30_000 });
+  // Undo the load reply: the fixed-ends reply after it is undone too, and loses its Undo button.
+  const replies = page.locator('.as-msg:not(.user)');
+  await replies.nth(1).locator('.as-undo').click();
+  await expect(replies.nth(2)).toContainText('Changes undone.');
+  await expect(replies.nth(2).locator('.as-undo')).toHaveCount(0);
+  await expect(page.locator('.as-undo')).toHaveCount(1);                               // only the first reply can still be undone
+  await expect(statics(page)).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+

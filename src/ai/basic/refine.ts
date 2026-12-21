@@ -45,7 +45,9 @@ export function refineForm(form: StructureForm, request: string): StructureForm 
       const wide = t.match(/(\d+(?:\.\d+)?)\s*m\s+(?:wide|span\b|bay\b)/), high = t.match(/(\d+(?:\.\d+)?)\s*m\s+(?:high|tall)\b/);
       if (wide) f.bay_width_m = Number(wide[1]); else if (!(f.bay_width_m > 0) && f.bays > 1) f.bay_width_m = f.bays;
       if (high) f.story_height_m = Number(high[1]); else if (!(f.story_height_m > 0) && f.stories > 1) f.story_height_m = f.stories;
-      f.bays = 1; f.stories = 1;
+      const n = '(\\d+|one|two|three|four|five|six)', words: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+      const st = t.match(new RegExp(n + '[\\s-]*(stor(y|ey|ies|eys)|floors?)')), by = t.match(new RegExp(n + '[\\s-]*bays?'));
+      f.bays = by ? (words[by[1]] ?? Number(by[1])) : 1; f.stories = st ? (words[st[1]] ?? Number(st[1])) : 1;
     }
     if (has(t, /\bpinned\b|\bpin[- ]?(?:based|bases|supports?)\b/) && !has(t, /\bfixed\b/)) f.supports = 'pinned_bases';
     else if (has(t, /\bfixed\b/) && !has(t, /\bpinned\b/)) f.supports = 'fixed_bases';

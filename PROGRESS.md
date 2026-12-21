@@ -1,6 +1,10 @@
 # Progress
 
-Last updated 2026-12-20 (version 0.10.0). Written so that a new session can pick up from here.
+Last updated 2026-12-20 (version 0.11.0). Written so that a new session can pick up from here.
+
+## Version 0.11.0
+
+Gemini Nano mode builds at once and shows a table (`src/ai/basic/describe.ts`); follow-ups change the latest model (`src/ai/basic/correct.ts`: prompt, field guards, phrases, load carry-over; `src/ai/session.ts`: `sendBasic`, `buildInto`, `currentBasic`, `rebuildWith`; `src/ui/store.ts`: `removeNodes`). Chat replies render tables and math (`src/ai/markdown.ts`, `src/ui/Markdown.tsx`, `src/ui/markdown.css`). Decisions 130–134. Tests: `tests/basic-correct.test.ts`, `tests/markdown.test.ts`, `e2e/nano.spec.ts`, `e2e/chat-format.spec.ts`. Measuring follow-ups on a real computer: `window.__corrStart({ reps: 3 })` from the eval bundle; results in `tools/on-device-eval/RESULTS.md`.
 
 ## Version 0.10.0
 

@@ -41,7 +41,7 @@ function results(g: GB, col: number): string[] {
 /** A beam on two supports or a cantilever, with any uniform load and point loads. The axis is split at every point load. */
 function beam(f: StructureForm, notBuilt: string[]): ProjectFile {
   const L = f.length_m, cantilever = f.kind === 'cantilever';
-  const down = (f.point_loads ?? []).filter(p => p.direction === 'down' && p.value_kN > 0);
+  const down = (f.point_loads ?? []).filter(p => p.direction === 'down' && p.value_kN !== 0);   // a negative value acts upward
   if ((f.point_loads ?? []).some(p => p.direction === 'sideways')) notBuilt.push('sideways loads on a beam');
   const at = (p: PointLoad) => Math.min(L, Math.max(0, p.position_m));
   const cuts = [...new Set([0, ...down.map(at), L].map(r))].sort((a, b) => a - b);
@@ -65,7 +65,7 @@ function beam(f: StructureForm, notBuilt: string[]): ProjectFile {
       support('s0', 0, 'ux uy uz rx', 'Pin'); support('s1', L, 'uy uz', 'Roller');
   }
   if (f.uniform_load_kN_per_m > 0) { g.n('lw', 'fe.load.line', 3, 3, { consts: { Load: `0, 0, ${-r(f.uniform_load_kN_per_m)}` }, label: `Uniform load ${r(f.uniform_load_kN_per_m)} kN/m` }); loads.push('lw'); }
-  down.forEach((p, i) => { const k = `lp${i}`; g.n(k, 'fe.load.point', 3, 4.3 + i * 1.3, { consts: { Point: pt(at(p), 0), Force: `0, 0, ${-r(p.value_kN)}` }, label: `${r(p.value_kN)} kN at ${r(at(p))} m` }); loads.push(k); });
+  down.forEach((p, i) => { const k = `lp${i}`; g.n(k, 'fe.load.point', 3, 4.3 + i * 1.3, { consts: { Point: pt(at(p), 0), Force: `0, 0, ${-r(p.value_kN)}` }, label: `${r(Math.abs(p.value_kN))} kN ${p.value_kN < 0 ? 'up ' : ''}at ${r(at(p))} m` }); loads.push(k); });
   g.n('model', 'fe.assemble', 4, 1.5); g.w('el', 'model', 'Elements'); for (const k of sup) g.w(k, 'model', 'Supports'); for (const k of loads) g.w(k, 'model', 'Loads');
   const res = results(g, 5);
   g.group('Geometry and elements', keys, GREEN); g.group('Supports and loads', [...sup, ...loads], RED); g.group('Analysis and results', ['model', ...res], PURPLE);

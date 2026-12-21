@@ -157,3 +157,10 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 - [x] Gemini Nano as a second model: size and speed stated, download only from a click
 - [x] Basic mode: a form the user checks, built and solved by plain code
 - [x] Units and missed phrases handled in code; measured on Sam's PC (54 of 60)
+
+## 20 Version 0.11.0: Gemini Nano follow-ups, tables and formulas in chat (requested)
+
+- [x] Build at once and show what was read and assumed in a table
+- [x] Follow-up messages change the model, as with Claude; measured on Sam's PC (107 of 108)
+- [x] Edit the values and rebuild; undo restores the previous model
+- [x] Markdown tables and LaTeX in chat replies, safely

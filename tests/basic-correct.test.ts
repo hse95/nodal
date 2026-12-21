@@ -4,6 +4,8 @@ import { finishCorrection, guardForm, carryLoads, isNewRequest, correctionPrompt
 import { CORRECTION_CASES } from '../src/ai/basic/cases';
 import { score, StructureForm } from '../src/ai/basic/form';
 import { buildFromForm } from '../src/ai/basic/build';
+import { describeForm, formChanges } from '../src/ai/basic/describe';
+import { refineForm } from '../src/ai/basic/refine';
 
 const byId = (id: string) => CORRECTION_CASES.find(c => c.id === id)!;
 const edit = (f: StructureForm, ch: Partial<StructureForm>) => JSON.stringify({ ...JSON.parse(JSON.stringify(f)), ...ch });
@@ -19,6 +21,8 @@ describe('basic mode: follow-up corrections', () => {
       'to-cantilever': { kind: 'cantilever', supports: 'fixed_free' },
       'h-point-at': { point_loads: [{ value_kN: 25, position_m: 2, direction: 'down' }] }, 'h-longer': { length_m: 12 }, 'h-carries': { uniform_load_kN_per_m: 8 }, 'h-pins': { supports: 'pinned_pinned' },
       'h-3bays': { bays: 3 }, 'h-story-h': { story_height_m: 4 }, 'h-no-udl': { uniform_load_kN_per_m: 0 }, 'h-cant-udl': { uniform_load_kN_per_m: 3 }, 'h-truss-span': { length_m: 16 }, 'h-cont-6': { span_m: 6 },
+      'h2-middle': { point_loads: [{ value_kN: 40, position_m: 4, direction: 'down' }] }, 'h2-span': { length_m: 7.5 }, 'h2-pin-roller': { supports: 'pin_roller' }, 'h2-two-stories': { stories: 2 },
+      'h2-fixed-bases': { supports: 'fixed_bases' }, 'h2-double': { point_loads: [{ value_kN: 20, position_m: 3, direction: 'down' }] }, 'h2-howe': { truss_type: 'howe' }, 'h2-concrete': { material: 'concrete' },
     };
     for (const c of CORRECTION_CASES) {
       const f = finishCorrection(c.base, edit(c.base, right[c.id]), c.text)!;
@@ -52,13 +56,36 @@ describe('basic mode: follow-up corrections', () => {
       const c = byId(id), f = finishCorrection(c.base, edit(c.base, ch), c.text)!;
       expect(score(f, c.expect).failed.map(x => `${id} ${x.field}: ${JSON.stringify(x.got)}`)).toEqual([]);
     }
+    // From the third run: the model blanked the number of spans while changing their length.
+    const third: Record<string, Partial<StructureForm>> = { 'h-cont-6': { spans: 0, span_m: 6 },
+    };
+    for (const [id, ch] of Object.entries(third)) {
+      const c = byId(id), f = finishCorrection(c.base, edit(c.base, ch), c.text)!;
+      expect(score(f, c.expect).failed.map(x => `${id} ${x.field}: ${JSON.stringify(x.got)}`)).toEqual([]);
+    }
   });
   it('tells a new request from a change, and the prompt carries the current form', () => {
     expect(isNewRequest('Make a 3-bay, 2-story frame', false)).toBe(true);
     expect(isNewRequest('Now build a Pratt truss spanning 20 m', false)).toBe(true);
     expect(isNewRequest('Build the model in this sketch', true)).toBe(true);
+    expect(isNewRequest('A new 5 m cantilever with 8 kN at the tip', false)).toBe(true);
+    expect(isNewRequest('Make a roller at the right end', false)).toBe(false);
+    expect(isNewRequest('make a 10 m beam with 5 kN/m', false)).toBe(true);
     for (const t of ['Make the span 10 m', 'make it a cantilever', 'The right support is a roller', 'Both ends are fixed', 'Add a 30 kN point load at midspan', 'make the load 20 kN/m']) expect(isNewRequest(t, false), t).toBe(false);
     const p = correctionPrompt(byId('fix-load').base, 'The load is 20 kN/m');
     expect(p).toContain('"uniform_load_kN_per_m":15'); expect(p).toContain('The load is 20 kN/m');
+  });
+  it('the table and the change list say what was built', () => {
+    const beam = byId('fix-load').base;
+    const up = { ...beam, point_loads: [{ value_kN: -10, position_m: 2, direction: 'down' as const }] };
+    expect(describeForm(up).find(r => r.label === 'Point loads')!.value).toBe('10 kN up at 2 m from the left end');
+    const b = buildFromForm(up); expect('error' in b).toBe(false);
+    if (!('error' in b)) expect(b.project.graph.nodes.find(n => n.type === 'fe.load.point')!.consts.Force).toBe('0, 0, 10');
+    const cant = byId('cant-tip').base;
+    expect(formChanges(cant, { ...cant, kind: 'simple_beam', supports: 'pin_roller' })).toContain('Point loads: 10 kN down at 3 m from the fixed end → 10 kN down at 3 m from the left end');
+    const truss = byId('truss-type').base;
+    expect(formChanges(truss, { ...truss, truss_type: 'howe' }).length).toBe(1);
+    const portal = refineForm({ ...byId('frame-stories').base, bays: 6, stories: 1, bay_width_m: 0, story_height_m: 0 }, 'a two-story portal frame 6 m wide and 3.5 m high');
+    expect([portal.bays, portal.stories, portal.bay_width_m, portal.story_height_m]).toEqual([1, 2, 6, 3.5]);
   });
 });

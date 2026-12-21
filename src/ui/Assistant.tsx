@@ -1,4 +1,4 @@
-import { For, JSX, Match, Show, Switch, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, JSX, Match, Show, Switch, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { toast } from './store';
 import type { ImageBlock, Usage } from '../ai/client';
 import { MODELS, forgetKey, loadKey, loadModel, saveKey, saveModel } from '../ai/key';
@@ -60,7 +60,9 @@ export default function Assistant(): JSX.Element {
     }
   };
   const startNewChat = () => { newChat(); input?.focus(); };
+  const [justSent, setJustSent] = createSignal(false);
   const send = async () => {
+    setJustSent(true); setTimeout(() => setJustSent(false), 500);   // a double click on Send must not land on Stop
     if (engine() === 'nano') { if (nanoState() !== 'available') { setSettings(false); void checkNano(); return; } await sendBasic((t, imgs, sig) => readForm(t, imgs, sig), (f, t, sig) => correctForm(f, t, sig)); return; }
     if (await sendMessage(key(), model()) === 'no-key') setSettings(true);
   };
@@ -129,7 +131,7 @@ export default function Assistant(): JSX.Element {
       <div class="row">
         <label class="as-attach" title="Attach an image (or paste or drop one)"><input type="file" accept={TYPES.join(',')} multiple hidden onChange={e => { if (e.currentTarget.files) void attach(e.currentTarget.files); e.currentTarget.value = ''; }} /><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4.5 6.5h15v11h-15zM4.5 15l4.5-4 3.5 3 2.5-2 4.5 4" /><circle cx="15.5" cy="10" r="1.2" /></svg><span class="sr">Attach image</span></label>
         <span class="grow" />
-        <Show when={busy()} fallback={<button class="primary" disabled={!draft().trim() && !pending().length} onClick={() => void send()}>Send</button>}><button class="stop" onClick={stop}>Stop</button></Show>
+        <Show when={busy()} fallback={<button class="primary" disabled={!draft().trim() && !pending().length} onClick={() => void send()}>Send</button>}><button class="stop" disabled={justSent()} onClick={stop}>Stop</button></Show>
       </div>
     </div>
     <p class="as-foot">AI can make mistakes. Check the model and results before you use them.</p>
@@ -167,13 +169,14 @@ function Assumptions(p: { i: number; m: Shown }): JSX.Element {
   const [editing, setEditing] = createSignal(false);
   const [draftForm, setDraftForm] = createStore<{ f: StructureForm | null }>({ f: null });
   const latest = () => currentBasic() === p.i;
+  createEffect(() => { if (!latest()) setEditing(false); });           // a later change makes these values stale
   const open = () => { setDraftForm('f', JSON.parse(JSON.stringify(p.m.form))); setEditing(true); };
   const rebuild = async () => { const f = draftForm.f; setEditing(false); if (f) await rebuildWith(JSON.parse(JSON.stringify(f))); };
   return <div class="as-assume">
     <Show when={p.m.changed?.length}><p class="as-changed"><b>Changed:</b> {p.m.changed!.join('; ')}</p></Show>
     <Show when={!editing()} fallback={<>
       <FormCard form={draftForm.f!} ed={fn => setDraftForm('f', produce(f => { if (f) fn(f); }))} />
-      <div class="row"><button class="primary" disabled={busy()} onClick={() => void rebuild()}>Rebuild</button><button class="link" onClick={() => setEditing(false)}>Cancel</button></div>
+      <div class="row"><button class="primary" disabled={busy() || !latest()} onClick={() => void rebuild()}>Rebuild</button><button class="link" onClick={() => setEditing(false)}>Cancel</button></div>
     </>}>
       <table class="as-table" aria-label="What Gemini Nano read and what was assumed"><tbody>
         <For each={describeForm(p.m.form!)}>{r => <tr classList={{ assumed: !!r.assumed }}><th scope="row">{r.label}</th><td>{r.value}<Show when={r.assumed}> <span class="as-tag">assumed</span></Show></td></tr>}</For>
@@ -181,6 +184,14 @@ function Assumptions(p: { i: number; m: Shown }): JSX.Element {
       <Show when={latest() && !p.m.undone}><p class="as-hint">Type a change below, such as "the right support is a roller", or <button class="link" disabled={busy()} onClick={open}>edit the values</button>.</p></Show>
     </Show>
   </div>;
+}
+
+/** Sizes a structure of a newly chosen kind needs, where the form has none yet. */
+function defaultsFor(f: StructureForm): void {
+  if (f.kind === 'frame') { f.bays ||= 1; f.stories ||= 1; f.bay_width_m ||= 6; f.story_height_m ||= 3.5; }
+  if (f.kind === 'truss') { f.length_m ||= 12; f.depth_m ||= f.length_m / 8; f.panels ||= 6; }
+  if (f.kind === 'continuous_beam') { if (f.spans < 2) f.spans = 2; f.span_m ||= f.length_m || 6; }
+  if (f.kind === 'simple_beam' || f.kind === 'cantilever') f.length_m ||= f.span_m || 6;
 }
 
 /** The form's fields, for editing the values of the model built last. */
@@ -199,7 +210,7 @@ function FormCard(p: { form: StructureForm; ed: (fn: (f: StructureForm) => void)
   </div>;
   const kind = () => p.form.kind;
   return <div class="as-form" aria-label="The values of the model">
-    <label class="ff">Structure<select value={kind()} aria-label="Structure" onChange={e => ed(f => { f.kind = e.currentTarget.value as StructureForm['kind']; if (f.kind === 'cantilever') f.supports = 'fixed_free'; if (f.kind === 'simple_beam' && !['pin_roller', 'pinned_pinned', 'fixed_fixed'].includes(f.supports)) f.supports = 'pin_roller'; if (f.kind === 'frame' && f.supports !== 'pinned_bases') f.supports = 'fixed_bases'; })}>
+    <label class="ff">Structure<select value={kind()} aria-label="Structure" onChange={e => ed(f => { f.kind = e.currentTarget.value as StructureForm['kind']; defaultsFor(f); if (f.kind === 'cantilever') f.supports = 'fixed_free'; if (f.kind === 'simple_beam' && !['pin_roller', 'pinned_pinned', 'fixed_fixed'].includes(f.supports)) f.supports = 'pin_roller'; if (f.kind === 'frame' && f.supports !== 'pinned_bases') f.supports = 'fixed_bases'; })}>
       <option value="simple_beam">Beam on two supports</option><option value="cantilever">Cantilever</option><option value="continuous_beam">Continuous beam</option>
       <option value="frame">Plane frame</option><option value="truss">Truss</option><option value="not_supported">Something else</option></select></label>
     <Switch>
