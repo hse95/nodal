@@ -164,3 +164,10 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 - [x] Follow-up messages change the model, as with Claude; measured on Sam's PC (107 of 108)
 - [x] Edit the values and rebuild; undo restores the previous model
 - [x] Markdown tables and LaTeX in chat replies, safely
+
+## 21 Version 0.12.0: Gemini Nano reads sketches better (requested)
+
+- [x] Random hand sketches with known answers; a tuning set and a held-out set
+- [x] Two short questions and code rules; held-out 16 of 48 against 5 of 48
+- [x] Fixed-pinned beams; follow-up fixes from Sam's screenshot
+- [ ] Truss panels and frame counts from a sketch (the model cannot count them)

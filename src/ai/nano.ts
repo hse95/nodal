@@ -9,6 +9,7 @@ import { createSignal } from 'solid-js';
 import { FORM_INSTRUCTIONS, FORM_SCHEMA, parseForm, completeForm, StructureForm } from './basic/form';
 import { correctionPrompt, finishCorrection } from './basic/correct';
 import { toSI, refineForm } from './basic/refine';
+import { readSketch } from './basic/sketch';
 
 declare const LanguageModel: any;
 export type NanoState = 'checking' | 'unsupported' | 'unavailable' | 'downloadable' | 'downloading' | 'available' | 'error';
@@ -50,8 +51,28 @@ export function downloadNano(): void {
 
 export { completeForm };
 
-/** Ask Gemini Nano to fill the form for a request and any attached images. */
+/** A session without the form instructions, for the short questions about a sketch (basic/sketch.ts). */
+let plain: Promise<any> | null = null;
+function plainSession(): Promise<any> {
+  plain ??= baseSession().then(() => LanguageModel.create(OPTIONS)).catch((e: unknown) => { plain = null; throw e; });
+  return plain;
+}
+
+/**
+ * Ask Gemini Nano to fill the form for a request and any attached images. A sketch is read with two short
+ * questions (what is drawn, then its numbers), which it answers better than the whole form; words typed with the
+ * sketch are applied after, as in a typed request.
+ */
 export async function readForm(text: string, images: Blob[], signal?: AbortSignal): Promise<StructureForm> {
+  if (images.length) {
+    const p = await plainSession();
+    const ask = async (prompt: string, schema: object) => {
+      const s = await p.clone({ signal });
+      try { return String(await s.prompt([{ role: 'user', content: [{ type: 'text', value: prompt }, { type: 'image', value: images[0] }] }], { responseConstraint: schema, signal })); } finally { s.destroy?.(); }
+    };
+    const got = await readSketch(ask);
+    if (got) return text ? refineForm(got.form, toSI(text)) : got.form;
+  }
   const s = await (await baseSession()).clone();
   try {
     const request = toSI(text) || 'Build the model in this hand sketch.';

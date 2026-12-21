@@ -10,6 +10,8 @@ import { FORM_SCHEMA, FORM_INSTRUCTIONS, FORM_INSTRUCTIONS_V1, parseForm, score,
 import { toSI, refineForm } from '../../src/ai/basic/refine';
 import { completeForm } from '../../src/ai/basic/form';
 import { correctionPrompt, finishCorrection } from '../../src/ai/basic/correct';
+import { readSketch } from '../../src/ai/basic/sketch';
+import { sketchChecks } from './checks';
 
 declare const LanguageModel: any;
 const IMG = 'https://raw.githubusercontent.com/hse95/nodal/main/docs/demo/';
@@ -18,7 +20,7 @@ type Model = 'nano' | 'claude';
 interface Run { model: Model; case: string; rep: number; ms: number; answer: string; valid: boolean; correct: boolean; passed: number; total: number; failed: string[]; error?: string; tokens?: { in: number; out: number } }
 interface State { status: string; done: number; total: number; runs: Run[]; summary?: unknown }
 const W = window as unknown as { __eval: State; __evalStart: (o?: { reps?: number; models?: Model[]; only?: string[]; held?: boolean; v1?: boolean }) => void; __corrStart: (o?: { reps?: number; only?: string[] }) => void;
-  __sketchStart: (o: SketchOptions) => void; __instructions?: string; __readFirst?: string };
+  __sketchStart: (o: SketchOptions) => void; __instructions?: string; __readFirst?: string; __sketchPrompts?: Partial<Record<'look' | 'beam' | 'frame' | 'truss', string>> };
 const redact = (s: string) => s.replace(/sk-ant-[A-Za-z0-9_-]+/g, 'sk-ant-…');
 
 async function image(name: string): Promise<{ blob: Blob; b64: string }> {
@@ -177,20 +179,12 @@ interface SketchOptions {
   alt?: boolean;
   /** Two steps: first ask the model to list what it reads in the sketch (window.__readFirst is the question), then fill the form with that list. */
   twoStep?: boolean;
-}
-const near2 = (field: keyof StructureFormT, v: number) => C.num(field, v, 0.02);
-/** The checks for a sketch: the fields its kind uses, against the correct form. */
-export function sketchChecks(t: StructureFormT): Expect {
-  const pts = (dir: 'down' | 'sideways') => C.points(t.point_loads.filter(p => p.direction === dir).map(p => ({ value: p.value_kN, at: p.position_m, dir })));
-  const mat = t.material !== 'unspecified' ? [C.eq('material', t.material)] : [];
-  switch (t.kind) {
-    case 'simple_beam': return all(C.eq('kind', 'simple_beam'), near2('length_m', t.length_m), C.eq('supports', t.supports), near2('uniform_load_kN_per_m', t.uniform_load_kN_per_m), pts('down'), ...mat);
-    case 'cantilever': return all(C.eq('kind', 'cantilever'), near2('length_m', t.length_m), near2('uniform_load_kN_per_m', t.uniform_load_kN_per_m), pts('down'), ...mat);
-    case 'continuous_beam': return all(C.eq('kind', 'continuous_beam'), C.eq('spans', t.spans), near2('span_m', t.span_m), near2('uniform_load_kN_per_m', t.uniform_load_kN_per_m), ...mat);
-    case 'frame': return all(C.eq('kind', 'frame'), C.eq('bays', t.bays), C.eq('stories', t.stories), near2('bay_width_m', t.bay_width_m), near2('story_height_m', t.story_height_m), C.eq('supports', t.supports), near2('uniform_load_kN_per_m', t.uniform_load_kN_per_m), pts('sideways'), ...mat);
-    case 'truss': return all(C.eq('kind', 'truss'), near2('length_m', t.length_m), near2('depth_m', t.depth_m), C.eq('panels', t.panels), ...(t.truss_type !== 'none' ? [C.eq('truss_type', t.truss_type)] : []));
-    default: return all(C.eq('kind', t.kind as any));
-  }
+  /** Read the sketch with the two short questions of src/ai/basic/sketch.ts (window.__sketchPrompts may replace their wording). */
+  read?: boolean;
+  /** With read: ask both questions in one session (the image is sent once). */
+  oneSession?: boolean;
+  /** Options for LanguageModel.create, such as { topK, temperature } (to see whether Chrome takes them on the web). */
+  sampling?: Record<string, number>;
 }
 W.__sketchStart = (o) => {
   const reps = o.reps ?? 1;
@@ -204,13 +198,34 @@ W.__sketchStart = (o) => {
       const instructions = o.alt && W.__instructions ? W.__instructions : FORM_INSTRUCTIONS;
       const base = await LanguageModel.create({ initialPrompts: [{ role: 'system', content: instructions }], expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }], expectedOutputs: [{ type: 'text', languages: ['en'] }] });
       const reader = o.twoStep ? await LanguageModel.create({ expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }], expectedOutputs: [{ type: 'text', languages: ['en'] }] }) : null;
+      // A new session for each run of the cases: answers from clones of one session repeat each other exactly.
+      const make = () => LanguageModel.create({ expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }], expectedOutputs: [{ type: 'text', languages: ['en'] }], ...(o.sampling ?? {}) });
+      let plain = o.read ? await make() : null;
       const images = new Map<string, Blob>();
       for (let rep = 1; rep <= reps; rep++) for (const c of cases) {
+        if (o.read && rep > 1 && c === cases[0]) { plain?.destroy?.(); plain = await make(); }
         state.status = `${c.id} (run ${rep})`; show();
         const t0 = performance.now(); let run: Run;
         try {
           if (!images.has(c.image)) images.set(c.image, await (await fetch(o.base + c.image)).blob());
           const blob = images.get(c.image)!;
+          if (o.read) {
+            // oneSession: both questions in one session, so the image is read once (the second question has no image).
+            const one = o.oneSession ? await plain.clone() : null; let first = true;
+            const ask = async (prompt: string, schema: object) => {
+              if (one) { const content = first ? [{ type: 'text', value: prompt }, { type: 'image', value: blob }] : [{ type: 'text', value: prompt }]; first = false; return String(await one.prompt([{ role: 'user', content }], { responseConstraint: schema })); }
+              const s = await plain.clone();
+              try { return String(await s.prompt([{ role: 'user', content: [{ type: 'text', value: prompt }, { type: 'image', value: blob }] }], { responseConstraint: schema })); } finally { s.destroy(); }
+            };
+            const got = await readSketch(ask, W.__sketchPrompts).finally(() => one?.destroy());
+            const sc = score(got?.form ?? null, sketchChecks(c.truth));
+            run = { model: 'nano', case: c.id, rep, ms: performance.now() - t0, answer: JSON.stringify(got?.form ?? null).slice(0, 1200), valid: sc.valid, correct: sc.correct, passed: sc.passed, total: sc.total,
+              failed: sc.failed.map(x => `${x.field}: got ${JSON.stringify(x.got)}, want ${x.want}`) };
+            Object.assign(run, { rawCorrect: sc.correct, kind: c.truth.kind, look: got?.look, numbers: got?.numbers });
+            state.runs.push(run); state.done++;
+            state.summary = { correct: state.runs.filter(r => r.correct).length, of: state.done, medianMs: Math.round([...state.runs].map(r => r.ms).sort((a, b) => a - b)[Math.floor(state.runs.length / 2)]) }; show();
+            continue;
+          }
           let request = 'Build the model in this hand sketch.';
           if (reader) {
             const r = await reader.clone();
@@ -231,7 +246,7 @@ W.__sketchStart = (o) => {
         state.runs.push(run); state.done++;
         state.summary = { correct: state.runs.filter(r => r.correct).length, of: state.done, medianMs: Math.round([...state.runs].map(r => r.ms).sort((a, b) => a - b)[Math.floor(state.runs.length / 2)]) }; show();
       }
-      base.destroy?.(); reader?.destroy?.(); state.status = 'done';
+      base.destroy?.(); reader?.destroy?.(); plain?.destroy?.(); state.status = 'done';
     } catch (e) { state.status = 'failed: ' + redact(String((e as Error)?.message ?? e)); }
     show();
   })();

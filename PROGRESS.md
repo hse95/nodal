@@ -1,6 +1,10 @@
 # Progress
 
-Last updated 2026-12-20 (version 0.11.0). Written so that a new session can pick up from here.
+Last updated 2026-12-21 (version 0.12.0). Written so that a new session can pick up from here.
+
+## Version 0.12.0
+
+Gemini Nano reads a sketch with two questions (`src/ai/basic/sketch.ts`: `LOOK_PROMPT`, the number questions per kind, `sketchToForm`; decisions 135–137). `src/ai/nano.ts` uses it whenever an image is attached, and falls back to the whole form if an answer is not JSON. Measuring: `tools/sketches/random-sketches.mjs` draws sketches with known answers; the eval bundle's `__sketchStart({ base, reps, read: true })` runs them in Chrome; `tools/on-device-eval/rescore.ts` scores saved answers again with the current code, without the model. Answers vary between sessions (Chrome ignores topK on the web), so compare several runs. Known weak: truss panels, frame bays and stories, walls read as pins, two pins read as pin and roller.
 
 ## Version 0.11.0
 

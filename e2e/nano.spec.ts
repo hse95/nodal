@@ -23,6 +23,11 @@ async function fakeNano(page: Page, availability: 'available' | 'downloadable' |
         const text = msgs[0].content.find((c: any) => c.type === 'text').value as string;
         w.__nano.asked.push(text); w.__nano.schema = !!opts?.responseConstraint;
         await new Promise(r => setTimeout(r, 300));
+        w.__nano.images = (w.__nano.images ?? 0) + msgs[0].content.filter((c: any) => c.type === 'image').length;
+        const props = opts?.responseConstraint?.properties ?? {};
+        // A sketch is read with two short questions: what is drawn, then its numbers as written.
+        if (props.structure) return JSON.stringify({ structure: 'beam', walls: 'left end', free_end: 'right end', triangles: 0, base: 'fixed', units: 'ft and kips', material: 'unspecified' });
+        if (props.lengths) return JSON.stringify({ total: 10, lengths: [6, 4], uniform_load: 0, point_loads: [5] });
         const cur = text.match(/^This is the form for the current model:\n(.*)$/m);
         if (cur) {                                   // a follow-up: change the current form as a small model might
           const f = JSON.parse(cur[1]), ask = text.match(/The user asks for this change: "([^"]*)"/)![1];
@@ -175,3 +180,23 @@ test('basic mode: a follow-up keeps slider values changed on the canvas; undoing
   expect(errors).toEqual([]);
 });
 
+
+test('basic mode: a hand sketch is read with two short questions, and code converts units and places the load', async ({ page }) => {
+  const errors = watch(page);
+  await fakeNano(page, 'available');
+  await openNano(page);
+  await page.locator('.as-head button', { hasText: 'Settings' }).click();
+  const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, 800, 600); g.fillStyle = '#222'; g.fillRect(100, 300, 600, 6); return c.toDataURL('image/png').split(',')[1]; });
+  await page.locator('.as-attach input[type="file"]').setInputFiles({ name: 'sketch.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await page.locator('.as-input textarea').press('Enter');
+  // A 10 ft cantilever, fixed at the left, 5 kips at the tick mark 6 ft from the wall: 22.241 kN × 1.829 m.
+  await expect(last(page)).toContainText("Built and solved. Nodal's solver: bending moments from −40.68 to 0 kN·m", { timeout: 30_000 });
+  const asked = await page.evaluate(() => (window as any).__nano.asked as string[]);
+  expect(asked[0]).toContain('Look at this hand sketch'); expect(asked[1]).toContain('Read the numbers written on this hand sketch of a beam');
+  expect(await page.evaluate(() => (window as any).__nano.images)).toBe(2);
+  const table = last(page).locator('table.as-table');
+  await expect(table.locator('tr:has(th:text-is("Structure"))')).toContainText('Cantilever');
+  await expect(table.locator('tr:has(th:text-is("Length"))')).toContainText('3.048 m');
+  await expect(last(page)).toContainText('Read from a sketch: check the supports');
+  expect(errors).toEqual([]);
+});

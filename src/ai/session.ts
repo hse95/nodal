@@ -218,6 +218,8 @@ export async function sendBasic(read: Read, correct: Correct): Promise<void> {
     setStatus(fresh ? 'Building and solving…' : 'Rebuilding and solving…');
     await buildInto(at, fresh ? -1 : prev);
     if (lostEdits && shown[at].built) setShown(at, produce(m => { m.note = [m.note, 'Edits you made on the canvas to this model, other than its sliders, were replaced. Undo AI changes brings them back.'].filter(Boolean).join(' '); }));
+    // Measured on hand sketches, Gemini Nano misreads counts and support symbols most often: say what to check.
+    if (fresh && images.length && shown[at].built) setShown(at, produce(m => { m.note = [m.note, 'Read from a sketch: check the supports, the counts (bays, stories, panels, spans) and where the loads are, and say what to change.'].filter(Boolean).join(' '); }));
   } catch (e) {
     if (!mine()) return;
     const stopped = ctrl.signal.aborted || (e as Error)?.name === 'AbortError';
