@@ -131,12 +131,12 @@
       "truss_type": "none",
       "panels": 0,
       "depth_m": 0,
-      "supports": "pin_roller",
-      "material": "unspecified",
+      "supports": "pinned_fixed",
+      "material": "timber",
       "uniform_load_kN_per_m": 10,
       "point_loads": []
     },
-    "note": "SI units; pin left, roller right; title \"Example 2\"; note \"max deflection?\"; pencil \"s.s. beam\""
+    "note": "SI units; pin left, fixed right; title \"HW 3 – Prob. 2\"; note \"timber beam / E = 11 GPa / max deflection?\"; pencil \"propped cantilever\"; material written: timber"
   },
   {
     "id": "rs-0006",
@@ -361,12 +361,12 @@
       "truss_type": "none",
       "panels": 0,
       "depth_m": 0,
-      "supports": "pin_roller",
+      "supports": "fixed_fixed",
       "material": "unspecified",
       "uniform_load_kN_per_m": 25,
       "point_loads": []
     },
-    "note": "SI units; pin left, roller right; title \"Ex. 9.1\"; note \"find V and M\"; pencil \"simply supported\""
+    "note": "SI units; fixed at both ends; title \"HW 3 – Prob. 2\""
   },
   {
     "id": "rs-0014",
@@ -436,12 +436,12 @@
       "truss_type": "none",
       "panels": 0,
       "depth_m": 0,
-      "supports": "pinned_fixed",
+      "supports": "fixed_pinned",
       "material": "timber",
       "uniform_load_kN_per_m": 16,
       "point_loads": []
     },
-    "note": "SI units; pin left, fixed right; note \"wood (timber) / E = 11 GPa\"; pencil \"propped cantilever\"; material written: timber"
+    "note": "SI units; fixed left, pin right; note \"wood (timber) / E = 11 GPa\"; pencil \"propped cantilever\"; material written: timber"
   },
   {
     "id": "rs-0017",
@@ -493,12 +493,12 @@
       "truss_type": "none",
       "panels": 0,
       "depth_m": 0,
-      "supports": "fixed_fixed",
+      "supports": "pin_roller",
       "material": "unspecified",
       "uniform_load_kN_per_m": 3,
       "point_loads": []
     },
-    "note": "SI units; fixed at both ends; title \"Q3\"; note \"EI = const.\""
+    "note": "SI units; pin left, roller right; title \"Example 2\"; pencil \"simply supported\""
   },
   {
     "id": "rs-0019",
@@ -713,8 +713,8 @@
       "truss_type": "none",
       "panels": 0,
       "depth_m": 0,
-      "supports": "fixed_fixed",
-      "material": "unspecified",
+      "supports": "pin_roller",
+      "material": "timber",
       "uniform_load_kN_per_m": 0,
       "point_loads": [
         {
@@ -729,7 +729,7 @@
         }
       ]
     },
-    "note": "SI units; fixed at both ends; dimension split at the point loads"
+    "note": "SI units; pin left, roller right; dimension split at the point loads; title \"Example 2\"; note \"timber beam / find V and M\"; pencil \"s.s. beam\"; material written: timber"
   },
   {
     "id": "rs-0027",
@@ -851,7 +851,7 @@
       "truss_type": "none",
       "panels": 0,
       "depth_m": 0,
-      "supports": "pin_roller",
+      "supports": "pinned_pinned",
       "material": "steel",
       "uniform_load_kN_per_m": 0,
       "point_loads": [
@@ -862,7 +862,7 @@
         }
       ]
     },
-    "note": "SI units; pin left, roller right; dimension split at the point loads; note \"W-section\"; material written: steel"
+    "note": "SI units; pins at both ends; dimension split at the point loads; note \"steel W-section\"; pencil \"pinned both ends\"; material written: steel"
   },
   {
     "id": "rs-0032",
@@ -943,12 +943,12 @@
       "truss_type": "none",
       "panels": 0,
       "depth_m": 0,
-      "supports": "pin_roller",
-      "material": "concrete",
+      "supports": "fixed_pinned",
+      "material": "steel",
       "uniform_load_kN_per_m": 12.5,
       "point_loads": []
     },
-    "note": "SI units; pin left, roller right; title \"Problem 3.4\"; note \"concrete beam / find M max\"; pencil \"simply supported\"; material written: concrete"
+    "note": "SI units; fixed left, pin right; title \"Problem 3.4\"; note \"W-section\"; material written: steel"
   },
   {
     "id": "rs-0035",
