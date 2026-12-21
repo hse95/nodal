@@ -11,6 +11,7 @@ export const KIND_LABEL: Record<StructureForm['kind'], string> = {
 };
 export const SUPPORT_LABEL: Record<StructureForm['supports'], string> = {
   pin_roller: 'Pin and roller', pinned_pinned: 'Two pins', fixed_fixed: 'Fixed at both ends', fixed_free: 'Fixed at one end, free at the other',
+  fixed_pinned: 'Fixed at the left, pinned at the right', pinned_fixed: 'Pinned at the left, fixed at the right',
   fixed_bases: 'Fixed bases', pinned_bases: 'Pinned bases', other: 'Pin and rollers',
 };
 export const MATERIAL_LABEL: Record<StructureForm['material'], string> = { steel: 'Steel S355', concrete: 'Concrete C30/37', timber: 'Timber GL24h', unspecified: 'Steel S355' };

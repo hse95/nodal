@@ -6,7 +6,7 @@
  * midspan or a floor when the geometry changes, and applies the phrases in refine.ts.
  */
 import { completeForm, parseForm, StructureForm, Kind } from './form';
-import { refineForm, toSI } from './refine';
+import { refineForm, toSI, withSides, sidesSaid } from './refine';
 
 const clone = (f: StructureForm): StructureForm => JSON.parse(JSON.stringify(f));
 const show = (f: StructureForm) => JSON.stringify(f);
@@ -30,11 +30,13 @@ export function isNewRequest(text: string, hasImage: boolean): boolean {
 
 // Which words let a correction change which fields. A field whose words do not appear keeps its value.
 const KIND_WORDS: Record<Kind, RegExp> = {
-  simple_beam: /\b(simply supported|simple beam|beam on two supports|single span|just a beam|it'?s a beam|a beam\b)/,
+  simple_beam: /\b(simply supported|simple beam|beam on two supports|single span|just a beam|it'?s a beam|a beam\b|propped)/,
   cantilever: /\bcantilever/, continuous_beam: /\b(continuous|spans\b)/, frame: /\b(frame|portal|bays?\b|stor(y|ey|ies|eys))/,
   truss: /\b(truss|pratt|howe|warren)/, not_supported: /^$/,
 };
-const N = String.raw`(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten)`;
+const N = String.raw`(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|single)`;
+const WORD_N: Record<string, number> = { single: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const count = (x: string) => WORD_N[x] ?? Number(x);
 const GROUPS: { fields: (keyof StructureForm)[]; words: RegExp }[] = [
   { fields: ['length_m'], words: /\b(span|length|long|longer|shorter)\b|\d(\.\d+)?\s*m\b(?!\s*\/)(?!\s+(wide|high|tall|deep))/ },
   { fields: ['spans', 'span_m'], words: /\bspans?\b/ },
@@ -47,8 +49,8 @@ const GROUPS: { fields: (keyof StructureForm)[]; words: RegExp }[] = [
   { fields: ['depth_m'], words: /\b(deep|depth)\b/ },
   { fields: ['supports'], words: /\b(supports?|supported|pins?|pinned|rollers?|fixed|fix|hinged?|clamped|bases?|restrain\w*|free)\b/ },
   { fields: ['material'], words: /\b(steel|timber|wood|wooden|glulam|concrete|material)\b/ },
-  { fields: ['uniform_load_kN_per_m'], words: /\b(udl|distributed|uniform|kn\/m|weight|unloaded|line load)\b|kn\s*\/\s*m|\b(remove|delete|drop|no|without|zero)\b[^.]*\bloads?\b/ },
-  { fields: ['point_loads'], words: /\b(point|concentrated|forces?|sideways|lateral|horizontal|tip|midspan|mid-span|free end|remove|delete|without|unloaded)\b|kn\b(?!\s*\/)/ },
+  { fields: ['uniform_load_kN_per_m'], words: /\b(udl|distributed|uniform|kn\/m|weight|unloaded|line load)\b|kn\s*\/\s*m|\b(remove|delete|drop|no|without|zero|half|halve|halved|double|doubled|triple|twice|increase|decrease|reduce|raise|lower|scale)\b[^.]*\bloads?\b/ },
+  { fields: ['point_loads'], words: /\b(point|concentrated|forces?|sideways|lateral|horizontal|tip|midspan|mid-span|free end|remove|delete|without|unloaded)\b|kn\b(?!\s*\/)|\b(half|halve|halved|double|doubled|triple|twice|increase|decrease|reduce|raise|lower|scale)\b[^.]*\b(point )?loads?\b/ },
 ];
 
 /** Keep every field the message does not talk about, and a change of kind the message does not ask for. */
@@ -59,7 +61,10 @@ export function guardForm(current: StructureForm, next: StructureForm, request: 
   if (next.kind !== current.kind) {
     // A new kind: its own fields come from the model, but what both kinds share and the message does not mention stays.
     const beamLike = (k: StructureForm['kind']) => k === 'simple_beam' || k === 'cantilever' || k === 'truss';
-    const shared: (keyof StructureForm)[] = ['material', 'uniform_load_kN_per_m'];
+    // A new kind described with its own loads ("a 4 m cantilever with 5 kN at the end") takes only those loads.
+    const ownLoads = /\bkn\b|kn\s*\/\s*m|\bloads?\b|\bkips?\b/.test(t);
+    const shared: (keyof StructureForm)[] = ownLoads ? ['material'] : ['material', 'uniform_load_kN_per_m'];
+    if (ownLoads && !/kn\s*\/\s*m/.test(t)) out.uniform_load_kN_per_m = 0;   // no load per meter in the message: none
     if (beamLike(next.kind) && beamLike(current.kind)) shared.push('length_m');
     for (const g of GROUPS) if (!g.words.test(t)) for (const k of g.fields) if (shared.includes(k)) (out as any)[k] = cur[k];
     return out;
@@ -112,6 +117,17 @@ export function applyPhrases(current: StructureForm, next: StructureForm, reques
   else if (/\b(remove|delete|drop|without|take away|take off)\b[^.]*\bloads?\b|\bno loads?\b/.test(t) && !/\b(point|concentrated|sideways|lateral|horizontal)\b|kn\b/.test(t)) {
     out.uniform_load_kN_per_m = 0; out.point_loads = out.point_loads.filter(p => p.direction !== 'down');   // "remove the load(s)": every vertical load
   }
+  const sides = sidesSaid(t);
+  if (out.kind === 'simple_beam' && current.kind === 'simple_beam' && (sides.left || sides.right)) out.supports = withSides(current.supports, t);   // the end not named keeps its support
+  // "Half the load", "double the point load": the arithmetic is done here, on the current loads.
+  const scale = t.match(/\b(half|halve|halved|double|doubled|twice|triple|tripled)\b[^.]*?\b(point |uniform |distributed |line |sideways |lateral |horizontal )?loads?\b/);
+  if (scale && out.kind === current.kind) {
+    const k = /half|halve/.test(scale[1]) ? 0.5 : /tripl/.test(scale[1]) ? 3 : 2, what = (scale[2] ?? '').trim();
+    const pts = what === 'point' || (!what && !(current.uniform_load_kN_per_m > 0) && current.point_loads.some(p => p.direction === 'down'));
+    const side = /sideways|lateral|horizontal/.test(what) || (!what && out.kind === 'frame' && !(current.uniform_load_kN_per_m > 0));
+    out.point_loads = current.point_loads.map(p => ({ ...p, value_kN: (pts && p.direction === 'down') || (side && p.direction === 'sideways') ? p.value_kN * k : p.value_kN }));
+    out.uniform_load_kN_per_m = !pts && !side ? current.uniform_load_kN_per_m * k : current.uniform_load_kN_per_m;
+  }
   if (out.kind === 'continuous_beam') {
     const sp = t.match(/\bspans?\b[^.\d]*(\d+(?:\.\d+)?)\s*m\b|(\d+(?:\.\d+)?)\s*m\s+spans?\b/); if (sp) out.span_m = num(sp[1] ?? sp[2]);
     const ns = t.match(/\b(\d+)[\s-]*spans?\b(?!\s*of)/); if (ns && !/\d\s*m\s+spans?/.test(t)) out.spans = num(ns[1]);
@@ -120,10 +136,10 @@ export function applyPhrases(current: StructureForm, next: StructureForm, reques
   if (out.kind === 'frame') {
     const w = t.match(/\bbays?\b[^.\d]*(\d+(?:\.\d+)?)\s*m\b|(\d+(?:\.\d+)?)\s*m\s+(?:wide|bays?)\b/);
     if (w) out.bay_width_m = num(w[1] ?? w[2]);
-    const nb = t.match(/\b(\d+)[\s-]*bays?\b/); if (nb) out.bays = num(nb[1]);
+    const nb = t.match(/\b(\d+|single|one|two|three|four|five|six)[\s-]*bays?\b/); if (nb) out.bays = count(nb[1]);
     const h = t.match(/\b(?:stor(?:y|ey|ies|eys)|floors?)\b[^.\d]*(\d+(?:\.\d+)?)\s*m\b|(\d+(?:\.\d+)?)\s*m\s+(?:high|tall)\b/);
     if (h) out.story_height_m = num(h[1] ?? h[2]);
-    const ns = t.match(/\b(\d+)[\s-]*(?:stor(?:y|ey|ies|eys)|floors)\b/); if (ns) out.stories = num(ns[1]);
+    const ns = t.match(/\b(\d+|single|one|two|three|four|five|six)[\s-]*(?:stor(?:y|ey|ies|eys)|floors?)\b/); if (ns) out.stories = count(ns[1]);
   }
   return out;
 }
@@ -135,3 +151,22 @@ export function finishCorrection(current: StructureForm, raw: string, request: s
   const r = toSI(request);
   return refineForm(carryLoads(current, applyPhrases(current, guardForm(current, completeForm(f), r), r), r), r);
 }
+
+/**
+ * Changes the form cannot hold, answered at once instead of building something else: the basic mode's continuous
+ * beams have equal spans, its frames equal bays, equal stories and the same support at every base.
+ */
+export function cannotShow(current: StructureForm, request: string): string | null {
+  const t = request.toLowerCase();
+  const tail = ' Choose Claude in Settings for that, or change it on the canvas.';
+  if (current.kind === 'continuous_beam' && /\b(first|middle|last|end|second|third|one of the|unequal|different)\b[^.]*\bspans?\b[^.]*\b(longer|shorter|\d|different)|\bunequal spans\b/.test(t))
+    return 'In the basic mode a continuous beam has equal spans, so I cannot make one span different.' + tail;
+  if (current.kind === 'frame' && /\b(top|first|second|third|ground|bottom|upper|lower)\s+(floor|story|storey|level)\b[^.]*\b(tall|taller|high|higher|height|shorter|lower)\b/.test(t))
+    return 'In the basic mode a frame has equal story heights, so I cannot change one story on its own.' + tail;
+  if (current.kind === 'frame' && /\b(left|right|middle|first|last)\b[^.]*\b(base|column|support)s?\b[^.]*\b(fixed|pinned|pin|hinged?)\b|\b(fixed|pinned|pin|hinged?)\b[^.]*\b(left|right|middle)\s+(base|column|support)/.test(t))
+    return 'In the basic mode every base of a frame has the same support, fixed or pinned, so I cannot change one base on its own.' + tail;
+  if (current.kind === 'frame' && /\b(left|right|middle|first|last)\s+bay\b[^.]*\b(wide|wider|narrower|\d)/.test(t))
+    return 'In the basic mode a frame has equal bays, so I cannot change one bay on its own.' + tail;
+  return null;
+}
+

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import '../src/components';
-import { finishCorrection, guardForm, carryLoads, isNewRequest, correctionPrompt } from '../src/ai/basic/correct';
+import { finishCorrection, guardForm, carryLoads, isNewRequest, correctionPrompt, cannotShow } from '../src/ai/basic/correct';
+import { withSides } from '../src/ai/basic/refine';
 import { CORRECTION_CASES } from '../src/ai/basic/cases';
 import { score, StructureForm } from '../src/ai/basic/form';
 import { buildFromForm } from '../src/ai/basic/build';
@@ -23,6 +24,10 @@ describe('basic mode: follow-up corrections', () => {
       'h-3bays': { bays: 3 }, 'h-story-h': { story_height_m: 4 }, 'h-no-udl': { uniform_load_kN_per_m: 0 }, 'h-cant-udl': { uniform_load_kN_per_m: 3 }, 'h-truss-span': { length_m: 16 }, 'h-cont-6': { span_m: 6 },
       'h2-middle': { point_loads: [{ value_kN: 40, position_m: 4, direction: 'down' }] }, 'h2-span': { length_m: 7.5 }, 'h2-pin-roller': { supports: 'pin_roller' }, 'h2-two-stories': { stories: 2 },
       'h2-fixed-bases': { supports: 'fixed_bases' }, 'h2-double': { point_loads: [{ value_kN: 20, position_m: 3, direction: 'down' }] }, 'h2-howe': { truss_type: 'howe' }, 'h2-concrete': { material: 'concrete' },
+      'h3-right-fixed': { supports: 'pinned_fixed' }, 'h3-left-fixed': { supports: 'fixed_pinned' }, 'h3-meters': { length_m: 9 }, 'h3-from-right': { point_loads: [{ value_kN: 20, position_m: 6, direction: 'down' }] },
+      'h3-new-cant': { kind: 'cantilever', length_m: 4, supports: 'fixed_free', uniform_load_kN_per_m: 0, point_loads: [{ value_kN: 5, position_m: 4, direction: 'down' }] },
+      'h3-roof': { point_loads: [{ value_kN: 15, position_m: 10.5, direction: 'sideways' }] }, 'h3-half': { uniform_load_kN_per_m: 7.5 }, 'h3-deep': { depth_m: 3 }, 'h3-feet': { length_m: 7.925 },
+      'h3-one-bay': { bays: 1 }, 'h3-no-udl': { uniform_load_kN_per_m: 0 }, 'h3-simply': { supports: 'pin_roller' },
     };
     for (const c of CORRECTION_CASES) {
       const f = finishCorrection(c.base, edit(c.base, right[c.id]), c.text)!;
@@ -88,4 +93,28 @@ describe('basic mode: follow-up corrections', () => {
     const portal = refineForm({ ...byId('frame-stories').base, bays: 6, stories: 1, bay_width_m: 0, story_height_m: 0 }, 'a two-story portal frame 6 m wide and 3.5 m high');
     expect([portal.bays, portal.stories, portal.bay_width_m, portal.story_height_m]).toEqual([1, 2, 6, 3.5]);
   });
+  it('reads ends named by side, meters, and positions from the right end, whatever the model answered', () => {
+    const wrong: Record<string, Partial<StructureForm>> = {
+      'h3-right-fixed': { supports: 'pinned_pinned' },              // what Gemini Nano answered on Sam's PC
+      'h3-left-fixed': { supports: 'fixed_fixed' },                 // ditto
+      'h3-meters': { length_m: 9 }, 'h3-from-right': { point_loads: [{ value_kN: 20, position_m: 2, direction: 'down' }] },
+      'h3-new-cant': { kind: 'cantilever', length_m: 4, supports: 'fixed_free', point_loads: [{ value_kN: 5, position_m: 4, direction: 'down' }] },
+      'h3-half': { point_loads: [{ value_kN: 7.5, position_m: 4, direction: 'down' }] }, 'h3-roof': { point_loads: [{ value_kN: 15, position_m: 0, direction: 'sideways' }] },
+      'h3-one-bay': { stories: 0, uniform_load_kN_per_m: 0 },        // the model's own answers in the run before the fixes
+    };
+    for (const [id, ch] of Object.entries(wrong)) {
+      const c = byId(id), f = finishCorrection(c.base, edit(c.base, ch), c.text)!;
+      expect(score(f, c.expect).failed.map(x => `${id} ${x.field}: ${JSON.stringify(x.got)}`)).toEqual([]);
+    }
+    expect(withSides('pin_roller', 'fixed at the left end and a roller at the right')).toBe('fixed_pinned');
+    expect(withSides('fixed_fixed', 'the right one should be a pin')).toBe('fixed_pinned');
+    expect(withSides('pin_roller', 'a pin on the left and a hinge on the right')).toBe('pinned_pinned');
+    expect(withSides('pin_roller', 'both ends are fixed')).toBe('pin_roller');                      // no end named: left to other rules
+    expect(refineForm({ ...byId('fix-load').base, kind: 'cantilever', supports: 'fixed_free' }, 'a 6 m propped cantilever with 10 kN/m').supports).toBe('fixed_pinned');
+    expect(cannotShow(byId('frame-stories').base, 'make the top floor 4 m tall')).toMatch(/equal story heights/);
+    expect(cannotShow(byId('frame-stories').base, 'the left base is pinned')).toMatch(/same support/);
+    expect(cannotShow(byId('cont-spans').base, 'make the middle span 8 m')).toMatch(/equal spans/);
+    expect(cannotShow(byId('frame-stories').base, 'add 10 kN sideways at the second floor')).toBeNull();
+  });
 });
+

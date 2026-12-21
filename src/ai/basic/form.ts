@@ -13,7 +13,7 @@ export interface StructureForm {
   spans: number; span_m: number;
   bays: number; stories: number; bay_width_m: number; story_height_m: number;
   truss_type: 'pratt' | 'howe' | 'warren' | 'none'; panels: number; depth_m: number;
-  supports: 'pin_roller' | 'fixed_free' | 'fixed_fixed' | 'pinned_pinned' | 'fixed_bases' | 'pinned_bases' | 'other';
+  supports: 'pin_roller' | 'fixed_free' | 'fixed_fixed' | 'pinned_pinned' | 'fixed_pinned' | 'pinned_fixed' | 'fixed_bases' | 'pinned_bases' | 'other';
   material: 'steel' | 'concrete' | 'timber' | 'unspecified';
   uniform_load_kN_per_m: number;
   point_loads: PointLoad[];
@@ -37,7 +37,7 @@ export const FORM_SCHEMA = {
     truss_type: { type: 'string', enum: ['pratt', 'howe', 'warren', 'none'] },
     panels: int('Truss: number of panels. 0 otherwise.'),
     depth_m: num('Truss: depth. 0 otherwise.'),
-    supports: { type: 'string', enum: ['pin_roller', 'fixed_free', 'fixed_fixed', 'pinned_pinned', 'fixed_bases', 'pinned_bases', 'other'] },
+    supports: { type: 'string', enum: ['pin_roller', 'fixed_free', 'fixed_fixed', 'pinned_pinned', 'fixed_pinned', 'pinned_fixed', 'fixed_bases', 'pinned_bases', 'other'] },
     material: { type: 'string', enum: ['steel', 'concrete', 'timber', 'unspecified'] },
     uniform_load_kN_per_m: num('Downward uniform load on the beam, or on every frame beam, in kN/m. 0 if none.'),
     point_loads: {
@@ -82,7 +82,7 @@ continuous_beam: one beam over three or more supports.
 frame: columns and beams. A portal frame is a frame with 1 bay and 1 story.
 truss: bars joined at nodes (Pratt, Howe, Warren).
 
-SUPPORTS. simple_beam: pin_roller, unless the request says fixed at both ends (fixed_fixed) or two pins (pinned_pinned). cantilever: fixed_free. frame: fixed_bases unless the request says pinned.
+SUPPORTS. simple_beam: pin_roller, unless the request says fixed at both ends (fixed_fixed), two pins (pinned_pinned), fixed at the left end and pinned at the right (fixed_pinned), or pinned at the left end and fixed at the right (pinned_fixed). cantilever: fixed_free. frame: fixed_bases unless the request says pinned.
 
 SIZES. All lengths in meters, loads in kN. A height in meters is the story height, never the number of stories.
 If a size is missing: beam 6 m, cantilever 3 m, bay 6 m, story 3.5 m, truss depth = span / 8.

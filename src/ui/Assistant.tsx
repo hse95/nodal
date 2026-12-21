@@ -5,7 +5,7 @@ import { MODELS, forgetKey, loadKey, loadModel, saveKey, saveModel } from '../ai
 import { Markdown } from './Markdown';
 import { shown, draft, setDraft, pending, setPending, busy, status, sendMessage, sendBasic, rebuildWith, currentBasic, stop, newChat, undoTurn, setScroller, restoreChat, Shown } from '../ai/session';
 import { nanoState, nanoProgress, nanoError, checkNano, downloadNano, readForm, correctForm } from '../ai/nano';
-import { describeForm } from '../ai/basic/describe';
+import { describeForm, SUPPORT_LABEL, KIND_LABEL } from '../ai/basic/describe';
 import { createStore, produce } from 'solid-js/store';
 import type { StructureForm, PointLoad } from '../ai/basic/form';
 import { Sparkle } from './AiIcon';
@@ -79,14 +79,14 @@ export default function Assistant(): JSX.Element {
     </div>
     <Show when={settings()}>
       <div class="as-settings" aria-label="AI Assistant settings">
-        <label>AI model<select value={engine()} onChange={e => setEngine(e.currentTarget.value as Engine)} aria-label="AI model">
-          <option value="claude">Claude (your Anthropic API key)</option>
-          <option value="nano">Gemini Nano (free, runs on this computer)</option>
+        <label>AI model<select onChange={e => setEngine(e.currentTarget.value as Engine)} aria-label="AI model">
+          <option value="claude" selected={engine() === 'claude'}>Claude (your Anthropic API key)</option>
+          <option value="nano" selected={engine() === 'nano'}>Gemini Nano (free, runs on this computer)</option>
         </select></label>
         <Show when={engine() === 'nano'}><NanoCard /></Show>
         <Show when={engine() === 'claude'}>
         <label>Anthropic API key<input type="password" autocomplete="off" spellcheck={false} placeholder="sk-ant-…" value={key()} onInput={e => applyKey(e.currentTarget.value, remember())} aria-label="Anthropic API key" /></label>
-        <label>Model<select value={model()} onChange={e => { setModel(e.currentTarget.value); saveModel(e.currentTarget.value); }} aria-label="Model"><For each={MODELS}>{m => <option value={m.id}>{m.name} ({m.note})</option>}</For></select></label>
+        <label>Model<select onChange={e => { setModel(e.currentTarget.value); saveModel(e.currentTarget.value); }} aria-label="Model"><For each={MODELS}>{m => <option value={m.id} selected={model() === m.id}>{m.name} ({m.note})</option>}</For></select></label>
         <label class="check"><input type="checkbox" checked={remember()} onChange={e => applyKey(key(), e.currentTarget.checked)} /> Remember key on this device</label>
         <div class="row"><button onClick={() => { forgetKey(); setKey(''); setRemember(false); }}>Forget key</button><a href="https://console.anthropic.com" target="_blank" rel="noopener noreferrer">Get a key at console.anthropic.com</a></div>
         <p class="muted">Your messages, images and the current model are sent to Anthropic using your own API key. Usage is billed to your Anthropic account. Without a key, Nodal never contacts Anthropic. {remember() ? 'The key is stored in this browser until you press Forget key.' : 'The key is kept only until you close this tab.'}</p>
@@ -210,14 +210,13 @@ function FormCard(p: { form: StructureForm; ed: (fn: (f: StructureForm) => void)
   </div>;
   const kind = () => p.form.kind;
   return <div class="as-form" aria-label="The values of the model">
-    <label class="ff">Structure<select value={kind()} aria-label="Structure" onChange={e => ed(f => { f.kind = e.currentTarget.value as StructureForm['kind']; defaultsFor(f); if (f.kind === 'cantilever') f.supports = 'fixed_free'; if (f.kind === 'simple_beam' && !['pin_roller', 'pinned_pinned', 'fixed_fixed'].includes(f.supports)) f.supports = 'pin_roller'; if (f.kind === 'frame' && f.supports !== 'pinned_bases') f.supports = 'fixed_bases'; })}>
-      <option value="simple_beam">Beam on two supports</option><option value="cantilever">Cantilever</option><option value="continuous_beam">Continuous beam</option>
-      <option value="frame">Plane frame</option><option value="truss">Truss</option><option value="not_supported">Something else</option></select></label>
+    <label class="ff">Structure<select aria-label="Structure" onChange={e => ed(f => { f.kind = e.currentTarget.value as StructureForm['kind']; defaultsFor(f); if (f.kind === 'cantilever') f.supports = 'fixed_free'; if (f.kind === 'simple_beam' && !['pin_roller', 'pinned_pinned', 'fixed_fixed', 'fixed_pinned', 'pinned_fixed'].includes(f.supports)) f.supports = 'pin_roller'; if (f.kind === 'frame' && f.supports !== 'pinned_bases') f.supports = 'fixed_bases'; })}>
+      <For each={['simple_beam', 'cantilever', 'continuous_beam', 'frame', 'truss'] as const}>{v => <option value={v} selected={kind() === v}>{KIND_LABEL[v]}</option>}</For></select></label>
     <Switch>
       <Match when={kind() === 'simple_beam' || kind() === 'cantilever'}>
         {num('Length', 'm', () => p.form.length_m, (f, v) => { f.length_m = v; })}
-        <Show when={kind() === 'simple_beam'}><label class="ff">Supports<select value={p.form.supports} aria-label="Supports" onChange={e => ed(f => { f.supports = e.currentTarget.value as StructureForm['supports']; })}>
-          <option value="pin_roller">Pin and roller</option><option value="pinned_pinned">Two pins</option><option value="fixed_fixed">Fixed at both ends</option></select></label></Show>
+        <Show when={kind() === 'simple_beam'}><label class="ff">Supports<select aria-label="Supports" onChange={e => ed(f => { f.supports = e.currentTarget.value as StructureForm['supports']; })}>
+          <For each={['pin_roller', 'pinned_pinned', 'fixed_fixed', 'fixed_pinned', 'pinned_fixed'] as const}>{v => <option value={v} selected={p.form.supports === v}>{SUPPORT_LABEL[v]}</option>}</For></select></label></Show>
         {num('Uniform load', 'kN/m', () => p.form.uniform_load_kN_per_m, (f, v) => { f.uniform_load_kN_per_m = v; })}
         {loads('down', kind() === 'cantilever' ? 'from the fixed end' : 'from the left end')}
       </Match>
@@ -231,8 +230,8 @@ function FormCard(p: { form: StructureForm; ed: (fn: (f: StructureForm) => void)
         {num('Stories', '', () => p.form.stories, (f, v) => { f.stories = v; }, true)}
         {num('Bay width', 'm', () => p.form.bay_width_m, (f, v) => { f.bay_width_m = v; })}
         {num('Story height', 'm', () => p.form.story_height_m, (f, v) => { f.story_height_m = v; })}
-        <label class="ff">Bases<select value={p.form.supports === 'pinned_bases' ? 'pinned_bases' : 'fixed_bases'} aria-label="Bases" onChange={e => ed(f => { f.supports = e.currentTarget.value as StructureForm['supports']; })}>
-          <option value="fixed_bases">Fixed</option><option value="pinned_bases">Pinned</option></select></label>
+        <label class="ff">Bases<select aria-label="Bases" onChange={e => ed(f => { f.supports = e.currentTarget.value as StructureForm['supports']; })}>
+          <option value="fixed_bases" selected={p.form.supports !== 'pinned_bases'}>Fixed</option><option value="pinned_bases" selected={p.form.supports === 'pinned_bases'}>Pinned</option></select></label>
         {num('Load on every beam', 'kN/m', () => p.form.uniform_load_kN_per_m, (f, v) => { f.uniform_load_kN_per_m = v; })}
         {loads('sideways', 'at height')}
       </Match>

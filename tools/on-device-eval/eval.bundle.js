@@ -18,7 +18,7 @@
       truss_type: { type: "string", enum: ["pratt", "howe", "warren", "none"] },
       panels: int("Truss: number of panels. 0 otherwise."),
       depth_m: num("Truss: depth. 0 otherwise."),
-      supports: { type: "string", enum: ["pin_roller", "fixed_free", "fixed_fixed", "pinned_pinned", "fixed_bases", "pinned_bases", "other"] },
+      supports: { type: "string", enum: ["pin_roller", "fixed_free", "fixed_fixed", "pinned_pinned", "fixed_pinned", "pinned_fixed", "fixed_bases", "pinned_bases", "other"] },
       material: { type: "string", enum: ["steel", "concrete", "timber", "unspecified"] },
       uniform_load_kN_per_m: num("Downward uniform load on the beam, or on every frame beam, in kN/m. 0 if none."),
       point_loads: {
@@ -55,7 +55,7 @@ continuous_beam: one beam over three or more supports.
 frame: columns and beams. A portal frame is a frame with 1 bay and 1 story.
 truss: bars joined at nodes (Pratt, Howe, Warren).
 
-SUPPORTS. simple_beam: pin_roller, unless the request says fixed at both ends (fixed_fixed) or two pins (pinned_pinned). cantilever: fixed_free. frame: fixed_bases unless the request says pinned.
+SUPPORTS. simple_beam: pin_roller, unless the request says fixed at both ends (fixed_fixed), two pins (pinned_pinned), fixed at the left end and pinned at the right (fixed_pinned), or pinned at the left end and fixed at the right (pinned_fixed). cantilever: fixed_free. frame: fixed_bases unless the request says pinned.
 
 SIZES. All lengths in meters, loads in kN. A height in meters is the story height, never the number of stories.
 If a size is missing: beam 6 m, cantilever 3 m, bay 6 m, story 3.5 m, truss depth = span / 8.
@@ -203,7 +203,20 @@ Use 0, "none" or an empty list for anything that does not apply.`;
     { id: "h2-fixed-bases", held: true, base: { ...FRAME, supports: "pinned_bases" }, text: "The bases are fixed", expect: all(C.eq("supports", "fixed_bases"), C.same({ ...FRAME, supports: "pinned_bases" }, ["supports"])) },
     { id: "h2-double", held: true, base: CANT, text: "Double the tip load", expect: all(C.points([{ value: 20, at: 3, dir: "down" }]), C.same(CANT, ["point_loads"])) },
     { id: "h2-howe", held: true, base: TRUSS, text: "Howe truss please", expect: all(C.eq("truss_type", "howe"), C.same(TRUSS, ["truss_type"])) },
-    { id: "h2-concrete", held: true, base: BEAM, text: "Change the material to concrete", expect: all(C.eq("material", "concrete"), C.same(BEAM, ["material", ...S_BEAM])) }
+    { id: "h2-concrete", held: true, base: BEAM, text: "Change the material to concrete", expect: all(C.eq("material", "concrete"), C.same(BEAM, ["material", ...S_BEAM])) },
+    // Everyday follow-ups, written after Sam's report (2026-12-20) and before the fixes for it; measured before and after.
+    { id: "h3-right-fixed", held: true, base: BEAM, text: "no no, the one on the right is fixed, the one on the left is pinned", expect: all(C.eq("supports", "pinned_fixed"), C.same(BEAM, ["supports", ...S_BEAM])) },
+    { id: "h3-left-fixed", held: true, base: BEAM, text: "make the left support fixed", expect: all(C.eq("supports", "fixed_pinned"), C.same(BEAM, ["supports", ...S_BEAM])) },
+    { id: "h3-meters", held: true, base: BEAM, text: "actually make it 9 meters", expect: all(C.num("length_m", 9), C.same(BEAM, ["length_m", ...S_BEAM])) },
+    { id: "h3-from-right", held: true, base: BEAM, text: "put a 20 kN point load 2 m from the right end", expect: all(C.points([{ value: 20, at: 6, dir: "down" }]), C.same(BEAM, ["point_loads", ...S_BEAM])) },
+    { id: "h3-new-cant", held: true, base: BEAM, text: "make it a 4 m cantilever with 5 kN at the end", expect: all(C.eq("kind", "cantilever"), C.num("length_m", 4), C.points([{ value: 5, at: 4, dir: "down" }]), C.num("uniform_load_kN_per_m", 0)) },
+    { id: "h3-roof", held: true, base: FRAME, text: "add a 15 kN horizontal load at the roof", expect: all(C.points([{ value: 15, at: 10.5, dir: "sideways" }]), C.same(FRAME, ["point_loads"])) },
+    { id: "h3-half", held: true, base: BEAM, text: "half the load", expect: all(C.num("uniform_load_kN_per_m", 7.5), C.same(BEAM, ["uniform_load_kN_per_m", ...S_BEAM])) },
+    { id: "h3-deep", held: true, base: TRUSS, text: "make it 3 m deep", expect: all(C.num("depth_m", 3), C.same(TRUSS, ["depth_m"])) },
+    { id: "h3-feet", held: true, base: BEAM, text: "change the span to 26 ft", expect: all(C.num("length_m", 7.925, 0.01), C.same(BEAM, ["length_m", ...S_BEAM])) },
+    { id: "h3-one-bay", held: true, base: FRAME, text: "single bay please", expect: all(C.eq("bays", 1), C.same(FRAME, ["bays"])) },
+    { id: "h3-no-udl", held: true, base: BEAM, text: "take off the distributed load", expect: all(C.num("uniform_load_kN_per_m", 0), C.same(BEAM, ["uniform_load_kN_per_m", ...S_BEAM])) },
+    { id: "h3-simply", held: true, base: BEAM_PP, text: "simply supported please", expect: all(C.eq("supports", "pin_roller"), C.same(BEAM_PP, ["supports", ...S_BEAM])) }
   ];
 
   // src/ai/basic/refine.ts
@@ -218,7 +231,7 @@ Use 0, "none" or an empty list for anything that does not apply.`;
       [new RegExp(NUM + String.raw`\s*(?:ft\b|feet\b|foot\b|['’](?![\w]))`, "gi"), 0.3048, "m"],
       [new RegExp(NUM + String.raw`\s*(?:inch(?:es)?\b|in\.(?=\s|$)|")`, "gi"), 0.0254, "m"]
     ];
-    let t = text;
+    let t = text.replace(/(\d)\s*(?:meters?|metres?)\b/gi, "$1 m").replace(/(\d)\s*kilonewtons?\b/gi, "$1 kN").replace(/\bkN\s+per\s+(?:m|meter|metre)\b/gi, "kN/m");
     for (const [re, k, unit] of rules) t = t.replace(re, (_, n) => `${fmt(Number(n) * k)} ${unit}`);
     return t;
   }
@@ -232,8 +245,14 @@ Use 0, "none" or an empty list for anything that does not apply.`;
     if (f.kind === "simple_beam") {
       if (has(t, /fixed at both ends|both ends fixed|fixed[- ]fixed|fixed ends/)) f.supports = "fixed_fixed";
       else if (has(t, /\b(two pins|both pinned|pinned at both ends|pins at both ends|pin at both ends)\b/)) f.supports = "pinned_pinned";
-      else if (has(t, /simply[- ]supported|\broller\b/) && !has(t, /\b(no|not a|without)\s+roller/) || !["pin_roller", "pinned_pinned", "fixed_fixed"].includes(f.supports)) f.supports = "pin_roller";
+      else if (has(t, /simply[- ]supported|\broller\b/) && !has(t, /\b(no|not a|without)\s+roller/) || !["pin_roller", "pinned_pinned", "fixed_fixed", "fixed_pinned", "pinned_fixed"].includes(f.supports)) f.supports = "pin_roller";
     }
+    if (has(t, /\bpropped cantilever\b/) && (f.kind === "cantilever" || f.kind === "simple_beam")) {
+      f.kind = "simple_beam";
+      f.supports = "fixed_pinned";
+    }
+    if (f.kind === "simple_beam") f.supports = withSides(f.supports, t);
+    if (f.kind === "simple_beam" || f.kind === "cantilever") fromRight(f, t);
     if (f.kind === "cantilever") {
       f.supports = "fixed_free";
       if (has(t, /\b(tip|free end|at the end)\b/)) {
@@ -261,9 +280,38 @@ Use 0, "none" or an empty list for anything that does not apply.`;
       const side = f.point_loads.filter((p) => p.direction === "sideways"), top = f.stories * f.story_height_m;
       if (side.length >= 1 && has(t, /\b(every|each) (floor|story|storey|level)\b/)) {
         f.point_loads = [...f.point_loads.filter((p) => p.direction !== "sideways"), ...Array.from({ length: f.stories }, (_, k) => ({ value_kN: side[0].value_kN, position_m: (k + 1) * f.story_height_m, direction: "sideways" }))];
-      } else if (side.length === 1 && has(t, /\b(at the top|at roof|roof level|at the eaves?|top of the frame)\b/)) side[0].position_m = top;
+      } else if (side.length === 1 && has(t, /\b(at the top|at (the )?roof|roof level|at the eaves?|top of the frame|top floor|top story|top storey)\b/)) side[0].position_m = top;
     }
     return f;
+  }
+  var END_WORD = { fixed: "fixed", clamped: "fixed", "built-in": "fixed", "built in": "fixed", encastre: "fixed", pinned: "pin", pin: "pin", hinge: "pin", hinged: "pin", roller: "roller" };
+  var ENDS = String.raw`(fixed|clamped|built[- ]in|encastre|pinned|pin|hinged?|roller)`;
+  function sidesSaid(t) {
+    const out = {};
+    const a = new RegExp(String.raw`\b(left|right)\b(?:[\s-]+(?:hand|end|support|side|one))*[^.,;]{0,22}?\b${ENDS}\b`, "g");
+    const b = new RegExp(String.raw`\b${ENDS}\b(?:\s+(?:support|end))?[^.,;]{0,16}?\b(?:at|on|to)\s+the\s+(left|right)\b`, "g");
+    for (const m of t.matchAll(a)) out[m[1]] = END_WORD[m[2].replace("-", " ").replace("hinged", "hinge")] ?? END_WORD[m[2]];
+    for (const m of t.matchAll(b)) out[m[2]] = END_WORD[m[1].replace("-", " ").replace("hinged", "hinge")] ?? END_WORD[m[1]];
+    return out;
+  }
+  var SIDES = { pin_roller: ["pin", "roller"], pinned_pinned: ["pin", "pin"], fixed_fixed: ["fixed", "fixed"], fixed_pinned: ["fixed", "pin"], pinned_fixed: ["pin", "fixed"] };
+  function withSides(supports, t) {
+    const said = sidesSaid(t);
+    if (!said.left && !said.right) return supports;
+    const [l0, r0] = SIDES[supports] ?? ["pin", "roller"], l = said.left ?? l0, r = said.right ?? r0;
+    if (l === "fixed" && r === "fixed") return "fixed_fixed";
+    if (l === "fixed") return "fixed_pinned";
+    if (r === "fixed") return "pinned_fixed";
+    return l === "pin" && r === "pin" ? "pinned_pinned" : "pin_roller";
+  }
+  function fromRight(f, t) {
+    const L = f.length_m;
+    if (!(L > 0) || f.kind === "cantilever") return;
+    for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*m\s+from\s+the\s+right\b/g)) {
+      const x = Number(m[1]);
+      if (!(x < L)) continue;
+      for (const p of f.point_loads) if (p.direction === "down" && Math.abs(p.position_m - x) <= 1e-6 * Math.max(1, x)) p.position_m = Math.round((L - x) * 1e3) / 1e3;
+    }
   }
 
   // src/ai/basic/correct.ts
@@ -278,14 +326,16 @@ The user asks for this change: "${request}"
 Fill in the whole form again with that change made. Copy every other field exactly as it is. If the user asks for a different kind of structure, change "kind" and fill in the fields of that kind.`;
   }
   var KIND_WORDS = {
-    simple_beam: /\b(simply supported|simple beam|beam on two supports|single span|just a beam|it'?s a beam|a beam\b)/,
+    simple_beam: /\b(simply supported|simple beam|beam on two supports|single span|just a beam|it'?s a beam|a beam\b|propped)/,
     cantilever: /\bcantilever/,
     continuous_beam: /\b(continuous|spans\b)/,
     frame: /\b(frame|portal|bays?\b|stor(y|ey|ies|eys))/,
     truss: /\b(truss|pratt|howe|warren)/,
     not_supported: /^$/
   };
-  var N = String.raw`(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten)`;
+  var N = String.raw`(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|single)`;
+  var WORD_N = { single: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  var count = (x) => WORD_N[x] ?? Number(x);
   var GROUPS = [
     { fields: ["length_m"], words: /\b(span|length|long|longer|shorter)\b|\d(\.\d+)?\s*m\b(?!\s*\/)(?!\s+(wide|high|tall|deep))/ },
     { fields: ["spans", "span_m"], words: /\bspans?\b/ },
@@ -298,8 +348,8 @@ Fill in the whole form again with that change made. Copy every other field exact
     { fields: ["depth_m"], words: /\b(deep|depth)\b/ },
     { fields: ["supports"], words: /\b(supports?|supported|pins?|pinned|rollers?|fixed|fix|hinged?|clamped|bases?|restrain\w*|free)\b/ },
     { fields: ["material"], words: /\b(steel|timber|wood|wooden|glulam|concrete|material)\b/ },
-    { fields: ["uniform_load_kN_per_m"], words: /\b(udl|distributed|uniform|kn\/m|weight|unloaded|line load)\b|kn\s*\/\s*m|\b(remove|delete|drop|no|without|zero)\b[^.]*\bloads?\b/ },
-    { fields: ["point_loads"], words: /\b(point|concentrated|forces?|sideways|lateral|horizontal|tip|midspan|mid-span|free end|remove|delete|without|unloaded)\b|kn\b(?!\s*\/)/ }
+    { fields: ["uniform_load_kN_per_m"], words: /\b(udl|distributed|uniform|kn\/m|weight|unloaded|line load)\b|kn\s*\/\s*m|\b(remove|delete|drop|no|without|zero|half|halve|halved|double|doubled|triple|twice|increase|decrease|reduce|raise|lower|scale)\b[^.]*\bloads?\b/ },
+    { fields: ["point_loads"], words: /\b(point|concentrated|forces?|sideways|lateral|horizontal|tip|midspan|mid-span|free end|remove|delete|without|unloaded)\b|kn\b(?!\s*\/)|\b(half|halve|halved|double|doubled|triple|twice|increase|decrease|reduce|raise|lower|scale)\b[^.]*\b(point )?loads?\b/ }
   ];
   function guardForm(current, next, request) {
     const t = request.toLowerCase();
@@ -307,7 +357,9 @@ Fill in the whole form again with that change made. Copy every other field exact
     const out = clone(next), cur = clone(current);
     if (next.kind !== current.kind) {
       const beamLike = (k) => k === "simple_beam" || k === "cantilever" || k === "truss";
-      const shared = ["material", "uniform_load_kN_per_m"];
+      const ownLoads = /\bkn\b|kn\s*\/\s*m|\bloads?\b|\bkips?\b/.test(t);
+      const shared = ownLoads ? ["material"] : ["material", "uniform_load_kN_per_m"];
+      if (ownLoads && !/kn\s*\/\s*m/.test(t)) out.uniform_load_kN_per_m = 0;
       if (beamLike(next.kind) && beamLike(current.kind)) shared.push("length_m");
       for (const g of GROUPS) if (!g.words.test(t)) {
         for (const k of g.fields) if (shared.includes(k)) out[k] = cur[k];
@@ -359,6 +411,16 @@ Fill in the whole form again with that change made. Copy every other field exact
       out.uniform_load_kN_per_m = 0;
       out.point_loads = out.point_loads.filter((p) => p.direction !== "down");
     }
+    const sides = sidesSaid(t);
+    if (out.kind === "simple_beam" && current.kind === "simple_beam" && (sides.left || sides.right)) out.supports = withSides(current.supports, t);
+    const scale = t.match(/\b(half|halve|halved|double|doubled|twice|triple|tripled)\b[^.]*?\b(point |uniform |distributed |line |sideways |lateral |horizontal )?loads?\b/);
+    if (scale && out.kind === current.kind) {
+      const k = /half|halve/.test(scale[1]) ? 0.5 : /tripl/.test(scale[1]) ? 3 : 2, what = (scale[2] ?? "").trim();
+      const pts = what === "point" || !what && !(current.uniform_load_kN_per_m > 0) && current.point_loads.some((p) => p.direction === "down");
+      const side = /sideways|lateral|horizontal/.test(what) || !what && out.kind === "frame" && !(current.uniform_load_kN_per_m > 0);
+      out.point_loads = current.point_loads.map((p) => ({ ...p, value_kN: pts && p.direction === "down" || side && p.direction === "sideways" ? p.value_kN * k : p.value_kN }));
+      out.uniform_load_kN_per_m = !pts && !side ? current.uniform_load_kN_per_m * k : current.uniform_load_kN_per_m;
+    }
     if (out.kind === "continuous_beam") {
       const sp = t.match(/\bspans?\b[^.\d]*(\d+(?:\.\d+)?)\s*m\b|(\d+(?:\.\d+)?)\s*m\s+spans?\b/);
       if (sp) out.span_m = num2(sp[1] ?? sp[2]);
@@ -369,12 +431,12 @@ Fill in the whole form again with that change made. Copy every other field exact
     if (out.kind === "frame") {
       const w = t.match(/\bbays?\b[^.\d]*(\d+(?:\.\d+)?)\s*m\b|(\d+(?:\.\d+)?)\s*m\s+(?:wide|bays?)\b/);
       if (w) out.bay_width_m = num2(w[1] ?? w[2]);
-      const nb = t.match(/\b(\d+)[\s-]*bays?\b/);
-      if (nb) out.bays = num2(nb[1]);
+      const nb = t.match(/\b(\d+|single|one|two|three|four|five|six)[\s-]*bays?\b/);
+      if (nb) out.bays = count(nb[1]);
       const h = t.match(/\b(?:stor(?:y|ey|ies|eys)|floors?)\b[^.\d]*(\d+(?:\.\d+)?)\s*m\b|(\d+(?:\.\d+)?)\s*m\s+(?:high|tall)\b/);
       if (h) out.story_height_m = num2(h[1] ?? h[2]);
-      const ns = t.match(/\b(\d+)[\s-]*(?:stor(?:y|ey|ies|eys)|floors)\b/);
-      if (ns) out.stories = num2(ns[1]);
+      const ns = t.match(/\b(\d+|single|one|two|three|four|five|six)[\s-]*(?:stor(?:y|ey|ies|eys)|floors?)\b/);
+      if (ns) out.stories = count(ns[1]);
     }
     return out;
   }
@@ -580,6 +642,101 @@ ${state.done} of ${state.total}
           show2();
         }
         base.destroy?.();
+        state.status = "done";
+      } catch (e) {
+        state.status = "failed: " + redact(String(e?.message ?? e));
+      }
+      show2();
+    })();
+  };
+  var near22 = (field, v) => C.num(field, v, 0.02);
+  function sketchChecks(t) {
+    const pts = (dir) => C.points(t.point_loads.filter((p) => p.direction === dir).map((p) => ({ value: p.value_kN, at: p.position_m, dir })));
+    const mat = t.material !== "unspecified" ? [C.eq("material", t.material)] : [];
+    switch (t.kind) {
+      case "simple_beam":
+        return all(C.eq("kind", "simple_beam"), near22("length_m", t.length_m), C.eq("supports", t.supports), near22("uniform_load_kN_per_m", t.uniform_load_kN_per_m), pts("down"), ...mat);
+      case "cantilever":
+        return all(C.eq("kind", "cantilever"), near22("length_m", t.length_m), near22("uniform_load_kN_per_m", t.uniform_load_kN_per_m), pts("down"), ...mat);
+      case "continuous_beam":
+        return all(C.eq("kind", "continuous_beam"), C.eq("spans", t.spans), near22("span_m", t.span_m), near22("uniform_load_kN_per_m", t.uniform_load_kN_per_m), ...mat);
+      case "frame":
+        return all(C.eq("kind", "frame"), C.eq("bays", t.bays), C.eq("stories", t.stories), near22("bay_width_m", t.bay_width_m), near22("story_height_m", t.story_height_m), C.eq("supports", t.supports), near22("uniform_load_kN_per_m", t.uniform_load_kN_per_m), pts("sideways"), ...mat);
+      case "truss":
+        return all(C.eq("kind", "truss"), near22("length_m", t.length_m), near22("depth_m", t.depth_m), C.eq("panels", t.panels), ...t.truss_type !== "none" ? [C.eq("truss_type", t.truss_type)] : []);
+      default:
+        return all(C.eq("kind", t.kind));
+    }
+  }
+  W.__sketchStart = (o) => {
+    const reps = o.reps ?? 1;
+    const state = W.__eval = { status: "starting", done: 0, total: 0, runs: [] };
+    const show2 = () => {
+      panel().textContent = `Sketches: ${state.status}
+${state.done} of ${state.total}
+
+` + (state.summary ? JSON.stringify(state.summary, null, 1) : "");
+    };
+    void (async () => {
+      try {
+        const all0 = await (await fetch(o.base + "cases.json")).json();
+        const cases = all0.filter((c) => !o.only || o.only.includes(c.id));
+        state.total = cases.length * reps;
+        const instructions = o.alt && W.__instructions ? W.__instructions : FORM_INSTRUCTIONS;
+        const base = await LanguageModel.create({ initialPrompts: [{ role: "system", content: instructions }], expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }], expectedOutputs: [{ type: "text", languages: ["en"] }] });
+        const reader = o.twoStep ? await LanguageModel.create({ expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }], expectedOutputs: [{ type: "text", languages: ["en"] }] }) : null;
+        const images = /* @__PURE__ */ new Map();
+        for (let rep = 1; rep <= reps; rep++) for (const c of cases) {
+          state.status = `${c.id} (run ${rep})`;
+          show2();
+          const t0 = performance.now();
+          let run;
+          try {
+            if (!images.has(c.image)) images.set(c.image, await (await fetch(o.base + c.image)).blob());
+            const blob = images.get(c.image);
+            let request = "Build the model in this hand sketch.";
+            if (reader) {
+              const r = await reader.clone();
+              try {
+                request += "\nWhat the sketch shows, read first: " + String(await r.prompt([{ role: "user", content: [{ type: "text", value: W.__readFirst ?? "List every number and label written on this sketch and what each one labels, the symbol drawn at each support, and the arrows." }, { type: "image", value: blob }] }])).slice(0, 1500);
+              } finally {
+                r.destroy();
+              }
+            }
+            const s = await base.clone();
+            let raw = "";
+            try {
+              raw = String(await s.prompt([{ role: "user", content: [{ type: "text", value: request }, { type: "image", value: blob }] }], { responseConstraint: FORM_SCHEMA }));
+            } finally {
+              s.destroy();
+            }
+            const f = parseForm(raw), fin = f ? refineForm(completeForm(f), request) : null, sc = score(fin, sketchChecks(c.truth));
+            const rs = score(f ? completeForm(f) : null, sketchChecks(c.truth));
+            run = {
+              model: "nano",
+              case: c.id,
+              rep,
+              ms: performance.now() - t0,
+              answer: JSON.stringify(fin).slice(0, 1200),
+              valid: sc.valid,
+              correct: sc.correct,
+              passed: sc.passed,
+              total: sc.total,
+              failed: sc.failed.map((x) => `${x.field}: got ${JSON.stringify(x.got)}, want ${x.want}`)
+            };
+            run.rawCorrect = rs.correct;
+            run.kind = c.truth.kind;
+            if (reader) run.read = request.slice(0, 600);
+          } catch (e) {
+            run = { model: "nano", case: c.id, rep, ms: performance.now() - t0, answer: "", valid: false, correct: false, passed: 0, total: 1, failed: ["error"], error: redact(String(e?.message ?? e)).slice(0, 300) };
+          }
+          state.runs.push(run);
+          state.done++;
+          state.summary = { correct: state.runs.filter((r) => r.correct).length, of: state.done, medianMs: Math.round([...state.runs].map((r) => r.ms).sort((a, b) => a - b)[Math.floor(state.runs.length / 2)]) };
+          show2();
+        }
+        base.destroy?.();
+        reader?.destroy?.();
         state.status = "done";
       } catch (e) {
         state.status = "failed: " + redact(String(e?.message ?? e));

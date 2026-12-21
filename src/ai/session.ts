@@ -10,7 +10,7 @@ import { createStore, produce, unwrap } from 'solid-js/store';
 import { project, mutate, settled, engine, beginUndoGroup, endUndoGroup, undoDepth, undoTo, setAiTouched, saveChat, loadChat, clearChat, onProjectOpened, chatResetSinceLoad, autosave, insertFragment, freeSpot, removeNodes } from '../ui/store';
 import type { StructureForm } from './basic/form';
 import { buildFromForm } from './basic/build';
-import { isNewRequest, carryLoads } from './basic/correct';
+import { isNewRequest, carryLoads, cannotShow } from './basic/correct';
 import { formChanges } from './basic/describe';
 import { runTurn } from './agent';
 import type { Block, ImageBlock, Message, Reply, Request, Usage, ApiError } from './client';
@@ -181,6 +181,11 @@ export async function sendBasic(read: Read, correct: Correct): Promise<void> {
   const prev = currentBasic(), fresh = prev < 0 || isNewRequest(text, images.length > 0);
   if (project.units !== 'SI') {
     setShown(produce(s => { s.push({ role: 'user', text, images: images.map(i => i.url), actions: [] }); s.push({ role: 'assistant', text: '', images: [], actions: [], error: 'The basic mode builds in SI units (m, kN). Switch Units to SI, then send your message again.' }); }));
+    setDraftValue(''); setPending([]); scroll(); void persistNow(); return;
+  }
+  const cannot = fresh ? null : cannotShow(shown[prev].form!, text);
+  if (cannot) {
+    setShown(produce(s => { s.push({ role: 'user', text, images: images.map(i => i.url), actions: [] }); s.push({ role: 'assistant', text: cannot, images: [], actions: [] }); }));
     setDraftValue(''); setPending([]); scroll(); void persistNow(); return;
   }
   setDraftValue(''); setPending([]); setBusy(true);

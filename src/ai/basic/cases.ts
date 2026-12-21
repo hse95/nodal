@@ -84,4 +84,17 @@ export const CORRECTION_CASES: CorrectionCase[] = [
   { id: 'h2-double', held: true, base: CANT, text: 'Double the tip load', expect: all(C.points([{ value: 20, at: 3, dir: 'down' }]), C.same(CANT, ['point_loads'])) },
   { id: 'h2-howe', held: true, base: TRUSS, text: 'Howe truss please', expect: all(C.eq('truss_type', 'howe'), C.same(TRUSS, ['truss_type'])) },
   { id: 'h2-concrete', held: true, base: BEAM, text: 'Change the material to concrete', expect: all(C.eq('material', 'concrete'), C.same(BEAM, ['material', ...S_BEAM])) },
+  // Everyday follow-ups, written after Sam's report (2026-12-20) and before the fixes for it; measured before and after.
+  { id: 'h3-right-fixed', held: true, base: BEAM, text: 'no no, the one on the right is fixed, the one on the left is pinned', expect: all(C.eq('supports', 'pinned_fixed' as any), C.same(BEAM, ['supports', ...S_BEAM])) },
+  { id: 'h3-left-fixed', held: true, base: BEAM, text: 'make the left support fixed', expect: all(C.eq('supports', 'fixed_pinned' as any), C.same(BEAM, ['supports', ...S_BEAM])) },
+  { id: 'h3-meters', held: true, base: BEAM, text: 'actually make it 9 meters', expect: all(C.num('length_m', 9), C.same(BEAM, ['length_m', ...S_BEAM])) },
+  { id: 'h3-from-right', held: true, base: BEAM, text: 'put a 20 kN point load 2 m from the right end', expect: all(C.points([{ value: 20, at: 6, dir: 'down' }]), C.same(BEAM, ['point_loads', ...S_BEAM])) },
+  { id: 'h3-new-cant', held: true, base: BEAM, text: 'make it a 4 m cantilever with 5 kN at the end', expect: all(C.eq('kind', 'cantilever'), C.num('length_m', 4), C.points([{ value: 5, at: 4, dir: 'down' }]), C.num('uniform_load_kN_per_m', 0)) },
+  { id: 'h3-roof', held: true, base: FRAME, text: 'add a 15 kN horizontal load at the roof', expect: all(C.points([{ value: 15, at: 10.5, dir: 'sideways' }]), C.same(FRAME, ['point_loads'])) },
+  { id: 'h3-half', held: true, base: BEAM, text: 'half the load', expect: all(C.num('uniform_load_kN_per_m', 7.5), C.same(BEAM, ['uniform_load_kN_per_m', ...S_BEAM])) },
+  { id: 'h3-deep', held: true, base: TRUSS, text: 'make it 3 m deep', expect: all(C.num('depth_m', 3), C.same(TRUSS, ['depth_m'])) },
+  { id: 'h3-feet', held: true, base: BEAM, text: 'change the span to 26 ft', expect: all(C.num('length_m', 7.925, 0.01), C.same(BEAM, ['length_m', ...S_BEAM])) },
+  { id: 'h3-one-bay', held: true, base: FRAME, text: 'single bay please', expect: all(C.eq('bays', 1), C.same(FRAME, ['bays'])) },
+  { id: 'h3-no-udl', held: true, base: BEAM, text: 'take off the distributed load', expect: all(C.num('uniform_load_kN_per_m', 0), C.same(BEAM, ['uniform_load_kN_per_m', ...S_BEAM])) },
+  { id: 'h3-simply', held: true, base: BEAM_PP, text: 'simply supported please', expect: all(C.eq('supports', 'pin_roller'), C.same(BEAM_PP, ['supports', ...S_BEAM])) },
 ];

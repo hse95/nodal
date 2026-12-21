@@ -60,6 +60,8 @@ function beam(f: StructureForm, notBuilt: string[]): ProjectFile {
     case 'fixed_free': support('s0', 0, 'fixed', 'Fixed end'); break;
     case 'fixed_fixed': support('s0', 0, 'fixed', 'Fixed end'); support('s1', L, 'fixed', 'Fixed end'); break;
     case 'pinned_pinned': support('s0', 0, 'ux uy uz rx', 'Pin'); support('s1', L, 'ux uy uz', 'Pin'); break;
+    case 'fixed_pinned': support('s0', 0, 'fixed', 'Fixed end'); support('s1', L, 'uy uz', 'Pin'); break;   // a propped cantilever
+    case 'pinned_fixed': support('s0', 0, 'uy uz', 'Pin'); support('s1', L, 'fixed', 'Fixed end'); break;
     default:
       if (f.supports !== 'pin_roller') notBuilt.push(`supports "${f.supports}" (built as pin and roller)`);
       support('s0', 0, 'ux uy uz rx', 'Pin'); support('s1', L, 'uy uz', 'Roller');
