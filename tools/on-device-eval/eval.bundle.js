@@ -491,8 +491,8 @@ material: steel if steel or a steel section (like W-section) is written, concret
     required: ["total", "lengths", "uniform_load", "point_loads"]
   };
   var BEAM_PROMPT = `Read the numbers written on this hand sketch of a beam. Write each number as it is written, without units.
-total: the overall length of the beam if it is written as one number (like "L = 10 m", "span 11 m", a single dimension under the whole beam, or a longer dimension line under the others). Otherwise 0.
-lengths: the pieces of the dimension line under the beam, between its tick marks, from left to right, each once. If it is written like "3 @ 15 = 45", write 15 three times.
+total: the overall length of the beam if it is written as one number (like "L = ...", "span ...", a single dimension under the whole beam, or a longer dimension line under the others). Otherwise 0.
+lengths: the pieces of the dimension line under the beam, between its tick marks, from left to right, each once. If it is written like "n @ a = total", write a, n times.
 uniform_load: the value of a load spread along the beam, drawn as a row of small arrows (w = ..., q = ..., per m or per ft). 0 if there is none.
 point_loads: the values of the single arrows that each have their own force (P = ..., a value in kN or kips), from left to right.`;
   var FRAME_SCHEMA = {
@@ -503,8 +503,8 @@ point_loads: the values of the single arrows that each have their own force (P =
   };
   var FRAME_PROMPT = `Read the numbers written on this hand sketch of a frame. Write each number as it is written, without units.
 columns: how many columns stand on the ground.
-bay_widths: the widths written along the bottom, one for each space between two columns, from left to right, each once. If it is written like "3 @ 7.5 = 22.5", write 7.5 three times.
-total_width: the overall width if it is written (like the 22.5 in "3 @ 7.5 = 22.5"). Otherwise 0.
+bay_widths: the widths written along the bottom, one for each space between two columns, from left to right. If it is written like "n @ a = total", write a, n times.
+total_width: the overall width, if it is written as a total (like the total in "n @ a = total"). Otherwise 0.
 floors: how many levels of horizontal beams there are above the ground.
 story_heights: the heights written along the side, one for each story, from the bottom up.
 uniform_load: the value of the load spread along the beams, drawn as rows of small arrows (w = ..., q = ..., per m or per ft). 0 if there is none.
@@ -526,9 +526,9 @@ sideways_loads: one entry for each horizontal arrow with a force, from the top d
     required: ["total", "lengths", "depth", "verticals", "diagonals", "written_name", "panels", "bottom_joints", "point_loads"]
   };
   var TRUSS_PROMPT = `Read this hand sketch of a truss. Write each number as it is written, without units.
-total: the overall span if it is written as one number (like "L = 12 m" or a single dimension under the whole truss). Otherwise 0.
-lengths: the pieces of the dimension line under the truss, between its tick marks, from left to right, each once. If it is written like "6 @ 2 = 12", write 2 six times.
-depth: the height of the truss, written beside a vertical dimension line at the side (like "h = 2.5 m", "d = 3 m" or "2 m").
+total: the overall span if it is written as one number (like "L = ..." or a single dimension under the whole truss). Otherwise 0.
+lengths: the pieces of the dimension line under the truss, between its tick marks, from left to right, each once. If it is written like "n @ a = total", write a, n times.
+depth: the height of the truss, written beside a vertical dimension line at the side (like "h = ...", "d = ..." or a number alone).
 verticals: true if there are vertical bars inside the truss.
 diagonals: "zigzag" if the diagonal bars go up and down in turn, making V shapes. "down to the middle" if the diagonals slope down toward the middle of the truss. "up to the middle" if they slope up toward the middle.
 written_name: the name of the truss if it is written (Pratt, Howe or Warren). Otherwise none.
