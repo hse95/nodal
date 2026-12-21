@@ -1,0 +1,558 @@
+{
+ "source": "Claude Sonnet 5.5 through Nodal 0.12.0's own assistant on the live site, with Sam Smith's own API key, on 2026-12-21. Message: the sketch docs/demo/sketch-frame.png and 'Build this frame from my sketch and show the bending moments.' Recorded from the response bodies only (the key is in the request headers, which were not read). 7 replies, 37 actions, 208,235 tokens in (169,664 from cache), 6,612 out.",
+ "ids": {
+  "Col L1": "nmxxo77hr1ow",
+  "Col L2": "nmxxo77hx25u",
+  "Col R1": "nmxxo77i231v",
+  "Col R2": "nmxxo77i44d6",
+  "Beam 1": "nmxxo77i75fh",
+  "Beam 2": "nmxxo77i96pr",
+  "Steel": "nmxxo77ib7vz",
+  "Column section": "nmxxo77ie86u",
+  "Beam section": "nmxxo77ik95w",
+  "Columns": "nmxxo7c43atn",
+  "Beams": "nmxxo7c49e67",
+  "Base L": "nmxxo7c4cily",
+  "Base R": "nmxxo7c4fj6r",
+  "Beam load 20 kN/m": "nmxxo7c4hkcb",
+  "H 15 kN": "nmxxo7c4ll4k",
+  "H 10 kN": "nmxxo7c4qmve",
+  "Model": "nmxxo7fjqrxb",
+  "Static": "nmxxo7jvkz81",
+  "My diagram": "nmxxo7m5p118n",
+  "My envelope": "nmxxo7m6213eb",
+  "Reactions": "nmxxo7m6d15or",
+  "Highest My": "nmxxo7pe817d6",
+  "Lowest My": "nmxxo7pen1956",
+  "Sum of reactions": "nmxxo7pf11bps",
+  "Max displacement": "nmxxo7pfg1du4"
+ },
+ "replies": [
+  {
+   "stop": "tool_use",
+   "ms": 11634,
+   "blocks": [
+    {
+     "type": "text",
+     "text": "I read this as a two-story, one-bay plane frame with fixed bases. The span is 5 m and each story is 3.5 m high. Both beams carry 20 kN/m down. There is a 15 kN sideways load at the top-left joint and a 10 kN sideways load at the first-floor left joint. The sketch gives no sections, so I'll pick some."
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "crv.line",
+      "label": "Col L1",
+      "inputs": {
+       "A": "0, 0, 0",
+       "B": "0, 0, 3.5"
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "crv.line",
+      "label": "Col L2",
+      "inputs": {
+       "A": "0, 0, 3.5",
+       "B": "0, 0, 7"
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "crv.line",
+      "label": "Col R1",
+      "inputs": {
+       "A": "5, 0, 0",
+       "B": "5, 0, 3.5"
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "crv.line",
+      "label": "Col R2",
+      "inputs": {
+       "A": "5, 0, 3.5",
+       "B": "5, 0, 7"
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "crv.line",
+      "label": "Beam 1",
+      "inputs": {
+       "A": "0, 0, 3.5",
+       "B": "5, 0, 3.5"
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "crv.line",
+      "label": "Beam 2",
+      "inputs": {
+       "A": "0, 0, 7",
+       "B": "5, 0, 7"
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "fe.material",
+      "label": "Steel"
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "fe.sec.i",
+      "label": "Column section",
+      "inputs": {
+       "Depth": 200,
+       "Width": 200,
+       "Web": 9,
+       "Flange": 15
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "fe.sec.i",
+      "label": "Beam section",
+      "inputs": {
+       "Depth": 300,
+       "Width": 150,
+       "Web": 7.1,
+       "Flange": 10.7
+      }
+     }
+    }
+   ]
+  },
+  {
+   "stop": "tool_use",
+   "ms": 5066,
+   "blocks": [
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "fe.beam",
+      "label": "Columns",
+      "inputs": {
+       "Curve": {
+        "from": "nmxxo77hr1ow",
+        "output": "Line"
+       },
+       "Section": {
+        "from": "nmxxo77ie86u",
+        "output": "Section"
+       },
+       "Material": {
+        "from": "nmxxo77ib7vz",
+        "output": "Material"
+       },
+       "Size": 0.35,
+       "ID": "col"
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "fe.beam",
+      "label": "Beams",
+      "inputs": {
+       "Curve": {
+        "from": "nmxxo77i75fh",
+        "output": "Line"
+       },
+       "Section": {
+        "from": "nmxxo77ik95w",
+        "output": "Section"
+       },
+       "Material": {
+        "from": "nmxxo77ib7vz",
+        "output": "Material"
+       },
+       "Size": 0.25,
+       "ID": "beam"
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "fe.support",
+      "label": "Base L",
+      "inputs": {
+       "Point": "0, 0, 0",
+       "Conditions": "fixed"
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "fe.support",
+      "label": "Base R",
+      "inputs": {
+       "Point": "5, 0, 0",
+       "Conditions": "fixed"
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "fe.load.line",
+      "label": "Beam load 20 kN/m",
+      "inputs": {
+       "Load": "0, 0, -20",
+       "IDs": "beam"
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "fe.load.point",
+      "label": "H 15 kN",
+      "inputs": {
+       "Point": "0, 0, 7",
+       "Force": "15, 0, 0"
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "fe.load.point",
+      "label": "H 10 kN",
+      "inputs": {
+       "Point": "0, 0, 3.5",
+       "Force": "10, 0, 0"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "stop": "tool_use",
+   "ms": 3567,
+   "blocks": [
+    {
+     "type": "tool_use",
+     "name": "connect",
+     "input": {
+      "from_id": "nmxxo77hx25u",
+      "output": "Line",
+      "to_id": "nmxxo7c43atn",
+      "input": "Curve",
+      "add": true
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "connect",
+     "input": {
+      "from_id": "nmxxo77i231v",
+      "output": "Line",
+      "to_id": "nmxxo7c43atn",
+      "input": "Curve",
+      "add": true
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "connect",
+     "input": {
+      "from_id": "nmxxo77i44d6",
+      "output": "Line",
+      "to_id": "nmxxo7c43atn",
+      "input": "Curve",
+      "add": true
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "connect",
+     "input": {
+      "from_id": "nmxxo77i96pr",
+      "output": "Line",
+      "to_id": "nmxxo7c49e67",
+      "input": "Curve",
+      "add": true
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "fe.assemble",
+      "label": "Model",
+      "inputs": {
+       "Elements": {
+        "from": "nmxxo7c43atn",
+        "output": "Elements"
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "stop": "tool_use",
+   "ms": 4713,
+   "blocks": [
+    {
+     "type": "tool_use",
+     "name": "connect",
+     "input": {
+      "from_id": "nmxxo7c49e67",
+      "output": "Elements",
+      "to_id": "nmxxo7fjqrxb",
+      "input": "Elements",
+      "add": true
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "connect",
+     "input": {
+      "from_id": "nmxxo7c4cily",
+      "output": "Support",
+      "to_id": "nmxxo7fjqrxb",
+      "input": "Supports",
+      "add": true
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "connect",
+     "input": {
+      "from_id": "nmxxo7c4fj6r",
+      "output": "Support",
+      "to_id": "nmxxo7fjqrxb",
+      "input": "Supports",
+      "add": true
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "connect",
+     "input": {
+      "from_id": "nmxxo7c4hkcb",
+      "output": "Load",
+      "to_id": "nmxxo7fjqrxb",
+      "input": "Loads",
+      "add": true
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "connect",
+     "input": {
+      "from_id": "nmxxo7c4ll4k",
+      "output": "Load",
+      "to_id": "nmxxo7fjqrxb",
+      "input": "Loads",
+      "add": true
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "connect",
+     "input": {
+      "from_id": "nmxxo7c4qmve",
+      "output": "Load",
+      "to_id": "nmxxo7fjqrxb",
+      "input": "Loads",
+      "add": true
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "fe.static",
+      "label": "Static",
+      "inputs": {
+       "Model": {
+        "from": "nmxxo7fjqrxb",
+        "output": "Model"
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "stop": "tool_use",
+   "ms": 1985,
+   "blocks": [
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "fe.view",
+      "label": "My diagram",
+      "inputs": {
+       "Result": {
+        "from": "nmxxo7jvkz81",
+        "output": "Result"
+       }
+      },
+      "settings": {
+       "diagram": "My"
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "fe.res.envelope",
+      "label": "My envelope",
+      "inputs": {
+       "Result": {
+        "from": "nmxxo7jvkz81",
+        "output": "Result"
+       },
+       "Force": "My"
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "fe.res.react",
+      "label": "Reactions",
+      "inputs": {
+       "Result": {
+        "from": "nmxxo7jvkz81",
+        "output": "Result"
+       }
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "run_analysis",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "stop": "tool_use",
+   "ms": 2966,
+   "blocks": [
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "param.panel",
+      "label": "Highest My",
+      "inputs": {
+       "Data": {
+        "from": "nmxxo7m6213eb",
+        "output": "Highest"
+       }
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "param.panel",
+      "label": "Lowest My",
+      "inputs": {
+       "Data": {
+        "from": "nmxxo7m6213eb",
+        "output": "Lowest"
+       }
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "param.panel",
+      "label": "Sum of reactions",
+      "inputs": {
+       "Data": {
+        "from": "nmxxo7m6d15or",
+        "output": "Sum"
+       }
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "add_component",
+     "input": {
+      "type": "param.panel",
+      "label": "Max displacement",
+      "inputs": {
+       "Data": {
+        "from": "nmxxo7jvkz81",
+        "output": "Max Displacement"
+       }
+      }
+     }
+    },
+    {
+     "type": "tool_use",
+     "name": "arrange",
+     "input": {}
+    },
+    {
+     "type": "tool_use",
+     "name": "get_results",
+     "input": {}
+    },
+    {
+     "type": "tool_use",
+     "name": "get_graph",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "stop": "end_turn",
+   "ms": 4498,
+   "blocks": [
+    {
+     "type": "text",
+     "text": "I built the two-story, one-bay frame and ran it in Nodal's solver. The analysis ran with no errors or warnings. The bending moment diagram is in the 3D view on the **My diagram** component.\n\n**Assumptions** (the sketch gives no sections or material)\n- Steel S355.\n- Columns are I 200×200×9×15 mm. Beams are I 300×150×7.1×10.7 mm.\n- All joints are rigid and both bases are fixed.\n- The 20 kN/m loads act on both beams. The 15 kN load is at the top-left joint and the 10 kN load at the first-floor left joint. Both point along +x.\n\n**Results from Nodal's solver**\n\n| Quantity | Value |\n|---|---|\n| Largest positive bending moment $M_y$ | 44.8 kN·m |\n| Largest negative bending moment $M_y$ | −63.8 kN·m |\n| Maximum displacement | 13.3 mm |\n| Left base reaction | $F_x$ = −7.33 kN, $F_z$ = 82.6 kN, $M_y$ = −20.5 kN·m |\n| Right base reaction | $F_x$ = −17.67 kN, $F_z$ = 117.4 kN, $M_y$ = −32.6 kN·m |\n\nThe equilibrium check passes. The vertical reactions add up to 200 kN, which is the 2 × 20 kN/m × 5 m applied. The horizontal reactions add up to −25 kN, which balances the 15 + 10 kN applied.\n\n**On the canvas**\n- **My diagram** is the Result View, showing the moment diagram.\n- The panels **Highest My** and **Lowest My** show the envelope values.\n- **Sum of reactions** and **Max displacement** are also panels.\n- To change the sections, edit **Column section** and **Beam section**."
+    }
+   ]
+  }
+ ]
+}

@@ -11,25 +11,43 @@ Place components on a canvas, wire them together, and drag a slider: the geometr
 > [!IMPORTANT]
 > Nodal is for exploration, teaching and early-stage design. Check every result independently before using it for real design.
 
+## AI Assistant: from a sketch to a solved model
+
+Describe a structure, or attach a hand sketch or a photo of a problem. The assistant builds the model from ordinary components that you can read and change, and every result comes from Nodal's solver. It is optional: everything else in Nodal works without it.
+
+### Claude, with your own API key
+
+[![Claude reads a hand sketch of a two-storey frame, builds it from components, runs the analysis and reports the moments and reactions](docs/media/ai-claude.gif)](docs/media/ai-claude.gif)
+
+- Builds anything Nodal can model: 2D and 3D frames, trusses, cables, shells, loads, analyses and result views. It reads hand sketches, photos and textbook figures, states its assumptions, and quotes numbers only from the solver.
+- Above, it read [this sketch](docs/demo/sketch-frame.png), built the frame from 25 components, ran the analysis and checked equilibrium, in about 45 s.
+- Needs an Anthropic API key from [console.anthropic.com](https://console.anthropic.com). Usage is billed to your Anthropic account. The key stays in your browser and is sent only to Anthropic.
+
+### Gemini Nano, free on your computer
+
+[![Gemini Nano reads a hand sketch of a beam; Nodal builds and solves it, and a typed change makes the right end fixed](docs/media/ai-nano.gif)](docs/media/ai-nano.gif)
+
+- The small model built into desktop Chrome: no key, no account, and nothing leaves your computer. Chrome downloads it once (about 4 GB; 22 GB of free disk space needed).
+- Reads a simple beam, cantilever, continuous beam, plane truss or plane frame from your message or sketch. Nodal builds and solves it at once and shows what was read and assumed in a table. Type a change ("the right end is fixed") to fix anything. Feet and kips are converted to meters and kN.
+- Limits:
+  - Only those five kinds of structure, in 2D. Anything else needs Claude.
+  - It often misreads sketches. On 24 random hand sketches kept aside for testing, it was fully right 16 times in 48 tries: cantilevers 7 of 10, simple beams 5 of 14, frames 2 of 10, trusses 0 of 8. It cannot count truss panels and often misses a roller. Always check the table.
+  - Speed depends on your computer: about 4 s per sketch on an RTX 3080 Ti. Desktop Chrome 148 or later only.
+
+Both animations replay the models' real answers, recorded through Nodal and sped up. Try your own: [a beam](docs/demo/sketch-beam-point-load.jpg), [a cantilever in feet and kips](docs/demo/sketch-cantilever-ft.jpg), [a two-storey frame](docs/demo/sketch-frame.png). AI can make mistakes: check the model and the results before you use them. Details: [user guide](docs/user-guide.md#ai-assistant-optional) and [Gemini Nano test results](tools/on-device-eval/RESULTS.md).
+
 ## What it does
 
 - **Model**: 290+ components for geometry, data trees, meshes, form-finding, optimization and scripting.
 - **Analyze**: frames, trusses, cables, springs and shells. Linear, second-order, buckling, modal, geometrically nonlinear, pushover, response spectrum and time history.
 - **Check**: 42 benchmarks against closed-form and published solutions, run in the app and in every test.
 - **Share**: a link that carries the model, an embed mode for course pages, and offline use as an installed app.
-- **AI Assistant** (optional): describe a structure, or attach a photo or a hand sketch, and it builds the components, with Claude (your own Anthropic API key) or with Gemini Nano, free on your computer in desktop Chrome. Results always come from Nodal's solver.
+- **AI Assistant** (optional): see [above](#ai-assistant-from-a-sketch-to-a-solved-model). Autosave keeps your work and the conversation in the browser.
 
-## AI Assistant
-
-The AI Assistant builds a model from typed text, a photo or a handwritten sketch, using ordinary components you can read and change. Try it with these sketches: [a beam](docs/demo/sketch-beam.png) and [a two-storey frame](docs/demo/sketch-frame.png).
-
-- **Claude**, with your own Anthropic API key from [console.anthropic.com](https://console.anthropic.com), builds anything Nodal can model. Usage is billed to your Anthropic account.
-- **Gemini Nano**, the small model built into desktop Chrome, is free and needs no key. Chrome downloads it once (about 4 GB, with 22 GB of free disk space needed) and it runs on your computer, so nothing leaves it. It is slower and simpler: it reads a beam, cantilever, continuous beam, truss or plane frame from your message or sketch, Nodal builds and solves it at once and shows what was read and assumed in a table, and you fix anything by typing a change ("the right support is a roller").
-- **Autosave** keeps your work and the conversation in the browser.
-
-AI can make mistakes. Check the model and the results before you use them. Details: [user guide](docs/user-guide.md#ai-assistant-optional).
 
 ## Recent versions
+
+**0.12.0**: Gemini Nano reads hand sketches better (16 of 48 fully right on new test sketches, against 5 before), and beams fixed at one end and pinned at the other.
 
 **0.11.0**: with Gemini Nano, the model is built at once and shown in a table, and follow-up messages change it. Chat replies show tables and typeset formulas.
 

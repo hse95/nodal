@@ -1,0 +1,108 @@
+{
+ "source": "Gemini Nano in Chrome on Sam's home PC (RTX 3080 Ti), 2026-12-21, through Nodal 0.12.0's own pipeline on the live site (hse95.github.io/nodal), recorded by wrapping LanguageModel.prompt. Sketches docs/demo/sketch-beam-point-load.jpg and docs/demo/sketch-cantilever-ft.jpg. Messages: sketch a (no text), 'the right end is fixed', sketch b (no text).",
+ "answers": [
+  {
+   "ms": 2685,
+   "keys": [
+    "structure"
+   ],
+   "answer": {
+    "structure": "beam",
+    "left_end": "pin",
+    "right_end": "roller",
+    "middle_supports": 0,
+    "base": "pinned",
+    "units": "m and kN",
+    "material": "steel"
+   }
+  },
+  {
+   "ms": 1657,
+   "keys": [
+    "total"
+   ],
+   "answer": {
+    "total": 9,
+    "lengths": [
+     3,
+     5
+    ],
+    "uniform_load": 12,
+    "point_loads": [
+     40
+    ]
+   }
+  },
+  {
+   "ms": 4061,
+   "keys": [
+    "kind"
+   ],
+   "answer": {
+    "kind": "cantilever",
+    "length_m": 8,
+    "spans": 0,
+    "span_m": 0,
+    "bays": 0,
+    "stories": 0,
+    "bay_width_m": 0,
+    "story_height_m": 0,
+    "truss_type": "none",
+    "panels": 0,
+    "depth_m": 0,
+    "supports": "fixed_free",
+    "material": "steel",
+    "uniform_load_kN_per_m": 0,
+    "point_loads": [
+     {
+      "value_kN": 40,
+      "position_m": 8,
+      "direction": "down"
+     }
+    ]
+   }
+  },
+  {
+   "ms": 2529,
+   "keys": [
+    "structure"
+   ],
+   "answer": {
+    "structure": "beam",
+    "left_end": "wall",
+    "right_end": "free",
+    "middle_supports": 0,
+    "base": "pinned",
+    "units": "ft and kips",
+    "material": "unspecified"
+   }
+  },
+  {
+   "ms": 1821,
+   "keys": [
+    "total"
+   ],
+   "answer": {
+    "total": 0,
+    "lengths": [
+     10,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "uniform_load": 1.5,
+    "point_loads": [
+     6
+    ]
+   }
+  }
+ ],
+ "replies": {
+  "a": "Built and solved. Nodal's solver: bending moments from 0 to 165 kN·m, largest displacement 61.31 mm.",
+  "fix": "Rebuilt and solved. Nodal's solver: bending moments from −147.56 to 109.66 kN·m, largest displacement 27.62 mm. Changed: Supports: Pin and roller → Pinned at the left, fixed at the right",
+  "b": "Built and solved. Nodal's solver: bending moments from −183.04 to 0 kN·m, largest displacement 29.06 mm."
+ },
+ "note": "The follow-up answer from the model itself was wrong (a cantilever); Nodal's code rules for follow-ups turned it into the right change, as they do in the app."
+}
