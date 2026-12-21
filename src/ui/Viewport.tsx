@@ -197,8 +197,9 @@ export function Viewport(): JSX.Element {
     if (builder) { scene.remove(builder.group); builder.dispose(); }
     builder = next; scene.add(next.group);
     labels = next.labels; setLegend(next.legend); setInfo(next.info.filter(Boolean));
-    while (labelEls.length < labels.length) { const el = document.createElement('div'); labelLayer.appendChild(el); labelEls.push(el); }
-    labelEls.forEach((el, i) => { const l = labels[i]; el.style.display = l ? '' : 'none'; if (l) { el.className = 'v-label ' + l.cls; el.textContent = l.text; el.style.fontSize = l.size ? `calc(${l.size}px * var(--ts))` : ''; } });
+    while (labelEls.length < labels.length) { const el = document.createElement('div'); el.style.display = 'none'; labelLayer.appendChild(el); labelEls.push(el); }
+    // A label that was not in use stays hidden until the next frame has given it a place; otherwise it would flash in the corner.
+    labelEls.forEach((el, i) => { const l = labels[i]; if (l && el.style.display === 'none') el.style.visibility = 'hidden'; el.style.display = l ? '' : 'none'; if (l) { el.className = 'v-label ' + l.cls; el.textContent = l.text; el.style.fontSize = l.size ? `calc(${l.size}px * var(--ts))` : ''; } });
     // Sizes are read once here (after all the text is set) so that placing labels each frame needs no layout work.
     labelSize = labels.map((_, i) => ({ w: labelEls[i].offsetWidth, h: labelEls[i].offsetHeight }));
     labelOrder = labels.map((_, i) => i).sort((a, b) => labels[b].pri - labels[a].pri);

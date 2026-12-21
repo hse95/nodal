@@ -12,7 +12,7 @@ A pass over the whole interface. The solver and the results are unchanged.
 - **Start screen.** An empty canvas offers four ways to start: a beam, the AI Assistant, templates and examples.
 - **Side panel.** It opened at its smallest width for new visitors; it now opens at the intended one. The project panel is a short table, with the canvas help folded away. The AI Assistant's opening text is shorter, and says what Gemini Nano needs as a list.
 - **Phones.** Nodal starts with the model in view, the side panel and the ribbon closed, and menus that fit the screen.
-- **Fixed:** *Fit* now leaves room for the values above the model, which could slide under the toolbar. Loads on the bottom chord of a truss were drawn inside the verticals and could not be seen; they now hang below the chord. The *Coming from Grasshopper* page was cut off at the right.
+- **Fixed:** *Fit* now leaves room for the values above the model, which could slide under the toolbar. Value labels no longer flash in the corner of the 3D view for a moment when they are switched on. Loads on the bottom chord of a truss were drawn inside the verticals and could not be seen; they now hang below the chord. The *Coming from Grasshopper* page was cut off at the right.
 - New tests: `e2e/interface.spec.ts` (window sizes from 1920 px to a phone, names, tooltips, start screen) and a check of the group frames in `tests/canvas-layout.test.ts`.
 
 ## 0.12.0 (2026-12-21)

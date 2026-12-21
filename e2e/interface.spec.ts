@@ -115,3 +115,20 @@ test('after a fit, no value or load label is hidden behind the bars at the top o
     expect(hidden, `${ex} at ${w} px`).toEqual([]);
   }
 });
+
+test('value labels never show before they have their place', async ({ page }) => {
+  await page.goto('/?example=truss-bridge'); await ready(page);
+  // Read every visible label in each of the first frames after the values are switched on.
+  const corner = await page.evaluate(async () => {
+    const top = document.querySelector('.viewport')!.getBoundingClientRect(), bad: string[] = [];
+    [...document.querySelectorAll<HTMLElement>('.v-results button')].find(b => b.textContent!.includes('Values'))!.click();
+    let seen = 0;
+    for (let i = 0; i < 30; i++) {
+      await new Promise(f => requestAnimationFrame(f));
+      const shown = [...document.querySelectorAll<HTMLElement>('.v-label')].filter(e => e.offsetWidth && getComputedStyle(e).visibility !== 'hidden'); seen = Math.max(seen, shown.length);
+      for (const e of shown) { const r = e.getBoundingClientRect(); if (r.left - top.left < 1 && r.top - top.top < 1) bad.push(`${e.textContent} in frame ${i + 1}`); }
+    }
+    return { seen, bad };
+  });
+  expect(corner.seen).toBeGreaterThan(5); expect(corner.bad).toEqual([]);
+});
