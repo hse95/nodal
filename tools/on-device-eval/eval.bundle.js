@@ -462,8 +462,7 @@ Fill in the whole form again with that change made. Copy every other field exact
 
   // src/ai/basic/sketch.ts
   var ENDS2 = ["wall", "pin", "roller", "free"];
-  var placed = { type: "array", items: { type: "object", additionalProperties: false, properties: { value: { type: "number" }, after: { type: "number" } }, required: ["value", "after"] } };
-  var nums = { type: "array", items: { type: "number" } };
+  var nums = { type: "array", items: { type: "number" }, maxItems: 8 };
   var LOOK_SCHEMA = {
     type: "object",
     additionalProperties: false,
@@ -484,31 +483,32 @@ left_end and right_end, for a beam: the symbol at that end of the beam. "wall": 
 middle_supports: how many supports (triangles) are under the beam between its two ends. 0 if none.
 base, for a frame: "pinned" if the columns stand on triangles, "fixed" if they stand on hatched lines without triangles.
 units: "ft and kips" if the numbers are written with ft, ', k, kip or k/ft. Otherwise "m and kN".
-material: steel, concrete or timber if one of them (or wood) is written; otherwise unspecified.`;
+material: steel if steel or a steel section (like W-section) is written, concrete, or timber if timber or wood is written. Otherwise unspecified.`;
   var BEAM_SCHEMA = {
     type: "object",
     additionalProperties: false,
-    properties: { total: { type: "number" }, lengths: nums, uniform_load: { type: "number" }, point_loads: placed },
+    properties: { total: { type: "number" }, lengths: nums, uniform_load: { type: "number" }, point_loads: nums },
     required: ["total", "lengths", "uniform_load", "point_loads"]
   };
   var BEAM_PROMPT = `Read the numbers written on this hand sketch of a beam. Write each number as it is written, without units.
 total: the overall length of the beam if it is written as one number (like "L = 10 m", "span 11 m", a single dimension under the whole beam, or a longer dimension line under the others). Otherwise 0.
 lengths: the pieces of the dimension line under the beam, between its tick marks, from left to right, each once. If it is written like "3 @ 15 = 45", write 15 three times.
 uniform_load: the value of a load spread along the beam, drawn as a row of small arrows (w = ..., q = ..., per m or per ft). 0 if there is none.
-point_loads: one entry for each single arrow with its own force (P = ..., a value in kN or kips). value: its number. after: the number written on the piece of the dimension line just to the left of the arrow's position, or 0 if the arrow is at the left end of the beam.`;
+point_loads: the values of the single arrows that each have their own force (P = ..., a value in kN or kips), from left to right.`;
   var FRAME_SCHEMA = {
     type: "object",
     additionalProperties: false,
-    properties: { columns: { type: "integer" }, bay_widths: nums, floors: { type: "integer" }, story_heights: nums, uniform_load: { type: "number" }, sideways_loads: { type: "array", items: { type: "object", additionalProperties: false, properties: { value: { type: "number" }, level: { type: "integer" } }, required: ["value", "level"] } } },
-    required: ["columns", "bay_widths", "floors", "story_heights", "uniform_load", "sideways_loads"]
+    properties: { columns: { type: "integer" }, bay_widths: nums, total_width: { type: "number" }, floors: { type: "integer" }, story_heights: nums, uniform_load: { type: "number" }, sideways_loads: nums },
+    required: ["columns", "bay_widths", "total_width", "floors", "story_heights", "uniform_load", "sideways_loads"]
   };
   var FRAME_PROMPT = `Read the numbers written on this hand sketch of a frame. Write each number as it is written, without units.
 columns: how many columns stand on the ground.
 bay_widths: the widths written along the bottom, one for each space between two columns, from left to right, each once. If it is written like "3 @ 7.5 = 22.5", write 7.5 three times.
+total_width: the overall width if it is written (like the 22.5 in "3 @ 7.5 = 22.5"). Otherwise 0.
 floors: how many levels of horizontal beams there are above the ground.
 story_heights: the heights written along the side, one for each story, from the bottom up, each once.
 uniform_load: the value of the load spread along the beams, drawn as rows of small arrows (w = ..., q = ..., per m or per ft). 0 if there is none.
-sideways_loads: one entry for each horizontal arrow with a force. value: its number. level: the floor it points at, counted from the ground: 1 for the first beam above the ground, 2 for the next one up, and so on.`;
+sideways_loads: the values of the horizontal arrows with a force, from the top down.`;
   var TRUSS_SCHEMA = {
     type: "object",
     additionalProperties: false,
@@ -520,9 +520,10 @@ sideways_loads: one entry for each horizontal arrow with a force. value: its num
       diagonals: { type: "string", enum: ["zigzag", "down to the middle", "up to the middle"] },
       written_name: { type: "string", enum: ["Pratt", "Howe", "Warren", "none"] },
       panels: { type: "integer" },
-      point_loads: placed
+      bottom_joints: { type: "integer" },
+      point_loads: nums
     },
-    required: ["total", "lengths", "depth", "verticals", "diagonals", "written_name", "panels", "point_loads"]
+    required: ["total", "lengths", "depth", "verticals", "diagonals", "written_name", "panels", "bottom_joints", "point_loads"]
   };
   var TRUSS_PROMPT = `Read this hand sketch of a truss. Write each number as it is written, without units.
 total: the overall span if it is written as one number (like "L = 12 m" or a single dimension under the whole truss). Otherwise 0.
@@ -532,7 +533,8 @@ verticals: true if there are vertical bars inside the truss.
 diagonals: "zigzag" if the diagonal bars go up and down in turn, making V shapes. "down to the middle" if the diagonals slope down toward the middle of the truss. "up to the middle" if they slope up toward the middle.
 written_name: the name of the truss if it is written (Pratt, Howe or Warren). Otherwise none.
 panels: the number of pieces the bottom chord is divided into by its joints.
-point_loads: one entry for each arrow with a force. value: its number. after: the number written on the piece of the dimension line just to the left of the arrow's position, or 0 if the arrow is at the left end.`;
+bottom_joints: the number of joints along the bottom chord, where bars meet it, counting both ends.
+point_loads: the values of the arrows with a force, from left to right.`;
   var FT = 0.3048;
   var KIP = 4.44822;
   var KIP_FT = 14.5939;
@@ -553,12 +555,17 @@ point_loads: one entry for each arrow with a force. value: its number. after: th
     if (!lengths.length && L > 0) lengths = [L];
     return { lengths, L };
   }
-  function positionOf(after, lengths, L) {
-    const a = pos(after);
-    if (a === 0) return 0;
-    const i = lengths.findIndex((x) => close(x, a));
-    if (i >= 0) return Math.min(L, sum(lengths.slice(0, i + 1)));
-    return a <= L ? a : L;
+  function placeLoads(n, lengths, L, free) {
+    const ticks = [];
+    let x = 0;
+    for (const l of lengths.slice(0, -1)) {
+      x += l;
+      if (x > 1e-9 && x < L - 1e-9) ticks.push(x);
+    }
+    if (n <= ticks.length) return n === 1 ? [ticks[Math.floor((ticks.length - 1) / 2)]] : ticks.slice(0, n);
+    const out = [...ticks], rest = free === "right" ? L : free === "left" ? 0 : L / 2;
+    while (out.length < n) out.push(rest);
+    return out;
   }
   function beamKind(look) {
     const L = look.left_end, R = look.right_end;
@@ -567,26 +574,29 @@ point_loads: one entry for each arrow with a force. value: its number. after: th
     if (L === "free" !== (R === "free")) return { kind: "cantilever", supports: "fixed_free", fixedRight: L === "free" };
     if (wallL && wallR) return { kind: "simple_beam", supports: "fixed_fixed", fixedRight: false };
     if (wallL || wallR) return { kind: "simple_beam", supports: wallR && !wallL ? "pinned_fixed" : "fixed_pinned", fixedRight: false };
-    if (L === "pin" && R === "pin") return { kind: "simple_beam", supports: "pinned_pinned", fixedRight: false };
     return { kind: "simple_beam", supports: "pin_roller", fixedRight: false };
   }
   function sketchToForm(look, numbers) {
     const us = look.units === "ft and kips";
     const len = (x) => r3(us ? x * FT : x), force = (x) => r3(us ? x * KIP : x), line = (x) => r3(us ? x * KIP_FT : x);
+    const loadsAt = (values2, at2) => values2.map((v, i) => ({ value_kN: force(v), position_m: len(at2[i]), direction: "down" }));
     const material = look.material ?? "unspecified";
     if (look.structure === "frame") {
       const n2 = numbers;
-      const bays = list(n2.bay_widths), heights = list(n2.story_heights);
-      const nb = Math.round(pos(n2.columns)) >= 2 ? Math.round(pos(n2.columns)) - 1 : bays.length, ns = Math.round(pos(n2.floors)) >= 1 ? Math.round(pos(n2.floors)) : heights.length;
-      const stories = Math.max(1, ns), h = len(heights.length ? sum(heights) / heights.length : 0);
-      const loads2 = (Array.isArray(n2.sideways_loads) ? n2.sideways_loads : []).filter((p) => pos(p?.value) > 0).map((p) => ({ value_kN: force(p.value), position_m: r3(h * Math.min(stories, Math.max(1, Math.round(pos(p.level) || stories)))), direction: "sideways" }));
+      const bays = list(n2.bay_widths), heights = list(n2.story_heights), width = bays.length ? sum(bays) / bays.length : 0, totalW = pos(n2.total_width);
+      const cols = Math.round(pos(n2.columns));
+      const nb = totalW > 0 && width > 0 && Math.round(totalW / width) >= 1 ? Math.round(totalW / width) : cols >= 2 ? cols - 1 : bays.length;
+      const stories = Math.max(1, Math.round(pos(n2.floors)) || heights.length), h = len(heights.length ? sum(heights) / heights.length : 0);
+      const side = list(n2.sideways_loads);
+      const loads2 = side.map((v, i) => ({ value_kN: force(v), position_m: r3(h * Math.max(1, stories - i)), direction: "sideways" }));
       return completeForm({
         kind: "frame",
         bays: Math.max(1, nb),
         bay_width_m: len(bays.length ? sum(bays) / bays.length : 0),
         stories,
         story_height_m: h,
-        supports: look.base === "pinned" ? "pinned_bases" : "fixed_bases",
+        // The model answers "pinned" for most bases; a hatched line it reads as a wall at either end means fixed.
+        supports: look.base === "fixed" || look.left_end === "wall" || look.right_end === "wall" ? "fixed_bases" : "pinned_bases",
         material,
         uniform_load_kN_per_m: line(pos(n2.uniform_load)),
         point_loads: loads2
@@ -595,7 +605,7 @@ point_loads: one entry for each arrow with a force. value: its number. after: th
     if (look.structure === "truss") {
       const n2 = numbers;
       const { lengths: lengths2, L: L2 } = lengthsOf(n2.lengths, n2.total);
-      const equal = lengths2.length >= 3 && lengths2.every((x) => close(x, lengths2[0]));
+      const equal = lengths2.length >= 3 && lengths2.every((x) => close(x, lengths2[0])) && (total0(n2) === 0 || close(sum(lengths2), total0(n2)));
       const type = n2.written_name && n2.written_name !== "none" ? n2.written_name.toLowerCase() : !n2.verticals || n2.diagonals === "zigzag" ? "warren" : n2.diagonals === "up to the middle" ? "howe" : "pratt";
       return completeForm({
         kind: "truss",
@@ -605,19 +615,19 @@ point_loads: one entry for each arrow with a force. value: its number. after: th
         truss_type: type,
         supports: "pin_roller",
         material,
-        point_loads: (Array.isArray(n2.point_loads) ? n2.point_loads : []).filter((p) => pos(p?.value) > 0).map((p) => ({ value_kN: force(p.value), position_m: len(positionOf(p.after, lengths2, L2)), direction: "down" }))
+        point_loads: loadsAt(list(n2.point_loads), placeLoads(list(n2.point_loads).length, lengths2, L2, null))
       });
     }
     const n = numbers;
     const { lengths, L } = lengthsOf(n.lengths, n.total);
     const { kind, supports, fixedRight } = beamKind(look);
     const w = line(pos(n.uniform_load));
-    const loads = (Array.isArray(n.point_loads) ? n.point_loads : []).filter((p) => pos(p?.value) > 0).map((p) => {
-      const x = positionOf(p.after, lengths, L);
-      return { value_kN: force(p.value), position_m: len(fixedRight ? L - x : x), direction: "down" };
-    });
+    const values = list(n.point_loads);
+    const at = placeLoads(values.length, lengths, L, kind === "cantilever" ? fixedRight ? "left" : "right" : null);
+    const loads = loadsAt(values, at.map((x) => fixedRight ? L - x : x));
     if (kind === "continuous_beam") {
-      const spans = Math.max(2, Math.round(look.middle_supports) + 1);
+      const equal = lengths.length >= 2 && lengths.length <= 8 && lengths.every((x) => close(x, lengths[0]));
+      const spans = equal ? lengths.length : Math.max(2, Math.round(look.middle_supports) + 1);
       return completeForm({ kind, spans, span_m: len(L / spans), supports, material, uniform_load_kN_per_m: w, point_loads: loads });
     }
     return completeForm({ kind, length_m: len(L), supports, material, uniform_load_kN_per_m: w, point_loads: loads });
@@ -641,6 +651,27 @@ point_loads: one entry for each arrow with a force. value: its number. after: th
     const numbers = parseJSON(await ask(p, q.schema));
     if (!numbers) return null;
     return { form: sketchToForm(look, numbers), look, numbers };
+  }
+
+  // tools/on-device-eval/checks.ts
+  var near22 = (field, v) => C.num(field, v, 0.02);
+  function sketchChecks(t) {
+    const pts = (dir) => C.points(t.point_loads.filter((p) => p.direction === dir).map((p) => ({ value: p.value_kN, at: p.position_m, dir })));
+    const mat = t.material !== "unspecified" ? [C.eq("material", t.material)] : [];
+    switch (t.kind) {
+      case "simple_beam":
+        return all(C.eq("kind", "simple_beam"), near22("length_m", t.length_m), C.eq("supports", t.supports), near22("uniform_load_kN_per_m", t.uniform_load_kN_per_m), pts("down"), ...mat);
+      case "cantilever":
+        return all(C.eq("kind", "cantilever"), near22("length_m", t.length_m), near22("uniform_load_kN_per_m", t.uniform_load_kN_per_m), pts("down"), ...mat);
+      case "continuous_beam":
+        return all(C.eq("kind", "continuous_beam"), C.eq("spans", t.spans), near22("span_m", t.span_m), near22("uniform_load_kN_per_m", t.uniform_load_kN_per_m), ...mat);
+      case "frame":
+        return all(C.eq("kind", "frame"), C.eq("bays", t.bays), C.eq("stories", t.stories), near22("bay_width_m", t.bay_width_m), near22("story_height_m", t.story_height_m), C.eq("supports", t.supports), near22("uniform_load_kN_per_m", t.uniform_load_kN_per_m), pts("sideways"), ...mat);
+      case "truss":
+        return all(C.eq("kind", "truss"), near22("length_m", t.length_m), near22("depth_m", t.depth_m), C.eq("panels", t.panels), ...t.truss_type !== "none" ? [C.eq("truss_type", t.truss_type)] : []);
+      default:
+        return all(C.eq("kind", t.kind));
+    }
   }
 
   // tools/on-device-eval/run.ts
@@ -845,25 +876,6 @@ ${state.done} of ${state.total}
       show2();
     })();
   };
-  var near22 = (field, v) => C.num(field, v, 0.02);
-  function sketchChecks(t) {
-    const pts = (dir) => C.points(t.point_loads.filter((p) => p.direction === dir).map((p) => ({ value: p.value_kN, at: p.position_m, dir })));
-    const mat = t.material !== "unspecified" ? [C.eq("material", t.material)] : [];
-    switch (t.kind) {
-      case "simple_beam":
-        return all(C.eq("kind", "simple_beam"), near22("length_m", t.length_m), C.eq("supports", t.supports), near22("uniform_load_kN_per_m", t.uniform_load_kN_per_m), pts("down"), ...mat);
-      case "cantilever":
-        return all(C.eq("kind", "cantilever"), near22("length_m", t.length_m), near22("uniform_load_kN_per_m", t.uniform_load_kN_per_m), pts("down"), ...mat);
-      case "continuous_beam":
-        return all(C.eq("kind", "continuous_beam"), C.eq("spans", t.spans), near22("span_m", t.span_m), near22("uniform_load_kN_per_m", t.uniform_load_kN_per_m), ...mat);
-      case "frame":
-        return all(C.eq("kind", "frame"), C.eq("bays", t.bays), C.eq("stories", t.stories), near22("bay_width_m", t.bay_width_m), near22("story_height_m", t.story_height_m), C.eq("supports", t.supports), near22("uniform_load_kN_per_m", t.uniform_load_kN_per_m), pts("sideways"), ...mat);
-      case "truss":
-        return all(C.eq("kind", "truss"), near22("length_m", t.length_m), near22("depth_m", t.depth_m), C.eq("panels", t.panels), ...t.truss_type !== "none" ? [C.eq("truss_type", t.truss_type)] : []);
-      default:
-        return all(C.eq("kind", t.kind));
-    }
-  }
   W.__sketchStart = (o) => {
     const reps = o.reps ?? 1;
     const state = W.__eval = { status: "starting", done: 0, total: 0, runs: [] };
