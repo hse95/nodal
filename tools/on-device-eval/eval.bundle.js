@@ -461,26 +461,26 @@ Fill in the whole form again with that change made. Copy every other field exact
   }
 
   // src/ai/basic/sketch.ts
+  var ENDS2 = ["wall", "pin", "roller", "free"];
   var nums = { type: "array", items: { type: "number" }, maxItems: 8 };
   var LOOK_SCHEMA = {
     type: "object",
     additionalProperties: false,
     properties: {
       structure: { type: "string", enum: ["beam", "frame", "truss"] },
-      walls: { type: "string", enum: ["none", "left end", "right end", "both ends"] },
-      free_end: { type: "string", enum: ["none", "left end", "right end"] },
-      triangles: { type: "integer" },
+      left_end: { type: "string", enum: ENDS2 },
+      right_end: { type: "string", enum: ENDS2 },
+      middle_supports: { type: "integer" },
       base: { type: "string", enum: ["fixed", "pinned"] },
       units: { type: "string", enum: ["m and kN", "ft and kips"] },
       material: { type: "string", enum: ["steel", "concrete", "timber", "unspecified"] }
     },
-    required: ["structure", "walls", "free_end", "triangles", "base", "units", "material"]
+    required: ["structure", "left_end", "right_end", "middle_supports", "base", "units", "material"]
   };
   var LOOK_PROMPT = `Look at this hand sketch of a structure and answer what is drawn.
 structure: "truss" if it is made of triangles of bars with diagonal members. "frame" if vertical columns stand on the ground with horizontal beams joining them, like a building. "beam" if it is one horizontal beam on supports or built into a wall.
-walls: which ends of the beam are built into a wall, drawn as a vertical line with short slanted hatch strokes: none, left end, right end, or both ends.
-free_end: which end of the beam has no support at all and just ends in the air: none, left end, or right end.
-triangles: how many support triangles (with or without small circles under them) are drawn under the beam or the columns.
+left_end and right_end, for a beam: the symbol at that end of the beam. "wall": a vertical line with short slanted hatch strokes that the beam is built into. "pin": a triangle. "roller": a triangle standing on small circles. "free": no symbol, the beam just ends.
+middle_supports: how many supports (triangles) are under the beam between its two ends. 0 if none.
 base, for a frame: "pinned" if the columns stand on triangles, "fixed" if they stand on hatched lines without triangles.
 units: "ft and kips" if the numbers are written with ft, ', k, kip or k/ft. Otherwise "m and kN".
 material: steel if steel or a steel section (like W-section) is written, concrete, or timber if timber or wood is written. Otherwise unspecified.`;
@@ -551,7 +551,7 @@ point_loads: the values of the arrows with a force, from left to right.`;
     const half = lengths.length / 2;
     if (total > 0 && lengths.length % 2 === 0 && close(sum(lengths), 2 * total) && lengths.slice(0, half).every((x, i) => x === lengths[half + i])) lengths = lengths.slice(0, half);
     if (total > 0 && lengths.length === 2 && lengths.every((x) => close(x, total))) lengths = [total];
-    const repeated = lengths.length >= 2 && total > 0 && !close(sum(lengths), total) && lengths.every((x) => close(x, lengths[0]));
+    const repeated = lengths.length >= 3 && total > 0 && !close(sum(lengths), total) && lengths.every((x) => close(x, lengths[0]));
     if (repeated) lengths = [total];
     const L = lengths.length >= 2 ? sum(lengths) : total > 0 ? total : sum(lengths);
     if (!lengths.length && L > 0) lengths = [L];
@@ -596,7 +596,9 @@ point_loads: the values of the arrows with a force, from left to right.`;
       const cols = Math.round(pos(n2.columns));
       const nb = totalW > 0 && width > 0 && Math.round(totalW / width) >= 1 ? Math.round(totalW / width) : cols >= 2 ? cols - 1 : bays.length;
       const stories = Math.max(1, Math.round(pos(n2.floors)) || heights.length), h = len(heights.length ? sum(heights) / heights.length : 0);
-      const side = list((Array.isArray(n2.sideways_loads) ? n2.sideways_loads : []).map((p) => typeof p === "number" ? p : p?.value));
+      const raw = Array.isArray(n2.sideways_loads) ? n2.sideways_loads : [];
+      const counting = raw.length >= 2 && raw.every((p) => typeof p === "object" && p && p.value === p.level);
+      const side = counting ? [] : list(raw.map((p) => typeof p === "number" ? p : p?.value));
       const loads2 = side.map((v, i) => ({ value_kN: force(v), position_m: r3(h * Math.max(1, stories - i)), direction: "sideways" }));
       return completeForm({
         kind: "frame",
