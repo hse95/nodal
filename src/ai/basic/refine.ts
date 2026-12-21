@@ -33,7 +33,7 @@ export function refineForm(form: StructureForm, request: string): StructureForm 
   if (has(t, /\b(reinforc\w*|rebar|slabs?|shear walls?|core walls?|retaining walls?|foundations?|footings?)\b/)) { f.kind = 'not_supported'; return f; }
   if (f.kind === 'simple_beam') {
     if (has(t, /fixed at both ends|both ends fixed|fixed[- ]fixed|fixed ends/)) f.supports = 'fixed_fixed';
-    else if (has(t, /\b(two pins|both pinned|pinned at both ends|pins at both ends|pin at both ends)\b/)) f.supports = 'pinned_pinned';
+    else if (has(t, /\b(two pins|both pinned|pinned at both ends|pins at both ends|pin at both ends)\b|\bboth\b[^.]{0,30}\b(pins|pinned|hinged|hinges)\b|\b(pins|pinned|hinged) (at|on) both\b/)) f.supports = 'pinned_pinned';
     else if (has(t, /simply[- ]supported|\broller\b/) && !has(t, /\b(no|not a|without)\s+roller/) || !['pin_roller', 'pinned_pinned', 'fixed_fixed', 'fixed_pinned', 'pinned_fixed'].includes(f.supports)) f.supports = 'pin_roller';
   }
   if (has(t, /\bpropped cantilever\b/) && (f.kind === 'cantilever' || f.kind === 'simple_beam')) { f.kind = 'simple_beam'; f.supports = 'fixed_pinned'; }
@@ -97,6 +97,12 @@ export function withSides(supports: StructureForm['supports'], t: string): Struc
 function fromRight(f: StructureForm, t: string): void {
   const L = f.length_m;
   if (!(L > 0) || f.kind === 'cantilever') return;
+  // With the load's value in the same sentence, the load of that value goes there whatever position the model gave it.
+  for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*kn\b(?!\s*\/)[^.]*?(\d+(?:\.\d+)?)\s*m\s+from\s+the\s+right\b/g)) {
+    const v = Number(m[1]), x = Number(m[2]);
+    if (x < L) for (const p of f.point_loads) if (p.direction === 'down' && Math.abs(p.value_kN - v) <= 1e-6 * Math.max(1, v)) p.position_m = Math.round((L - x) * 1000) / 1000;
+    return;
+  }
   for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*m\s+from\s+the\s+right\b/g)) {
     const x = Number(m[1]);
     if (!(x < L)) continue;

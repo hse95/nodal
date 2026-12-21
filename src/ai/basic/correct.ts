@@ -128,6 +128,10 @@ export function applyPhrases(current: StructureForm, next: StructureForm, reques
     out.point_loads = current.point_loads.map(p => ({ ...p, value_kN: (pts && p.direction === 'down') || (side && p.direction === 'sideways') ? p.value_kN * k : p.value_kN }));
     out.uniform_load_kN_per_m = !pts && !side ? current.uniform_load_kN_per_m * k : current.uniform_load_kN_per_m;
   }
+  if (out.kind === 'truss') {
+    const d = t.match(/(\d+(?:\.\d+)?)\s*m\s+(?:deep|depth|high|tall)\b|\bdepth\b[^.\d]*(\d+(?:\.\d+)?)\s*m\b/); if (d) out.depth_m = num(d[1] ?? d[2]);
+    const np = t.match(/\b(\d+)\s*panels?\b/); if (np) out.panels = num(np[1]);
+  }
   if (out.kind === 'continuous_beam') {
     const sp = t.match(/\bspans?\b[^.\d]*(\d+(?:\.\d+)?)\s*m\b|(\d+(?:\.\d+)?)\s*m\s+spans?\b/); if (sp) out.span_m = num(sp[1] ?? sp[2]);
     const ns = t.match(/\b(\d+)[\s-]*spans?\b(?!\s*of)/); if (ns && !/\d\s*m\s+spans?/.test(t)) out.spans = num(ns[1]);

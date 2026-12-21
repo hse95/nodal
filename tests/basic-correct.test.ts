@@ -101,9 +101,10 @@ describe('basic mode: follow-up corrections', () => {
       'h3-new-cant': { kind: 'cantilever', length_m: 4, supports: 'fixed_free', point_loads: [{ value_kN: 5, position_m: 4, direction: 'down' }] },
       'h3-half': { point_loads: [{ value_kN: 7.5, position_m: 4, direction: 'down' }] }, 'h3-roof': { point_loads: [{ value_kN: 15, position_m: 0, direction: 'sideways' }] },
       'h3-one-bay': { stories: 0, uniform_load_kN_per_m: 0 },        // the model's own answers in the run before the fixes
+      'h-pins': {}, 'truss-depth': { panels: 8 }, 'h3-from-right_7': { point_loads: [{ value_kN: 20, position_m: 7, direction: 'down' }] },   // and in the run after them
     };
-    for (const [id, ch] of Object.entries(wrong)) {
-      const c = byId(id), f = finishCorrection(c.base, edit(c.base, ch), c.text)!;
+    for (const [key, ch] of Object.entries(wrong)) {
+      const id = key.replace(/_\d+$/, ''), c = byId(id), f = finishCorrection(c.base, edit(c.base, ch), c.text)!;
       expect(score(f, c.expect).failed.map(x => `${id} ${x.field}: ${JSON.stringify(x.got)}`)).toEqual([]);
     }
     expect(withSides('pin_roller', 'fixed at the left end and a roller at the right')).toBe('fixed_pinned');
