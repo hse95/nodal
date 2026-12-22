@@ -133,6 +133,23 @@ test('the phone turned on its side puts the panel beside the picture', async ({ 
   await page.setViewportSize({ width: 393, height: 659 }); await expect(page.locator('.ph-sheet')).toBeVisible();
 });
 
+test('while the keyboard is up, the field being typed in keeps the room that is left', async ({ page }) => {
+  // Neither browser shows a keyboard in tests, so the page is told what an iPhone tells it: less visible height, and a smaller window.
+  await page.addInitScript(() => {
+    const vv = window.visualViewport!, own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(vv), 'height')!; let h: number | null = null;
+    Object.defineProperty(vv, 'height', { get: () => h ?? own.get!.call(vv) }); Object.defineProperty(vv, 'offsetTop', { get: () => (h ? 40 : 0) }); const inner = Object.getOwnPropertyDescriptor(window, 'innerHeight')!; Object.defineProperty(window, 'innerHeight', { get: () => h ?? inner.get!.call(window) });
+    (window as any).keyboard = (up: boolean) => { h = up ? 330 : null; vv.dispatchEvent(new Event('resize')); };
+  });
+  await open(page, '?example=portal-building'); const last = page.locator('.ph-row.slider').last().locator('.ph-num input');
+  await last.focus(); await page.evaluate(() => (window as any).keyboard(true));
+  await expect(page.locator('.ph-tabs')).toBeHidden(); await expect(page.locator('.phone')).not.toHaveClass(/turned/);
+  await expect.poll(async () => { const r = (await last.boundingBox())!; return r.y > 40 && r.y + r.height < 370; }).toBe(true);
+  await last.fill('5'); await last.press('Enter'); await page.evaluate(() => (window as any).keyboard(false));
+  await expect(page.locator('.ph-tabs')).toBeVisible(); expect((await page.locator('.phone').boundingBox())!.height).toBeGreaterThan(600);
+  await tab(page, 'Assistant'); await page.locator('.as-input textarea').focus(); await page.evaluate(() => (window as any).keyboard(true));
+  await expect.poll(async () => { const r = (await page.locator('.as-input').boundingBox())!; return Math.round(r.y + r.height); }).toBe(370); await expect(page.locator('.as-head')).toBeVisible();
+});
+
 test('work is kept when the app is closed, and sharing uses the phone’s own sheet', async ({ page }) => {
   await page.addInitScript(() => { const w = window as any; w.shared = []; navigator.share = async (d: any) => { w.shared.push({ url: d.url, file: d.files?.[0]?.name }); }; navigator.canShare = () => true; });
   await open(page, '?example=quick-truss');

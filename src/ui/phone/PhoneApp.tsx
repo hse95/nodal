@@ -31,13 +31,18 @@ export default function PhoneApp(p: { a: Actions; dialogs: JSX.Element }): JSX.E
     const vv = window.visualViewport;
     // The keyboard of an iPhone slides over the page instead of making it smaller. While it is up, the app takes the
     // size and place of what is left to see, so that the field being typed in stays above it.
+    // iPhones also report a smaller window then, so "is the keyboard up" is judged against the height before typing.
+    let full = vv?.height ?? window.innerHeight;
+    const field = () => { const e = document.activeElement as HTMLInputElement | null; return e?.matches('textarea, input:not([type=range]):not([type=checkbox]):not([type=file]):not([type=color])') ? e : null; };
     const fit = () => {
-      const open = !!vv && window.innerHeight - vv.height > 120 && !!document.activeElement?.matches('input, textarea, select');
-      root.style.height = open ? vv!.height + 'px' : ''; root.style.top = open ? vv!.offsetTop + 'px' : '';
+      const f = field(), h = vv?.height ?? window.innerHeight, open = !!vv && !!f && full - h > 120;
+      if (!f) { full = h; setTurned(turnedNow()); }
+      root.style.height = open ? h + 'px' : ''; root.style.top = open ? vv!.offsetTop + 'px' : '';
       if (typing() && !open) window.scrollTo(0, 0);
-      setTyping(open);
-      if (!open) setTurned(turnedNow());
+      const opened = open && !typing(); setTyping(open);
+      if (opened && !f!.closest('.as-input')) setTimeout(() => f!.scrollIntoView({ block: 'center' }), 60);
     };
+    const after = () => setTimeout(fit, 0), round = () => { field()?.blur(); after(); };
     const stop = (e: Event) => e.preventDefault();                                 // no zooming of the page itself: the canvas and the 3D view zoom
     // Dragging the graph, the picture or a panel is ours alone: without this, a quick drag also starts the browser's own
     // scrolling glide, which swallows the next tap. Small wobbles of a tap are left to the browser.
@@ -45,8 +50,8 @@ export default function PhoneApp(p: { a: Actions; dialogs: JSX.Element }): JSX.E
     const first = (e: TouchEvent) => { const t = e.touches[0]; if (t && e.touches.length === 1) { x0 = t.clientX; y0 = t.clientY; } };
     const drag = (e: TouchEvent) => { const t = e.touches[0]; if (e.cancelable && t && (e.touches.length > 1 || Math.hypot(t.clientX - x0, t.clientY - y0) > 8) && (e.target as HTMLElement).closest?.('.canvas, .viewport, .ph-sheet-head, .ph-popup-head')) e.preventDefault(); };
     document.addEventListener('touchstart', first, { passive: true }); document.addEventListener('touchmove', drag, { passive: false });
-    vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit); window.addEventListener('resize', fit); document.addEventListener('focusout', fit); document.addEventListener('gesturestart', stop, { passive: false });
-    onCleanup(() => { vv?.removeEventListener('resize', fit); vv?.removeEventListener('scroll', fit); window.removeEventListener('resize', fit); document.removeEventListener('focusout', fit); document.removeEventListener('gesturestart', stop); document.removeEventListener('touchstart', first); document.removeEventListener('touchmove', drag); document.documentElement.classList.remove('is-phone'); });
+    vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit); window.addEventListener('resize', fit); document.addEventListener('focusout', after); window.addEventListener('orientationchange', round); document.addEventListener('gesturestart', stop, { passive: false });
+    onCleanup(() => { vv?.removeEventListener('resize', fit); vv?.removeEventListener('scroll', fit); window.removeEventListener('resize', fit); document.removeEventListener('focusout', after); window.removeEventListener('orientationchange', round); document.removeEventListener('gesturestart', stop); document.removeEventListener('touchstart', first); document.removeEventListener('touchmove', drag); document.documentElement.classList.remove('is-phone'); });
     // Ask the browser not to clear the saved work when space runs low.
     void navigator.storage?.persist?.().catch(() => undefined);
   });

@@ -27,7 +27,8 @@
 .ph-tabs span { font-size: 11px; line-height: 1.2; font-weight: 500; } .ph-tabs button.on { color: var(--accent); }
 .ph-tabs svg { width: 25px; height: 25px; }
 .ph-badge { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 17px; height: 17px; border-radius: 9px; background: var(--bad); color: #fff; font: 600 11px/17px var(--font); text-align: center; padding: 0 4px; }
-.phone.typing .ph-tabs { display: none; }
+/* While the keyboard is up, what is being typed in gets all of the room that is left. */
+.phone.typing .ph-tabs, .phone.typing .ph-top { display: none; } .phone.typing .ph-sheet { height: 100% !important; transition: none; border-radius: 0; } .phone.typing .ph-popup { height: 100%; max-height: none; border-radius: 0; animation: none; }
 
 /* 3D view */
 .ph-model { position: absolute; inset: 0; overflow: hidden; }
