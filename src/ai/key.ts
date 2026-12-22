@@ -5,8 +5,10 @@
  */
 export const MODELS = [
   { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'default; good balance of cost and ability' },
+  { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', note: 'newer; same price' },
   { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'fastest and cheapest' },
-  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'more capable, costs more' },
+  { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', note: 'more capable, costs more' },
+  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'the previous Opus; same price' },
   { id: 'claude-fable-5-2', name: 'Claude Fable 5.2', note: 'most capable, costs most' },
 ] as const;
 export const DEFAULT_MODEL = MODELS[0].id;

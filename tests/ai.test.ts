@@ -286,6 +286,30 @@ describe('assistant: API client', () => {
     const e = await send(base).catch(x => x) as ApiError;
     expect(n).toBe(4); expect(e.kind).toBe('busy'); expect(e.message).toMatch(/rate limit/i);
   });
+  it('sends the reasoning blocks back unchanged while a turn runs, and leaves them out once it is over', async () => {
+    // Claude Opus 5.6 and Sonnet 5.6 always think. Three kinds of block arrive: with text, empty with a signature, and redacted.
+    const t = makeHost(), bodies: any[] = []; let n = 0;
+    globalThis.fetch = (async (_u: any, init: any) => { bodies.push(JSON.parse(String(init.body))); return sse(++n === 1 ? [
+      { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'A point ' } }, { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'first.' } }, { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'SIG1' } }, { type: 'content_block_stop', index: 0 },
+      { type: 'content_block_start', index: 1, content_block: { type: 'redacted_thinking', data: 'XYZ' } }, { type: 'content_block_stop', index: 1 },
+      { type: 'content_block_start', index: 2, content_block: { type: 'tool_use', id: 'tu1', name: 'add_component', input: {} } }, { type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: '{"type":"vec.point"}' } }, { type: 'content_block_stop', index: 2 },
+      { type: 'message_delta', delta: { stop_reason: 'tool_use' } }] : [
+      { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'SIG2' } },
+      { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Done.' } }, { type: 'message_delta', delta: { stop_reason: 'end_turn' } }]); }) as any;
+    const r = await runTurn({ key: base.key, model: 'claude-opus-5-6', host: t.host, history: [], user: [{ type: 'text', text: 'a point' }] });
+    expect(r.error).toBeUndefined(); expect(r.text).toBe('Done.'); expect(t.state.p.graph.nodes.length).toBe(1);
+    expect(bodies[0].model).toBe('claude-opus-5-6'); expect(bodies[0].max_tokens).toBe(32000);
+    expect(bodies[1].messages[1]).toEqual({ role: 'assistant', content: [{ type: 'thinking', thinking: 'A point first.', signature: 'SIG1' }, { type: 'redacted_thinking', data: 'XYZ' }, { type: 'tool_use', id: 'tu1', name: 'add_component', input: { type: 'vec.point' } }] });
+    expect(bodies[1].messages[0]).toEqual(bodies[0].messages[0]); expect(bodies[1].system).toEqual(bodies[0].system); expect(bodies[1].tools).toEqual(bodies[0].tools);
+    expect(JSON.stringify(r.messages)).not.toMatch(/thinking|SIG|XYZ/); expect(r.messages.map(m => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+  });
+  it('says so when Claude declines or sends nothing, and keeps the conversation valid', async () => {
+    for (const [stop, says] of [['refusal', /declined/], ['max_tokens', /cut off/], ['end_turn', /empty reply/]] as const) {
+      globalThis.fetch = (async () => sse([{ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: 'S' } }, { type: 'message_delta', delta: { stop_reason: stop } }])) as any;
+      const r = await runTurn({ key: base.key, model: 'claude-sonnet-5-6', host: makeHost().host, history: [], user: [{ type: 'text', text: 'x' }] });
+      expect(r.error).toMatch(says); expect(r.messages.length).toBe(1);
+    }
+  });
   it('reports a network failure and a user stop distinctly', async () => {
     globalThis.fetch = (async () => { throw new TypeError('Failed to fetch'); }) as any;
     expect(((await send(base).catch(x => x)) as ApiError).kind).toBe('network');
@@ -321,7 +345,7 @@ describe('assistant: key storage and text safety', () => {
     expect(JSON.stringify(t.state.p)).not.toContain('sk-ant');
     expect(JSON.stringify(await call(t.host, 'get_graph', {}))).not.toContain('sk-ant');
     expect(redact('bad key sk-ant-secret-0123456789 here')).toBe('bad key sk-ant-… here');
-    expect(MODELS.map(m => m.id)).toEqual(['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-fable-5-2']); expect(DEFAULT_MODEL).toBe('claude-sonnet-5-5');
+    expect(MODELS.map(m => m.id)).toEqual(['claude-sonnet-5-5', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-fable-5-2']); expect(DEFAULT_MODEL).toBe('claude-sonnet-5-5');
   });
   it('turns model text into plain tokens: markup stays text', () => {
     const blocks = parseMarkdown('Built **a beam**.\n\n<img src=x onerror="alert(1)"> and <script>steal()</script>\n- use `fe.beam`\n1. [link](javascript:alert(1))\n```\n<b>code</b>\n```');
