@@ -26,6 +26,12 @@
           document.querySelector('meta[name=viewport]').setAttribute('content', 'width=device-width, initial-scale=1, viewport-fit=cover');
       })();
     </script>
+    <style>
+      /* On a phone, Nodal's mark until the app is there. */
+      @media (pointer: coarse) and (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+        #root:empty::before { content: ""; position: fixed; left: 50%; top: 45%; width: 76px; height: 76px; margin: -38px; border-radius: 18px; background: url("./apple-touch-icon.png") center / 100%; }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

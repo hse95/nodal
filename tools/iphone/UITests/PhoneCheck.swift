@@ -29,13 +29,16 @@ final class PhoneCheck: XCTestCase {
     }
     func testNodal() {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        safari.launch(); sleep(3); shot("safari-first"); _ = pressAny(safari, ["Continue", "Not Now", "Close"], wait: 2)
-        XCUIDevice.shared.system.open(url); sleep(12); shot("safari-open"); tree(safari, "safari")
+        safari.launch(); sleep(3); _ = pressAny(safari, ["Continue", "Not Now", "Close"], wait: 2)
+        XCUIDevice.shared.system.open(url); sleep(2); shot("safari-loading")
+        let there = safari.webViews.buttons["Graph"].firstMatch.waitForExistence(timeout: 60); XCTAssertTrue(there, "the phone interface is up"); sleep(3)
+        // Safari's own introduction of its menu lies over the page the first time.
+        shot("safari-tip"); _ = pressAny(safari, ["Close"], wait: 3); sleep(1); tree(safari, "safari")
         walk(safari, "safari")
         // Onto the Home Screen, by the menus that this iOS has.
         var path: [String] = []
-        for names in [["Page Menu", "PageFormatMenuButton", "MoreMenuButton", "More", "ShareButton", "Share"], ["Share", "ShareButton"], ["View More", "More", "Edit Actions…"], ["Add to Home Screen"]] {
-            let hit = pressAny(safari, names); path.append(hit ?? "(none of \(names))"); sleep(2); shot("install-step"); tree(safari, "install-\(path.count)")
+        for names in [["MoreMenuButton", "Page Menu", "PageFormatMenuButton"], ["ShareButton"], ["Add to Home Screen", "View More", "More"], ["Add to Home Screen"]] {
+            let hit = pressAny(safari, names); path.append(hit ?? "(none of \(names))"); if hit == "Add to Home Screen" { break }; sleep(2); shot("install-step"); tree(safari, "install-\(path.count)")
         }
         if safari.buttons["Add"].firstMatch.waitForExistence(timeout: 5) { shot("install-name"); safari.buttons["Add"].firstMatch.tap(); path.append("Add") }
         try? path.joined(separator: " > ").write(toFile: "\(dir)/install-path.txt", atomically: true, encoding: .utf8)

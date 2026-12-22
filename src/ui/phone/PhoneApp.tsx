@@ -39,8 +39,14 @@ export default function PhoneApp(p: { a: Actions; dialogs: JSX.Element }): JSX.E
       if (!open) setTurned(turnedNow());
     };
     const stop = (e: Event) => e.preventDefault();                                 // no zooming of the page itself: the canvas and the 3D view zoom
+    // Dragging the graph, the picture or a panel is ours alone: without this, a quick drag also starts the browser's own
+    // scrolling glide, which swallows the next tap. Small wobbles of a tap are left to the browser.
+    let x0 = 0, y0 = 0;
+    const first = (e: TouchEvent) => { const t = e.touches[0]; if (t && e.touches.length === 1) { x0 = t.clientX; y0 = t.clientY; } };
+    const drag = (e: TouchEvent) => { const t = e.touches[0]; if (e.cancelable && t && (e.touches.length > 1 || Math.hypot(t.clientX - x0, t.clientY - y0) > 8) && (e.target as HTMLElement).closest?.('.canvas, .viewport, .ph-sheet-head, .ph-popup-head')) e.preventDefault(); };
+    document.addEventListener('touchstart', first, { passive: true }); document.addEventListener('touchmove', drag, { passive: false });
     vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit); window.addEventListener('resize', fit); document.addEventListener('focusout', fit); document.addEventListener('gesturestart', stop, { passive: false });
-    onCleanup(() => { vv?.removeEventListener('resize', fit); vv?.removeEventListener('scroll', fit); window.removeEventListener('resize', fit); document.removeEventListener('focusout', fit); document.removeEventListener('gesturestart', stop); document.documentElement.classList.remove('is-phone'); });
+    onCleanup(() => { vv?.removeEventListener('resize', fit); vv?.removeEventListener('scroll', fit); window.removeEventListener('resize', fit); document.removeEventListener('focusout', fit); document.removeEventListener('gesturestart', stop); document.removeEventListener('touchstart', first); document.removeEventListener('touchmove', drag); document.documentElement.classList.remove('is-phone'); });
     // Ask the browser not to clear the saved work when space runs low.
     void navigator.storage?.persist?.().catch(() => undefined);
   });

@@ -328,7 +328,7 @@ export function Canvas(): JSX.Element {
   const nodeMap = createMemo(() => new Map(project.graph.nodes.map(n => [n.id, n])));
 
   return (
-    <div class="canvas" ref={root} tabindex="0" onScroll={e => { if (e.target === root) root.scrollTo(0, 0); /* the browser scrolls to a focused field; this canvas moves by panning only */ }} onWheel={onWheel} onPointerDown={onBackgroundDown} onKeyDown={onKey} onKeyUp={onKeyUp} onContextMenu={e => e.preventDefault()}
+    <div class="canvas" ref={root} tabindex="0" onScroll={e => { if (phone() && e.target === root) root.scrollTo(0, 0); /* a phone's browser scrolls to what is focused; this canvas moves by panning only */ }} onWheel={onWheel} onPointerDown={onBackgroundDown} onKeyDown={onKey} onKeyUp={onKeyUp} onContextMenu={e => e.preventDefault()}
       onDblClick={e => { if (phone()) return; if (!(e.target as HTMLElement).closest('.node, .popup, .minimap')) openSearch(e.clientX, e.clientY); }}
       style={{ 'background-position': `${ui.panX}px ${ui.panY}px`, 'background-size': `${dots()}px ${dots()}px`, cursor: spaceDown() ? 'grab' : 'default' }}>
       <div class="world" classList={{ panning: panning() }} style={{ transform: `translate(${ui.panX}px, ${ui.panY}px) scale(${ui.zoom})`, '--z': String(ui.zoom), '--tsz': String(ui.textScale) }}>
