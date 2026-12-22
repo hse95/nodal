@@ -110,7 +110,7 @@ export function Viewport(): JSX.Element {
    */
   /** How far the toolbar (top), the notes (bottom) and the legend (right) reach into the picture, in pixels. */
   const insets = () => {
-    if (phone()) return { top: viewPad.top, bottom: viewPad.bottom, side: 0 };
+    if (phone()) { const scale = host.querySelector('.v-legend') as HTMLElement | null; return { top: viewPad.top, bottom: viewPad.bottom + (scale ? scale.offsetHeight + 8 : 0), side: 0 }; }
     const bars = host.querySelector('.v-bars') as HTMLElement | null, top = bars ? bars.offsetTop + bars.offsetHeight + 8 : 0, info = host.querySelector('.v-info') as HTMLElement | null, lg = host.querySelector('.v-legend') as HTMLElement | null;
     return { top, bottom: info ? info.offsetHeight + 18 : 24, side: lg && host.clientWidth > 760 ? lg.offsetWidth + 14 : 0 };
   };
@@ -463,7 +463,7 @@ export function Viewport(): JSX.Element {
       </div></Show>
       <Show when={info().length && !phone()}><div class="v-info"><For each={info()}>{l => { const k = l.endsWith(')') ? l.lastIndexOf(' (') : -1; return <div>{k > 0 ? l.slice(0, k) : l}<Show when={k > 0}><span> {l.slice(k + 1)}</span></Show></div>; }}</For></div></Show>
       <Show when={legend()}>{lg => <div class="v-legend" aria-label="Legend"><b>{lg().title}</b>
-        <div class="ramp" style={{ background: `linear-gradient(to top, ${[0, 0.25, 0.5, 0.75, 1].map(rampColor).join(', ')})` }} />
+        <div class="ramp" style={{ '--ramp': [0, 0.25, 0.5, 0.75, 1].map(rampColor).join(', '), background: 'linear-gradient(to top, var(--ramp))' }} />
         <div class="ticks"><For each={[1, 0.75, 0.5, 0.25, 0]}>{t => <span>{fmtNum(lg().min + (lg().max - lg().min) * t, 4)} {lg().unit}</span>}</For></div></div>}</Show>
 <div class="v-axes" aria-hidden="true"><svg ref={triad} viewBox="-29 -29 58 58"><For each={['x', 'y', 'z']}>{k => <g data-axis={k} class={'ax-' + k}><line x1="0" y1="0" /><text text-anchor="middle">{k.toUpperCase()}</text></g>}</For></svg><span>{unitSystem(project.units).len.label}</span></div>
     </div>

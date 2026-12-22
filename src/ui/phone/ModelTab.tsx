@@ -1,5 +1,5 @@
 /** The 3D view with the project's inputs and results in a sheet under it (beside it when the phone is turned). */
-import { createEffect, createMemo, createSignal, For, JSX, on, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, JSX, on, onCleanup, onMount, Show } from 'solid-js';
 import { engine, openTick, project, runTick, setUi, ui, setSelection } from '../store';
 import { DIAGRAMS, resultControls, viewInfo, viewPad, viewportApi, viewShown, ViewName, Viewport } from '../Viewport';
 import { ChartBody, PanelBody } from '../Canvas';
@@ -21,7 +21,9 @@ export function ModelTab(p: { turned: boolean }): JSX.Element {
   const below = () => (p.turned ? 0 : Math.min(h(), restHeights(viewBox?.parentElement?.clientHeight ?? 700).half) - 14);
   let viewBox: HTMLDivElement | undefined, caption!: HTMLDivElement;
   const lines = createMemo(() => viewInfo().map(l => l.replace(/ \([^()]*\)$/, '')));
-  createEffect(() => { lines(); queueMicrotask(() => { viewPad.top = 54; viewPad.bottom = (caption?.offsetHeight ?? 24) + (p.turned ? 10 : 24); }); });
+  const measure = () => { const cap = caption?.offsetHeight ?? 24; viewBox?.style.setProperty('--cap', cap + 'px'); viewPad.top = 54; viewPad.bottom = cap + (p.turned ? 10 : 24); };
+  createEffect(() => { lines(); void p.turned; queueMicrotask(measure); });
+  onMount(() => { const ro = new ResizeObserver(measure); ro.observe(caption); onCleanup(() => ro.disconnect()); });
   const head = <div class="ph-seg" role="tablist"><button role="tab" aria-selected={pane() === 'inputs'} classList={{ on: pane() === 'inputs' }} onClick={() => show('inputs')}>Inputs</button><button role="tab" aria-selected={pane() === 'results'} classList={{ on: pane() === 'results' }} onClick={() => show('results')}>Results</button></div>;
   const body = <Show when={pane() === 'inputs'} fallback={<Results />}><Inputs /></Show>;
   return <div class="ph-model" classList={{ turned: p.turned }}>
@@ -64,7 +66,7 @@ function Results(): JSX.Element {
       <Show when={r().modes.length}><label class="ph-row line"><span>Mode</span><select value={active()!.state.mode} aria-label="Mode" onChange={e => set('mode', Number(e.currentTarget.value))}><For each={r().modes}>{(m, i) => <option value={i()}>{m.label}</option>}</For></select></label></Show>
       <Show when={!r().modes.length && !stepped(r()) && r().cases.length > 1}><label class="ph-row line"><span>Load case</span><select value={active()!.state.caseIndex} aria-label="Load case" onChange={e => set('caseIndex', Number(e.currentTarget.value))}><For each={r().cases}>{(c, i) => <option value={i()}>{c.name}</option>}</For></select></label></Show>
       <Show when={r().model.beams.length && !r().modes.length}><div class="ph-group"><h3>Diagram</h3><div class="ph-chips" ref={el => queueMicrotask(() => { const on = el.querySelector<HTMLElement>('.on'); if (on) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; })}><For each={DIAGRAMS}>{([k, name]) => <button classList={{ on: active()!.state.diagram === k }} aria-pressed={active()!.state.diagram === k} onClick={() => set('diagram', k)}>{k === 'none' ? 'None' : name}</button>}</For></div></div></Show>
-      <Show when={r().model.shells.length}><label class="ph-row line"><span>Color the shells by</span><select value={active()!.state.contour} aria-label="Shell contour" onChange={e => set('contour', e.currentTarget.value)}><option value="none">Nothing</option><For each={Object.entries(CONTOUR_NAMES)}>{([k, name]) => <option value={k}>{name}</option>}</For></select></label></Show>
+      <Show when={r().model.shells.length}><label class="ph-row line"><span>Shell colors</span><select value={active()!.state.contour} aria-label="Shell contour" onChange={e => set('contour', e.currentTarget.value)}><option value="none">Nothing</option><For each={Object.entries(CONTOUR_NAMES)}>{([k, name]) => <option value={k}>{name}</option>}</For></select></label></Show>
       <div class="ph-group"><h3>Show</h3><div class="ph-chips wrap"><For each={SHOW}>{([k, icon, name]) => <button classList={{ on: !!active()!.state[k] }} aria-pressed={!!active()!.state[k]} onClick={() => set(k, !active()!.state[k])}><UiIcon name={k === 'animate' && active()!.state[k] ? 'pause' : icon} size={18} />{name}</button>}</For></div></div>
       <Show when={!r().modes.length}><CaseNumbers r={r()} ci={ci()} /></Show>
       <Show when={r().modes.length}><div class="ph-card"><h3>Modes</h3><table class="ph-table"><tbody><For each={r().modes.slice(0, 12)}>{(m, i) => <tr classList={{ on: active()!.state.mode === i() }} onClick={() => set('mode', i())}><td class="left">{m.label}</td></tr>}</For></tbody></table></div></Show>
