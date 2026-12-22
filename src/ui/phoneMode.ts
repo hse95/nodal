@@ -4,6 +4,7 @@
  * A phone is a touch screen that is small in one direction; tablets and desktop windows of any size keep the desktop
  * interface. "?phone=1" and "?phone=0" in the address choose by hand, for testing and screenshots.
  */
+import type { StructureForm } from '../ai/basic/form';
 import { createSignal } from 'solid-js';
 
 const QUERY = '(pointer: coarse) and (max-width: 640px), (pointer: coarse) and (max-height: 500px)';
@@ -28,3 +29,5 @@ export const setTab = (t: PhoneTab): void => { setTabValue(t); };
 /** A port that is waiting to be wired, chosen in the inspector; the phone interface answers with a list of what fits. */
 export interface Wiring { node: string; port: number; out: boolean }
 export const [wiring, setWiring] = createSignal<Wiring | null>(null);
+/** The form (kind, sizes, supports, loads) behind the model that was built last, and its components, so that it can be changed again. */
+export const [lastForm, setLastForm] = createSignal<{ form: StructureForm; ids: string[] } | null>(null);

@@ -86,6 +86,9 @@ function PickPanel(): JSX.Element {
   </div>;
 }
 
+/** Flatten, graft, simplify and reverse are shown on a phone only when asked for. */
+const [treeOptions, setTreeOptions] = createSignal(false);
+
 function NodePanel(props: { n: NodeData }): JSX.Element {
   const n = () => props.n;
   const def = () => registry.get(n().type);
@@ -105,7 +108,7 @@ function NodePanel(props: { n: NodeData }): JSX.Element {
   return <>
     <div class="ins-sec">
       <div class="ins-head"><h3>{def()?.name ?? n().type}</h3><span class="chip">{def()?.category}</span></div>
-      <p>{def()?.desc}</p>
+      <p>{phone() && n().type === 'param.slider' ? 'A number you can drag. Its range is set below.' : def()?.desc}</p>
       <Show when={status().messages.length}><div class="msg" classList={{ [status().state]: true }}><For each={status().messages}>{m => <p>{m}</p>}</For></div></Show>
       <Show when={optRunning() === null && (status().state === 'pending')}><button onClick={() => cancelSolver()}>Cancel analysis</button></Show>
       <label class="field"><span>Label</span><input type="text" value={n().label ?? ''} placeholder={def()?.name} onChange={e => edit(x => { x.label = e.currentTarget.value || undefined; }, false)} /></label>
@@ -120,8 +123,8 @@ function NodePanel(props: { n: NodeData }): JSX.Element {
     <Show when={ports().inputs.length}><div class="ins-sec"><h4>Inputs</h4>
       <For each={ports().inputs}>{(p, i) => <div class="port-row">
         <div class="port-name"><i style={{ background: TYPE_COLORS[p.type] }} /><b>{p.name}</b><Show when={unitLabel(p)}><span class="unit">{unitLabel(p)}</span></Show>
-          <span class="mods" role="group" aria-label={`Tree options for ${p.name}`}><For each={[['flatten', 'F', 'Flatten: put all items in one list'], ['graft', 'G', 'Graft: one branch per item'], ['simplify', 'S', 'Simplify branch paths'], ['reverse', 'R', 'Reverse item order']] as [keyof PortMods, string, string][]}>{([k, l, t]) => <button classList={{ on: !!n().mods?.[p.name]?.[k] }} title={t} aria-pressed={!!n().mods?.[p.name]?.[k]} onClick={() => toggleMod(p, k)}>{l}</button>}</For></span></div>
-        <Show when={!wired().has(i())} fallback={<small class="muted">wired · {p.desc}</small>}>
+          <Show when={!phone() || treeOptions() || Object.values(n().mods?.[p.name] ?? {}).some(Boolean)}><span class="mods" role="group" aria-label={`Tree options for ${p.name}`}><For each={[['flatten', 'F', 'Flatten: put all items in one list'], ['graft', 'G', 'Graft: one branch per item'], ['simplify', 'S', 'Simplify branch paths'], ['reverse', 'R', 'Reverse item order']] as [keyof PortMods, string, string][]}>{([k, l, t]) => <button classList={{ on: !!n().mods?.[p.name]?.[k] }} title={t} aria-pressed={!!n().mods?.[p.name]?.[k]} onClick={() => toggleMod(p, k)}>{l}</button>}</For></span></Show></div>
+        <Show when={!wired().has(i())} fallback={<small class="muted">{phone() ? '' : 'wired · '}{p.desc}</small>}>
           <Show when={editable(p)} fallback={<small class="muted">{p.optional ? 'optional · ' : 'needs a wire · '}{p.desc}</small>}>
             <Show when={p.type === 'boolean'} fallback={<input type="text" value={constText(p)} placeholder={p.type === 'point' || p.type === 'vector' ? 'x, y, z' : p.optional ? 'optional' : ''} spellcheck={false} aria-label={p.name} onChange={e => setConst(p, e.currentTarget.value)} />}>
               <label class="check"><input type="checkbox" checked={!!(n().consts[p.name] ?? p.default)} onChange={e => edit(x => { x.consts[p.name] = e.currentTarget.checked; })} />{p.desc}</label></Show>
@@ -129,7 +132,8 @@ function NodePanel(props: { n: NodeData }): JSX.Element {
           </Show>
         </Show>
         <Show when={phone()}><PortWires id={n().id} port={i()} out={false} /></Show>
-      </div>}</For></div></Show>
+      </div>}</For>
+      <Show when={phone() && def()?.solve}><button class="link" aria-expanded={treeOptions()} onClick={() => setTreeOptions(!treeOptions())}>{treeOptions() ? 'Hide list options' : 'List options: flatten, graft, simplify, reverse'}</button></Show></div></Show>
     <Show when={ports().outputs.length}><div class="ins-sec"><h4>Outputs</h4>
       <For each={ports().outputs}>{(p, i) => <div class="port-row"><div class="port-name"><i style={{ background: TYPE_COLORS[p.type] }} /><b>{p.name}</b><Show when={unitLabel(p)}><span class="unit">{unitLabel(p)}</span></Show></div><small class="muted">{p.desc}</small><small class="data">{outSummary(i())}</small><Show when={phone()}><PortWires id={n().id} port={i()} out={true} /></Show></div>}</For></div></Show>
     <ResultTables id={n().id} />

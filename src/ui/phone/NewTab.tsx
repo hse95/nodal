@@ -19,11 +19,11 @@ const KINDS: [QuickKind, string, string][] = [['simple_beam', 'beam-simple', 'Be
 
 export function NewTab(): JSX.Element {
   const examples = createMemo(() => EXAMPLES.filter(e => !e.id.startsWith('bench-')));
-  const open = (id: string) => { const e = EXAMPLES.find(x => x.id === id)!; openInstead(e.build().project, `Opened “${e.title}”.`); };
+  const open = (id: string) => { const e = EXAMPLES.find(x => x.id === id)!; openInstead(e.build().project, 'Opened.'); };
   const add = (id: string) => {
     const t = TEMPLATES.find(x => x.id === id)!, at = freeSpot(); insertFragment(t.build().project.graph, at.x, at.y); setSelection([]);
     setTab(t.group === 'Complete models' ? 'model' : 'graph'); window.dispatchEvent(new CustomEvent('nodal:fit', { detail: { all: true } }));
-    toast(`Added “${t.title}” to the model.`, 5000, { label: 'Undo', run: () => { toast(''); undo(); } });
+    toast('Added to the model.', 5000, { label: 'Undo', run: () => { toast(''); undo(); } });
   };
   return <Show when={!form()} fallback={<QuickForm />}>
     <div class="ph-page">

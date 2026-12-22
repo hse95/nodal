@@ -16,6 +16,8 @@ import type { ComponentDef, NodeData } from '../../core/types';
 import { Popup } from './Sheet';
 import { InputRow, isInput, markSeen, seen } from './values';
 
+/** The first sentence of a description; the rest is in the component's settings. */
+const first = (t: string) => { const i = t.search(/\.(\s|$)/); return i < 0 ? t : t.slice(0, i + 1); };
 const nameOf = (n: NodeData) => n.label ?? registry.get(n.type)?.name ?? n.type;
 /** Bring a component into the part of the canvas that the settings under it leave free. */
 export function reveal(id: string): void {
@@ -35,7 +37,7 @@ export function GraphTab(p: { turned: boolean }): JSX.Element {
   return <div class="ph-graph" classList={{ turned: p.turned }}>
     <Canvas />
     <Show when={!project.graph.nodes.length}><div class="ph-empty over"><p>Nothing here yet.</p><button class="ph-btn primary" onClick={() => setTab('new')}>Start a model</button><button class="ph-btn" onClick={add}>Add a component</button></div></Show>
-    <Show when={project.graph.nodes.length && !seen().graph}><p class="ph-hint">Tap a component to see and change it. Pinch to zoom.</p></Show>
+    <Show when={project.graph.nodes.length && !seen().graph}><p class="ph-hint">Tap a component to open it. Pinch to zoom.</p></Show>
     <div class="ph-graph-keys"><button class="ph-round" aria-label="Show the whole graph" onClick={() => window.dispatchEvent(new CustomEvent('nodal:fit', { detail: { all: true } }))}><UiIcon name="fit" size={22} /></button><button class="ph-round big" aria-label="Add a component" onClick={add}><UiIcon name="plus" size={26} /></button></div>
     <Show when={node() && !adding() && !wiring() && tab() === 'graph'}>{(() => <Popup over label="Component settings" onClose={() => setSelection([])} title={<><Icon id={node()!.type} nick={registry.get(node()!.type)?.nick} color={CATEGORY_COLORS[registry.get(node()!.type)?.category ?? '']} size={24} /><span>{nameOf(node()!)}</span></>}
       head={<div class="ph-acts"><button onClick={() => { copySelection(); paste(); }}><UiIcon name="copy" size={20} />Duplicate</button><button class="danger" onClick={() => { const n = nameOf(node()!); deleteSelection(); toast(`Deleted ${n}.`, 5000, { label: 'Undo', run: () => { toast(''); undo(); } }); }}><UiIcon name="trash" size={20} />Delete</button></div>}>
@@ -69,7 +71,7 @@ function ConnectList(p: { w: { node: string; port: number; out: boolean }; onNew
     if (p.w.out ? connect(p.w.node, p.w.port, c.n.id, c.i, many) : connect(c.n.id, c.i, p.w.node, p.w.port, many)) setWiring(null);
   };
   const row = (c: ReturnType<typeof list>[number]) => <button class="ph-item" onClick={() => pick(c)}><Icon id={c.n.type} color={CATEGORY_COLORS[registry.get(c.n.type)?.category ?? '']} size={24} /><span class="ph-item-t">{nameOf(c.n)}<small><i class="ph-dot" style={{ background: TYPE_COLORS[c.type as 'number'] }} />{c.name}{c.sample ? `: ${c.sample}` : ''}</small></span></button>;
-  return <Popup tall label="Connect" title={<span>{p.w.out ? 'Send' : 'Feed'} {port()?.name} of {n() ? nameOf(n()!) : ''}</span>} onClose={() => setWiring(null)}>
+  return <Popup tall label="Connect" title={<span class="ph-two">Connect {port()?.name}<small>{p.w.out ? 'Output' : 'Input'} of {n() ? nameOf(n()!) : ''}</small></span>} onClose={() => setWiring(null)}>
     <button class="ph-item new" onClick={() => p.onNew({ node: p.w.node, port: p.w.port, out: p.w.out, type: port()!.type })}><UiIcon name="plus" size={24} /><span class="ph-item-t">A new component<small>{p.w.out ? 'Pick one that takes this data' : 'Pick one that gives this data'}</small></span><UiIcon name="next" size={16} /></button>
     <Show when={list().some(c => c.exact)}><h3 class="ph-h">Best match</h3><div class="ph-list"><For each={list().filter(c => c.exact)}>{row}</For></div></Show>
     <Show when={list().some(c => !c.exact)}><h3 class="ph-h">Also possible</h3><div class="ph-list"><For each={list().filter(c => !c.exact)}>{row}</For></div></Show>
@@ -92,7 +94,7 @@ function AddList(p: { link?: Link; onClose: () => void }): JSX.Element {
     if (p.link) { const io = portsOf(nodeById(id)!, unwrap(project)), i = fittingPort(p.link.out ? io.inputs : io.outputs, p.link); if (i >= 0) { if (p.link.out) connect(p.link.node, p.link.port, id, i); else connect(id, i, p.link.node, p.link.port, true); } }
     p.onClose(); setSelection([id]);
   };
-  const row = (d: ComponentDef) => <button class="ph-item" onClick={() => add({ kind: 'component', d })}><Icon id={d.id} nick={d.nick} color={CATEGORY_COLORS[d.category]} size={28} /><span class="ph-item-t">{d.name}<small>{d.desc}</small></span></button>;
+  const row = (d: ComponentDef) => <button class="ph-item" onClick={() => add({ kind: 'component', d })}><Icon id={d.id} nick={d.nick} color={CATEGORY_COLORS[d.category]} size={28} /><span class="ph-item-t">{d.name}<small>{first(d.desc)}</small></span></button>;
   return <Popup tall label="Add a component" title="Add a component" onClose={p.onClose} head={<div class="ph-search"><label><UiIcon name="search" size={20} /><input type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck={false} placeholder="Name, or a number for a slider" aria-label="Search components" value={q()} onInput={e => setQ(e.currentTarget.value)} /></label></div>}>
     <Show when={!q().trim() && !p.link}><div class="ph-chips cats"><For each={['Common', 'Structure', ...COMPONENT_TABS.filter(c => c !== 'Structure')]}>{c => <button classList={{ on: cat() === c }} aria-pressed={cat() === c} onClick={() => setCat(c)}>{c}</button>}</For></div>
       <For each={groups()}>{([g, l]) => <><Show when={g}><h3 class="ph-h">{g}</h3></Show><div class="ph-list"><For each={l}>{row}</For></div></>}</For></Show>

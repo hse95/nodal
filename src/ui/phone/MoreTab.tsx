@@ -21,7 +21,8 @@ export async function shareModel(): Promise<void> {
 }
 
 export function MoreTab(p: { a: Actions }): JSX.Element {
-  const [list, setList] = createSignal<null | 'export'>(null);
+  const [list, setList] = createSignal<null | 'export'>(null), [sure, setSure] = createSignal(false);
+  const clear = () => { if (!sure()) { setSure(true); setTimeout(() => setSure(false), 5000); return; } setSure(false); void clearAutosave().then(() => toast('Cleared. The open model is saved again after your next change.', 6000)); };
   const dialog = (d: NonNullable<typeof ui.dialog>) => () => setUi('dialog', d), web = (u: string) => () => window.open(u, '_blank', 'noopener'), doc = 'https://github.com/hse95/nodal/blob/main/docs/';
   return <div class="ph-page">
     <h2>More</h2>
@@ -53,7 +54,7 @@ export function MoreTab(p: { a: Actions }): JSX.Element {
       <Item icon="page" label="Theory manual" go onClick={web(doc + 'theory-manual.md')} />
       <Item icon="info" label="About Nodal" value={p.a.version} go onClick={dialog('about')} />
     </div>
-    <div class="ph-list"><Item icon="trash" danger label="Clear what is saved on this phone" note="The open model stays until you close Nodal" onClick={() => { void clearAutosave().then(() => toast('Cleared. The open model is saved again after your next change.', 6000)); }} /></div>
+    <div class="ph-list"><Item icon="trash" danger label={sure() ? 'Tap again to clear' : 'Clear what is saved on this phone'} note="The open model stays until you close Nodal" onClick={clear} /></div>
     <Show when={list() === 'export'}><Popup tall label="Export or import geometry" title="Geometry" onClose={() => setList(null)}>
       <h3 class="ph-h">Export what the 3D view shows</h3>
       <div class="ph-list"><For each={[['stl', 'STL', 'Meshes, for 3D printing'], ['obj', 'OBJ', 'Meshes and curves'], ['gltf', 'glTF', 'For 3D viewers'], ['3dm', '3DM', 'For Rhino'], ['dxf', 'DXF', 'For CAD'], ['svg-view', 'SVG drawing', 'The view as lines, for reports'], ['png-canvas', 'Picture of the graph', 'PNG']]}>{([k, l, d]) => <Item label={l} note={d} onClick={() => { setList(null); p.a.exportAs(k); }} />}</For></div>

@@ -33,7 +33,7 @@ export function ModelTab(p: { turned: boolean }): JSX.Element {
     </div>
     <Show when={!p.turned} fallback={<section class="ph-side" aria-label="Inputs and results"><div class="ph-sheet-head">{head}</div><div class="ph-sheet-body">{body}</div></section>}>
       <Sheet at={at()} onAt={setAt} onHeight={setH} label="Inputs and results" head={head}>{body}</Sheet></Show>
-    <Show when={ui.pick}><Popup over title={ui.pick!.kind === 'node' ? 'Node' : ui.pick!.kind === 'beam' ? 'Member' : 'Shell element'} label="Picked in the 3D view" onClose={() => setUi('pick', null)}><div class="ph-old"><Inspector /></div></Popup></Show>
+    <Show when={ui.pick}><Popup over title={`${ui.pick!.kind === 'node' ? 'Node' : ui.pick!.kind === 'beam' ? 'Member' : 'Shell element'} ${ui.pick!.index + 1}`} label="Picked in the 3D view" onClose={() => setUi('pick', null)}><div class="ph-old"><Inspector /></div></Popup></Show>
   </div>;
 }
 
@@ -41,8 +41,8 @@ function Inputs(): JSX.Element {
   const rows = createMemo(() => project.graph.nodes.filter(isInput).slice().sort((a, b) => (Math.abs(a.x - b.x) < 40 ? a.y - b.y : a.x - b.x)));
   return <div class="ph-inputs">
     <Show when={project.graph.nodes.length} fallback={<div class="ph-empty"><p>This project is empty.</p><button class="ph-btn primary" onClick={() => setTab('new')}>Start a model</button></div>}>
-      <Show when={canRevise()}><button class="ph-btn" onClick={() => { revise(); }}><UiIcon name="edit" size={20} />Change sizes, supports and loads</button></Show>
       <For each={rows()} fallback={<Show when={!canRevise()}><div class="ph-empty"><p>This model has no sliders. Its values are in the components: open Graph and tap one.</p><button class="ph-btn" onClick={() => setTab('graph')}>Open Graph</button></div></Show>}>{n => <InputRow n={n} />}</For>
+      <Show when={canRevise()}><button class="ph-btn" onClick={() => void revise()}><UiIcon name="edit" size={20} />Change sizes, supports and loads</button></Show>
     </Show></div>;
 }
 
@@ -63,7 +63,7 @@ function Results(): JSX.Element {
         <input type="range" min="0" max={r().cases.length - 1} step="1" value={ci()} aria-label={r().kind === 'history' ? 'Time history frame' : 'Pushover step'} style={{ '--p': (r().cases.length > 1 ? ci() / (r().cases.length - 1) * 100 : 0) + '%' }} onInput={e => set('caseIndex', Number(e.currentTarget.value))} /></div></Show>
       <Show when={r().modes.length}><label class="ph-row line"><span>Mode</span><select value={active()!.state.mode} aria-label="Mode" onChange={e => set('mode', Number(e.currentTarget.value))}><For each={r().modes}>{(m, i) => <option value={i()}>{m.label}</option>}</For></select></label></Show>
       <Show when={!r().modes.length && !stepped(r()) && r().cases.length > 1}><label class="ph-row line"><span>Load case</span><select value={active()!.state.caseIndex} aria-label="Load case" onChange={e => set('caseIndex', Number(e.currentTarget.value))}><For each={r().cases}>{(c, i) => <option value={i()}>{c.name}</option>}</For></select></label></Show>
-      <Show when={r().model.beams.length && !r().modes.length}><div class="ph-group"><h3>Diagram</h3><div class="ph-chips"><For each={DIAGRAMS}>{([k, name]) => <button classList={{ on: active()!.state.diagram === k }} aria-pressed={active()!.state.diagram === k} onClick={() => set('diagram', k)}>{k === 'none' ? 'None' : name}</button>}</For></div></div></Show>
+      <Show when={r().model.beams.length && !r().modes.length}><div class="ph-group"><h3>Diagram</h3><div class="ph-chips" ref={el => queueMicrotask(() => { const on = el.querySelector<HTMLElement>('.on'); if (on) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; })}><For each={DIAGRAMS}>{([k, name]) => <button classList={{ on: active()!.state.diagram === k }} aria-pressed={active()!.state.diagram === k} onClick={() => set('diagram', k)}>{k === 'none' ? 'None' : name}</button>}</For></div></div></Show>
       <Show when={r().model.shells.length}><label class="ph-row line"><span>Color the shells by</span><select value={active()!.state.contour} aria-label="Shell contour" onChange={e => set('contour', e.currentTarget.value)}><option value="none">Nothing</option><For each={Object.entries(CONTOUR_NAMES)}>{([k, name]) => <option value={k}>{name}</option>}</For></select></label></Show>
       <div class="ph-group"><h3>Show</h3><div class="ph-chips wrap"><For each={SHOW}>{([k, icon, name]) => <button classList={{ on: !!active()!.state[k] }} aria-pressed={!!active()!.state[k]} onClick={() => set(k, !active()!.state[k])}><UiIcon name={k === 'animate' && active()!.state[k] ? 'pause' : icon} size={18} />{name}</button>}</For></div></div>
       <Show when={!r().modes.length}><CaseNumbers r={r()} ci={ci()} /></Show>

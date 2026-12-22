@@ -4,7 +4,7 @@ import { openProject, project, toast, undo } from '../store';
 import { buildFromForm } from '../../ai/basic/build';
 import { completeForm, StructureForm } from '../../ai/basic/form';
 import { KIND_LABEL } from '../../ai/basic/describe';
-import { setTab } from '../phoneMode';
+import { lastForm, setLastForm, setTab } from '../phoneMode';
 import type { ProjectFile } from '../../core/types';
 
 export type QuickKind = Exclude<StructureForm['kind'], 'not_supported'>;
@@ -17,12 +17,11 @@ export const START: Record<QuickKind, StructureForm> = {
   truss: completeForm({ kind: 'truss', length_m: 12, depth_m: 1.5, panels: 6, supports: 'pin_roller' }),
 };
 export const [form, setForm] = createSignal<StructureForm | null>(null);
-/** The form behind the model on the screen, so that its numbers can be changed again. */
-const [built, setBuilt] = createSignal<{ form: StructureForm; first: string } | null>(null);
 const copy = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
-/** Only for models without sliders of their own (frames, beams with point loads), and only while they are open. */
-export const canRevise = (): boolean => { const b = built(); return !!b && project.graph.nodes.some(n => n.id === b.first) && !project.graph.nodes.some(n => n.type === 'param.slider'); };
-export const revise = (): void => { const b = built(); if (b) { setForm(copy(b.form)); setTab('new'); } };
+/** Whether the model on the screen was built from a form, here or by the reader, and so can be changed in the form. */
+export const canRevise = (): boolean => { const b = lastForm(); return !!b && project.graph.nodes.some(n => n.id === b.ids[0]); };
+/** Back to the form, with the values that its sliders have now. */
+export async function revise(): Promise<void> { const b = lastForm(); if (!b) return; const { fromSliders } = await import('../../ai/session'); setForm(fromSliders(copy(b.form), b.ids)); setTab('new'); }
 
 /** Open a project in place of the current one; undo brings the old one back. */
 export function openInstead(p: ProjectFile, what: string): void {
@@ -34,8 +33,8 @@ export function buildQuick(f: StructureForm): boolean {
   const b = buildFromForm(copy(f));
   if ('error' in b) { toast(b.error, 6000); return false; }
   b.project.name = KIND_LABEL[f.kind]; b.project.description = '';
-  setBuilt({ form: copy(f), first: b.project.graph.nodes[0]?.id ?? '' });
-  openInstead(b.project, b.notBuilt.length ? `Built, except ${b.notBuilt.join('; ')}.` : `${KIND_LABEL[f.kind]} built and solved.`);
+  setLastForm({ form: copy(f), ids: b.project.graph.nodes.map(n => n.id) });
+  openInstead(b.project, b.notBuilt.length ? `Built, except ${b.notBuilt.join('; ')}.` : 'Built and solved.');
   setForm(null);
   return true;
 }

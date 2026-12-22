@@ -4,6 +4,7 @@
  * pull it down or tap Done to close it.
  */
 import { createSignal, JSX, onCleanup, onMount, Show } from 'solid-js';
+import { Portal } from 'solid-js/web';
 import { UiIcon } from '../UiIcon';
 
 export type Detent = 'low' | 'half' | 'full';
@@ -45,13 +46,15 @@ export function Sheet(p: { at: Detent; onAt: (d: Detent) => void; onHeight: (px:
 export function Popup(p: { title: JSX.Element; label: string; onClose: () => void; tall?: boolean; over?: boolean; head?: JSX.Element; children: JSX.Element }): JSX.Element {
   let el!: HTMLElement;
   const [dy, setDy] = createSignal(0), [drag, setDrag] = createSignal(false), [big, setBig] = createSignal(false);
+  /** Slides out first. Taking the panel away under the finger that still ends its touch makes the browser drop the next tap. */
+  const away = () => { setDy(el.offsetHeight); setTimeout(() => p.onClose(), 200); };
   const down = (e: PointerEvent) => pull(e, d => { setDrag(true); setDy(Math.max(p.over && !big() ? -40 : 0, d)); }, (d, v, moved) => {
     setDrag(false);
-    if (moved && (d > el.offsetHeight * 0.35 || v > 0.6)) { if (big()) { setBig(false); setDy(0); } else p.onClose(); } else { if (moved && d < -30 && p.over) setBig(true); setDy(0); }
+    if (moved && (d > el.offsetHeight * 0.35 || v > 0.6)) { if (big()) { setBig(false); setDy(0); } else away(); } else { if (moved && d < -30 && p.over) setBig(true); setDy(0); }
   });
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape') p.onClose(); };
   onMount(() => { window.addEventListener('keydown', key); onCleanup(() => window.removeEventListener('keydown', key)); });
-  return <>
+  const body = () => <>
     <Show when={!p.over}><div class="ph-back" onClick={p.onClose} /></Show>
     <section class="ph-popup" ref={el} classList={{ tall: p.tall || big(), over: p.over, dragging: drag() }} style={dy() ? { transform: `translateY(${dy()}px)` } : undefined} role="dialog" aria-modal={!p.over} aria-label={p.label}>
       <div class="ph-popup-head" onPointerDown={down}><i class="ph-bar" /><div class="ph-popup-title">{p.title}</div><button class="ph-done" aria-label="Close" onClick={p.onClose}><UiIcon name="close" size={22} /></button></div>
@@ -59,4 +62,6 @@ export function Popup(p: { title: JSX.Element; label: string; onClose: () => voi
       <div class="ph-popup-body">{p.children}</div>
     </section>
   </>;
+  // A list to choose from covers the whole screen, tabs included; settings that belong to the picture leave the tabs free.
+  return p.over ? body() : <Portal mount={document.querySelector('.phone') ?? document.body}>{body()}</Portal>;
 }

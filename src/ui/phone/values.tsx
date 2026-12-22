@@ -62,7 +62,7 @@ export function CaseNumbers(p: { r: FEResult; ci: number }): JSX.Element {
   });
   return <>
     <div class="ph-card"><h3>Largest values{p.r.cases.length > 1 && c() ? <span> {c().name}</span> : ''}</h3>
-      <table class="ph-table"><tbody>
+      <table class="ph-table"><Show when={forces().length}><thead><tr><th /><td>min</td><td>max</td></tr></thead></Show><tbody>
         <Show when={disp()}>{d => <tr><th>Displacement</th><td colspan="2"><b>{fmtNum(d().value / u().dim.f, 4)}</b> {u().dim.label}</td></tr>}</Show>
         <For each={forces()}>{f => <tr><th>{f.name}</th><td><b>{fmtNum(f.lo, 4)}</b></td><td><b>{fmtNum(f.hi, 4)}</b> {f.unit}</td></tr>}</For>
       </tbody></table></div>

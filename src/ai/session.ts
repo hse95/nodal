@@ -11,7 +11,8 @@ import { project, mutate, settled, engine, beginUndoGroup, endUndoGroup, undoDep
 import type { StructureForm } from './basic/form';
 import { buildFromForm } from './basic/build';
 import { isNewRequest, carryLoads, cannotShow } from './basic/correct';
-import { formChanges } from './basic/describe';
+import { formChanges, KIND_LABEL } from './basic/describe';
+import { phone, setLastForm } from '../ui/phoneMode';
 import { runTurn } from './agent';
 import type { Block, ImageBlock, Message, Reply, Request, Usage, ApiError } from './client';
 import type { GraphHost } from './tools';
@@ -148,7 +149,7 @@ function fingerprint(ids: string[], sliders: boolean): string {
   return h.toString(36);
 }
 /** Values the user changed with the sliders of a template on the canvas, put back into the form. */
-function fromSliders(f: StructureForm, ids: string[]): StructureForm {
+export function fromSliders(f: StructureForm, ids: string[]): StructureForm {
   const out = copy(f), set = new Set(ids);
   const val = (label: string) => { const n = project.graph.nodes.find(q => set.has(q.id) && q.type === 'param.slider' && q.label === label); return n && typeof n.state.value === 'number' ? n.state.value as number : undefined; };
   const span = val('Span [m]'), load = val('Load [kN/m]'), len = val('Length [m]'), tip = val('Tip load [kN]'), spans = val('Spans'), depth = val('Depth [m]'), panels = val('Panels');
@@ -253,13 +254,15 @@ async function buildInto(i: number, replace: number): Promise<void> {
   if (project.units !== 'SI') return fail('The basic mode builds in SI units (m, kN). Switch Units to SI, then send your message again.');
   const b = buildFromForm(copy(m.form!));
   if ('error' in b) return fail(b.error);
-  const old = replace >= 0 ? (shown[replace].ids ?? []) : [], oldNodes = project.graph.nodes.filter(n => old.includes(n.id));
-  const depth = undoDepth(), empty = !project.graph.nodes.length;
-  const spot = oldNodes.length ? { x: Math.min(...oldNodes.map(n => n.x)), y: Math.min(...oldNodes.map(n => n.y)) } : empty ? { x: 60, y: 60 } : freeSpot();
+  // A phone shows one model at a time: a new request takes the place of what is open (undo brings it back).
+  const instead = phone() && replace < 0 && project.graph.nodes.length > 0;
+  const old = replace >= 0 ? (shown[replace].ids ?? []) : instead ? project.graph.nodes.map(n => n.id) : [], oldNodes = project.graph.nodes.filter(n => old.includes(n.id));
+  const depth = undoDepth(), empty = !project.graph.nodes.length || instead;
+  const spot = oldNodes.length && !instead ? { x: Math.min(...oldNodes.map(n => n.x)), y: Math.min(...oldNodes.map(n => n.y)) } : empty ? { x: 60, y: 60 } : freeSpot();
   beginUndoGroup();
   let ids: string[] = [];
-  try { removeNodes(old); ids = insertFragment(b.project.graph, spot.x, spot.y); } finally { endUndoGroup(); }
-  setAiTouched(new Set(ids));
+  try { removeNodes(old); if (phone() && (instead || empty)) mutate(p => { p.graph.groups = []; p.name = KIND_LABEL[m.form!.kind]; p.description = ''; }, { undo: false, run: false }); ids = insertFragment(b.project.graph, spot.x, spot.y); } finally { endUndoGroup(); }
+  setAiTouched(new Set(ids)); setLastForm({ form: copy(m.form!), ids });
   setShown(i, produce(x => { x.built = true; x.ids = ids; x.error = undefined; x.undoTo = depth; x.text = replace >= 0 ? 'Rebuilt. Nodal is solving it…' : 'Built. Nodal is solving it…'; }));
   window.dispatchEvent(new CustomEvent('nodal:fit'));
   await settled();
@@ -272,8 +275,8 @@ async function buildInto(i: number, replace: number): Promise<void> {
   setShown(i, produce(x => {
     x.busy = false;
     const what = replace >= 0 ? 'Rebuilt and solved' : 'Built and solved';
-    x.text = errors ? `${replace >= 0 ? 'Rebuilt' : 'Built'}, but ${errors} component${errors === 1 ? ' reports' : 's report'} an error: see the canvas.`
-      : `${what}. Nodal's solver: ${parts.join(', ') || 'see the result panels on the canvas'}. Below is what I read and assumed; tell me what to change.`;
+    x.text = errors ? `${replace >= 0 ? 'Rebuilt' : 'Built'}, but ${errors} component${errors === 1 ? ' reports' : 's report'} an error: see ${phone() ? 'Graph' : 'the canvas'}.`
+      : `${what}. Nodal's solver: ${parts.join(', ') || (phone() ? 'see Results' : 'see the result panels on the canvas')}. Below is what I read and assumed; tell me what to change.`;
     if (b.notBuilt.length) x.note = 'Not built: ' + b.notBuilt.join('; ') + '.';
   }));
   fadeTimer = window.setTimeout(() => setAiTouched(new Set<string>()), 4000);

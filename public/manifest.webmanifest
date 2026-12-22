@@ -1,7 +1,7 @@
 {
   "name": "Nodal",
   "short_name": "Nodal",
-  "description": "Parametric modeling and structural analysis in the browser.",
+  "description": "Parametric modeling and structural analysis: draw or describe a structure, change its sizes and loads, and see the forces at once.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
