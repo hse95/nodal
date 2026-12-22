@@ -40,7 +40,8 @@ final class PhoneCheck: XCTestCase {
         for names in [["MoreMenuButton", "Page Menu", "PageFormatMenuButton"], ["ShareButton"], ["Add to Home Screen", "View More", "More"], ["Add to Home Screen"]] {
             let hit = pressAny(safari, names); sleep(hit == "ShareButton" ? 10 : 1); path.append(hit ?? "(none of \(names))"); if hit == "Add to Home Screen" { break }; sleep(2); shot("install-step"); tree(safari, "install-\(path.count)")
         }
-        if safari.buttons["Add"].firstMatch.waitForExistence(timeout: 5) { shot("install-name"); safari.buttons["Add"].firstMatch.tap(); path.append("Add") }
+        let add = safari.buttons["Add"].firstMatch
+        if add.waitForExistence(timeout: 5) { for _ in 0..<30 where !add.isEnabled { sleep(1) }; sleep(1); shot("install-name"); tree(safari, "install-name"); add.tap(); path.append("Add") }
         try? path.joined(separator: " > ").write(toFile: "\(dir)/install-path.txt", atomically: true, encoding: .utf8)
         sleep(3); XCUIDevice.shared.press(.home); sleep(2); shot("home"); tree(board, "home")
         let icon = board.icons["Nodal"].firstMatch
