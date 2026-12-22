@@ -1,0 +1,1 @@
+MoreMenuButton > ShareButton > More > (none of ["Add to Home Screen"])
