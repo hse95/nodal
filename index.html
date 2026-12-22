@@ -10,7 +10,28 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 18 L12 5 L20 18 Z' fill='none' stroke='%231c222b' stroke-width='1.8'/%3E%3Ccircle cx='4' cy='18' r='2.6' fill='%232456e6'/%3E%3Ccircle cx='12' cy='5' r='2.6' fill='%232456e6'/%3E%3Ccircle cx='20' cy='18' r='2.6' fill='%232456e6'/%3E%3C/svg%3E" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#2456e6" />
-    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <!-- Opened from the Home Screen of a phone, Nodal runs without the browser around it. The status bar keeps its
+         default style on purpose: with "black-translucent", iOS 26 and later leave a strip at the bottom unused. -->
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Nodal" />
+    <meta name="format-detection" content="telephone=no" />
+    <script>
+      /* Before the app has loaded: the theme's background instead of a white flash, and on phones (the same test as in
+         src/ui/phoneMode.ts) the whole screen, so that the tab bar can sit around the home indicator. */
+      (function () {
+        try { if ((localStorage.getItem('nodal.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark') document.documentElement.style.background = '#191d23'; } catch (e) { /* storage unavailable */ }
+        if (/[?&]phone=1/.test(location.search) || (!/[?&](phone=0|embed)/.test(location.search) && matchMedia('(pointer: coarse) and (max-width: 640px), (pointer: coarse) and (max-height: 500px)').matches))
+          document.querySelector('meta[name=viewport]').setAttribute('content', 'width=device-width, initial-scale=1, viewport-fit=cover');
+      })();
+    </script>
+    <style>
+      /* On a phone, Nodal's mark until the app is there. */
+      @media (pointer: coarse) and (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+        #root:empty::before { content: ""; position: fixed; left: 50%; top: 45%; width: 76px; height: 76px; margin: -38px; border-radius: 18px; background: url("./apple-touch-icon.png") center / 100%; }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

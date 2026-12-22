@@ -7,6 +7,7 @@ import { loadWasmKernel } from './fe/wasm';
 
 installRunners();
 render(() => <App />, document.getElementById('root')!);
+document.documentElement.style.background = '';                                   // the color index.html shows until the app is there
 
 // Offline support: once the page has loaded, a service worker keeps a copy of the app's files so that Nodal
 // opens without a connection and can be installed like an app. It is left out during automated tests.

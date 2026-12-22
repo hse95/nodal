@@ -178,3 +178,13 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 - [x] 3D view bars, ribbon with names, icons, start screen, side panel, phone layout
 - [x] Groups apart in all generated graphs; hidden chord loads made visible
 - [x] Tests from 1920 px down to a phone
+
+## 23 Version 0.14.0: Nodal on a phone, Claude 5.6 (requested)
+
+- [x] Opus 5.6 and Sonnet 5.6 in the model list; reasoning passed back within a turn
+- [x] Phone interface: Model, Graph, New, Assistant, More; panel, touch, wiring from lists
+- [x] Home Screen app: icon, full screen, offline start, steps for each browser
+- [x] Free reader for typed requests, tested on sentences written before it
+- [x] Tests at iPhone size in Chrome and WebKit; walk-through in the iPhone simulator
+- [ ] Try Opus 5.6 and Sonnet 5.6 with a real key; then decide on the default
+- [ ] Try on a real iPhone (speed with large models, Home Screen steps on iOS 27)

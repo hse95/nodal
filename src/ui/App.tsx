@@ -4,7 +4,8 @@
  */
 import { AI_TOOLTIP } from './AiIcon';
 import { forgetOpenRouter } from '../ai/key';
-import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, JSX } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, JSX, lazy, Suspense } from 'solid-js';
+import { phone } from './phoneMode';
 import { project, mutate, ui, setUi, setSide, openProject, saveProjectFile, pickFile, migrate, toast, download, engine, runTick, dirty, solvingNode, selection, setSelection, undo, redo, unwrap, registry, portsOf, loadAutosave, scheduleAutosave, restoreAutosavedLayout, clearAutosave, saveState, toastAction, startFreshChat, addNode, TEXT_SCALES, setTextScale, stepTextScale, COMP_LABELS, setCompLabels, spreadOut, setKernel } from './store';
 import { KERNEL_NAMES, Kernel } from '../fe/factor';
 import { emptyProject } from '../core/graph';
@@ -29,7 +30,7 @@ import { cancelSolver } from './workers';
 import { TYPE_COLORS } from '../core/types';
 import { formatValue } from '../core/graph';
 
-const VERSION = '0.13.0';
+const VERSION = '0.14.0';
 const CREDIT = 'Built by Sam Smith at K-State (email me for feedback: samsmith@ksu.edu)';
 
 /** Geometry currently shown in the 3D view, for the export commands. */
@@ -141,9 +142,11 @@ function showTourStep(step: number): void {
   openProject(p);
 }
 /** What a visitor sees when there is no saved work: the tour the first time, then the quick-start truss. */
-function startState(): void { if (!localStorage.getItem('nodal.tourDone')) startTour(); else openExample('quick-truss'); }
+function startState(): void { if (phone()) { openExample('quick-truss'); return; } if (!localStorage.getItem('nodal.tourDone')) startTour(); else openExample('quick-truss'); }
 export function startTour(): void { setUi('tour', 0); openProject(emptyProject('My first truss')); }
 function endTour(): void { try { localStorage.setItem('nodal.tourDone', '1'); } catch { /* ignore */ } setUi('tour', -1); }
+
+const PhoneApp = lazy(() => import('./phone/PhoneApp'));
 
 export function App(): JSX.Element {
   const [menu, setMenu] = createSignal<string | null>(null);
@@ -168,8 +171,8 @@ export function App(): JSX.Element {
     const query = new URLSearchParams(location.search), example = query.get('example'), blank = query.has('new');
     const saved = example || blank || sharedCode() ? null : await loadAutosave();
     const shared = sharedCode(), embedded = query.has('embed');
-    // A small screen starts with room for the model: no side panel or ribbon, and the 3D view above the canvas.
-    if (!embedded && window.innerWidth < 820) setUi({ side: 'hidden', ribbon: false, layout: 'stack', swap: true, split: 0.55 });
+    // A narrow window starts with room for the model: no side panel or ribbon, and the 3D view above the canvas.
+    if (!embedded && !phone() && window.innerWidth < 820) setUi({ side: 'hidden', ribbon: false, layout: 'stack', swap: true, split: 0.55 });
     if (embedded) { document.documentElement.classList.add('embed'); const lay = query.get('layout'); setUi({ ribbon: false, side: 'hidden', layout: lay === 'split' || lay === 'canvas' ? lay : 'view' }); }
     if (shared) {
       // A model carried in the link. It is data from someone else: it goes through the same checks as an opened file.
@@ -205,7 +208,23 @@ export function App(): JSX.Element {
   const stats = createMemo(() => { runTick(); let err = 0, warn = 0; for (const n of project.graph.nodes) { const s = engine.status(n.id).state; if (s === 'error') err++; else if (s === 'warning') warn++; } return { err, warn }; });
   const first = () => (ui.swap ? 'view' : 'canvas');
   const paneStyle = (which: 'canvas' | 'view') => { if (ui.layout === 'canvas') return { display: which === 'canvas' ? '' : 'none', flex: '1' }; if (ui.layout === 'view') return { display: which === 'view' ? '' : 'none', flex: '1' }; const isFirst = first() === which; return { flex: `${isFirst ? ui.split : 1 - ui.split} 1 0`, order: isFirst ? 0 : 2 }; };
-  return (
+  const Dialogs = () => <>
+      <Show when={ui.dialog === 'teach'}><TeachDialog /></Show>
+      <Show when={ui.dialog === 'share'}><ShareDialog /></Show>
+      <Show when={ui.dialog === 'grasshopper'}><GrasshopperDialog /></Show>
+      <Show when={ui.dialog === 'examples'}><ExamplesDialog /></Show>
+      <Show when={ui.dialog === 'verification'}><VerificationDialog /></Show>
+      <Show when={ui.dialog === 'about'}><Dialog title="About Nodal"><div class="about">
+        <p><b>Nodal {VERSION}</b>: parametric modeling and structural finite element analysis in the browser. Free and open source (MIT license). Everything runs on your computer.</p>
+        <p>Visits are counted with GoatCounter, with no cookies and no personal data. It records the page, browser, screen size, country and referring site. Your models never leave your computer. (The optional AI Assistant sends your messages, images and the current model to Anthropic, with your own key, only when you use Claude. With Gemini Nano, everything stays on your computer.) <a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener noreferrer">GoatCounter's privacy policy</a></p>
+        <p>{CREDIT.replace('samsmith@ksu.edu)', '')}<a href="mailto:samsmith@ksu.edu">samsmith@ksu.edu</a>)</p>
+        <p class="warnbox">This software is provided as is, without warranty. It is a tool for exploration and teaching. Check every result independently before using it for any real design. The utilization values are simplified stress checks and are not design-code verifications.</p>
+        <p>Source code, user guide, theory manual and verification report: <a href="https://github.com/hse95/nodal" target="_blank" rel="noopener">github.com/hse95/nodal</a></p>
+        <p class="muted">Uses Solid, Three.js, KaTeX, Manifold and rhino3dm. See THIRD_PARTY_LICENSES.md in the repository.</p></div></Dialog></Show>
+      <Show when={ui.dialog === 'shortcuts'}><Dialog title="Keyboard shortcuts"><table class="kv shortcuts"><tbody>
+        <For each={[['Double-click canvas', 'Add a component by name'], ['Ctrl/Cmd + K', 'Command palette'], ['Drag from a port', 'Connect (Shift adds a second wire)'], ['Drop a wire on empty canvas', 'Choose a component to connect it to'], ['Drop a wire on a component', 'Connect to its first fitting port'], ['Right-click a wire', 'Delete it, or show its data in a panel'], ['Double-click a title', 'Rename a component'], ['Drag from the ribbon', 'Place a component or a template'], ['Mouse wheel', 'Zoom the canvas'], ['Right- or middle-drag, or Space + drag', 'Pan the canvas'], ['Drag on empty canvas', 'Box select'], ['Delete', 'Delete selection or selected wire'], ['Ctrl/Cmd + Z / Y', 'Undo / redo'], ['Ctrl/Cmd + C / X / V', 'Copy / cut / paste (also between projects)'], ['Ctrl/Cmd + D', 'Duplicate'], ['Ctrl/Cmd + A', 'Select all'], ['Ctrl/Cmd + G', 'Group selection'], ['Arrow keys', 'Nudge selection (Shift: larger steps)'], ['Alt while dragging', 'Move without snapping'], ['F', 'Zoom canvas to fit'], ['P', 'Toggle preview of the selection'], ['Ctrl/Cmd + S / O', 'Save / open project'], ['Right-click', 'Context menu'], ['Esc', 'Close menus and dialogs']]}>{([k, d]) => <tr><th><kbd>{k}</kbd></th><td>{d}</td></tr>}</For></tbody></table></Dialog></Show>
+  </>;
+  return (<Show when={!phone()} fallback={<Suspense><PhoneApp dialogs={<Dialogs />} a={{ openFile: () => void openFile(), importGeometry: () => void importGeometry(), exportAs: k => void exportAs(k), setTheme, version: VERSION }} /></Suspense>}>
     <div class="app" classList={{ stack: ui.layout === 'stack' }}>
       <header class="topbar">
         <div class="brand" title={`Nodal ${VERSION}`}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 18 L12 5 L20 18 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><circle cx="4" cy="18" r="2.4" fill="var(--accent)" /><circle cx="12" cy="5" r="2.4" fill="var(--accent)" /><circle cx="20" cy="18" r="2.4" fill="var(--accent)" /></svg><b>Nodal</b></div>
@@ -275,27 +294,14 @@ export function App(): JSX.Element {
       </div>
       <TipLayer />
       <Show when={ui.toast}><div class="toast" role="alert">{ui.toast}<Show when={toastAction()}>{a => <button class="toast-act" onClick={() => a().run()}>{a().label}</button>}</Show></div></Show>
-      <Show when={ui.dialog === 'teach'}><TeachDialog /></Show>
-      <Show when={ui.dialog === 'share'}><ShareDialog /></Show>
-      <Show when={ui.dialog === 'grasshopper'}><GrasshopperDialog /></Show>
-      <Show when={ui.dialog === 'examples'}><ExamplesDialog /></Show>
-      <Show when={ui.dialog === 'verification'}><VerificationDialog /></Show>
-      <Show when={ui.dialog === 'about'}><Dialog title="About Nodal"><div class="about">
-        <p><b>Nodal {VERSION}</b>: parametric modeling and structural finite element analysis in the browser. Free and open source (MIT license). Everything runs on your computer.</p>
-        <p>Visits are counted with GoatCounter, with no cookies and no personal data. It records the page, browser, screen size, country and referring site. Your models never leave your computer. (The optional AI Assistant sends your messages, images and the current model to Anthropic, with your own key, only when you use Claude. With Gemini Nano, everything stays on your computer.) <a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener noreferrer">GoatCounter's privacy policy</a></p>
-        <p>{CREDIT.replace('samsmith@ksu.edu)', '')}<a href="mailto:samsmith@ksu.edu">samsmith@ksu.edu</a>)</p>
-        <p class="warnbox">This software is provided as is, without warranty. It is a tool for exploration and teaching. Check every result independently before using it for any real design. The utilization values are simplified stress checks and are not design-code verifications.</p>
-        <p>Source code, user guide, theory manual and verification report: <a href="https://github.com/hse95/nodal" target="_blank" rel="noopener">github.com/hse95/nodal</a></p>
-        <p class="muted">Uses Solid, Three.js, KaTeX, Manifold and rhino3dm. See THIRD_PARTY_LICENSES.md in the repository.</p></div></Dialog></Show>
-      <Show when={ui.dialog === 'shortcuts'}><Dialog title="Keyboard shortcuts"><table class="kv shortcuts"><tbody>
-        <For each={[['Double-click canvas', 'Add a component by name'], ['Ctrl/Cmd + K', 'Command palette'], ['Drag from a port', 'Connect (Shift adds a second wire)'], ['Drop a wire on empty canvas', 'Choose a component to connect it to'], ['Drop a wire on a component', 'Connect to its first fitting port'], ['Right-click a wire', 'Delete it, or show its data in a panel'], ['Double-click a title', 'Rename a component'], ['Drag from the ribbon', 'Place a component or a template'], ['Mouse wheel', 'Zoom the canvas'], ['Right- or middle-drag, or Space + drag', 'Pan the canvas'], ['Drag on empty canvas', 'Box select'], ['Delete', 'Delete selection or selected wire'], ['Ctrl/Cmd + Z / Y', 'Undo / redo'], ['Ctrl/Cmd + C / X / V', 'Copy / cut / paste (also between projects)'], ['Ctrl/Cmd + D', 'Duplicate'], ['Ctrl/Cmd + A', 'Select all'], ['Ctrl/Cmd + G', 'Group selection'], ['Arrow keys', 'Nudge selection (Shift: larger steps)'], ['Alt while dragging', 'Move without snapping'], ['F', 'Zoom canvas to fit'], ['P', 'Toggle preview of the selection'], ['Ctrl/Cmd + S / O', 'Save / open project'], ['Right-click', 'Context menu'], ['Esc', 'Close menus and dialogs']]}>{([k, d]) => <tr><th><kbd>{k}</kbd></th><td>{d}</td></tr>}</For></tbody></table></Dialog></Show>
+      <Dialogs />
       <Show when={ui.tour >= 0}><div class="tour" role="dialog" aria-label="Tour">
         <Show when={ui.tour > 0}><div class="tour-step">Step {ui.tour} of {TOUR.length - 1}</div></Show><h3>{TOUR[ui.tour].title}</h3><p>{TOUR[ui.tour].text}</p>
         <div class="row"><button class="link" onClick={() => { endTour(); if (ui.tour < 0 && !project.graph.nodes.length) openExample('quick-truss'); }}>{ui.tour === TOUR.length - 1 ? 'Close' : 'Skip the tour'}</button><div class="spacer" />
           <Show when={ui.tour > 0}><button onClick={() => { setUi('tour', ui.tour - 1); showTourStep(ui.tour); }}>Back</button></Show>
           <Show when={ui.tour < TOUR.length - 1} fallback={<button class="primary" onClick={endTour}>Done</button>}><button class="primary" onClick={() => { setUi('tour', ui.tour + 1); showTourStep(ui.tour); }}>{ui.tour === 0 ? 'Start' : 'Next'}</button></Show></div>
       </div></Show>
-    </div>
+    </div></Show>
   );
 }
 

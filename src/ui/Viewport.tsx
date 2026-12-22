@@ -22,9 +22,16 @@ import { unitSystem } from '../fe/units';
 import { fmtNum } from '../core/graph';
 import { rampColor } from '../components/geometry';
 
-type ViewName = 'perspective' | 'top' | 'front' | 'right';
+import { phone } from './phoneMode';
+
+export type ViewName = 'perspective' | 'top' | 'front' | 'right';
 /** Handle used by export commands elsewhere in the app. */
-export const viewportApi: { png?: () => string; svg?: () => string; fit?: () => void; glb?: () => Promise<ArrayBuffer> } = {};
+export const viewportApi: { png?: () => string; svg?: () => string; fit?: () => void; setView?: (n: ViewName) => void; glb?: () => Promise<ArrayBuffer> } = {};
+/** What the view shows, for the phone interface, which draws its own controls over the picture. */
+export const [viewInfo, setViewInfo] = createSignal<string[]>([]);
+export const [viewShown, setViewShown] = createSignal<ViewName | null>('perspective');
+/** Room that the phone's controls take over the picture, in pixels. */
+export const viewPad = { top: 56, bottom: 40 };
 
 export function Viewport(): JSX.Element {
   let host!: HTMLDivElement, labelLayer!: HTMLDivElement, triad!: SVGSVGElement;
@@ -41,7 +48,7 @@ export function Viewport(): JSX.Element {
   let needsRender = true, raf = 0, firstFit = true;
   // Ambient occlusion runs as a second pass over the picture; it is created the first time it is needed.
   let composer: EffectComposer | null = null, renderPass: RenderPass | null = null, aoPass: GTAOPass | null = null, software = false;
-  const aoOn = () => ui.display === 'shaded' && (ui.ao === '1' || (ui.ao === 'auto' && !software));
+  const aoOn = () => ui.display === 'shaded' && (ui.ao === '1' || (ui.ao === 'auto' && !software && !phone()));      // a phone saves its battery
   const draw = () => {
     if (!aoOn()) { renderer.render(scene, camera); return; }
     if (!composer) {
@@ -103,6 +110,7 @@ export function Viewport(): JSX.Element {
    */
   /** How far the toolbar (top), the notes (bottom) and the legend (right) reach into the picture, in pixels. */
   const insets = () => {
+    if (phone()) { const scale = host.querySelector('.v-legend') as HTMLElement | null; return { top: viewPad.top, bottom: viewPad.bottom + (scale ? scale.offsetHeight + 8 : 0), side: 0 }; }
     const bars = host.querySelector('.v-bars') as HTMLElement | null, top = bars ? bars.offsetTop + bars.offsetHeight + 8 : 0, info = host.querySelector('.v-info') as HTMLElement | null, lg = host.querySelector('.v-legend') as HTMLElement | null;
     return { top, bottom: info ? info.offsetHeight + 18 : 24, side: lg && host.clientWidth > 760 ? lg.offsetWidth + 14 : 0 };
   };
@@ -274,7 +282,7 @@ export function Viewport(): JSX.Element {
     ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, -1000, 1000); ortho.up.set(0, 0, 1);
     camera = persp;
     scene.add(new THREE.HemisphereLight(0xffffff, 0xa3a9b3, 1.15));
-    sun = new THREE.DirectionalLight(0xfff6ea, 2.2); sun.position.set(6, -9, 14); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004;
+    sun = new THREE.DirectionalLight(0xfff6ea, 2.2); sun.position.set(6, -9, 14); sun.castShadow = true; sun.shadow.mapSize.set(phone() ? 1024 : 2048, phone() ? 1024 : 2048); sun.shadow.bias = -0.0004;
     scene.add(sun); scene.add(sun.target);
     const fill = new THREE.DirectionalLight(0xdfe8ff, 0.45); fill.position.set(-8, 6, 5); scene.add(fill);
     // A ground that only shows shadows: it gives solids a footing without hiding the grid.
@@ -329,13 +337,22 @@ export function Viewport(): JSX.Element {
     let down = { x: 0, y: 0 };
     renderer.domElement.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; host.focus({ preventScroll: true }); });
     renderer.domElement.addEventListener('dblclick', () => fit());
+    // Fingers: one turns the 3D view, two zoom and move it. In the flat views one finger moves the picture, so that a
+    // plane frame is not tipped over by accident. Two quick taps fit the view, as a double-click does.
+    let lastTap = 0;
+    renderer.domElement.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') controls.touches.ONE = viewName() === 'perspective' ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN; }, { capture: true });
+    renderer.domElement.addEventListener('pointerup', e => { if (e.pointerType !== 'touch' || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12) return; if (e.timeStamp - lastTap < 320) { lastTap = 0; fit(); } else lastTap = e.timeStamp; });
+    // iPhones take the graphics away from pages in the background: draw everything again when they come back.
+    renderer.domElement.addEventListener('webglcontextlost', e => e.preventDefault());
+    renderer.domElement.addEventListener('webglcontextrestored', () => { const p = new THREE.PMREMGenerator(renderer); scene.environment = p.fromScene(new RoomEnvironment(), 0.04).texture; p.dispose(); renderer.shadowMap.needsUpdate = true; rebuild(); invalidate(); });
     host.addEventListener('keydown', e => { if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !(e.target as HTMLElement).matches('input, select, textarea')) { e.preventDefault(); fit(); } });
     renderer.domElement.addEventListener('pointerup', e => {
-      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4 || !builder) return;
+      const finger = e.pointerType === 'touch';
+      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > (finger ? 12 : 4) || !builder) return;
       const r = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-      ray.params.Line = { threshold: builder.size * 0.006 }; ray.params.Points = { threshold: builder.size * 0.008 };
-      (ray.params as any).Line2 = { threshold: 7 };       // thick member lines: distance in screen pixels
+      ray.params.Line = { threshold: builder.size * (finger ? 0.02 : 0.006) }; ray.params.Points = { threshold: builder.size * (finger ? 0.02 : 0.008) };
+      (ray.params as any).Line2 = { threshold: finger ? 22 : 7 };       // thick member lines: distance in screen pixels
       const hits = ray.intersectObjects(builder.pickables, false);
       // Prefer nodes, then line elements, then shells when several are close to the cursor.
       const rank = (h: THREE.Intersection) => (h.object.userData.pick.kind === 'node' ? 0 : h.object.userData.pick.kind === 'beam' ? 1 : 2);
@@ -348,7 +365,7 @@ export function Viewport(): JSX.Element {
     });
     viewportApi.png = () => { draw(); return renderer.domElement.toDataURL('image/png'); };
     viewportApi.glb = async () => { const { exportGLB } = await import('./glb'); return exportGLB(builder?.group ?? scene); };
-    viewportApi.fit = () => fit();
+    viewportApi.fit = () => fit(); viewportApi.setView = n => setView(n);
     viewportApi.svg = () => {
       // Vector export of every line object, projected with the current camera.
       const w = host.clientWidth, h = host.clientHeight, parts: string[] = [], p = new THREE.Vector3();
@@ -388,6 +405,7 @@ export function Viewport(): JSX.Element {
   createEffect(() => { runTick(); selection(); void ui.theme; void ui.textScale; void (ui.display === 'lines'); void ui.grid; void project.units; void project.graph.nodes.length; project.graph.nodes.forEach(n => { void n.preview; void n.enabled; }); rebuild(); });
   createEffect(() => { void ui.display; void ui.sectionOn; void ui.sectionAxis; void ui.sectionPos; void ui.shadows; void ui.ao; if (renderer) { applyDisplay(); invalidate(); } });
 
+  createEffect(() => { setViewInfo(info()); setViewShown(turned() ? null : viewName()); });
   const [options, setOptions] = createSignal(false), [softwareGL, setSoftwareGL] = createSignal(false);
   // Video: the canvas is recorded as it is drawn; frames are forced while recording so that nothing is skipped.
   const [recording, setRecording] = createSignal(false);
@@ -396,10 +414,10 @@ export function Viewport(): JSX.Element {
     if (recorder) { recorder.stop(); return; }
     const canvas = host.querySelector('canvas');
     if (!canvas || typeof MediaRecorder === 'undefined' || !canvas.captureStream) { toast('This browser cannot record the view.'); return; }
-    const chunks: Blob[] = [], type = ['video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) ?? '';
+    const chunks: Blob[] = [], type = ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) ?? '';
     try { recorder = new MediaRecorder(canvas.captureStream(30), type ? { mimeType: type, videoBitsPerSecond: 8_000_000 } : undefined); } catch { toast('This browser cannot record the view.'); return; }
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-    recorder.onstop = () => { clearInterval(recTimer); recorder = null; setRecording(false); if (chunks.length) download('nodal-view.webm', new Blob(chunks, { type: 'video/webm' }), 'video/webm'); };
+    recorder.onstop = () => { clearInterval(recTimer); recorder = null; setRecording(false); const mp4 = type.includes('mp4'); if (chunks.length) download(mp4 ? 'nodal-view.mp4' : 'nodal-view.webm', new Blob(chunks, { type: mp4 ? 'video/mp4' : 'video/webm' }), mp4 ? 'video/mp4' : 'video/webm'); };
     recorder.start(250); setRecording(true); recTimer = window.setInterval(invalidate, 33);
     toast('Recording the 3D view. Open Options and choose "Stop recording" to save the video.', 6000);
   };
@@ -411,7 +429,7 @@ export function Viewport(): JSX.Element {
     <div class="viewport" ref={host} tabIndex={0} aria-label="3D view">
       <div class="v-labels" ref={labelLayer} />
       <Show when={failed()}><div class="empty-state">{failed()}</div></Show>
-      <div class="v-bars">
+      <Show when={!phone()}><div class="v-bars">
         <div class="v-row">
           <div class="v-toolbar" role="toolbar" aria-label="3D view">
             <div class="seg"><For each={['perspective', 'top', 'front', 'right'] as ViewName[]}>{n => <button classList={{ on: viewName() === n && !turned() }} aria-pressed={viewName() === n && !turned()} aria-label={`${n[0].toUpperCase() + n.slice(1)} view`} onClick={() => setView(n)}>{n === 'perspective' ? '3D' : n[0].toUpperCase() + n.slice(1)}</button>}</For></div>
@@ -442,31 +460,35 @@ export function Viewport(): JSX.Element {
           </div>
         </div>
         <ResultBar />
-      </div>
-      <Show when={info().length}><div class="v-info"><For each={info()}>{l => { const k = l.endsWith(')') ? l.lastIndexOf(' (') : -1; return <div>{k > 0 ? l.slice(0, k) : l}<Show when={k > 0}><span> {l.slice(k + 1)}</span></Show></div>; }}</For></div></Show>
+      </div></Show>
+      <Show when={info().length && !phone()}><div class="v-info"><For each={info()}>{l => { const k = l.endsWith(')') ? l.lastIndexOf(' (') : -1; return <div>{k > 0 ? l.slice(0, k) : l}<Show when={k > 0}><span> {l.slice(k + 1)}</span></Show></div>; }}</For></div></Show>
       <Show when={legend()}>{lg => <div class="v-legend" aria-label="Legend"><b>{lg().title}</b>
-        <div class="ramp" style={{ background: `linear-gradient(to top, ${[0, 0.25, 0.5, 0.75, 1].map(rampColor).join(', ')})` }} />
+        <div class="ramp" style={{ '--ramp': [0, 0.25, 0.5, 0.75, 1].map(rampColor).join(', '), background: 'linear-gradient(to top, var(--ramp))' }} />
         <div class="ticks"><For each={[1, 0.75, 0.5, 0.25, 0]}>{t => <span>{fmtNum(lg().min + (lg().max - lg().min) * t, 4)} {lg().unit}</span>}</For></div></div>}</Show>
 <div class="v-axes" aria-hidden="true"><svg ref={triad} viewBox="-29 -29 58 58"><For each={['x', 'y', 'z']}>{k => <g data-axis={k} class={'ax-' + k}><line x1="0" y1="0" /><text text-anchor="middle">{k.toUpperCase()}</text></g>}</For></svg><span>{unitSystem(project.units).len.label}</span></div>
     </div>
   );
 }
 
-const DIAGRAMS: [string, string][] = [['none', 'No diagram'], ['N', 'Axial force N'], ['Vz', 'Shear Vz'], ['My', 'Moment My'], ['Vy', 'Shear Vy'], ['Mz', 'Moment Mz'], ['T', 'Torsion T']];
+export const DIAGRAMS: [string, string][] = [['none', 'No diagram'], ['N', 'Axial force N'], ['Vz', 'Shear Vz'], ['My', 'Moment My'], ['Vy', 'Shear Vy'], ['Mz', 'Moment Mz'], ['T', 'Torsion T']];
 /**
  * Quick result controls in the 3D view. They change the settings of a Result View component (the
  * selected one, or the first one that is shown), so the same choices are also in its inspector.
  * When a result is on screen without a Result View, one button adds and wires it.
  */
-function ResultBar(): JSX.Element {
+export function resultControls() {
   const views = createMemo(() => project.graph.nodes.filter(n => n.type === 'fe.view' && n.enabled !== false));
   const active = createMemo<NodeData | null>(() => { const sel = selection(); return views().find(n => sel.includes(n.id)) ?? views().find(n => n.preview !== false) ?? null; });
   const res = createMemo(() => { runTick(); const n = active(); return n ? firstResult(n.id) : null; });
   /** An analysis component whose result is not wired to any Result View yet. */
   const loose = createMemo(() => { runTick(); if (views().length) return null; const proj = unwrap(project); for (const n of project.graph.nodes) { if (n.enabled === false || !registry.get(n.type)) continue; const out = portsOf(n, proj).outputs.findIndex(p => p.type === 'result'); if (out >= 0 && firstResult(n.id)) return { n, out }; } return null; });
   const set = (k: string, val: unknown) => { const id = active()?.id; if (id) mutate(p => { const x = p.graph.nodes.find(q => q.id === id); if (x) x.state[k] = val; }); };
-  const Tog = (p: { k: string; icon: UiName; label: string; title: string }) => <button class="tool" classList={{ on: !!active()?.state[p.k] }} aria-pressed={!!active()?.state[p.k]} aria-label={p.label} data-tip={`${p.label}|${p.title}`} onClick={() => set(p.k, !active()?.state[p.k])}><UiIcon name={p.k === 'animate' && active()?.state[p.k] ? 'pause' : p.icon} /><span>{p.label}</span></button>;
   const addView = () => { const l = loose(); if (!l) return; const w = layouts().get(l.n.id)?.w ?? 150; const id = addNode('fe.view', l.n.x + w + 60, l.n.y); connect(l.n.id, l.out, id, 0); setSelection([id]); };
+  return { views, active, res, loose, set, addView };
+}
+function ResultBar(): JSX.Element {
+  const { views, active, res, loose, set, addView } = resultControls();
+  const Tog = (p: { k: string; icon: UiName; label: string; title: string }) => <button class="tool" classList={{ on: !!active()?.state[p.k] }} aria-pressed={!!active()?.state[p.k]} aria-label={p.label} data-tip={`${p.label}|${p.title}`} onClick={() => set(p.k, !active()?.state[p.k])}><UiIcon name={p.k === 'animate' && active()?.state[p.k] ? 'pause' : p.icon} /><span>{p.label}</span></button>;
   return <>
     <Show when={!active() && loose()}><div class="v-toolbar v-results"><button class="hint" data-tip="Result View|Adds a Result View component and connects it to the analysis." onClick={addView}>Show diagrams and results</button></div></Show>
     <Show when={active() && res()}>{r => <div class="v-toolbar v-results" role="toolbar" aria-label="Results">

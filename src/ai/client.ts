@@ -7,12 +7,20 @@ export interface ImageBlock { type: 'image'; source: { type: 'base64'; media_typ
 export interface TextBlock { type: 'text'; text: string }
 export interface ToolUseBlock { type: 'tool_use'; id: string; name: string; input: unknown }
 export interface ToolResultBlock { type: 'tool_result'; tool_use_id: string; content: string; is_error?: boolean }
-export type Block = TextBlock | ImageBlock | ToolUseBlock | ToolResultBlock;
+/**
+ * The model's reasoning. Nodal never reads or shows it, but while a turn with tool calls is running it has to be sent
+ * back exactly as it came, signature and empty blocks included.
+ */
+export interface ThinkingBlock { type: 'thinking'; thinking: string; signature?: string }
+export interface RedactedThinkingBlock { type: 'redacted_thinking'; data: string }
+export type Block = TextBlock | ImageBlock | ToolUseBlock | ToolResultBlock | ThinkingBlock | RedactedThinkingBlock;
 export interface Message { role: 'user' | 'assistant'; content: Block[] }
 export interface Usage { input: number; output: number; cacheRead: number; cacheWrite: number }
-export interface Reply { content: (TextBlock | ToolUseBlock)[]; stop: string; usage: Usage }
+export interface Reply { content: (TextBlock | ToolUseBlock | ThinkingBlock | RedactedThinkingBlock)[]; stop: string; usage: Usage }
 export interface Request { key: string; model: string; system: string; messages: Message[]; tools: unknown[]; maxTokens?: number; signal?: AbortSignal; onText?: (delta: string) => void; onStatus?: (text: string) => void }
 
+/** Room for one reply. Current models think before they answer, and the thinking counts toward this limit. */
+export const MAX_TOKENS = 32000;
 export const API_URL = 'https://api.anthropic.com/v1/messages';
 export class ApiError extends Error { constructor(message: string, readonly kind: 'key' | 'busy' | 'network' | 'cancelled' | 'request' | 'server' | 'credit') { super(message); } }
 
@@ -35,7 +43,7 @@ function withCacheMark(messages: Message[]): unknown[] {
 }
 export async function send(req: Request): Promise<Reply> {
   const body = JSON.stringify({
-    model: req.model, max_tokens: req.maxTokens ?? 8000, stream: true,
+    model: req.model, max_tokens: req.maxTokens ?? MAX_TOKENS, stream: true,
     system: [{ type: 'text', text: req.system, cache_control: { type: 'ephemeral' } }],
     tools: req.tools, messages: withCacheMark(req.messages),
   });
@@ -75,15 +83,16 @@ async function errorText(res: Response): Promise<string> {
 /** Read the server-sent events of a streamed reply into content blocks. */
 async function readStream(stream: ReadableStream<Uint8Array>, req: Request): Promise<Reply> {
   const reader = stream.getReader(), dec = new TextDecoder();
-  const blocks: ({ type: 'text'; text: string } | { type: 'tool_use'; id: string; name: string; json: string })[] = [];
+  const blocks: ({ type: 'text'; text: string } | { type: 'tool_use'; id: string; name: string; json: string } | ThinkingBlock | RedactedThinkingBlock)[] = [];
   const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   let stop = '', buf = '';
   const handle = (data: string) => {
     let ev: any; try { ev = JSON.parse(data); } catch { return; }
     switch (ev.type) {
       case 'message_start': { const u = ev.message?.usage ?? {}; usage.input = u.input_tokens ?? 0; usage.cacheRead = u.cache_read_input_tokens ?? 0; usage.cacheWrite = u.cache_creation_input_tokens ?? 0; usage.output = u.output_tokens ?? 0; break; }
-      case 'content_block_start': { const b = ev.content_block ?? {}; blocks[ev.index] = b.type === 'tool_use' ? { type: 'tool_use', id: String(b.id), name: String(b.name), json: '' } : { type: 'text', text: typeof b.text === 'string' ? b.text : '' }; break; }
-      case 'content_block_delta': { const b = blocks[ev.index], d = ev.delta ?? {}; if (!b) break; if (b.type === 'text' && d.type === 'text_delta') { b.text += d.text; req.onText?.(d.text); } else if (b.type === 'tool_use' && d.type === 'input_json_delta') b.json += d.partial_json ?? ''; break; }
+      case 'content_block_start': { const b = ev.content_block ?? {}; blocks[ev.index] = b.type === 'tool_use' ? { type: 'tool_use', id: String(b.id), name: String(b.name), json: '' }
+        : b.type === 'thinking' ? { type: 'thinking', thinking: String(b.thinking ?? ''), ...(b.signature ? { signature: String(b.signature) } : {}) } : b.type === 'redacted_thinking' ? { type: 'redacted_thinking', data: String(b.data ?? '') } : { type: 'text', text: typeof b.text === 'string' ? b.text : '' }; break; }
+      case 'content_block_delta': { const b = blocks[ev.index], d = ev.delta ?? {}; if (!b) break; if (b.type === 'text' && d.type === 'text_delta') { b.text += d.text; req.onText?.(d.text); } else if (b.type === 'tool_use' && d.type === 'input_json_delta') b.json += d.partial_json ?? ''; else if (b.type === 'thinking' && d.type === 'thinking_delta') b.thinking += d.thinking; else if (b.type === 'thinking' && d.type === 'signature_delta') b.signature = (b.signature ?? '') + d.signature; break; }
       case 'message_delta': { if (ev.delta?.stop_reason) stop = ev.delta.stop_reason; if (ev.usage?.output_tokens !== undefined) usage.output = ev.usage.output_tokens; break; }
       case 'error': throw new ApiError(ev.error?.type === 'overloaded_error' ? 'Anthropic is overloaded at the moment. Try again shortly.' : 'Anthropic reported an error while replying. Try again.', ev.error?.type === 'overloaded_error' ? 'busy' : 'server');
     }
@@ -102,6 +111,7 @@ async function readStream(stream: ReadableStream<Uint8Array>, req: Request): Pro
     throw new ApiError('The connection to Anthropic was interrupted. Try again.', 'network');
   }
   const content = blocks.filter(Boolean).map(b => {
+    if (b.type === 'thinking' || b.type === 'redacted_thinking') return b;
     if (b.type === 'text') return { type: 'text' as const, text: b.text };
     let input: unknown = {}; try { input = b.json ? JSON.parse(b.json) : {}; } catch { input = { __invalid_json: true }; }
     return { type: 'tool_use' as const, id: b.id, name: b.name, input };

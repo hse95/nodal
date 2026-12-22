@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.0 (2026-12-21)
+
+Nodal on a phone, made for the iPhone. On computers and tablets the interface is the same as in 0.13.0, and so are the solver and the results.
+
+- **An interface for phones.** A phone no longer gets a small copy of the desktop. Five tabs at the thumb hold the parts: *Model* (the 3D view with large sliders and the results in a panel under it), *Graph*, *New*, *Assistant* and *More*. The panel is pulled up and down; with the phone on its side it sits beside the picture. Everything also works in dark mode.
+- **Touch.** One finger moves the graph and turns the 3D view, two fingers zoom, a tap opens a component or a member. Wires are made from lists instead of being dragged between dots: an input lists what can feed it, an output what can take it.
+- **A structure from a few numbers.** *New* builds a beam, a cantilever, a continuous beam, a frame or a truss from a short form, and the form can be opened again to change it.
+- **Home Screen app.** Added to the Home Screen, Nodal opens full screen, works without a connection, and keeps your work. The steps for your browser are in *More*. With a weak signal it opens from its own copy after a few seconds instead of waiting.
+- **Free reader.** Phones have no built-in model that a web page can use, so without a Claude key the assistant on a phone reads simple sentences with rules inside Nodal: "two-bay frame, 6 m bays, 3.5 m high, 20 kN/m". No AI, nothing sent, works offline. It covers the five kinds of plane structure, shows what it read and assumed, takes follow-ups such as "make it 8 m", and says so when a request is outside of what it can build. For sketches and photos, choose Claude.
+- **Claude Opus 5.6 and Sonnet 5.6** can be chosen in the assistant's settings, on every device. Sonnet 5.5 stays the default. Claude's reasoning is now passed back within a turn, as the 5.6 models need, and a declined or cut-off answer is explained.
+- New tests: `e2e/phone.spec.ts` (also run in WebKit), `tests/basic-reader.test.ts`, and a manual workflow that walks through Nodal in Apple's iPhone simulator (`tools/iphone`).
+
 ## 0.13.0 (2026-12-21)
 
 A pass over the whole interface. The solver and the results are unchanged.

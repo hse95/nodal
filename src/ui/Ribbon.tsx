@@ -16,7 +16,7 @@ import { BENCHMARKS } from '../verify/load';
 import type { ComponentDef } from '../core/types';
 
 const TOOLS = new Set(['Form-Finding', 'Optimization', 'Script', 'Environment']);
-const tabOf = (d: ComponentDef): string => (TOOLS.has(d.category) ? 'Tools' : d.category);
+export const tabOf = (d: ComponentDef): string => (TOOLS.has(d.category) ? 'Tools' : d.category);
 export const COMPONENT_TABS = ['Params', 'Math', 'Lists', 'Trees', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Tools'];
 const EXTRA_TABS = ['Templates', 'Examples', 'Verification'];
 
@@ -35,7 +35,7 @@ const GROUP_RULES: [RegExp, string][] = [
   [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|spectrum|history|sizing)$/, 'Analysis'], [/^fe\.(view|res|capacity)/, 'Results'], [/^fe\.benchmark/, 'Verification'],
   [/^ff\./, 'Form-finding'], [/^env\./, 'Sun'], [/^opt\./, 'Optimization'], [/^(script|cluster)/, 'Script and clusters'],
 ];
-const groupOf = (id: string): string => GROUP_RULES.find(([re]) => re.test(id))?.[1] ?? 'Other';
+export const groupOf = (id: string): string => GROUP_RULES.find(([re]) => re.test(id))?.[1] ?? 'Other';
 
 /**
  * Names in the ribbon. When the window is wide enough every icon has its name next to it; with less room only the

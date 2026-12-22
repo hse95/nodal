@@ -1,0 +1,52 @@
+name: iPhone check (manual)
+
+# Runs the phone interface where Apple's own Safari is: in the iPhone simulator of a macOS machine, first in Safari and
+# then opened from the Home Screen. Also runs the phone tests in WebKit. The pictures go to the branch iphone-shots.
+# Run it from the Actions tab after a change to src/ui/phone; it is not part of the usual build.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  webkit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps webkit
+      - run: npx playwright test --project=phone-webkit
+        env: { WEBKIT: '1', CI: '1' }
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - name: Simulators on this machine
+        run: xcodebuild -version && xcrun simctl list runtimes && xcrun simctl list devices available | grep -i iphone
+      - name: Start the newest iPhone
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys,re
+          d=json.load(sys.stdin)['devices']; rt=sorted((r for r in d if 'iOS' in r and any('iPhone' in x['name'] for x in d[r])), key=lambda r:[int(x) for x in re.findall(r'\d+',r)])[-1]
+          ph=[x for x in d[rt] if 'iPhone' in x['name']]; pro=[x for x in ph if x['name'].endswith('Pro')]; print((pro or ph)[-1]['udid'])")
+          echo "UDID=$UDID" >> $GITHUB_ENV; xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID -b | tail -1
+          sleep 40; xcrun simctl launch $UDID com.apple.mobilesafari || true; sleep 30   # a cold simulator is slow; let it settle
+      - name: Walk through Nodal in Safari and from the Home Screen
+        run: |
+          mkdir -p /tmp/nodal-shots; (npx vite preview --port 4173 --strictPort > /tmp/preview.log 2>&1 &); brew install xcodegen > /dev/null
+          cd tools/iphone && xcodegen generate && set -o pipefail && xcodebuild test -project NodalCheck.xcodeproj -scheme NodalCheck -destination "id=$UDID" -derivedDataPath /tmp/dd 2>&1 | grep -v "^    \|builtin-\|^$" | tail -60
+      - name: Keep the pictures
+        if: always()
+        run: |
+          cd /tmp/nodal-shots && ls -la && for f in *.png; do sips -Z 1400 "$f" > /dev/null; done
+          git init -q -b iphone-shots && git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} iphone-shots

@@ -18,6 +18,13 @@ export interface TurnEvents {
 export interface TurnResult { messages: Message[]; text: string; actions: { line: string; ok: boolean }[]; touched: string[]; usage: Usage; stopped?: 'limit' | 'cancelled'; error?: string; errorKind?: ApiError['kind']; changed: boolean }
 export interface TurnOptions { key: string; model: string; host: GraphHost; history: Message[]; user: Block[]; signal?: AbortSignal; events?: TurnEvents; beginGroup?(): void; endGroup?(): void; transport?: (req: Request) => Promise<Reply>; service?: string }
 
+/**
+ * The conversation without the model's reasoning. Within a turn the reasoning goes back unchanged with every tool
+ * result; once the turn is over it may be left out, and Nodal leaves it out: a reasoning block is only valid behind
+ * exactly the messages it was written after, and stored conversations are trimmed.
+ */
+export const withoutThinking = (messages: Message[]): Message[] => messages.map(m => (m.content.some(b => b.type === 'thinking' || b.type === 'redacted_thinking') ? { ...m, content: m.content.filter(b => b.type !== 'thinking' && b.type !== 'redacted_thinking') } : m)).filter(m => m.content.length);
+
 export async function runTurn(o: TurnOptions): Promise<TurnResult> {
   const messages: Message[] = [...o.history, { role: 'user', content: o.user }];
   const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, actions: { line: string; ok: boolean }[] = [], touched = new Set<string>();
@@ -30,6 +37,11 @@ export async function runTurn(o: TurnOptions): Promise<TurnResult> {
       const reply = await call({ key: o.key, model: o.model, system, messages, tools: TOOL_DEFS, signal: o.signal, onText: d => { text += d; o.events?.onText?.(d); }, onStatus: o.events?.onStatus });
       usage.input += reply.usage.input; usage.output += reply.usage.output; usage.cacheRead += reply.usage.cacheRead; usage.cacheWrite += reply.usage.cacheWrite;
       o.events?.onUsage?.({ ...usage });
+      if (!reply.content.some(b => b.type === 'text' || b.type === 'tool_use')) {
+        // Nothing to show or to run: a declined request, or a reply that used all its room for thinking.
+        error = reply.stop === 'refusal' ? 'Claude declined this request.' : reply.stop === 'max_tokens' ? 'The reply was cut off before it began. Try a shorter request.' : 'Claude sent an empty reply. Try again.';
+        break;
+      }
       messages.push({ role: 'assistant', content: reply.content });
       const uses = reply.content.filter((b): b is ToolUseBlock => b.type === 'tool_use');
       if (!uses.length) break;
@@ -56,5 +68,5 @@ export async function runTurn(o: TurnOptions): Promise<TurnResult> {
     if (last?.role === 'assistant' && last.content.some(b => b.type === 'tool_use')) messages.push({ role: 'user', content: last.content.filter((b): b is ToolUseBlock => b.type === 'tool_use').map(b => ({ type: 'tool_result' as const, tool_use_id: b.id, content: JSON.stringify({ error: 'Not run: the turn was stopped.' }), is_error: true })) });
   } finally { o.endGroup?.(); }
   if (stopped === 'limit') { const last = messages[messages.length - 1]; if (last?.role === 'user') messages.push({ role: 'assistant', content: [{ type: 'text', text: '(Stopped: the limit of steps for one turn was reached.)' }] }); }
-  return { messages, text, actions, touched: [...touched], usage, stopped, error, errorKind, changed };
+  return { messages: withoutThinking(messages), text, actions, touched: [...touched], usage, stopped, error, errorKind, changed };
 }

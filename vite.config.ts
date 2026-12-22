@@ -16,13 +16,22 @@ function offline(): import('vite').Plugin {
       let h = 5381; for (const ch of files.join('|')) h = ((h << 5) + h + ch.charCodeAt(0)) >>> 0;
       const sw = `// Generated at build time. Offline support for Nodal: everything the app needs is kept in a cache.
 const CACHE = 'nodal-${h.toString(36)}';
-const FILES = ${JSON.stringify(['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', ...files])};
+const FILES = ${JSON.stringify(['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', ...files])};
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f => c.add(new Request(f, { cache: 'reload' })).catch(() => undefined)))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('nodal-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;          // other sites (the visit counter, Anthropic) and every POST go straight to the network, never cached
-  if (req.mode === 'navigate') { e.respondWith(fetch(req).catch(() => caches.match('./', { ignoreSearch: true }).then(r => r || Response.error()))); return; }
+  // The page itself comes from the network, so that a new version is used at once; when there is no connection, or
+  // none worth waiting for (a phone with one bar), the copy opens instead.
+  if (req.mode === 'navigate') {
+    const copy = () => caches.match('./', { ignoreSearch: true });
+    e.respondWith(new Promise(done => {
+      const late = setTimeout(() => copy().then(r => { if (r) done(r); }), 3500);
+      fetch(req).then(r => { clearTimeout(late); done(r); }, () => { clearTimeout(late); copy().then(r => done(r || Response.error())); });
+    }));
+    return;
+  }
   e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return res; })));
 });
 `;
