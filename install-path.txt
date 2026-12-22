@@ -1,0 +1,1 @@
+MoreMenuButton > ShareButton > View More > Add to Home Screen > Add
