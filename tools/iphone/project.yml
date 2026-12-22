@@ -1,0 +1,9 @@
+# Drives Safari and the Home Screen of Apple's iPhone simulator; see .github/workflows/iphone.yml.
+name: NodalCheck
+options: { bundleIdPrefix: edu.ksu.nodal, deploymentTarget: { iOS: "17.0" } }
+settings: { base: { CODE_SIGNING_ALLOWED: "NO", GENERATE_INFOPLIST_FILE: "YES", SWIFT_VERSION: "5.0" } }
+targets:
+  Host: { type: application, platform: iOS, sources: [Host] }
+  UITests: { type: bundle.ui-testing, platform: iOS, sources: [UITests], dependencies: [{ target: Host }] }
+schemes:
+  NodalCheck: { build: { targets: { Host: all, UITests: [test] } }, test: { targets: [UITests] } }

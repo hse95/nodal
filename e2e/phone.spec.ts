@@ -115,7 +115,7 @@ test('fingers: pan and pinch the graph, open a component, turn the 3D view, pull
   const g2 = (await page.locator('.ph-grab').boundingBox())!; await touch(page, [line([190, g2.y + 8], [190, 640])]); await page.waitForTimeout(400);
   expect((await page.locator('.ph-sheet').boundingBox())!.height).toBeLessThan(90);
   await page.getByRole('button', { name: '3D' }).tap(); await page.waitForTimeout(600); const ax = () => page.locator('.v-axes [data-axis="x"] line').getAttribute('x2'), x0 = await ax();
-  const v = (await page.locator('.ph-view').boundingBox())!; await touch(page, [line([100, v.y + 200], [230, v.y + 210])]); await page.waitForTimeout(300); expect(await ax()).not.toBe(x0);
+  const v = (await page.locator('.ph-view').boundingBox())!; await touch(page, [line([100, v.y + 200], [230, v.y + 210])]); await expect.poll(ax).not.toBe(x0);
 });
 
 test('a member tapped in the picture shows its forces', async ({ page }) => {
