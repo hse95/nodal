@@ -36,6 +36,10 @@ Describe a structure, or attach a hand sketch or a photo of a problem. The assis
 
 Both animations replay the models' real answers, recorded through Nodal and sped up. Try your own: [a beam](docs/demo/sketch-beam-point-load.jpg), [a cantilever in feet and kips](docs/demo/sketch-cantilever-ft.jpg), [a two-storey frame](docs/demo/sketch-frame.png). AI can make mistakes: check the model and the results before you use them. Details: [user guide](docs/user-guide.md#ai-assistant-optional) and [Gemini Nano test results](tools/on-device-eval/RESULTS.md).
 
+## On your phone
+
+Open [Nodal](https://hse95.github.io/nodal/) in Safari and add it to the Home Screen (the steps are under **More**): it then opens full screen, like an app, and works without a connection. Change a structure with large sliders, build one from a few numbers or a typed sentence, and read the forces. Sketches and photos need Claude. The full canvas is easier to use on a computer; a link carries a model from one to the other.
+
 ## What it does
 
 - **Model**: 290+ components for geometry, data trees, meshes, form-finding, optimization and scripting.
@@ -46,6 +50,8 @@ Both animations replay the models' real answers, recorded through Nodal and sped
 
 
 ## Recent versions
+
+**0.14.0**: an interface for phones that can be added to the Home Screen as an app, a free reader that builds models from typed sentences on a phone without AI, and Claude Opus 5.6 and Sonnet 5.6.
 
 **0.13.0**: a clearer interface: slimmer controls over the 3D view, component names in the ribbon, redrawn icons, a start screen, and a layout that works on a phone.
 

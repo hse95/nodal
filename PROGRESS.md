@@ -1,6 +1,10 @@
 # Progress
 
-Last updated 2026-12-21 (version 0.13.0). Written so that a new session can pick up from here.
+Last updated 2026-12-21 (version 0.14.0). Written so that a new session can pick up from here.
+
+## Version 0.14.0
+
+Phone interface and Claude 5.6 (decisions 144–149). `src/ui/phoneMode.ts` decides (`phone()`: touch and small; `?phone=1` or `?phone=0` by hand) and holds the shared signals. `src/ui/phone/`: `PhoneApp.tsx` (shell, tabs, keyboard), `ModelTab`, `GraphTab` (add and connect lists), `NewTab`, `MoreTab`, `Sheet.tsx` (panel and popups), `values.tsx` (input rows, result tables), `quick.ts` (forms), `install.tsx` and `steps.ts` (Home Screen), `phone.css`. Shared code asks `phone()` where it differs: `Canvas.tsx` (`onFinger`), `Viewport.tsx` (`viewPad`, touch), `Inspector.tsx` (`PortWires`), `store.ts` (share sheet for files), `session.ts` (replaces the model). The free reader is `src/ai/basic/reader.ts`; its test sentences in `tests/reader-cases.ts` were written before it (first scores: 36 of 36 and 22 of 30 new sentences, 47 of 48 changes; all pass now, so they no longer measure it). iPhone check: Actions → *iPhone check (manual)*; pictures land on the branch `iphone-shots`.
 
 ## Version 0.13.0
 

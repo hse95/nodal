@@ -8,7 +8,7 @@ Contents: [Getting started](#1-getting-started) · [The canvas](#2-the-canvas) �
 
 ## 1 Getting started
 
-The window has four parts: the **ribbon** across the top, the **canvas** where you build the graph, the **3D view**, and the **side panel** on the right, which holds the inspector and the optional AI assistant. The side panel can be made wider by dragging its left edge, and hidden with the arrows at its top right (a slim rail stays, from which it opens again). The top bar above the ribbon holds the menus, the solve status, the text size, the layout buttons and the theme. On a phone, Nodal starts with the 3D view above the canvas and with the side panel and the ribbon closed; the layout is in the **View** menu.
+The window has four parts: the **ribbon** across the top, the **canvas** where you build the graph, the **3D view**, and the **side panel** on the right, which holds the inspector and the optional AI assistant. The side panel can be made wider by dragging its left edge, and hidden with the arrows at its top right (a slim rail stays, from which it opens again). The top bar above the ribbon holds the menus, the solve status, the text size, the layout buttons and the theme. Phones have their own interface: see *On a phone*.
 
 The ribbon has one tab for each family of components (Params, Math, Lists, Trees, Vector, Curve, Surface, Mesh, Transform, Display, Structure, Tools) and three more for **Templates**, **Examples** and **Verification**. Every component has its own icon, and its name is written beside it where the window is wide enough; hover over any icon to see its name and what it does. Click an icon to add the component to the middle of the canvas, or drag it to where you want it. The search field at the right end of the ribbon looks through all tabs. The small arrow next to it hides the ribbon to leave more room (also **View → Hide ribbon**); click any tab to bring it back. The choice is remembered.
 
@@ -337,6 +337,20 @@ The checks are tested against the AISC Design Examples and Manual tables and aga
 
 **Help → Stiffness method, step by step** writes out the direct stiffness method for the model on the canvas: the nodes and unknowns, each member's stiffness matrix in its own axes, its transformation and its matrix in the structure's axes, the assembled structure matrix (with the terms of one member highlighted), the supports and loads, the solution and the reactions. It uses the solver's own member matrices and compares its answer with the solver's. It is meant for teaching and for small models: frames and trusses of up to 10 nodes and 14 members under a linear static analysis.
 
+## On a phone
+
+A phone shows one part of Nodal at a time, chosen with the tabs at the bottom. Models, files and results are the same as on a computer.
+
+- **Model.** The 3D view, with a panel under it. *Inputs* has the sliders, switches and lists of the project: drag a slider, or tap its number to type a value. *Results* has the load case, the diagrams, what is drawn, the largest values and the reactions. Pull the panel up or down by its bar. One finger turns the 3D view (or moves a flat one), two fingers zoom, a double tap fits the model, and a tap on a member or a node shows its values. Turn the phone on its side to have the panel beside the picture.
+- **Graph.** The components and wires. One finger moves the canvas, two fingers zoom. Tap a component to open its settings, with *Duplicate* and *Delete*. Tap **+** to add a component. To wire, open a component and tap *Connect* at an input or an output, then choose from the list; × on a connection removes it. Drag a selected component to move it.
+- **New.** A beam, cantilever, continuous beam, frame or truss from a few numbers; the examples; and templates to add to the open model. A new model takes the place of the open one, and *Undo* brings the old one back. *Change sizes, supports and loads*, under the sliders, opens the form again.
+- **Assistant.** Type what to build. Without a Claude key, the *free reader* answers: rules inside Nodal, without AI, that read simple sentences about the same five kinds of plane structure, in m and kN or ft and kips. Nothing is sent, and it works offline. Check the table of what it read and assumed, and type changes such as "make it 8 m" or "fixed at both ends". It cannot read sketches or photos: choose Claude under *Settings* for those, with your own key.
+- **More.** Name and notes, share a link, save and open files, a picture of the view, geometry export, units, theme, text size, help, and the steps for the Home Screen.
+
+**Home Screen.** Added to the Home Screen, Nodal opens full screen and works without a connection (except Claude). In Safari on iOS 27: the menu button beside the address, *Share*, *View More*, *Add to Home Screen*, *Add*. On iOS 26: •••, *Share*, *Add to Home Screen*, *Add*. *More* shows the steps for your browser. An iPhone keeps the app and Safari apart: work and a Claude key saved in one are not in the other; use *Share a link* or a file to move a model.
+
+**Limits.** Building a large graph is easier on a computer. Gemini Nano is not available on phones, because it is part of Chrome on computers only. Very large models can run out of memory on a phone.
+
 ## Sharing, embedding and offline use
 
 - **File → Share or embed** makes a link that carries the whole model after the “#”. Nothing is uploaded: that part of an address is not sent to any server. Whoever opens the link gets their own copy. Long links can be cut off by email and chat programs; for large models send the project file.
@@ -349,7 +363,7 @@ Nodal has an optional AI Assistant that builds and edits components for you from
 
 **Opening it.** Click **AI Assistant** at the right end of the ribbon, or **View → AI Assistant**, or the *AI Assistant* tab of the side panel. The line under the panel's tabs says which model answers you, for example "Claude Sonnet 5.5".
 
-**The key.** The assistant uses Claude with your own Anthropic API key. Get one at [console.anthropic.com](https://console.anthropic.com), then paste it under *Settings* in the panel and pick a model (Claude Sonnet 5.5 is the default; the larger models cost more).
+**The key.** The assistant uses Claude with your own Anthropic API key. Get one at [console.anthropic.com](https://console.anthropic.com), then paste it under *Settings* in the panel and pick a model (Claude Sonnet 5.5 is the default; Sonnet 5.6 costs the same, and the Opus models and Fable cost more).
 
 - Your messages and images go straight from your browser to Anthropic. Nodal has no server and stores nothing. Usage is billed to your Anthropic account. Without a key, Nodal never contacts Anthropic. Don't send confidential material.
 - By default the key is kept only until you close the tab. Tick *Remember key on this device* to store it in this browser; *Forget key* removes it. The key is never written into project files, links, the autosave or logs.
