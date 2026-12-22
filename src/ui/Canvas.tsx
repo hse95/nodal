@@ -4,6 +4,7 @@
  * so panning and zooming only change a single CSS transform.
  */
 import { UiIcon } from './UiIcon';
+import { phone } from './phoneMode';
 import { FRAME } from './untangle';
 import { Sparkle } from './AiIcon';
 import { createMemo, createSignal, For, Show, onCleanup, onMount, JSX, batch } from 'solid-js';
@@ -65,8 +66,8 @@ export function searchComponents(q: string, limit = 12): ComponentDef[] {
 }
 
 /** A wire end that is waiting for a component: the search then lists only components that can take it. */
-interface Link { node: string; port: number; out: boolean; type: DType }
-type Found = { kind: 'component'; d: ComponentDef } | { kind: 'template'; t: Template } | { kind: 'quick'; type: string; title: string; hint: string; init: Partial<NodeData> };
+export interface Link { node: string; port: number; out: boolean; type: DType }
+export type Found = { kind: 'component'; d: ComponentDef } | { kind: 'template'; t: Template } | { kind: 'quick'; type: string; title: string; hint: string; init: Partial<NodeData> };
 /**
  * Typing shortcuts, as in Grasshopper: a number makes a slider with that value, "0<5<10" a slider with
  * that range, text in double quotes a panel, and "//" followed by text a note.
@@ -81,7 +82,7 @@ export function quickCreate(q: string): Found | null {
   return null;
 }
 /** Index of the port of `def` that best fits data of the link's type: an exact type match first, then anything compatible. */
-function fittingPort(ports: PortSpec[], link: Link, used: Set<number> = new Set()): number {
+export function fittingPort(ports: PortSpec[], link: Link, used: Set<number> = new Set()): number {
   const ok = (p: PortSpec) => (link.out ? typesCompatible(link.type, p.type) : typesCompatible(p.type, link.type));
   let i = ports.findIndex((p, k) => p.type === link.type && !used.has(k));
   if (i < 0) i = ports.findIndex((p, k) => ok(p) && p.type !== 'any' && !used.has(k));
@@ -89,7 +90,7 @@ function fittingPort(ports: PortSpec[], link: Link, used: Set<number> = new Set(
   if (i < 0) i = ports.findIndex(ok);
   return i;
 }
-function searchAll(q: string, link: Link | undefined, limit = 10): Found[] {
+export function searchAll(q: string, link: Link | undefined, limit = 10): Found[] {
   if (link) {
     const fits = (d: ComponentDef) => { const ports = link.out ? d.inputs : d.outputs; return ports.length ? fittingPort(ports, link) >= 0 : !!d.ports && link.out; };
     const exact = (d: ComponentDef) => (link.out ? d.inputs : d.outputs).some(p => p.type === link.type);
@@ -157,10 +158,10 @@ export function Canvas(): JSX.Element {
     const r = root.getBoundingClientRect(), exact = Math.min((r.width - 80) / Math.max(1, x1 - x0), (r.height - 80) / Math.max(1, y1 - y0));
     // Never zoom out so far that labels become unreadable: large graphs start at their top-left corner instead.
     // (A project opens at no less than 70 % so that its text can be read; press F to see all of it.)
-    const z = Math.min(1.1 * ui.textScale, Math.max(readable ? 0.7 * ui.textScale : 0.12, exact)), fits = exact >= z - 1e-9;
+    const z = Math.min(1.1 * ui.textScale, Math.max(readable ? (phone() ? 0.85 : 0.7) * ui.textScale : 0.12, exact)), fits = exact >= z - 1e-9;
     setUi({ zoom: z, panX: fits ? (r.width - (x1 - x0) * z) / 2 - x0 * z : 30 - x0 * z, panY: fits ? (r.height - (y1 - y0) * z) / 2 - y0 * z : 46 - y0 * z });
   };
-  const onFit = () => fit(true);
+  const onFit = (e: Event) => fit(!(e as CustomEvent).detail?.all);
   window.addEventListener('nodal:fit', onFit);
   onCleanup(() => window.removeEventListener('nodal:fit', onFit));
 
@@ -189,7 +190,58 @@ export function Canvas(): JSX.Element {
   };
   /** Spacing of the background dots on screen: one per 20 units, thinned out when zoomed far out. */
   const dots = () => 20 * ui.zoom * (ui.zoom < 0.25 ? 5 : ui.zoom < 0.55 ? 2.5 : 1);
+  /**
+   * Fingers. One finger moves the canvas; two zoom and move it; a tap selects a component; a component that is
+   * already selected follows the finger. On a tablet a long press opens the right-click menu. This runs before the
+   * mouse handlers (in the capture phase) and marks the event, so that they leave it alone.
+   */
+  const fingers = new Map<number, { x: number; y: number }>();
+  let gesture: null | { kind: 'wait' | 'pan' | 'move' | 'zoom' | 'done'; x: number; y: number; panX: number; panY: number; zoom: number; dist: number; node: string | null; timer: number; start?: Map<string, { x: number; y: number }> } = null;
+  const spread = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, dist: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)) }; };
+  const begin = (kind: 'wait' | 'pan' | 'zoom' | 'done', x: number, y: number, node: string | null = null, dist = 0) => { clearTimeout(gesture?.timer); gesture = { kind, x, y, panX: ui.panX, panY: ui.panY, zoom: ui.zoom, dist, node, timer: 0 }; };
+  const onFinger = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch') return;
+    const t = e.target as HTMLElement;
+    if (!fingers.size && (t.closest('.popup, .minimap, .canvas-tools, .resize') || t.closest('button, input, select, textarea') || (!phone() && t.closest('.port')))) return;      // controls keep their own touch
+    (e as { nodalTouch?: boolean }).nodalTouch = true;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 1) {
+      window.addEventListener('pointermove', onFingerMove); window.addEventListener('pointerup', onFingerUp); window.addEventListener('pointercancel', onFingerUp);
+      begin('wait', e.clientX, e.clientY, (t.closest('[data-node]') as HTMLElement | null)?.dataset.node ?? null);
+      if (!phone()) gesture!.timer = window.setTimeout(() => { if (gesture?.kind !== 'wait') return; const n = gesture.node; if (n && !selection().includes(n)) setSelection([n]); const w = toWorld(gesture.x, gesture.y, root); setMenu({ x: gesture.x, y: gesture.y, node: n, wx: w.x, wy: w.y }); gesture.kind = 'done'; }, 500);
+    } else if (fingers.size === 2) { const s = spread(); begin('zoom', s.x, s.y, null, s.dist); setPanning(false); }
+  };
+  const onFingerMove = (e: PointerEvent) => {
+    const f = fingers.get(e.pointerId), g = gesture; if (!f || !g) return;
+    f.x = e.clientX; f.y = e.clientY;
+    if (g.kind === 'zoom') {
+      if (fingers.size < 2) return;
+      const s = spread(), r = root.getBoundingClientRect(), z = Math.min(2.5 * ui.textScale, Math.max(0.12, g.zoom * s.dist / g.dist)), k = z / g.zoom;
+      setUi({ zoom: z, panX: s.x - r.left - (g.x - r.left - g.panX) * k, panY: s.y - r.top - (g.y - r.top - g.panY) * k });
+      return;
+    }
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (g.kind === 'wait' && Math.hypot(dx, dy) > 8) {
+      clearTimeout(g.timer); setMenu(null); setSearch(null);
+      if (g.node && selection().includes(g.node)) { pushUndo(); const ids = new Set(selection()); g.start = new Map(project.graph.nodes.filter(n => ids.has(n.id)).map(n => [n.id, { x: n.x, y: n.y }])); g.kind = 'move'; } else { g.kind = 'pan'; setPanning(true); }
+    }
+    if (g.kind === 'pan') setUi({ panX: g.panX + dx, panY: g.panY + dy });
+    else if (g.kind === 'move') mutate(p => { for (const n of p.graph.nodes) { const s = g.start!.get(n.id); if (s) { n.x = Math.round((s.x + dx / ui.zoom) / 10) * 10; n.y = Math.round((s.y + dy / ui.zoom) / 10) * 10; } } }, { undo: false, run: false });
+  };
+  const onFingerUp = (e: PointerEvent) => {
+    if (!fingers.delete(e.pointerId)) return;
+    const g = gesture; clearTimeout(g?.timer);
+    if (g?.kind === 'wait' && e.type === 'pointerup') { setMenu(null); setSearch(null); setSelectedWire(null); if (!phone()) setUi('pick', null); setSelection(g.node ? [g.node] : []); }
+    setPanning(false);
+    const left = [...fingers.values()][0];
+    if (left) { begin('pan', left.x, left.y); return; }                   // one finger stays down after a zoom: go on moving
+    gesture = null;
+    window.removeEventListener('pointermove', onFingerMove); window.removeEventListener('pointerup', onFingerUp); window.removeEventListener('pointercancel', onFingerUp);
+  };
+  onMount(() => root.addEventListener('pointerdown', onFinger, { capture: true }));
+  const byFinger = (e: PointerEvent) => !!(e as { nodalTouch?: boolean }).nodalTouch;
   const onBackgroundDown = (e: PointerEvent) => {
+    if (byFinger(e)) return;
     if ((e.target as HTMLElement).closest('.node, .popup, .minimap, .wire-hit')) return;
     setMenu(null); setSearch(null);
     root.focus();
@@ -205,6 +257,7 @@ export function Canvas(): JSX.Element {
     }, (_ev, moved) => { setBand(null); if (!moved && !add) { setSelection([]); setSelectedWire(null); setUi('pick', null); } });
   };
   const onNodeDown = (e: PointerEvent, n: NodeData) => {
+    if (byFinger(e)) return;
     const t = e.target as HTMLElement;
     if (t.closest('input, textarea, select, button, .port, .resize')) return;
     e.stopPropagation(); setMenu(null); setSearch(null); setSelectedWire(null);
@@ -221,6 +274,7 @@ export function Canvas(): JSX.Element {
     });
   };
   const onPortDown = (e: PointerEvent, node: string, port: number, out: boolean) => {
+    if (byFinger(e)) return;
     if (e.button !== 0) return;
     e.stopPropagation(); e.preventDefault();
     const w = toWorld(e.clientX, e.clientY, root);
@@ -267,7 +321,7 @@ export function Canvas(): JSX.Element {
   const onKeyUp = (e: KeyboardEvent) => { if (e.key === ' ') setSpaceDown(false); };
   const togglePreview = () => { const ids = new Set(selection()); if (ids.size) mutate(p => { for (const n of p.graph.nodes) if (ids.has(n.id)) n.preview = n.preview === false; }, { run: false }); };
   const openSearch = (cx: number, cy: number, link?: Link) => { const r = root.getBoundingClientRect(), w = toWorld(cx, cy, root); setSearch({ x: Math.max(4, Math.min(cx - r.left, r.width - 330)), y: Math.max(4, Math.min(cy - r.top, r.height - 354)), wx: w.x, wy: w.y, q: '', i: 0, link }); };
-  onMount(() => { const pal = (ev: Event) => { const r = root.getBoundingClientRect(); openSearch(r.left + r.width / 2 - 130, r.top + 80); void ev; }; window.addEventListener('nodal:palette', pal); onCleanup(() => window.removeEventListener('nodal:palette', pal)); });
+  onMount(() => { const pal = (ev: Event) => { if (phone()) return; const r = root.getBoundingClientRect(); openSearch(r.left + r.width / 2 - 130, r.top + 80); void ev; }; window.addEventListener('nodal:palette', pal); onCleanup(() => window.removeEventListener('nodal:palette', pal)); });
 
   /** Wire curve from an output (x1, y1) to an input (x2, y2). A wire that runs backward gets a wider loop so that it clears both components. */
   const wirePath = (x1: number, y1: number, x2: number, y2: number) => { const back = x2 < x1 + 20, dx = back ? Math.min(160, 60 + Math.abs(y2 - y1) * 0.35) : Math.max(36, Math.abs(x2 - x1) * 0.45); return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`; };
@@ -275,7 +329,7 @@ export function Canvas(): JSX.Element {
 
   return (
     <div class="canvas" ref={root} tabindex="0" onWheel={onWheel} onPointerDown={onBackgroundDown} onKeyDown={onKey} onKeyUp={onKeyUp} onContextMenu={e => e.preventDefault()}
-      onDblClick={e => { if (!(e.target as HTMLElement).closest('.node, .popup, .minimap')) openSearch(e.clientX, e.clientY); }}
+      onDblClick={e => { if (phone()) return; if (!(e.target as HTMLElement).closest('.node, .popup, .minimap')) openSearch(e.clientX, e.clientY); }}
       style={{ 'background-position': `${ui.panX}px ${ui.panY}px`, 'background-size': `${dots()}px ${dots()}px`, cursor: spaceDown() ? 'grab' : 'default' }}>
       <div class="world" classList={{ panning: panning() }} style={{ transform: `translate(${ui.panX}px, ${ui.panY}px) scale(${ui.zoom})`, '--z': String(ui.zoom), '--tsz': String(ui.textScale) }}>
         <For each={project.graph.groups}>{g => {
@@ -289,7 +343,7 @@ export function Canvas(): JSX.Element {
             const geo = createMemo(() => { const a = nodeMap().get(w.from), b = nodeMap().get(w.to), L = layouts(), la = L.get(w.from), lb = L.get(w.to); if (!a || !b || !la || !lb) return null; return { d: wirePath(a.x + la.w, a.y + portY(w.out), b.x, b.y + portY(w.inp)), color: TYPE_COLORS[la.outs[w.out]?.type ?? 'any'] }; });
             const wide = createMemo(() => { runTick(); const t = engine.outputs(w.from)[w.out]; return !t ? 1.6 : t.branchCount > 1 ? 3.4 : t.dataCount > 1 ? 2.4 : 1.6; });
             return <Show when={geo()}>{g => <g>
-              <path class="wire-hit" d={g().d} onPointerDown={e => { e.stopPropagation(); setSearch(null); setSelection([]); setSelectedWire(w.id); root.focus(); if (e.button === 2) { const q = toWorld(e.clientX, e.clientY, root); setMenu({ x: e.clientX, y: e.clientY, node: null, wire: w.id, wx: q.x, wy: q.y }); } else setMenu(null); }}><title>Click to select, right-click for options</title></path>
+              <path class="wire-hit" d={g().d} onPointerDown={e => { if (byFinger(e)) return; e.stopPropagation(); setSearch(null); setSelection([]); setSelectedWire(w.id); root.focus(); if (e.button === 2) { const q = toWorld(e.clientX, e.clientY, root); setMenu({ x: e.clientX, y: e.clientY, node: null, wire: w.id, wx: q.x, wy: q.y }); } else setMenu(null); }}><title>Click to select, right-click for options</title></path>
               <path class="wire" classList={{ sel: selectedWire() === w.id, tree: wide() > 3 }} d={g().d} stroke={g().color} stroke-width={wide()} />
             </g>}</Show>;
           }}</For>
@@ -298,7 +352,7 @@ export function Canvas(): JSX.Element {
         <For each={project.graph.nodes}>{n => <NodeView n={n} onDown={onNodeDown} onPort={onPortDown} />}</For>
         <Show when={band()}>{b => <div class="band" style={{ left: b().x0 + 'px', top: b().y0 + 'px', width: b().x1 - b().x0 + 'px', height: b().y1 - b().y0 + 'px' }} />}</Show>
       </div>
-      <Show when={!project.graph.nodes.length && ui.tour < 0}><div class="empty-state start"><h3>Start a model</h3>
+      <Show when={!project.graph.nodes.length && ui.tour < 0 && !phone()}><div class="empty-state start"><h3>Start a model</h3>
         <div class="start-grid">
           <button onClick={() => insertTemplate(TEMPLATES[0], { x: 60, y: 60 })}><Thumb id={TEMPLATES[0].id} color="#d4504c" /><b>Insert a simply supported beam</b><small>The quickest way to see results</small></button>
           <button onClick={() => setSide('assistant')}><Sparkle size={26} /><b>Describe it or attach a sketch</b><small>The AI Assistant builds the model</small></button>
@@ -355,7 +409,7 @@ export function Canvas(): JSX.Element {
           </Show>
         </div>;
       }}</Show>
-      <Minimap getRoot={() => root} />
+      <Show when={!phone()}><Minimap getRoot={() => root} /></Show>
       <div class="canvas-tools"><button data-tip="Fit|Show the whole canvas. Shortcut: F" onClick={() => fit()} aria-label="Zoom canvas to fit"><UiIcon name="fit" size={16} /></button><span>{Math.round(ui.zoom * 100)}%</span></div>
     </div>
   );
@@ -447,7 +501,7 @@ export function panelText(id: string, limit = 400): string {
   return lines.join('\n');
 }
 /** A small x–y chart of the component's first two outputs (for example a capacity curve), with its peak marked. */
-function ChartBody(props: { n: NodeData; top: number }): JSX.Element {
+export function ChartBody(props: { n: NodeData; top: number }): JSX.Element {
   const data = createMemo(() => {
     runTick();
     const outs = engine.outputs(props.n.id), xs = (outs[0]?.allItems() ?? []) as number[], ys = (outs[1]?.allItems() ?? []) as number[];
@@ -469,7 +523,7 @@ function ChartBody(props: { n: NodeData; top: number }): JSX.Element {
     </svg>}</Show>;
 }
 
-function PanelBody(props: { n: NodeData }): JSX.Element {
+export function PanelBody(props: { n: NodeData }): JSX.Element {
   const n = props.n;
   const hasInput = createMemo(() => project.graph.wires.some(w => w.to === n.id));
   const text = createMemo(() => { runTick(); return panelText(n.id); });

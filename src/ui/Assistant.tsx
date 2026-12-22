@@ -1,13 +1,16 @@
 import { For, JSX, Match, Show, Switch, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
+import { FormCard } from './FormCard';
+import { phone, setTab } from './phoneMode';
+import { readRequest, readChange, outside } from '../ai/basic/reader';
 import { toast } from './store';
 import type { ImageBlock, Usage } from '../ai/client';
 import { MODELS, forgetKey, loadKey, loadModel, saveKey, saveModel } from '../ai/key';
 import { Markdown } from './Markdown';
 import { shown, draft, setDraft, pending, setPending, busy, status, sendMessage, sendBasic, rebuildWith, currentBasic, stop, newChat, undoTurn, setScroller, restoreChat, Shown } from '../ai/session';
 import { nanoState, nanoProgress, nanoError, checkNano, downloadNano, readForm, correctForm } from '../ai/nano';
-import { describeForm, SUPPORT_LABEL, KIND_LABEL } from '../ai/basic/describe';
+import { describeForm } from '../ai/basic/describe';
 import { createStore, produce } from 'solid-js/store';
-import type { StructureForm, PointLoad } from '../ai/basic/form';
+import type { StructureForm } from '../ai/basic/form';
 import { Sparkle } from './AiIcon';
 
 const MAX_SIDE = 1568, TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
@@ -35,8 +38,13 @@ export const NANO_TEXT = {
   needs: ['desktop Chrome 148 or later (Windows 10 or 11, macOS 13 or later, Linux, or a Chromebook Plus)', '22 GB of free disk space', 'a graphics card with more than 4 GB of memory, or 16 GB of RAM'],
   scope: 'It builds simple 2D models only: beams, trusses and plane frames. It shows what it read and assumed in a table, and you can type a change to fix anything. For anything else, choose Claude.',
 };
-type Engine = 'claude' | 'nano';
-const readEngine = (): Engine => { try { return localStorage.getItem('nodal.ai.engine') === 'nano' ? 'nano' : 'claude'; } catch { return 'claude'; } };
+type Engine = 'claude' | 'nano' | 'reader';
+const readEngine = (): Engine => {
+  let e = ''; try { e = localStorage.getItem('nodal.ai.engine') ?? ''; } catch { /* storage unavailable */ }
+  // No phone browser has a built-in model. There the free choice is the reader, which needs neither a key nor a network.
+  if (phone()) return e === 'claude' || (!e && loadKey().key) ? 'claude' : 'reader';
+  return e === 'nano' ? 'nano' : 'claude';
+};
 
 export default function Assistant(): JSX.Element {
   const saved = loadKey();
@@ -45,8 +53,8 @@ export default function Assistant(): JSX.Element {
   const [settings, setSettings] = createSignal(engine() === 'claude' && !saved.key), [over, setOver] = createSignal(false);
   const setEngine = (e: Engine) => { setEngineValue(e); try { localStorage.setItem('nodal.ai.engine', e); } catch { /* storage unavailable */ } if (e === 'nano') void checkNano(); };
   if (engine() === 'nano') void checkNano();
-  const running = () => engine() === 'nano' ? 'Gemini Nano, on this computer' : `${MODELS.find(m => m.id === model())?.name ?? model()}, from Anthropic`;
-  const ready = () => engine() === 'nano' ? nanoState() === 'available' : !!key();
+  const running = () => engine() === 'reader' ? 'Free reader, no AI' : engine() === 'nano' ? 'Gemini Nano, on this computer' : `${MODELS.find(m => m.id === model())?.name ?? model()}, from Anthropic`;
+  const ready = () => engine() === 'reader' ? true : engine() === 'nano' ? nanoState() === 'available' : !!key();
   // The conversation itself lives in src/ai/session.ts, so hiding this panel neither clears it nor stops a turn.
   let list!: HTMLDivElement, input!: HTMLTextAreaElement;
   const scroll = () => requestAnimationFrame(() => { if (list) list.scrollTop = list.scrollHeight; });
@@ -60,10 +68,15 @@ export default function Assistant(): JSX.Element {
       try { const img = await readImage(f); setPending(p => [...p, img]); } catch (e) { toast((e as Error).message); }
     }
   };
-  const startNewChat = () => { newChat(); input?.focus(); };
+  const startNewChat = () => { newChat(); if (!phone()) input?.focus(); };
   const [justSent, setJustSent] = createSignal(false);
   const send = async () => {
     setJustSent(true); setTimeout(() => setJustSent(false), 500);   // a double click on Send must not land on Stop
+    if (engine() === 'reader') {
+      if (pending().length) { toast('Reading a sketch or photo needs Claude. Choose it in Settings, or describe the structure in words.', 6000); return; }
+      input?.blur();
+      await sendBasic(async t => readRequest(t), async (f, t) => readChange(f, t), { reading: 'Reading your request…', changing: 'Changing the model…', outside }); return;
+    }
     if (engine() === 'nano') { if (nanoState() !== 'available') { setSettings(false); void checkNano(); return; } await sendBasic((t, imgs, sig) => readForm(t, imgs, sig), (f, t, sig) => correctForm(f, t, sig)); return; }
     if (await sendMessage(key(), model()) === 'no-key') setSettings(true);
   };
@@ -82,9 +95,10 @@ export default function Assistant(): JSX.Element {
       <div class="as-settings" aria-label="AI Assistant settings">
         <label>AI model<select onChange={e => setEngine(e.currentTarget.value as Engine)} aria-label="AI model">
           <option value="claude" selected={engine() === 'claude'}>Claude (your API key)</option>
-          <option value="nano" selected={engine() === 'nano'}>Gemini Nano (free, local)</option>
+          <Show when={!phone()} fallback={<option value="reader" selected={engine() === 'reader'}>Free reader (no AI, works offline)</option>}><option value="nano" selected={engine() === 'nano'}>Gemini Nano (free, local)</option></Show>
         </select></label>
         <Show when={engine() === 'nano'}><NanoCard useClaude={() => setEngine('claude')} /></Show>
+        <Show when={engine() === 'reader'}><p class="muted">Rules inside Nodal read simple sentences about 2D beams, cantilevers, continuous beams, trusses and frames. Nothing leaves your phone and it works offline. For sketches, photos, 3D models or anything else, choose Claude.</p></Show>
         <Show when={engine() === 'claude'}>
         <label>Anthropic API key<input type="password" autocomplete="off" spellcheck={false} placeholder="sk-ant-…" value={key()} onInput={e => applyKey(e.currentTarget.value, remember())} aria-label="Anthropic API key" /></label>
         <label>Model<select onChange={e => { setModel(e.currentTarget.value); saveModel(e.currentTarget.value); }} aria-label="Model"><For each={MODELS}>{m => <option value={m.id} selected={model() === m.id}>{m.name} ({m.note})</option>}</For></select></label>
@@ -101,10 +115,10 @@ export default function Assistant(): JSX.Element {
       <Show when={!shown.length}>
         <div class="as-empty">
           <h3>What should it build?</h3>
-          <p>Describe a structure, or paste a sketch or a photo of a problem. The assistant builds it from ordinary components that you can then edit.</p>
+          <Show when={engine() !== 'reader'} fallback={<p>Describe a beam, truss or frame in a sentence. To send a photo of a sketch, <button class="link" onClick={() => { setEngine('claude'); setSettings(true); }}>switch to Claude</button>.</p>}><p>Describe a structure, or {phone() ? 'take a photo of a sketch or a problem' : 'paste a sketch or a photo of a problem'}. The assistant builds it from ordinary components that you can then edit.</p></Show>
           <p class="muted">Try one of these:</p>
-          <For each={engine() === 'nano' ? ['Simply supported beam, 6 m span, 20 kN/m uniform load.', 'Cantilever, 3 m, 10 kN at the free end.', 'Two-bay, two-story frame, 6 m bays, 3.5 m stories, 20 kN/m on the beams.'] : ['Simply supported steel beam, 6 m span, 20 kN/m uniform load. Show moment and deflection.', 'Cantilever, 3 m, 10 kN at the tip.', 'Portal frame 8 m wide and 4 m high, fixed bases, 15 kN sideways at the eave.']}>{t => <button class="as-hint" onClick={() => { setDraft(t); input.focus(); }}>{t}</button>}</For>
-          <p class="muted">Every result comes from Nodal's solver, not from the AI.</p>
+          <For each={engine() !== 'claude' ? ['Simply supported beam, 6 m span, 20 kN/m uniform load.', 'Cantilever, 3 m, 10 kN at the free end.', 'Two-bay, two-story frame, 6 m bays, 3.5 m stories, 20 kN/m on the beams.'] : ['Simply supported steel beam, 6 m span, 20 kN/m uniform load. Show moment and deflection.', 'Cantilever, 3 m, 10 kN at the tip.', 'Portal frame 8 m wide and 4 m high, fixed bases, 15 kN sideways at the eave.']}>{t => <button class="as-hint" onClick={() => { setDraft(t); input.focus(); }}>{t}</button>}</For>
+          <p class="muted">Every result comes from Nodal's solver{engine() === 'reader' ? '.' : ', not from the AI.'}</p>
         </div>
       </Show>
       <For each={shown}>{(m, i) => <div class="as-msg" classList={{ user: m.role === 'user' }}>
@@ -119,7 +133,8 @@ export default function Assistant(): JSX.Element {
         <Show when={m.busy && !m.text && !m.actions.length}><p class="muted">Thinking…</p></Show>
         <Show when={m.error}><p class="as-error" role="alert">{m.error}<Show when={m.link}> <a href={m.link!.href} target="_blank" rel="noopener noreferrer">{m.link!.label}</a></Show></p></Show>
         <Show when={m.note}><p class="muted">{m.note}</p></Show>
-        <Show when={m.undoTo !== undefined}><button class="as-undo" disabled={busy()} onClick={() => undoTurn(i())}>Undo AI changes</button></Show>
+        <Show when={phone() && !m.busy && (m.built || m.undoTo !== undefined) && !m.undone}><button class="as-see" onClick={() => { input?.blur(); setTab('model'); }}>Show the model</button></Show>
+        <Show when={m.undoTo !== undefined}><button class="as-undo" disabled={busy()} onClick={() => undoTurn(i())}>{engine() === 'reader' ? 'Undo' : 'Undo AI changes'}</button></Show>
         <Show when={m.undone}><p class="muted">Changes undone.</p></Show>
         <Show when={m.usage && !m.busy && (m.usage.input || m.usage.output)}><p class="as-usage">{usageLine(m.usage!)}</p></Show>
       </div>}</For>
@@ -127,17 +142,17 @@ export default function Assistant(): JSX.Element {
     </div>
     <Show when={pending().length}><div class="as-imgs pending"><For each={pending()}>{(p, i) => <span><img src={p.url} alt="Image to send" /><button aria-label="Remove image" onClick={() => setPending(l => l.filter((_, j) => j !== i()))}>×</button></span>}</For></div></Show>
     <div class="as-input">
-      <textarea ref={input} rows={2} placeholder={engine() === 'nano' ? (!ready() ? 'Gemini Nano is not ready yet (see above)' : currentBasic() >= 0 ? 'Type a change, or describe a new structure…' : 'Describe a beam, frame or truss, or paste a sketch…') : key() ? 'Describe a model, or paste an image…' : 'Enter an API key in Settings to start'} value={draft()} aria-label="Message to the AI Assistant"
+      <textarea ref={input} rows={2} placeholder={engine() === 'reader' ? (currentBasic() >= 0 ? 'Type a change, or a new structure…' : '6 m beam, 20 kN/m…') : engine() === 'nano' ? (!ready() ? 'Gemini Nano is not ready yet (see above)' : currentBasic() >= 0 ? 'Type a change, or describe a new structure…' : 'Describe a beam, frame or truss, or paste a sketch…') : key() ? 'Describe a model, or paste an image…' : 'Enter an API key in Settings to start'} value={draft()} aria-label="Message to the AI Assistant"
         onInput={e => setDraft(e.currentTarget.value)}
         onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(); } }}
         onPaste={e => { const files = [...(e.clipboardData?.files ?? [])].filter(f => f.type.startsWith('image/')); if (files.length) { e.preventDefault(); void attach(files); } }} />
       <div class="row">
-        <label class="as-attach" title="Attach an image (or paste or drop one)"><input type="file" accept={TYPES.join(',')} multiple hidden onChange={e => { if (e.currentTarget.files) void attach(e.currentTarget.files); e.currentTarget.value = ''; }} /><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4.5 6.5h15v11h-15zM4.5 15l4.5-4 3.5 3 2.5-2 4.5 4" /><circle cx="15.5" cy="10" r="1.2" /></svg><span class="sr">Attach image</span></label>
+        <label class="as-attach" classList={{ off: engine() === 'reader' }} title="Attach an image (or paste or drop one)"><input type="file" accept={TYPES.join(',')} multiple hidden onChange={e => { if (e.currentTarget.files) void attach(e.currentTarget.files); e.currentTarget.value = ''; }} /><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4.5 6.5h15v11h-15zM4.5 15l4.5-4 3.5 3 2.5-2 4.5 4" /><circle cx="15.5" cy="10" r="1.2" /></svg><span class="sr">Attach image</span></label>
         <span class="grow" />
         <Show when={busy()} fallback={<button class="primary" disabled={!draft().trim() && !pending().length} onClick={() => void send()}>Send</button>}><button class="stop" disabled={justSent()} onClick={stop}>Stop</button></Show>
       </div>
     </div>
-    <p class="as-foot">AI can make mistakes. Check the model and results before you use them.</p>
+    <p class="as-foot">{engine() === 'reader' ? 'Check what was read before you use the results.' : 'AI can make mistakes. Check the model and results before you use them.'}</p>
     <Show when={over()}><div class="as-drop">Drop an image to attach it</div></Show>
   </div>;
 }
@@ -185,68 +200,10 @@ function Assumptions(p: { i: number; m: Shown }): JSX.Element {
       <FormCard form={draftForm.f!} ed={fn => setDraftForm('f', produce(f => { if (f) fn(f); }))} />
       <div class="row"><button class="primary" disabled={busy() || !latest()} onClick={() => void rebuild()}>Rebuild</button><button class="link" onClick={() => setEditing(false)}>Cancel</button></div>
     </>}>
-      <table class="as-table" aria-label="What Gemini Nano read and what was assumed"><tbody>
+      <table class="as-table" aria-label="What was read and what was assumed"><tbody>
         <For each={describeForm(p.m.form!)}>{r => <tr classList={{ assumed: !!r.assumed }}><th scope="row">{r.label}</th><td>{r.value}<Show when={r.assumed}> <span class="as-tag">assumed</span></Show></td></tr>}</For>
       </tbody></table>
       <Show when={latest() && !p.m.undone}><p class="as-hint">Type a change below, such as "the right support is a roller", or <button class="link" disabled={busy()} onClick={open}>edit the values</button>.</p></Show>
     </Show>
-  </div>;
-}
-
-/** Sizes a structure of a newly chosen kind needs, where the form has none yet. */
-function defaultsFor(f: StructureForm): void {
-  if (f.kind === 'frame') { f.bays ||= 1; f.stories ||= 1; f.bay_width_m ||= 6; f.story_height_m ||= 3.5; }
-  if (f.kind === 'truss') { f.length_m ||= 12; f.depth_m ||= f.length_m / 8; f.panels ||= 6; }
-  if (f.kind === 'continuous_beam') { if (f.spans < 2) f.spans = 2; f.span_m ||= f.length_m || 6; }
-  if (f.kind === 'simple_beam' || f.kind === 'cantilever') f.length_m ||= f.span_m || 6;
-}
-
-/** The form's fields, for editing the values of the model built last. */
-function FormCard(p: { form: StructureForm; ed: (fn: (f: StructureForm) => void) => void }): JSX.Element {
-  const ed = p.ed;
-  const num = (label: string, unit: string, get: () => number, put: (f: StructureForm, v: number) => void, int = false) =>
-    <label class="ff">{label}<span><input type="number" step={int ? 1 : 'any'} min="0" value={get()} aria-label={label}
-      onChange={e => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) ed(f => put(f, int ? Math.round(v) : v)); }} /><em>{unit}</em></span></label>;
-  const loads = (dir: PointLoad['direction'], posLabel: string) => <div class="ff-loads">
-    <For each={p.form.point_loads.map((l, k) => ({ l, k })).filter(x => x.l.direction === dir)}>{x => <div class="ff-load">
-      {num(dir === 'down' ? 'Point load' : 'Sideways load', 'kN', () => x.l.value_kN, (f, v) => { f.point_loads[x.k].value_kN = v; })}
-      {num(posLabel, 'm', () => x.l.position_m, (f, v) => { f.point_loads[x.k].position_m = v; })}
-      <button class="link" aria-label="Remove this load" onClick={() => ed(f => { f.point_loads.splice(x.k, 1); })}>×</button>
-    </div>}</For>
-    <button class="link" onClick={() => ed(f => { f.point_loads.push({ value_kN: 10, position_m: dir === 'down' ? (f.kind === 'cantilever' ? f.length_m : f.length_m / 2) : f.stories * f.story_height_m, direction: dir }); })}>+ {dir === 'down' ? 'point load' : 'sideways load'}</button>
-  </div>;
-  const kind = () => p.form.kind;
-  return <div class="as-form" aria-label="The values of the model">
-    <label class="ff">Structure<select aria-label="Structure" onChange={e => ed(f => { f.kind = e.currentTarget.value as StructureForm['kind']; defaultsFor(f); if (f.kind === 'cantilever') f.supports = 'fixed_free'; if (f.kind === 'simple_beam' && !['pin_roller', 'pinned_pinned', 'fixed_fixed', 'fixed_pinned', 'pinned_fixed'].includes(f.supports)) f.supports = 'pin_roller'; if (f.kind === 'frame' && f.supports !== 'pinned_bases') f.supports = 'fixed_bases'; })}>
-      <For each={['simple_beam', 'cantilever', 'continuous_beam', 'frame', 'truss'] as const}>{v => <option value={v} selected={kind() === v}>{KIND_LABEL[v]}</option>}</For></select></label>
-    <Switch>
-      <Match when={kind() === 'simple_beam' || kind() === 'cantilever'}>
-        {num('Length', 'm', () => p.form.length_m, (f, v) => { f.length_m = v; })}
-        <Show when={kind() === 'simple_beam'}><label class="ff">Supports<select aria-label="Supports" onChange={e => ed(f => { f.supports = e.currentTarget.value as StructureForm['supports']; })}>
-          <For each={['pin_roller', 'pinned_pinned', 'fixed_fixed', 'fixed_pinned', 'pinned_fixed'] as const}>{v => <option value={v} selected={p.form.supports === v}>{SUPPORT_LABEL[v]}</option>}</For></select></label></Show>
-        {num('Uniform load', 'kN/m', () => p.form.uniform_load_kN_per_m, (f, v) => { f.uniform_load_kN_per_m = v; })}
-        {loads('down', kind() === 'cantilever' ? 'from the fixed end' : 'from the left end')}
-      </Match>
-      <Match when={kind() === 'continuous_beam'}>
-        {num('Spans', '', () => p.form.spans, (f, v) => { f.spans = v; }, true)}
-        {num('Each span', 'm', () => p.form.span_m, (f, v) => { f.span_m = v; })}
-        {num('Uniform load', 'kN/m', () => p.form.uniform_load_kN_per_m, (f, v) => { f.uniform_load_kN_per_m = v; })}
-      </Match>
-      <Match when={kind() === 'frame'}>
-        {num('Bays', '', () => p.form.bays, (f, v) => { f.bays = v; }, true)}
-        {num('Stories', '', () => p.form.stories, (f, v) => { f.stories = v; }, true)}
-        {num('Bay width', 'm', () => p.form.bay_width_m, (f, v) => { f.bay_width_m = v; })}
-        {num('Story height', 'm', () => p.form.story_height_m, (f, v) => { f.story_height_m = v; })}
-        <label class="ff">Bases<select aria-label="Bases" onChange={e => ed(f => { f.supports = e.currentTarget.value as StructureForm['supports']; })}>
-          <option value="fixed_bases" selected={p.form.supports !== 'pinned_bases'}>Fixed</option><option value="pinned_bases" selected={p.form.supports === 'pinned_bases'}>Pinned</option></select></label>
-        {num('Load on every beam', 'kN/m', () => p.form.uniform_load_kN_per_m, (f, v) => { f.uniform_load_kN_per_m = v; })}
-        {loads('sideways', 'at height')}
-      </Match>
-      <Match when={kind() === 'truss'}>
-        {num('Span', 'm', () => p.form.length_m, (f, v) => { f.length_m = v; })}
-        {num('Depth', 'm', () => p.form.depth_m, (f, v) => { f.depth_m = v; })}
-        {num('Panels', '', () => p.form.panels, (f, v) => { f.panels = v; }, true)}
-      </Match>
-    </Switch>
   </div>;
 }

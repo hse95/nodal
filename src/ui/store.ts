@@ -11,6 +11,7 @@ import { SCHEMA_VERSION } from '../core/types';
 import type { ClusterDef, GraphDoc, NodeData, ProjectFile, WireData } from '../core/types';
 import '../components';
 import { solverKernel, Kernel } from '../fe/factor';
+import { phone, setTab } from './phoneMode';
 
 export const engine = new Engine();
 export const [project, setProject] = createStore<ProjectFile>(emptyProject());
@@ -134,7 +135,7 @@ export function endUndoGroup(): void { groupDepth = Math.max(0, groupDepth - 1);
 export const undoDepth = (): number => undoStack.length;
 export function undoTo(depth: number): void { while (undoStack.length > Math.max(0, depth)) undo(); }
 /** Show the right-hand panel as the inspector or the assistant, or hide it. */
-export function setSide(side: 'inspector' | 'assistant' | 'hidden'): void { setUi('side', side); try { localStorage.setItem('nodal.side', side); } catch { /* storage unavailable */ } }
+export function setSide(side: 'inspector' | 'assistant' | 'hidden'): void { if (phone()) { if (side === 'assistant') setTab('assistant'); return; } setUi('side', side); try { localStorage.setItem('nodal.side', side); } catch { /* storage unavailable */ } }
 /** Components the assistant has just added or changed (briefly highlighted on the canvas). */
 export const [aiTouched, setAiTouched] = createSignal<ReadonlySet<string>>(new Set());
 function restore(json: string): void { setProject(reconcile(JSON.parse(json))); setSelection(s => s.filter(id => project.graph.nodes.some(n => n.id === id))); afterChange(); }
@@ -311,6 +312,18 @@ export function openProject(p: ProjectFile, keepUndo = false, restored = false):
   if (!(restored && p.view)) requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('nodal:fit')));
 }
 export function download(name: string, data: BlobPart, type = 'application/octet-stream'): void {
+  if (phone()) {
+    // On a phone a file goes to the share sheet: Save to Files, Messages, Mail, AirDrop. An app opened from the Home
+    // Screen has no downloads list, so an ordinary download would be lost there.
+    const file = new File([data], name, { type });
+    if (navigator.canShare?.({ files: [file] })) {
+      const share = () => navigator.share({ files: [file] }).catch((e: Error) => { if (e.name === 'NotAllowedError') toast(`${name} is ready.`, 15000, { label: 'Save', run: () => { toast(''); void share(); } }); else if (e.name !== 'AbortError') save(name, data, type); });
+      void share(); return;
+    }
+  }
+  save(name, data, type);
+}
+function save(name: string, data: BlobPart, type: string): void {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
@@ -325,7 +338,7 @@ export function saveProjectFile(): void {
 export function pickFile(accept: string): Promise<File | null> {
   return new Promise(resolve => {
     const inp = document.createElement('input');
-    inp.type = 'file'; inp.accept = accept;
+    inp.type = 'file'; if (!phone()) inp.accept = accept;      // iPhones gray out files whose type they do not know, such as .nodal
     inp.onchange = () => resolve(inp.files?.[0] ?? null);
     inp.click();
   });

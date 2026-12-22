@@ -174,7 +174,7 @@ export function currentBasic(): number {
  * anything else is a change to the model built last, which the model applies to that form. Either way Nodal builds
  * and solves the result at once, and the reply shows what was read and assumed in a table.
  */
-export async function sendBasic(read: Read, correct: Correct): Promise<void> {
+export async function sendBasic(read: Read, correct: Correct, how: { reading: string; changing: string; outside?: (text: string) => string | null } = { reading: 'Gemini Nano is reading your request on this computer…', changing: 'Gemini Nano is changing the model on this computer…' }): Promise<void> {
   const text = draft().trim(), images = pending();
   if (busy() || (!text && !images.length)) return;
   const gen = generation, mine = () => gen === generation;
@@ -183,13 +183,13 @@ export async function sendBasic(read: Read, correct: Correct): Promise<void> {
     setShown(produce(s => { s.push({ role: 'user', text, images: images.map(i => i.url), actions: [] }); s.push({ role: 'assistant', text: '', images: [], actions: [], error: 'The basic mode builds in SI units (m, kN). Switch Units to SI, then send your message again.' }); }));
     setDraftValue(''); setPending([]); scroll(); void persistNow(); return;
   }
-  const cannot = fresh ? null : cannotShow(shown[prev].form!, text);
+  const cannot = how.outside?.(text) ?? (fresh ? null : cannotShow(shown[prev].form!, text));
   if (cannot) {
     setShown(produce(s => { s.push({ role: 'user', text, images: images.map(i => i.url), actions: [] }); s.push({ role: 'assistant', text: cannot, images: [], actions: [] }); }));
     setDraftValue(''); setPending([]); scroll(); void persistNow(); return;
   }
   setDraftValue(''); setPending([]); setBusy(true);
-  setStatus(fresh ? 'Gemini Nano is reading your request on this computer…' : 'Gemini Nano is changing the model on this computer…');
+  setStatus(fresh ? how.reading : how.changing);
   setShown(produce(s => { s.push({ role: 'user', text, images: images.map(i => i.url), actions: [] }); s.push({ role: 'assistant', text: '', images: [], actions: [], busy: true }); }));
   const at = shown.length - 1, ctrl = new AbortController(); abort = ctrl;
   scroll();

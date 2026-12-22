@@ -19,6 +19,8 @@ import { sparkline } from './Canvas';
 import { cancelSolver } from './workers';
 import { firstResult, previewPlan, previewOn } from './preview';
 import { exprToTex } from '../core/expr';
+import { phone, setWiring } from './phoneMode';
+import { deleteWire } from './store';
 import { Tex } from './Tex';
 
 export function Inspector(): JSX.Element {
@@ -126,12 +128,21 @@ function NodePanel(props: { n: NodeData }): JSX.Element {
             <Show when={p.type !== 'boolean'}><small class="muted">{p.desc}{p.access === 'list' ? ' Separate several values with semicolons.' : ''}</small></Show>
           </Show>
         </Show>
+        <Show when={phone()}><PortWires id={n().id} port={i()} out={false} /></Show>
       </div>}</For></div></Show>
     <Show when={ports().outputs.length}><div class="ins-sec"><h4>Outputs</h4>
-      <For each={ports().outputs}>{(p, i) => <div class="port-row"><div class="port-name"><i style={{ background: TYPE_COLORS[p.type] }} /><b>{p.name}</b><Show when={unitLabel(p)}><span class="unit">{unitLabel(p)}</span></Show></div><small class="muted">{p.desc}</small><small class="data">{outSummary(i())}</small></div>}</For></div></Show>
+      <For each={ports().outputs}>{(p, i) => <div class="port-row"><div class="port-name"><i style={{ background: TYPE_COLORS[p.type] }} /><b>{p.name}</b><Show when={unitLabel(p)}><span class="unit">{unitLabel(p)}</span></Show></div><small class="muted">{p.desc}</small><small class="data">{outSummary(i())}</small><Show when={phone()}><PortWires id={n().id} port={i()} out={true} /></Show></div>}</For></div></Show>
     <ResultTables id={n().id} />
     <Show when={def()?.example}><div class="ins-sec"><h4>Example</h4><p class="muted">{def()!.example}</p></div></Show>
   </>;
+}
+
+/** On a phone, wires are made from lists: what feeds or takes this port now, and a button for one more. */
+function PortWires(props: { id: string; port: number; out: boolean }): JSX.Element {
+  const wires = createMemo(() => project.graph.wires.filter(w => (props.out ? w.from === props.id && w.out === props.port : w.to === props.id && w.inp === props.port)));
+  const other = (w: { from: string; out: number; to: string; inp: number }) => { const n = project.graph.nodes.find(q => q.id === (props.out ? w.to : w.from)); if (!n) return ''; const io = portsOf(n, unwrap(project)), q = props.out ? io.inputs[w.inp] : io.outputs[w.out]; return `${n.label ?? registry.get(n.type)?.name ?? n.type}, ${q?.name ?? ''}`; };
+  return <div class="ph-wires"><For each={wires()}>{w => <span class="ph-wire">{other(w)}<button aria-label={`Disconnect ${other(w)}`} onClick={() => deleteWire(w.id)}>×</button></span>}</For>
+    <button class="ph-connect" onClick={() => setWiring({ node: props.id, port: props.port, out: props.out })}>{wires().length ? (props.out ? 'Connect to another' : 'Change or add') : 'Connect'}</button></div>;
 }
 
 function StatePanel(props: { n: NodeData; setState: (k: string, v: any) => void; edit: (fn: (x: NodeData) => void, run?: boolean) => void }): JSX.Element {
