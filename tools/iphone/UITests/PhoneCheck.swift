@@ -45,7 +45,9 @@ final class PhoneCheck: XCTestCase {
         try? path.joined(separator: " > ").write(toFile: "\(dir)/install-path.txt", atomically: true, encoding: .utf8)
         sleep(3); XCUIDevice.shared.press(.home); sleep(2); shot("home"); tree(board, "home")
         let icon = board.icons["Nodal"].firstMatch
-        XCTAssertTrue(icon.waitForExistence(timeout: 5), "Nodal is on the Home Screen"); icon.tap(); sleep(10); shot("app-open")
+        XCTAssertTrue(icon.waitForExistence(timeout: 5), "Nodal is on the Home Screen")
+        for _ in 0..<3 where !icon.isHittable { board.swipeLeft(); sleep(2) }                 // new icons go to the last page
+        shot("home-icon"); icon.tap(); sleep(12); shot("app-open"); tree(board, "after-open")
         for id in ["com.apple.webapp", "com.apple.WebAppHost"] { let app = XCUIApplication(bundleIdentifier: id); if app.state == .runningForeground { tree(app, "app"); walk(app, "app"); break } }
         shot("app-end")
     }
