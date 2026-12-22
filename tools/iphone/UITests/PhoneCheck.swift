@@ -37,11 +37,12 @@ final class PhoneCheck: XCTestCase {
         walk(safari, "safari")
         // Onto the Home Screen, by the menus that this iOS has.
         var path: [String] = []
-        for names in [["MoreMenuButton", "Page Menu", "PageFormatMenuButton"], ["ShareButton"], ["Add to Home Screen", "View More", "More"], ["Add to Home Screen"]] {
-            let hit = pressAny(safari, names); sleep(hit == "ShareButton" ? 10 : 1); path.append(hit ?? "(none of \(names))"); if hit == "Add to Home Screen" { break }; sleep(2); shot("install-step"); tree(safari, "install-\(path.count)")
+        for names in [["MoreMenuButton", "Page Menu", "PageFormatMenuButton"], ["ShareButton"], ["View More"], ["Add to Home Screen"]] {
+            let hit = pressAny(safari, names, wait: names == ["View More"] ? 90 : 10);         // the share sheet can be slow to fill
+             path.append(hit ?? "(none of \(names))"); if hit == "Add to Home Screen" { break }; sleep(2); shot("install-step"); tree(safari, "install-\(path.count)")
         }
         let add = safari.buttons["Add"].firstMatch
-        if add.waitForExistence(timeout: 5) { for _ in 0..<30 where !add.isEnabled { sleep(1) }; sleep(1); shot("install-name"); tree(safari, "install-name"); add.tap(); path.append("Add") }
+        if add.waitForExistence(timeout: 5) { for _ in 0..<60 where !add.isEnabled { sleep(1) }; sleep(1); shot("install-name"); tree(safari, "install-name"); add.tap(); path.append("Add") }
         try? path.joined(separator: " > ").write(toFile: "\(dir)/install-path.txt", atomically: true, encoding: .utf8)
         sleep(3); XCUIDevice.shared.press(.home); sleep(2); shot("home"); tree(board, "home")
         let icon = board.icons["Nodal"].firstMatch
