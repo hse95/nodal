@@ -1,6 +1,10 @@
 # Progress
 
-Last updated 2026-12-21 (version 0.14.0). Written so that a new session can pick up from here.
+Last updated 2026-12-26 (version 0.15.0). Written so that a new session can pick up from here.
+
+## Version 0.15.0
+
+Calculation report, influence lines, a solver fix (decisions 150–155). `src/io/report.ts` (`calculationReport`, `reportItems`; pure, works from engine outputs), `src/io/pdf.ts` (runs of Helvetica and Symbol, `texLine` for one-line formulas, `path`), `src/design/calc.ts` (written-out checks), `src/fe/influence.ts` (job type `influence`), `src/verify/builders-influence.ts` (B43–B45), `inclinedRoller` in `builders-06.ts` (B46). `ReportDialog` is in `src/ui/Dialogs.tsx`. Tests: `tests/influence.test.ts`, `tests/report.test.ts`, `e2e/report.spec.ts`.
 
 ## Version 0.14.0
 

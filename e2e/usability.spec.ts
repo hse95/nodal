@@ -175,7 +175,7 @@ test('the ribbon has every component under its tab, can be searched and can be h
     expect(await page.locator('.rb-body .rb-btn svg.ico').count()).toBe(n);
     total += n;
   }
-  expect(total).toBe(299);                               // 300 components, less the Cluster itself (made from a selection)
+  expect(total).toBe(300);                               // 301 components, less the Cluster itself (made from a selection)
   // Hovering explains a component.
   await tab('Structure').click();
   await page.locator('.rb-btn[aria-label="Beam"]').hover();
@@ -277,19 +277,12 @@ test('Grasshopper habits: familiar names and typing shortcuts in the search, and
   expect(errors).toEqual([]);
 });
 
-test('a model travels in a link, can be embedded, and the stiffness method is shown step by step', async ({ page, context }) => {
+test('a model travels in a link and can be embedded', async ({ page, context }) => {
   const errors = watch(page);
   await page.addInitScript(() => { localStorage.setItem('nodal.tourDone', '1'); });
   await page.goto('/?new=1'); await ready(page);
   await page.locator('.rb-tabs button[role="tab"]', { hasText: 'Templates' }).click(); await page.locator('.rb-card', { hasText: 'Cantilever beam' }).click(); await ready(page);
   const count = await page.locator('.node').count(); expect(count).toBeGreaterThan(5);
-  // Step by step.
-  await page.locator('.menu-btn', { hasText: 'Help' }).click(); await page.locator('.menu-drop button', { hasText: 'Stiffness method' }).click();
-  await expect(page.locator('.teach')).toBeVisible(); await expect(page.locator('.teach')).toContainText('degrees of freedom');
-  for (const s of ['Member stiffness', 'Assembly', 'Supports and loads', 'Solution']) { await page.locator('.teach-steps button', { hasText: s }).click(); await expect(page.locator('.mx').first()).toBeVisible(); }
-  await expect(page.locator('.teach-check')).toContainText('The two solutions agree');
-  await page.locator('.teach-steps button', { hasText: 'Reactions' }).click(); await expect(page.locator('.teach table.grid')).toContainText('uz1');
-  await page.locator('.dialog-head button').click();
   // Share: the link carries the model.
   await page.locator('.menu-btn', { hasText: 'File' }).click(); await page.locator('.menu-drop button', { hasText: 'Share or embed' }).click();
   const box = page.locator('textarea[aria-label="Share link"]'); await expect(box).toHaveValue(/#m=[A-Za-z0-9_-]{200,}/);
@@ -316,7 +309,7 @@ test('the verification report is saved as a PDF, and the app can be installed fo
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 200_000 }), page.locator('.dialog button.pdf').click({ timeout: 200_000 })]);
   expect(dl.suggestedFilename()).toMatch(/^nodal-\d+\.\d+\.\d+-verification\.pdf$/);
   const text = readFileSync(await dl.path()).toString('latin1');
-  expect(text.startsWith('%PDF-1.4')).toBe(true); expect(text).toContain('42 of 42 benchmarks pass'); expect(text).toContain('B42');
+  expect(text.startsWith('%PDF-1.4')).toBe(true); expect(text).toContain('46 of 46 benchmarks pass'); expect(text).toContain('B46');
   // Offline: a manifest with icons and a service worker that lists the built files.
   const manifest = await (await page.request.get('/manifest.webmanifest')).json(); expect(manifest.name).toBe('Nodal'); expect(manifest.icons.length).toBeGreaterThan(1); expect(manifest.display).toBe('standalone');
   expect((await page.request.get('/icon-512.png')).ok()).toBe(true);

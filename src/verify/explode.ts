@@ -19,7 +19,7 @@ import type { ProjectFile } from '../core/types';
 import type { BeamPart, ShellPart, SpringPart, MassPart, SupportPart, LoadPart, Material, Section } from '../fe/model';
 import { nodeXYZ } from '../fe/model';
 import { unitSystem } from '../fe/units';
-import { V3, sub, cross, unit, len } from '../geom/vec';
+import { V3, v, sub, cross, unit, len } from '../geom/vec';
 import { BUILDERS, lastParts } from './builders';
 import type { BenchmarkDef } from './runner';
 import { BENCHMARKS } from './load';
@@ -116,17 +116,18 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
   // ---- supports
   const supportKeys: string[] = [], supGroups = new Map<string, SupportPart[]>();
   for (const s of parts.sups) {
-    if (s.axes) throw new Error('This benchmark has supports in rotated axes, which this conversion does not write out.');
-    const key = JSON.stringify([s.fix, s.disp, s.spring]); const l = supGroups.get(key); if (l) l.push(s); else supGroups.set(key, [s]);
+    const key = JSON.stringify([s.fix, s.disp, s.spring, s.axes ? [s.axes.x, s.axes.y] : null]); const l = supGroups.get(key); if (l) l.push(s); else supGroups.set(key, [s]);
   }
   level(5, 6);
   for (const list of supGroups.values()) {
     const s = list[0];
     let k: string;
+    if (s.axes && (s.spring || s.disp)) throw new Error('This benchmark has springs or settlements in rotated axes, which this conversion does not write out.');
     if (s.spring && !s.fix.some(Boolean)) k = place('fe.support.spring', 6, { consts: { Stiffness: { x: s.spring[0] / u.spring.f, y: s.spring[1] / u.spring.f, z: s.spring[2] / u.spring.f }, Rotational: { x: s.spring[3] / u.rotSpring.f, y: s.spring[4] / u.rotSpring.f, z: s.spring[5] / u.rotSpring.f } } });
     else if (s.spring) throw new Error('This benchmark combines a spring with a restraint at one node, which this conversion does not write out.');
     else if (s.disp) k = place('fe.support.disp', 6, { consts: { Conditions: dofs(s.fix), Translation: { x: s.disp[0] / u.dim.f, y: s.disp[1] / u.dim.f, z: s.disp[2] / u.dim.f }, Rotation: { x: s.disp[3], y: s.disp[4], z: s.disp[5] } } });
     else k = place('fe.support', 6, { label: `Support: ${dofs(s.fix)}`, consts: { Conditions: dofs(s.fix) } });
+    if (s.axes) { const o = v(), q = place('plane.3pt', 5, { label: 'Axes of the support', consts: { A: o, B: s.axes.x, C: s.axes.y } }); g.w(q, k, 'Plane'); supportKeys.push(q); }
     supportKeys.push(k, points(k, 'Point', list.map(x => x.p), list.length > 1 ? `Supported points (${list.length})` : 'Supported point', 5));
     level(5, 6);
     sups.push(k);

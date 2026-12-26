@@ -165,3 +165,12 @@ test('the steps for the Home Screen are in More, and dialogs fill the screen', a
   await page.locator('.dialog-head button').tap(); await page.getByRole('button', { name: /Verification/ }).tap(); await expect(page.locator('.dialog')).toContainText('B01', { timeout: 30_000 });
   const m = await page.evaluate(async () => { const r = await fetch('./manifest.webmanifest').then(x => x.json()); return { display: r.display, icon: (await fetch('./apple-touch-icon.png')).ok }; }); expect(m).toEqual({ display: 'standalone', icon: true });
 });
+
+test('the calculation report can be made on a phone', async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('nodal.tourDone', '1'); });
+  await page.goto('/?example=steel-beam'); await page.getByRole('tab', { name: 'More' }).or(page.locator('.ph-tabs button', { hasText: 'More' })).first().click();
+  await page.locator('.ph-list button', { hasText: 'Calculation report' }).click();
+  const d = page.locator('.dialog'); await expect(d).toContainText('1 code check'); await expect(d.locator('button', { hasText: 'Save PDF' })).toBeVisible();
+  const box = (await d.boundingBox())!; expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/phone.png` });
+});

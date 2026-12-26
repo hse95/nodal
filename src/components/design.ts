@@ -8,6 +8,7 @@ import { C, num, int } from './basic';
 import * as fm from '../fe/model';
 import { combo } from '../fe/parts';
 import { unitSystem, UnitSystem } from '../fe/units';
+import { steelCalc, concreteCalc } from '../design/calc';
 import { checkW, findHss, findW, metricName, WShape } from '../design/steel';
 import { checkBeam } from '../design/concrete';
 import { asce7, Edition } from '../design/combos';
@@ -60,6 +61,7 @@ C('fe.check.aisc', 'AISC 360 Check', 'AISC360', 'Structure', 'Strength check of 
       [`Shear $${cap}V_n$ (G2.1)`, `${g4(F(r.Vc))} ${u.force.label}`, `${g4(Math.abs(V))} ${u.force.label}`, pct(r.ratios.shear)],
       [`Combined (${r.equation})`, '1.000', '', pct(r.ratios.combined)],
     ], foot: `$L_p$ = ${g4(Ln(r.Lp))} ${u.len.label}, $L_r$ = ${g4(Ln(r.Lr))} ${u.len.label}; flange ${r.flange}, web ${r.web}; $L_c/r$ = ${r.slenderness.toFixed(1)}. ${r.ok ? 'Passes these checks.' : 'Does not pass.'} Check against the Specification before relying on it.`, summary: `${s.name}: ratio ${pct(r.ratios.combined)} ${r.ok ? '(OK)' : '(not OK)'}` };
+    table.calc = steelCalc(s, r, { Fy: Fy * u.stress.f / KSI, Lb: Lb * u.len.f / IN, Lcx: Lcx * u.len.f / IN, Lcy: Lcy * u.len.f / IN, Cb, Pr: Pr * u.force.f / KIP, Mrx: Mx * u.moment.f / KIPIN, Mry: My * u.moment.f / KIPIN, Vr: V * u.force.f / KIP }, u);
     return [r.ratios.combined, r.ok, F(r.Pc), F(r.Pt), M(r.Mcx), M(r.Mcy), F(r.Vc), table];
   }, { noPreview: true, example: 'AISC Shape -> AISC 360 Check, with P, Mx and V taken from Force Envelope' });
 
@@ -76,5 +78,6 @@ C('fe.check.aci', 'ACI 318 Beam Check', 'ACI318', 'Structure', 'Flexural and one
       ['$\\phi M_n$', `${g4(M(r.phiMn))} ${u.moment.label}`], ['$V_c$', `${g4(F(r.Vc))} ${u.force.label}`], ['$V_s$', `${g4(F(r.Vs))} ${u.force.label}`], ['$\\phi V_n$', `${g4(F(r.phiVn))} ${u.force.label}`],
       ['Flexure ratio $M_u/\\phi M_n$', r.ratios.flexure.toFixed(3)], ['Shear ratio $V_u/\\phi V_n$', r.ratios.shear.toFixed(3)],
     ], foot: `${r.ok ? 'Passes these checks.' : 'Does not pass.'} Check against the Code before relying on it.`, summary: `φMn = ${g4(M(r.phiMn))} ${u.moment.label}, φVn = ${g4(F(r.phiVn))} ${u.force.label}` };
+    table.calc = concreteCalc({ b: L(b), h: L(h), d: L(d), As: A(As), fc: fc * u.stress.f / PSI, fy: fy * u.stress.f / PSI, Av: A(Av), s: L(s), Mu: Mu * u.moment.f / (LB * IN), Vu: Vu * u.force.f / LB, AsPrime: A(As2), dPrime: L(d2) }, r, u);
     return [Math.max(r.ratios.flexure, r.ratios.shear), r.ok, M(r.phiMn), F(r.phiVn), r.phi, r.epsT, table];
   }, { noPreview: true, example: 'Mu and Vu from Force Envelope of a concrete frame' });

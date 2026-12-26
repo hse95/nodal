@@ -225,8 +225,8 @@ export interface LocalLoad { w1: number[]; w2: number[]; f0: number[] }   // f0 
  * Local end displacements including released DOFs: d = B * dGlobal + particular
  * part due to member loads acting on the released DOFs.
  */
-export function localDisplacements(kin: BeamKin, dGlobal: ArrayLike<number>, feq: number[]): number[] {
-  const d = matVec(kin.B, dGlobal);
+export function localDisplacements(kin: BeamKin, dNodes: ArrayLike<number>, feq: number[], B: Mat = kin.B): number[] {
+  const d = matVec(B, dNodes);
   if (kin.kccInv) kin.released.forEach((ci, a) => { let s = 0; kin.released.forEach((cj, bb) => { s += kin.kccInv![a][bb] * feq[cj]; }); d[ci] += s; });
   return d;
 }

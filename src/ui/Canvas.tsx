@@ -500,7 +500,7 @@ export function panelText(id: string, limit = 400): string {
   if (count > limit) lines.push(`… ${count - limit} more items`);
   return lines.join('\n');
 }
-/** A small x–y chart of the component's first two outputs (for example a capacity curve), with its peak marked. */
+/** A small x–y chart of the component's first two outputs (a capacity curve, an influence line), with its largest value marked. */
 export function ChartBody(props: { n: NodeData; top: number }): JSX.Element {
   const data = createMemo(() => {
     runTick();
@@ -511,14 +511,15 @@ export function ChartBody(props: { n: NodeData; top: number }): JSX.Element {
     const x0 = Math.min(0, ...xs.slice(0, k)), x1 = Math.max(...xs.slice(0, k)), y0 = Math.min(0, ...ys.slice(0, k)), y1 = Math.max(...ys.slice(0, k));
     const sx = (x: number) => pad.l + (x - x0) / ((x1 - x0) || 1) * (W - pad.l - pad.r), sy = (y: number) => H - pad.b - (y - y0) / ((y1 - y0) || 1) * (H - pad.t - pad.b);
     const pts = Array.from({ length: k }, (_, i) => [sx(xs[i]), sy(ys[i])]);
-    const peak = ys.slice(0, k).indexOf(y1);
-    return { W, H, pad, d: 'M' + pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' L'), pts, peak, x1, y1, sx, sy };
+    const list = ys.slice(0, k), peak = -y0 > y1 ? list.indexOf(y0) : list.indexOf(y1);
+    return { W, H, pad, y0, d: 'M' + pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' L'), pts, peak, x1, y1, sx, sy };
   });
   return <Show when={data()} fallback={<div class="widget below chart muted" style={{ top: props.top + 'px' }}>No result yet</div>}>{c =>
-    <svg class="widget below chart" style={{ top: props.top + 'px' }} viewBox={`0 0 ${c().W} ${c().H}`} role="img" aria-label="Capacity curve">
-      <line x1={c().pad.l} y1={c().H - c().pad.b} x2={c().W - c().pad.r} y2={c().H - c().pad.b} class="axis" /><line x1={c().pad.l} y1={c().pad.t} x2={c().pad.l} y2={c().H - c().pad.b} class="axis" />
+    <svg class="widget below chart" style={{ top: props.top + 'px' }} viewBox={`0 0 ${c().W} ${c().H}`} role="img" aria-label={registry.get(props.n.type)?.name ?? 'Chart'}>
+      <line x1={c().pad.l} y1={c().sy(0)} x2={c().W - c().pad.r} y2={c().sy(0)} class="axis" /><line x1={c().pad.l} y1={c().pad.t} x2={c().pad.l} y2={c().H - c().pad.b} class="axis" />
       <text x={c().pad.l - 3} y={c().pad.t + 8} text-anchor="end">{formatValue(c().y1)}</text><text x={c().W - c().pad.r} y={c().H - 4} text-anchor="end">{formatValue(c().x1)}</text>
-      <path d={c().d} class="curve" /><For each={c().pts}>{p => <circle cx={p[0]} cy={p[1]} r="1.6" />}</For>
+      <Show when={c().y0 < 0}><text x={c().pad.l - 3} y={c().H - c().pad.b} text-anchor="end">{formatValue(c().y0)}</text></Show>
+      <path d={c().d} class="curve" /><Show when={c().pts.length <= 40}><For each={c().pts}>{p => <circle cx={p[0]} cy={p[1]} r="1.6" />}</For></Show>
       <circle cx={c().pts[c().peak][0]} cy={c().pts[c().peak][1]} r="3" class="peak" />
     </svg>}</Show>;
 }

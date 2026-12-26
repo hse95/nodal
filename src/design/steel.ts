@@ -35,6 +35,8 @@ export interface SteelCheck {
   Pc: number; Pt: number; Mcx: number; Mcy: number; Vc: number;
   /** Nominal values and intermediate quantities, for reporting. */
   Pn: number; Fcr: number; Fe: number; slenderness: number; Ae: number; Mnx: number; Mny: number; Mp: number; Lp: number; Lr: number; Vn: number;
+  /** Lateral–torsional and flange local buckling moments, width-to-thickness ratios, web area and shear coefficient, and the weak-axis plastic moment. */
+  Mltb: number; Mflb: number; lamF: number; lamW: number; Aw: number; Cv1: number; phiV: number; omegaV: number; Mpy: number;
   flange: 'compact' | 'noncompact' | 'slender'; web: 'compact' | 'noncompact' | 'slender'; slenderInCompression: boolean;
   ltb: 'yielding' | 'inelastic lateral-torsional buckling' | 'elastic lateral-torsional buckling'; governs: string;
   ratios: { axial: number; flexureX: number; flexureY: number; shear: number; combined: number };
@@ -90,5 +92,5 @@ export function checkW(s: WShape, o: SteelInput): SteelCheck {
   const Pr = o.Pr ?? 0, Mrx = Math.abs(o.Mrx ?? 0), Mry = Math.abs(o.Mry ?? 0), Vr = Math.abs(o.Vr ?? 0), Pcap = Pr < 0 ? Pc : Pt, pr = Math.abs(Pr) / Pcap, bend = Mrx / Mcx + Mry / Mcy;
   const combined = pr >= 0.2 ? pr + 8 / 9 * bend : pr / 2 + bend, equation = pr >= 0.2 ? 'H1-1a' : 'H1-1b';
   const ratios = { axial: pr, flexureX: Mrx / Mcx, flexureY: Mry / Mcy, shear: Vr / Vc, combined };
-  return { method, Pc, Pt, Mcx, Mcy, Vc, Pn, Fcr, Fe, slenderness: slend, Ae, Mnx, Mny, Mp, Lp, Lr, Vn, flange, web, slenderInCompression: slenderC, ltb, governs, ratios, equation, ok: Math.max(combined, ratios.shear) <= 1 && web === 'compact', notes };
+  return { method, Pc, Pt, Mcx, Mcy, Vc, Pn, Fcr, Fe, slenderness: slend, Ae, Mnx, Mny, Mp, Lp, Lr, Vn, Mltb, Mflb, lamF, lamW, Aw, Cv1, phiV: rolled ? 1 : 0.9, omegaV: rolled ? 1.5 : 1.67, Mpy, flange, web, slenderInCompression: slenderC, ltb, governs, ratios, equation, ok: Math.max(combined, ratios.shear) <= 1 && web === 'compact', notes };
 }

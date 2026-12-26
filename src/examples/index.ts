@@ -312,6 +312,44 @@ function seismicFrame() {
   g.group('Response spectrum', ['rsa', 'rtab'], PURPLE); g.group('Time history', ['rp', 'tha', 'plot', 'view'], BLUE);
   return { project: g.p, expected: [g.exp('Spectrum base shear (CQC)', 'rsa', 1, 'first', 508.47, 0.005, 'kN'), g.exp('Peak roof displacement', 'tha', 4, 'first', 121.83, 0.005, 'mm')] };
 }
+function influenceBeam() {
+  const g = new GB('Influence lines of a two-span bridge girder', 'A load of 1 kN moves along a two-span girder. The two Influence Line components show how the moment at a section and the reaction of the middle support change with the position of the load, on the component; the moment is also drawn on the girder in the 3D view. Drag the section slider: near the middle support the line turns mostly negative. Multiply an ordinate by the weight of an axle, or an area by a uniform load, to get the effect of that load. File → Calculation report prints both lines.');
+  g.slider('L', 'Span [m]', 0, 0, 20, 8, 40, 1); g.slider('x', 'Section, as a share of the first span', 0, 1.2, 0.4, 0, 1, 0.05);
+  g.n('two', 'math.mul', 1, 0, { consts: { B: 2 } }); g.w('L', 'two', 'A'); g.n('xs', 'math.mul', 1, 1.4); g.w('L', 'xs', 'A').w('x', 'xs', 'B');
+  g.n('B', 'vec.point', 2, 0, { label: 'Middle support' }); g.w('L', 'B', 'X'); g.n('C', 'vec.point', 2, 1.6, { label: 'Right support' }); g.w('two', 'C', 'X'); g.n('S', 'vec.point', 2, 3.2, { label: 'Section' }); g.w('xs', 'S', 'X');
+  g.n('axis', 'crv.line', 3, 0, { consts: { A: '0, 0, 0' } }); g.w('C', 'axis', 'B'); g.n('sec', 'fe.sec.aisc', 3, 1.4, { consts: { Name: 'W36x150' } });
+  g.n('girder', 'fe.beam', 4, 0, { consts: { ID: 'girder', Size: 1 } }); g.w('axis', 'girder', 'Curve').w('sec', 'girder', 'Section');
+  g.n('sA', 'fe.support', 4, 3.4, { consts: { Point: '0, 0, 0', Conditions: 'ux uy uz rx' }, label: 'Pin' }); g.n('sB', 'fe.support', 4, 4.8, { consts: { Conditions: 'uy uz' }, label: 'Rollers' }); g.w('B', 'sB', 'Point').w('C', 'sB', 'Point');
+  g.n('sw', 'fe.load.gravity', 4, 6.2, { consts: { Case: 'DL' } });
+  g.n('model', 'fe.assemble', 5, 2); g.w('girder', 'model', 'Elements').w('sA', 'model', 'Supports').w('sB', 'model', 'Supports').w('sw', 'model', 'Loads');
+  g.n('ilM', 'fe.influence', 6, 0, { consts: { Response: 'moment' }, label: 'Moment at the section' }); g.w('model', 'ilM', 'Model').w('S', 'ilM', 'Point');
+  g.n('ilR', 'fe.influence', 6, 6, { consts: { Response: 'reaction' }, label: 'Middle reaction', preview: false }); g.w('model', 'ilR', 'Model').w('B', 'ilR', 'Point');
+  g.n('pm', 'param.panel', 7, 0, { label: 'Largest ordinate [m]', w: 170, h: 46 }); g.w('ilM', 'pm', 'Data', 'Max'); g.n('tab', 'param.panel', 7, 1.4, { label: 'Moment influence line', w: 260, h: 240 }); g.w('ilM', 'tab', 'Data', 'Table');
+  g.group('Girder', ['L', 'two', 'B', 'C', 'axis', 'sec', 'girder', 'sA', 'sB', 'sw', 'model'], BLUE); g.group('Influence lines', ['ilM', 'ilR', 'pm', 'tab'], PURPLE);
+  // Two equal spans, load at the section x = 0.4 L: M = x(L − x)/L + (x/L) M_B with M_B = −x(L² − x²)/(4L²). The middle reaction is 1 with the load over it.
+  const L = 20, x = 8;
+  return { project: g.p, expected: [g.exp('Moment ordinate at the section', 'ilM', 3, 'first', x * (L - x) / L - x / L * x * (L * L - x * x) / (4 * L * L), 1e-6, 'm'), g.exp('Middle reaction, load over the support', 'ilR', 3, 'first', 1, 1e-6, '')] };
+}
+function steelBeam() {
+  const g = new GB('Steel beam: from loads to a calculation report', 'A simply supported W18x50 beam with dead and live load. ASCE 7 Combinations factors the load cases, Force Envelope finds the largest moment and shear, and AISC 360 Check compares them with the strength of the beam, braced at its third points. Open File → Calculation report (PDF) to print the model, the loads, the results and every step of the check.');
+  g.slider('L', 'Span [m]', 0, 0, 9, 4, 15, 0.5); g.slider('D', 'Dead load [kN/m]', 0, 1.2, 12, 0, 50, 1); g.slider('Q', 'Live load [kN/m]', 0, 2.4, 16, 0, 80, 1);
+  g.n('end', 'vec.point', 1, 0); g.w('L', 'end', 'X'); g.n('axis', 'crv.line', 2, 0, { consts: { A: '0, 0, 0' } }); g.w('end', 'axis', 'B'); g.n('sec', 'fe.sec.aisc', 2, 1.4, { consts: { Name: 'W18x50' } }); g.n('mat', 'fe.material', 2, 2.8, { state: { index: 2 } });
+  g.n('beam', 'fe.beam', 3, 0, { consts: { ID: 'beam', Size: 1.5 } }); g.w('axis', 'beam', 'Curve').w('sec', 'beam', 'Section').w('mat', 'beam', 'Material');
+  g.n('sA', 'fe.support', 3, 3.6, { consts: { Point: '0, 0, 0', Conditions: 'ux uy uz rx' }, label: 'Pin' }); g.n('sB', 'fe.support', 3, 5, { consts: { Conditions: 'uy uz' }, label: 'Roller' }); g.w('end', 'sB', 'Point');
+  g.n('nD', 'math.neg', 1, 1.6); g.w('D', 'nD', 'X'); g.n('nQ', 'math.neg', 1, 2.8); g.w('Q', 'nQ', 'X'); g.n('vD', 'vec.vector', 2, 4.2); g.w('nD', 'vD', 'Z'); g.n('vQ', 'vec.vector', 2, 5.6); g.w('nQ', 'vQ', 'Z');
+  g.n('sw', 'fe.load.gravity', 3, 6.4, { consts: { Case: 'D' } }); g.n('lD', 'fe.load.line', 3, 7.7, { consts: { Case: 'D' }, label: 'Dead load' }); g.w('vD', 'lD', 'Load'); g.n('lQ', 'fe.load.line', 3, 9.6, { consts: { Case: 'L' }, label: 'Live load' }); g.w('vQ', 'lQ', 'Load');
+  g.n('combos', 'fe.load.asce7', 3, 11.5, { consts: { D: 'D', L: 'L' } });
+  g.n('model', 'fe.assemble', 4, 2); g.w('beam', 'model', 'Elements').w('sA', 'model', 'Supports').w('sB', 'model', 'Supports'); for (const k of ['sw', 'lD', 'lQ', 'combos']) g.w(k, 'model', 'Loads');
+  g.n('static', 'fe.static', 5, 2); g.w('model', 'static', 'Model'); g.n('view', 'fe.view', 6, 0, { state: { diagram: 'My', caseIndex: 3 } }); g.w('static', 'view', 'Result');
+  g.n('envM', 'fe.res.envelope', 6, 1.6, { consts: { Force: 'My' }, label: 'Moment envelope' }); g.w('static', 'envM', 'Result'); g.n('envV', 'fe.res.envelope', 6, 4.4, { consts: { Force: 'Vz' }, label: 'Shear envelope' }); g.w('static', 'envV', 'Result');
+  g.n('Lb', 'math.div', 6, 7.2, { consts: { B: 3 }, label: 'Unbraced length' }); g.w('L', 'Lb', 'A');
+  g.n('check', 'fe.check.aisc', 7, 2); g.w('sec', 'check', 'Section').w('Lb', 'check', 'Lb').w('envM', 'check', 'Mx', 'Highest').w('envV', 'check', 'V', 'Highest');
+  g.n('panel', 'param.panel', 8, 2, { label: 'Code check', w: 430, h: 250 }); g.w('check', 'panel', 'Data', 'Report');
+  g.group('Beam and loads', ['L', 'D', 'Q', 'end', 'axis', 'sec', 'mat', 'beam', 'sA', 'sB', 'sw', 'lD', 'lQ', 'combos', 'model'], BLUE); g.group('Results and check', ['static', 'view', 'envM', 'envV', 'Lb', 'check', 'panel'], PURPLE);
+  // 1.2 D + 1.6 L with the self-weight of the tabulated area at 7850 kg/m³ (material A992).
+  const w = 1.2 * (12 + 14.7 * 0.0254 ** 2 * 7850 * 9.80665 / 1000) + 1.6 * 16;
+  return { project: g.p, expected: [g.exp('Factored moment wL²/8', 'envM', 3, 'first', w * 81 / 8, 1e-6, 'kN·m'), g.exp('Factored shear wL/2', 'envV', 3, 'first', w * 4.5, 1e-6, 'kN')] };
+}
 function benchmarkExample(id: string) {
   const def = BENCHMARKS.find(b => b.id === id)!, index = BENCHMARKS.indexOf(def);
   const g = new GB(`${def.id} ${def.title}`, `${def.description}\n\nReference: ${def.source}`);
@@ -332,6 +370,8 @@ const LIST: Example[] = [
   { id: 'hypar-shell', title: 'Hypar shell roof', group: 'Shells', summary: 'Hyperbolic paraboloid concrete shell with stress contours.', description: 'Expected for the defaults (10 m plan, 3 m corner rise, 80 mm thick, self-weight plus 1.5 kPa on plan): largest displacement about 0.34 mm and largest top-surface von Mises stress about 0.67 MPa. The low values show how efficiently the doubly curved shell carries load by membrane action.', benchmark: 'B22', build: hypar },
   { id: 'pushover-frame', title: 'Pushover of a two-storey steel frame', group: 'Parametric structures', summary: 'Plastic hinges, gravity first, triangular pattern with P-Δ, capacity curve.', description: 'Expected for the defaults: six hinges form, the first in the first-floor beam at a base shear of about 291 kN; the base shear peaks at about 450 kN at a roof displacement of about 152 mm, and with P-Δ it falls slowly after that (about 440 kN at 400 mm).', build: pushoverFrame },
   { id: 'seismic-frame', title: 'Seismic response of a three-storey frame', group: 'Parametric structures', summary: 'Response spectrum (CQC) and a ground-motion time history.', description: 'Expected for the defaults: the two lowest modes (about 4.1 s) sway out of the plane and carry no mass in x; the first mode in x has T = 0.92 s and 83 % of the mass, and with the second mode in x (0.26 s) 96 %. The CQC base shear is about 508 kN. The time history peaks at a roof displacement of about 122 mm at t = 1.92 s.', build: seismicFrame },
+  { id: 'steel-beam', title: 'Steel beam with code check and report', group: 'Parametric structures', summary: 'ASCE 7 combinations, AISC 360 check and a PDF report.', description: 'Expected for the defaults: the governing combination is 1.2D + 1.6L, with a factored moment of 414 kN m and a shear of 184 kN. The largest ratio of the check is 0.94. Raise the live load to 18 kN/m to see the beam fail.', build: steelBeam },
+  { id: 'influence', title: 'Influence lines of a two-span girder', group: 'Parametric structures', summary: 'Moment and reaction for a moving load of 1.', description: 'Expected for the defaults (two spans of 20 m, section at 8 m): the largest moment ordinate is 4.128 m with the load at the section, and the reaction of the middle support is 1 with the load over it.', build: influenceBeam },
   { id: 'tower', title: 'Tower with lateral loads and modal analysis', group: 'Parametric structures', summary: 'Static sway and natural frequencies of a tapered frame tower.', description: 'Expected for the defaults (30 m high): first natural frequency about 1.10 Hz and a sway of about 76 mm at the top under 1 kN per node. The tower has no diagonal bracing, so it is a flexible frame.', benchmark: 'B18', build: tower },
   { id: 'sizing', title: 'Cross-section sizing of a truss', group: 'Optimization', summary: 'Lightest tubes per member group under a stress target.', description: 'Expected for the defaults: the sized truss weighs about 1,013 kg with a largest utilization of about 0.81 (target 0.9), compared with about 4,537 kg for a uniform 219 × 8 tube.', build: sizing },
   { id: 'evolve-beam', title: 'Evolutionary optimization of a beam', group: 'Optimization', summary: 'Minimum weight under a deflection limit.', description: 'Starting point: 300 × 600 mm, 3,600 kg, 5.99 mm deflection (limit 32 mm). After running the optimizer the width should reach 100 mm and the depth about 495 mm, giving about 990 kg.', benchmark: 'B03', build: evolve },

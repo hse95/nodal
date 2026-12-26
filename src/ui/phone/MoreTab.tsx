@@ -32,6 +32,7 @@ export function MoreTab(p: { a: Actions }): JSX.Element {
       <label class="ph-text"><span>Notes</span><textarea rows="3" value={project.description ?? ''} onChange={e => { const v = e.currentTarget.value; mutate(q => { q.description = v; }, { run: false }); }} /></label></div>
     <div class="ph-list">
       <Item icon="share" label="Share a link" note="The model travels inside the link" onClick={() => void shareModel()} />
+      <Item icon="page" label="Calculation report" note="Model, loads, results and checks as a PDF" go onClick={dialog('report')} />
       <Item icon="save" label="Save to a file" note="Opens on any computer in Nodal" onClick={saveProjectFile} />
       <Item icon="folder" label="Open a file" onClick={p.a.openFile} />
       <Item icon="image" label="Save a picture of the 3D view" onClick={savePicture} />
@@ -49,8 +50,7 @@ export function MoreTab(p: { a: Actions }): JSX.Element {
     <h3 class="ph-h">Help</h3>
     <div class="ph-list">
       <Item icon="help" label="User guide" go onClick={web(doc + 'user-guide.md')} />
-      <Item icon="shield" label="Verification" note="42 benchmarks, solved on this phone" go onClick={dialog('verification')} />
-      <Item icon="ruler" label="Stiffness method, step by step" go onClick={dialog('teach')} />
+      <Item icon="shield" label="Verification" note="46 benchmarks, solved on this phone" go onClick={dialog('verification')} />
       <Item icon="page" label="Theory manual" go onClick={web(doc + 'theory-manual.md')} />
       <Item icon="info" label="About Nodal" value={p.a.version} go onClick={dialog('about')} />
     </div>

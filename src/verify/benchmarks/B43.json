@@ -1,0 +1,92 @@
+{
+  "id": "B43",
+  "number": 43,
+  "group": "Influence lines",
+  "title": "Simple beam: influence lines of moment, shear, reaction and deflection",
+  "description": "A load of 1 moves along a simply supported beam. The influence lines of the bending moment and shear at a section a from the left end, of the left reaction and of the deflection at a are compared with their exact expressions at every load position. The model carries the load P at the section, so its static moment must equal P times the peak ordinate. Shear has the sign of the shear diagrams in Nodal (negative at the left end of a beam under gravity load).",
+  "source": "Statics; deflection from the beam tables (simple beam, concentrated load at any point) with Maxwell’s reciprocal theorem. Influence lines of simple beams: Hibbeler, Structural Analysis, chapter on influence lines for statically determinate structures.",
+  "builder": "ilSimple",
+  "params": {
+    "L": 10,
+    "a": 4,
+    "n": 5,
+    "E": 210000000000.0,
+    "I": 4e-05,
+    "A": 0.005,
+    "P": 10000
+  },
+  "checks": [
+    {
+      "label": "Moment ordinate at the section",
+      "quantity": "momentPeak",
+      "tex": "\\frac{a(L-a)}{L}",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "formula": "a*(L-a)/L"
+      }
+    },
+    {
+      "label": "Moment, largest difference over the whole line",
+      "quantity": "momentLine",
+      "tolerance": 1e-08,
+      "abs": 1e-08,
+      "unit": "m",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Shear, load just before the section",
+      "quantity": "shearBefore",
+      "tex": "\\frac{a}{L}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "a/L"
+      }
+    },
+    {
+      "label": "Shear, load just after the section",
+      "quantity": "shearAfter",
+      "tex": "-\\left(1-\\frac{a}{L}\\right)",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "-(1-a/L)"
+      }
+    },
+    {
+      "label": "Left reaction, largest difference over the whole line",
+      "quantity": "reactionLine",
+      "tex": "1-\\frac{x}{L}",
+      "tolerance": 1e-08,
+      "abs": 1e-08,
+      "unit": "",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Deflection, largest difference (times EI/L³)",
+      "quantity": "deflectionLine",
+      "tex": "\\frac{bx(L^2-b^2-x^2)}{6EIL}",
+      "tolerance": 1e-09,
+      "abs": 1e-09,
+      "unit": "",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Static moment under the load, divided by P",
+      "quantity": "staticMoment",
+      "tex": "\\frac{a(L-a)}{L}",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "formula": "a*(L-a)/L"
+      }
+    }
+  ]
+}

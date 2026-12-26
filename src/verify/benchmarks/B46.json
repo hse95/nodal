@@ -1,0 +1,89 @@
+{
+  "id": "B46",
+  "number": 46,
+  "group": "Frames and trusses",
+  "title": "Beam on an inclined roller",
+  "description": "A beam on a pin and a roller that stands on a plane at 45 degrees, with a load at midspan. The support acts in rotated axes. Reactions, axial force and bending moment are compared with statics, and the movement of the roller along its plane with the shortening of the beam.",
+  "source": "Statics: the roller reaction is perpendicular to its plane. Movement along the plane from the axial shortening, u = NL/(EA cos t).",
+  "builder": "inclinedRoller",
+  "params": {
+    "L": 4,
+    "t": 45,
+    "E": 210000000000.0,
+    "A": 0.005,
+    "I": 4e-05,
+    "P": 10000
+  },
+  "checks": [
+    {
+      "label": "Vertical reaction at the roller",
+      "quantity": "rollerZ",
+      "tex": "\\frac{P}{2}",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "P/2"
+      }
+    },
+    {
+      "label": "Horizontal reaction at the roller",
+      "quantity": "rollerX",
+      "tex": "\\frac{P}{2}\\tan t",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "P/2*tan(t*pi/180)"
+      }
+    },
+    {
+      "label": "Horizontal reaction at the pin",
+      "quantity": "pinX",
+      "tex": "\\frac{P}{2}\\tan t",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "P/2*tan(t*pi/180)"
+      }
+    },
+    {
+      "label": "Axial force in the beam",
+      "quantity": "axial",
+      "tex": "-\\frac{P}{2}\\tan t",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "-P/2*tan(t*pi/180)"
+      }
+    },
+    {
+      "label": "Moment at midspan",
+      "quantity": "moment",
+      "tex": "\\frac{PL}{4}",
+      "tolerance": 1e-09,
+      "unit": "N·m",
+      "expected": {
+        "formula": "P*L/4"
+      }
+    },
+    {
+      "label": "Movement along the plane",
+      "quantity": "slide",
+      "tex": "\\frac{NL}{EA\\cos t}",
+      "tolerance": 1e-08,
+      "unit": "m",
+      "expected": {
+        "formula": "P/2*tan(t*pi/180)*L/(E*A)/cos(t*pi/180)"
+      }
+    },
+    {
+      "label": "Equilibrium error",
+      "quantity": "equilibriumError",
+      "tolerance": 1e-09,
+      "abs": 1e-09,
+      "unit": "",
+      "expected": {
+        "value": 0
+      }
+    }
+  ]
+}

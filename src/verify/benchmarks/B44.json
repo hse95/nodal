@@ -1,0 +1,71 @@
+{
+  "id": "B44",
+  "number": 44,
+  "group": "Influence lines",
+  "title": "Two-span beam: influence lines over the middle support",
+  "description": "Two equal spans on three supports, statically indeterminate. The influence lines of the moment over the middle support and of the middle reaction are compared with the three-moment equation at every load position in both spans.",
+  "source": "Three-moment equation (Clapeyron) for two equal spans with a concentrated load: M_B = −Px(L² − x²)/(4L²), with x measured from the outer support; reaction from statics.",
+  "builder": "ilTwoSpan",
+  "params": {
+    "L": 8,
+    "n": 8,
+    "E": 210000000000.0,
+    "I": 4e-05,
+    "A": 0.005,
+    "P": 10000
+  },
+  "checks": [
+    {
+      "label": "Moment, largest difference over the whole line (divided by L)",
+      "quantity": "momentLine",
+      "tex": "-\\frac{x(L^2-x^2)}{4L^2}",
+      "tolerance": 1e-09,
+      "abs": 1e-09,
+      "unit": "",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Moment ordinate, load at the middle of a span",
+      "quantity": "momentAtHalf",
+      "tex": "-\\frac{3L}{32}",
+      "tolerance": 1e-08,
+      "unit": "m",
+      "expected": {
+        "formula": "-3*L/32"
+      }
+    },
+    {
+      "label": "Middle reaction, largest difference over the whole line",
+      "quantity": "reactionLine",
+      "tex": "\\frac{x}{L}+\\frac{x(L^2-x^2)}{2L^3}",
+      "tolerance": 1e-08,
+      "abs": 1e-08,
+      "unit": "",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Middle reaction ordinate, load at the middle of a span",
+      "quantity": "reactionAtHalf",
+      "tex": "\\frac{11}{16}",
+      "tolerance": 1e-08,
+      "unit": "",
+      "expected": {
+        "formula": "11/16"
+      }
+    },
+    {
+      "label": "Static middle reaction, divided by P",
+      "quantity": "staticReaction",
+      "tex": "\\frac{11}{16}",
+      "tolerance": 1e-08,
+      "unit": "",
+      "expected": {
+        "formula": "11/16"
+      }
+    }
+  ]
+}

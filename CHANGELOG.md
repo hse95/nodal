@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0 (2026-12-26)
+
+- **Calculation report.** *File → Calculation report (PDF)*, also on a phone: summary, model, sections, materials, supports, loads and combinations; displacements, equilibrium, reactions, member forces with their governing cases, and diagrams for each analysis; modes, buckling factors, capacity curve and shell results when there are any. The AISC 360 and ACI 318 checks are written out step by step with clause, equation, numbers and result. Made on your device from vector drawings.
+- **Influence lines.** The new *Influence Line* component gives the moment, shear, axial force, reaction or deflection at a point while a load of 1 moves along beams, frames or trusses. It is drawn on the component and on the structure, with extremes, areas and a table.
+- **Fixed: supports in rotated axes.** At a member that ends on a support with a rotated *Plane* that can move, the member end forces and the reactions were wrong in all versions so far (displacements were right, and the equilibrium check gave a warning). Models without rotated supports are not affected. Benchmark B46 now covers this case.
+- **Removed:** the *Stiffness method, step by step* window.
+- Four new benchmarks (B43 to B46; 46 in all) and two new examples: *Steel beam with code check and report* and *Influence lines of a two-span girder*. PDF files now show Greek letters, subscripts and exponents.
+
 ## 0.14.0 (2026-12-21)
 
 Nodal on a phone, made for the iPhone. On computers and tablets the interface is the same as in 0.13.0, and so are the solver and the results.

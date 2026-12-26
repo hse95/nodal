@@ -154,3 +154,9 @@ Architecture and theory decisions, newest last. Each has a one-line reason. Chan
 | 147 | Keep the default status bar style on the Home Screen, not `black-translucent` | iOS 26 draws the page short by the height of the status bar with it (WebKit 301108) |
 | 148 | On a phone, a new structure takes the place of the open model; undo brings it back | Two models side by side are hard to tell apart on a small screen |
 | 149 | Sonnet 5.5 stays the default Claude model | The 5.6 models follow the documented API, but were not yet tried with a real key |
+| 150 | The calculation report is written from the results on the canvas with Nodal's own small PDF writer (`src/io/report.ts`, `src/io/pdf.ts`), with vector drawings and the built-in Helvetica and Symbol fonts | No library and no upload; drawings stay sharp and files small. Screen pictures would depend on the window and the theme |
+| 151 | Code checks attach a written-out calculation (`calc` on the table value, `src/design/calc.ts`); values come from the check, not from a second computation | A reviewer must be able to follow a check by hand, and the report can never disagree with the component |
+| 152 | Influence lines by reciprocity (one solve for all load positions) on members divided at the load positions, in their own job (`src/fe/influence.ts`) | Exact ordinates without fixed-end formulas, so shear deformation, releases and offsets need no special cases; the static solver is not touched |
+| 153 | Influence values keep the signs of the member diagrams (shear is negative at the left end of a beam under gravity) | One convention in the app; textbooks differ |
+| 154 | The step-by-step stiffness method window is removed | Sam does not need it |
+| 155 | `recover` uses the element transformation with the support axes folded in (`sys.B`), not `kin.B` | Member end forces and reactions were wrong at a rotated support that can move; found by the influence line tests |

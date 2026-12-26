@@ -12,7 +12,7 @@ import { emptyProject } from '../core/graph';
 import type { ProjectFile } from '../core/types';
 import { Canvas, layouts, CATEGORY_COLORS } from './Canvas';
 import { SidePanel } from './SidePanel';
-import { TeachDialog, ShareDialog, GrasshopperDialog } from './Dialogs';
+import { ReportDialog, ShareDialog, GrasshopperDialog } from './Dialogs';
 import { sharedCode, decodeProject } from './share';
 import { Ribbon } from './Ribbon';
 import { UiIcon } from './UiIcon';
@@ -30,7 +30,7 @@ import { cancelSolver } from './workers';
 import { TYPE_COLORS } from '../core/types';
 import { formatValue } from '../core/graph';
 
-const VERSION = '0.14.0';
+export const VERSION = '0.15.0';
 const CREDIT = 'Built by Sam Smith at K-State (email me for feedback: samsmith@ksu.edu)';
 
 /** Geometry currently shown in the 3D view, for the export commands. */
@@ -209,7 +209,7 @@ export function App(): JSX.Element {
   const first = () => (ui.swap ? 'view' : 'canvas');
   const paneStyle = (which: 'canvas' | 'view') => { if (ui.layout === 'canvas') return { display: which === 'canvas' ? '' : 'none', flex: '1' }; if (ui.layout === 'view') return { display: which === 'view' ? '' : 'none', flex: '1' }; const isFirst = first() === which; return { flex: `${isFirst ? ui.split : 1 - ui.split} 1 0`, order: isFirst ? 0 : 2 }; };
   const Dialogs = () => <>
-      <Show when={ui.dialog === 'teach'}><TeachDialog /></Show>
+      <Show when={ui.dialog === 'report'}><ReportDialog /></Show>
       <Show when={ui.dialog === 'share'}><ShareDialog /></Show>
       <Show when={ui.dialog === 'grasshopper'}><GrasshopperDialog /></Show>
       <Show when={ui.dialog === 'examples'}><ExamplesDialog /></Show>
@@ -231,7 +231,7 @@ export function App(): JSX.Element {
         <nav class="menubar" aria-label="Main menu">
           <Menu name="file" label="File">
             <Item label="New project" onClick={() => { if (!project.graph.nodes.length || confirm('Start a new project? Unsaved changes to the current one will be lost.')) openProject(emptyProject()); }} />
-            <Item label="Open…" key="Ctrl O" onClick={() => void openFile()} /><Item label="Save" key="Ctrl S" onClick={saveProjectFile} /><Item label="Share or embed…" onClick={() => setUi('dialog', 'share')} /><Item label="Clear autosave" title="Delete the copy of your work and of the assistant conversation kept in this browser" onClick={() => void clearAutosave().then(() => toast('Autosave cleared. The open work stays; it is saved again after your next change.', 6000))} /><hr />
+            <Item label="Open…" key="Ctrl O" onClick={() => void openFile()} /><Item label="Save" key="Ctrl S" onClick={saveProjectFile} /><Item label="Calculation report (PDF)…" title="The model, loads, results and code checks as a document" onClick={() => setUi('dialog', 'report')} /><Item label="Share or embed…" onClick={() => setUi('dialog', 'share')} /><Item label="Clear autosave" title="Delete the copy of your work and of the assistant conversation kept in this browser" onClick={() => void clearAutosave().then(() => toast('Autosave cleared. The open work stays; it is saved again after your next change.', 6000))} /><hr />
             <Item label="Import geometry…" onClick={() => void importGeometry()} title="STL, OBJ, DXF, 3DM, CSV" /><hr />
             <div class="menu-title">Export geometry in view</div>
             <Item label="STL (meshes)" onClick={() => void exportAs('stl')} /><Item label="OBJ" onClick={() => void exportAs('obj')} /><Item label="glTF" onClick={() => void exportAs('gltf')} /><Item label="3DM" onClick={() => void exportAs('3dm')} /><Item label="DXF" onClick={() => void exportAs('dxf')} />
@@ -259,7 +259,7 @@ export function App(): JSX.Element {
             <div class="menu-title">Text size</div>
             <For each={TEXT_SCALES}>{([val, name]) => <Choice on={ui.textScale === val} label={name} onClick={() => setTextScale(val)} />}</For>
           </Menu>
-          <Menu name="help" label="Help"><Item label="Take the tour" onClick={startTour} /><Item label="Coming from Grasshopper…" onClick={() => setUi('dialog', 'grasshopper')} /><Item label="Stiffness method, step by step…" onClick={() => setUi('dialog', 'teach')} /><Item label="Examples…" onClick={() => setUi('dialog', 'examples')} /><Item label="Verification…" onClick={() => setUi('dialog', 'verification')} /><Item label="Keyboard shortcuts" onClick={() => setUi('dialog', 'shortcuts')} /><Item label="User guide" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/user-guide.md', '_blank', 'noopener')} /><Item label="Theory manual" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/theory-manual.md', '_blank', 'noopener')} /><Item label="About Nodal" onClick={() => setUi('dialog', 'about')} /></Menu>
+          <Menu name="help" label="Help"><Item label="Take the tour" onClick={startTour} /><Item label="Coming from Grasshopper…" onClick={() => setUi('dialog', 'grasshopper')} /><Item label="Examples…" onClick={() => setUi('dialog', 'examples')} /><Item label="Verification…" onClick={() => setUi('dialog', 'verification')} /><Item label="Keyboard shortcuts" onClick={() => setUi('dialog', 'shortcuts')} /><Item label="User guide" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/user-guide.md', '_blank', 'noopener')} /><Item label="Theory manual" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/theory-manual.md', '_blank', 'noopener')} /><Item label="About Nodal" onClick={() => setUi('dialog', 'about')} /></Menu>
         </nav>
         <div class="spacer" />
         <a class="embed-open" href={location.href.replace(/[?&]embed=1(&layout=[a-z]+)?/, '').replace(/\?#/, '#')} target="_blank" rel="noopener">Open in Nodal ↗</a>

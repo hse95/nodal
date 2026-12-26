@@ -106,7 +106,7 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 - [x] Image-based lighting, material surfaces, ambient occlusion, shadow switch, Options menu
 - [x] Render (path tracing) and glTF export of the view
 - [x] Verification report as PDF
-- [x] Stiffness method step by step
+- [x] Stiffness method step by step (removed in 0.15.0)
 - [x] Share link, embed mode, offline use
 - [x] Slider animation and video recording
 - [x] Icon audit: every icon unique (tested), weak ones redrawn
@@ -188,3 +188,12 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 - [x] Tests at iPhone size in Chrome and WebKit; walk-through in the iPhone simulator
 - [ ] Try Opus 5.6 and Sonnet 5.6 with a real key; then decide on the default
 - [ ] Try on a real iPhone (speed with large models, Home Screen steps on iOS 27)
+
+## 24 Version 0.15.0: calculation report and influence lines (requested)
+
+- [x] Calculation report as a PDF, with the code checks written out
+- [x] Influence lines for frames and trusses, three benchmarks, comparison with load-by-load solutions
+- [x] Remove the step-by-step stiffness method
+- [x] Fix reactions and end forces at supports in rotated axes (B46)
+- [ ] Moving loads (trains of axles) on top of the influence lines
+- [ ] Rotated supports in the nonlinear analysis (it warns and uses global axes)

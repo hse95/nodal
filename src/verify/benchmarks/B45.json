@@ -1,0 +1,62 @@
+{
+  "id": "B45",
+  "number": 45,
+  "group": "Influence lines",
+  "title": "Pratt truss: influence lines of bar forces",
+  "description": "A six-panel Pratt truss loaded along the bottom chord. Loads between joints are shared by the two joints. The influence lines of the force in the top chord and in the diagonal next to midspan are compared with the method of sections at every load position.",
+  "source": "Method of sections: top chord −M/h with M the moment at the opposite joint; diagonal V/sin θ with V the panel shear, linear between the joints of the panel.",
+  "builder": "ilTruss",
+  "params": {
+    "n": 6,
+    "d": 4,
+    "h": 5,
+    "E": 210000000000.0,
+    "A": 0.005,
+    "I": 4e-05,
+    "P": 10000
+  },
+  "checks": [
+    {
+      "label": "Top chord ordinate, load at midspan",
+      "quantity": "topPeak",
+      "tex": "-\\frac{nd}{4h}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "-n*d/(4*h)"
+      }
+    },
+    {
+      "label": "Top chord, largest difference over the whole line",
+      "quantity": "topLine",
+      "tex": "-\\frac{M}{h}",
+      "tolerance": 1e-08,
+      "abs": 1e-08,
+      "unit": "",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Diagonal, largest difference over the whole line",
+      "quantity": "diagLine",
+      "tex": "\\frac{V}{\\sin\\theta}",
+      "tolerance": 1e-08,
+      "abs": 1e-08,
+      "unit": "",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Static top chord force, divided by P",
+      "quantity": "staticTop",
+      "tex": "-\\frac{nd}{4h}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "-n*d/(4*h)"
+      }
+    }
+  ]
+}

@@ -21,6 +21,7 @@ import { beamChain, shellsFromMesh, support, parseDofs, pointLoad, lineLoad, gra
 import { runJob } from '../fe/client';
 import type { FEResult } from '../fe/system';
 import type { SizingResult } from '../fe/sizing';
+import { influenceAreas, influenceBands, InfluenceResult } from '../fe/influence';
 import * as post from '../fe/post';
 import { buildNet, forceDensity, dynamicRelaxation } from '../geom/formfind';
 
@@ -73,6 +74,7 @@ C('fe.sec.props', 'Section Properties', 'SProp', 'Structure', 'The properties of
 
 // ======================================================================= Elements
 const toSI = (p: V3, u: UnitSystem): V3 => mul(p, u.len.f);
+const fromSI = (p: V3, u: UnitSystem): V3 => mul(p, 1 / u.len.f);
 /** Straight pieces of a curve as SI point pairs; curved pieces are replaced by chords no longer than `size`. */
 function curvePieces(c: cv.Curve, size: number, u: UnitSystem): { a: V3; b: V3; n: number }[] {
   const out: { a: V3; b: V3; n: number }[] = [];
@@ -245,10 +247,34 @@ C('fe.sizing', 'Section Sizing', 'Size', 'Structure', 'Picks, for each group of 
   [P('Model', 'model', 'Model with the chosen sections', { nick: 'M' }), P('Result', 'result', 'Linear static result of the sized model', { nick: 'R' }), num('Mass', 'Structural mass', undefined, { u: 'mass', nick: 'm' }), num('Utilization', 'Largest utilization', undefined, { nick: 'U' }), txt('Log', 'What happened in each pass', undefined, { list: true, nick: 'i' })],
   async ([m, s, t, n], ctx) => { const r = await runJob({ type: 'sizing', model: m, sections: s, target: t, maxIter: Math.max(1, n) }, ctx.cancelled) as SizingResult; return [r.model, r.result, r.mass / U(ctx).mass.f, r.maxUtil, r.log]; }, { example: 'Truss + list of tubes -> Section Sizing -> Mass' });
 
+C('fe.influence', 'Influence Line', 'IL', 'Structure', 'How one response changes while a load of 1 moves along the structure: the moment, shear or axial force at a point of a member, a support reaction, or a deflection. Drawn on the component and in the 3D view, where values above the path are positive. Signs are those of the member diagrams. The section is just after the point, in the direction of travel. On truss members the load is shared by the two joints of the bar. The structure is linear, and the loads of the model are not used.',
+  [P('Model', 'model', 'Structural model (its loads are not used)', { nick: 'M' }), txt('Response', 'moment, shear, axial, reaction or deflection, or an exact name: N, Vy, Vz, T, My, Mz; reaction x, y, z, mx, my, mz; ux, uy, uz, rx, ry, rz', 'moment', { nick: 'R' }), pt('Point', 'Where the response is read: a point on a member, or a support for a reaction', null, { nick: 'P' }), P('Path', 'text', 'IDs of the members the load moves along (empty = all line elements, which must then form one line)', { list: true, opt: true, nick: 'Id' }), vec('Direction', 'Direction of the moving load', v(0, 0, -1), { nick: 'D' }), int('Positions', 'Number of load positions along the path', 100, { nick: 'n' }), num('Scale', 'Height of the largest ordinate in the 3D view (0 = automatic)', 0, { u: 'len', nick: 'h' })],
+  [num('Position', 'Distance of the load along the path', undefined, { u: 'len', nick: 's' }), P('Value', 'number', 'Response to a load of 1 at each position: moments per unit force (a length), forces per unit force, or displacement per unit force', { list: true, nick: 'y' }), P('Curve', 'curve', 'The influence line drawn on the structure', { nick: 'C' }), num('Max', 'Largest value', undefined, { nick: 'max' }), num('Max At', 'Load position of the largest value', undefined, { u: 'len', nick: 's+' }), num('Min', 'Smallest value', undefined, { nick: 'min' }), num('Min At', 'Load position of the smallest value', undefined, { u: 'len', nick: 's−' }), num('Positive Area', 'Area above zero: multiply by a uniform load to get its largest effect', undefined, { nick: 'A+' }), num('Negative Area', 'Area below zero: multiply by a uniform load to get its smallest effect', undefined, { nick: 'A−' }), P('Table', 'any', 'Positions and values as a table (connect a Panel)', { nick: 'T' }), txt('Info', 'What was computed', undefined, { list: true, nick: 'i' })].map((p, i) => (i === 0 ? { ...p, access: 'list' as const } : p)),
+  async ([m, resp, p, path, dir, n, h], ctx) => {
+    if (!p) throw new Error('Connect the point where the response is read (a point on a member, or a support for a reaction)');
+    const u = U(ctx), r = await runJob({ type: 'influence', model: m, options: { response: resp, at: toSI(p, u), ids: (path ?? []).map(String), dir, positions: n } }, ctx.cancelled) as InfluenceResult;
+    r.messages.forEach(x => ctx.warn(x));
+    const { factor, unit: ul } = influenceUnit(r, u), y = r.value.map(x => x * factor), s = r.s.map(x => x / u.len.f), hi = Math.max(...y), lo = Math.min(...y), iHi = y.indexOf(hi), iLo = y.indexOf(lo), A = influenceAreas(s, y);
+    // Drawn from the path against the direction of the load, so that a positive ordinate is above the path for a downward load.
+    const peak = Math.max(Math.abs(hi), Math.abs(lo)), up = mul(dir, -1 / len(dir)), k = peak > 0 ? (h > 0 ? h : 0.12 * r.length / u.len.f) / peak : 0, base = r.pts.map(q => fromSI(q, u));
+    const top = base.map((q, i) => add(q, mul(up, k * y[i]))), curve = cv.polyline([base[0], ...top, base[base.length - 1]]);
+    const g = (x: number) => String(parseFloat(x.toPrecision(5))), at = fromSI(r.at, u), title = `Influence line of ${INFLUENCE_NAMES[r.name] ?? r.name} at (${g(at.x)}, ${g(at.y)}, ${g(at.z)}) ${u.len.label}`;
+    influenceBands.set(curve, { base, top, y, at, up, text: `${title}: ${g(lo)} to ${g(hi)}${ul ? ` ${ul}` : ''} (blue +, red −)` });
+    const step = Math.max(1, Math.ceil(s.length / 60)), keep = s.map((_, i) => i).filter(i => i % step === 0 || i === s.length - 1 || i === iHi || i === iLo || (i > 0 && s[i] === s[i - 1]) || s[i] === s[i + 1]);
+    const table = { k: 'table', title, head: [`Load position [${u.len.label}]`, `Value${ul ? ` [${ul}]` : ''}`], rows: keep.map(i => [g(s[i]), g(y[i])]), foot: `Response to a load of 1 ${u.force.label}. Areas: +${g(A.positive)}, ${g(A.negative)}.`, summary: title };
+    return [s, y, curve, hi, s[iHi], lo, s[iLo], A.positive, A.negative, table, [`${title}${ul ? `, in ${ul}` : ''}`, `Path of ${g(r.length / u.len.f)} ${u.len.label}, ${s.length} positions`, `Largest ${g(hi)} with the load at ${g(s[iHi])} ${u.len.label}; smallest ${g(lo)} at ${g(s[iLo])} ${u.len.label}`]];
+  }, { widget: 'chart', width: 260, example: 'Assemble Model -> Influence Line with Response "moment" and Point at midspan' });
+const INFLUENCE_NAMES: Record<string, string> = { N: 'the axial force N', Vy: 'the shear force Vy', Vz: 'the shear force Vz', T: 'the torque T', My: 'the bending moment My', Mz: 'the bending moment Mz', Rx: 'the reaction Rx', Ry: 'the reaction Ry', Rz: 'the reaction Rz', Mx: 'the support moment Mx', ux: 'the displacement ux', uy: 'the displacement uy', uz: 'the displacement uz', rx: 'the rotation rx', ry: 'the rotation ry', rz: 'the rotation rz' };
+/** From the response to 1 N (SI) to the response to one unit of force in the project's units, with the label of the result. */
+function influenceUnit(r: InfluenceResult, u: UnitSystem): { factor: number; unit: string } {
+  const { kind, k } = r.response, F = u.force.f;
+  if (kind === 'displacement') return k < 3 ? { factor: F / u.dim.f, unit: `${u.dim.label}/${u.force.label}` } : { factor: F, unit: `rad/${u.force.label}` };
+  return k < 3 ? { factor: 1, unit: '' } : { factor: F / u.moment.f, unit: `${u.moment.label}/${u.force.label}` };
+}
+
 // ======================================================================= Results
 const resIn = () => P('Result', 'result', 'Analysis result', { nick: 'R' });
 const caseIn = () => txt('Case', 'Load case or combination name (empty = first)', '', { opt: true, nick: 'LC' });
-const fromSI = (p: V3, u: UnitSystem): V3 => mul(p, 1 / u.len.f);
 export const VIEW_DEFAULTS = { caseIndex: 0, scale: -1, deformed: true, undeformed: true, diagram: 'none', contour: 'none', layer: 'top', reactions: true, loads: true, supports: true, utilization: false, mode: 0, animate: false, values: true, sections: true, localAxes: false, principal: false, nodes: false };
 C('fe.view', 'Result View', 'View', 'Structure', 'Shows a result in the 3D view: deformed shape, member diagrams, shell contours, reactions and utilization. Choose what to show in the inspector.',
   [resIn()], [P('View', 'geometry', 'The display object', { nick: 'V' })], ([r], ctx) => [{ k: 'feview', result: r, opts: { ...VIEW_DEFAULTS, ...ctx.node.state }, summary: `View of ${r.summary}` }], { state: { ...VIEW_DEFAULTS }, example: 'Linear Static -> Result View, then pick "My" diagrams in the inspector' });

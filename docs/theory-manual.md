@@ -349,6 +349,16 @@ $$\frac{1}{f_y}\left(\frac{|N|}{A} + \frac{|M_y|}{W_y} + \frac{|M_z|}{W_z}\right
 
 It is an elastic stress ratio. It ignores member buckling, lateral–torsional buckling, shear, torsion, net sections and every code factor. **It is not a design-code check**, and the app labels it "simplified" wherever it appears. Section sizing (`src/fe/sizing.ts`) uses the same ratio.
 
+### 9.1 Influence lines
+
+Source: `src/fe/influence.ts`.
+
+A response $r$ of a linear structure is $r = \mathbf{a}^{\mathsf T}\mathbf{u}$ plus the part of a load that stands straight on a restrained degree of freedom, and $\mathbf{u} = \mathbf{K}^{-1}\mathbf{F}$. With $\mathbf{K}\mathbf{y} = \mathbf{a}$ this is $r = \mathbf{y}^{\mathsf T}\mathbf{F}$: one solution gives the influence of a load at every node (Maxwell–Betti reciprocity). For a section force, $\mathbf{a}$ holds the end-force rows of the member stiffness; for a reaction, the rows of the stiffness at the support (or the spring stiffness); for a displacement, a one at its degree of freedom.
+
+The frame members of the path are divided at the load positions, and the member that carries the response at the section, so every load stands on a node and no fixed-end forces are needed. The ordinates are therefore exact at every load position, also with shear deformation, releases, offsets, springs and supports in rotated axes. A section force jumps by the load when the load passes the section; both values are given. A truss bar cannot carry a load between its joints: the load is shared by the two joints, as by stringers and floor beams. Settlements, pretension and the loads of the model do not enter, and tension- or compression-only members are treated as two-way bars. Areas use the trapezoidal rule between load positions.
+
+Benchmarks B43 to B45 compare the lines with exact expressions for a simple beam, a two-span beam and a Pratt truss. A test compares every kind of response of a space frame with ordinary solutions, one for each load position.
+
 ## 10 Form-finding
 
 Source: `src/geom/formfind.ts`.
@@ -382,7 +392,7 @@ Source: `src/geom`. Curves are lines, polylines, circular arcs, rational B-splin
 - Shell stresses are center values averaged at nodes.
 - Modal, response spectrum and time history analyses use element mass and point masses; loads are not converted to mass. The dynamic analyses are linear and are not code-compliant seismic design checks (Section 7).
 - Second-order analysis treats tension-/compression-only members as ordinary bars.
-- The utilization is a simplified stress ratio, not a code check. Nodal contains no design-code checks.
+- The utilization is a simplified stress ratio, not a code check. The code checks cover single members only: W shapes by AISC 360-16 and rectangular concrete beams by ACI 318-19. Connections, torsion, detailing and serviceability are not checked.
 - Performance: the factorization is a single-threaded supernodal kernel in WebAssembly (Section 5.2). Measured times and the largest model that fits in a browser are in `PROGRESS.md` and the README.
 
 ## References

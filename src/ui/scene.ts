@@ -8,6 +8,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { V3, v, add, dot, sub, mul, isV3, isPlane, unit, cross, len } from '../geom/vec';
+import { influenceBands, InfluenceBand } from '../fe/influence';
 import * as cv from '../geom/curve';
 import * as sf from '../geom/surface';
 import * as ms from '../geom/mesh';
@@ -256,6 +257,8 @@ export class SceneBuilder {
     if (Array.isArray(g)) { g.forEach(x => this.draw(x, hi, color, nodeId)); return; }
     if (isV3(g)) { this.points([g], col, hi ? 9 : 7); return; }
     if (isPlane(g)) { const s = 1; this.lines([g.o, add(g.o, mul(g.x, s))].flatMap(p => [p.x, p.y, p.z]), 0xd1495b); this.lines([g.o, add(g.o, mul(g.y, s))].flatMap(p => [p.x, p.y, p.z]), 0x3fae6b); return; }
+    const band = typeof g === 'object' && g ? influenceBands.get(g) : undefined;
+    if (band && !hi) { this.influence(band); return; }
     if (cv.isCurve(g)) { this.polyline(cv.curveToPoints(g, 2), col); return; }
     if (sf.isSurface(g)) { this.mesh(sf.surfaceToMesh(g, 20, 20), hi ? C.hi : color ?? 0x8fb3d9, { edges: false, opacity: 0.92 }); for (const c of [sf.isoCurve(g, 'u', 0), sf.isoCurve(g, 'u', 1), sf.isoCurve(g, 'v', 0), sf.isoCurve(g, 'v', 1)]) this.polyline(cv.curveToPoints(c, 2), this.dark ? 0x10141a : 0x3a4350); return; }
     if (ms.isMesh(g)) { this.mesh(g, hi ? C.hi : color ?? (g.solid ? 0xc9b79c : 0xa9c1a6)); return; }
@@ -269,6 +272,25 @@ export class SceneBuilder {
       case 'support': { const p = mul(g.p, 1 / this.u.len.f); this.track(p); this.annotate(() => this.supportSymbol(p, g.fix, !!g.spring, v(0, 0, 1), this.size * 0.03, false)); return; }
       case 'load': if (g.kind === 'point') { const p = mul(g.p, 1 / this.u.len.f), mag = len(g.f); this.track(p); if (mag > 0) this.annotate(() => this.arrow(sub(p, mul(g.f, this.size * 0.09 / mag)), p, C.load)); else this.points([p], C.load, 8); } return;
     }
+  }
+  /** An influence line: a band along the path, blue where the value is positive and red where it is negative, with its extremes and the section marked. */
+  private influence(b: InfluenceBand): void {
+    const fill = { pos: [] as number[], neg: [] as number[] }, edge = { pos: [] as number[], neg: [] as number[] }, put = (a: number[], ...ps: V3[]) => { for (const p of ps) a.push(p.x, p.y, p.z); };
+    const piece = (p0: V3, q0: V3, p1: V3, q1: V3, s: number) => { const k = s >= 0 ? 'pos' : 'neg'; put(fill[k], p0, p1, q1, p0, q1, q0); put(edge[k], q0, q1); };
+    for (let i = 1; i < b.y.length; i++) {
+      const y0 = b.y[i - 1], y1 = b.y[i];
+      if (y0 * y1 < 0) { const t = y0 / (y0 - y1), z = add(b.base[i - 1], mul(sub(b.base[i], b.base[i - 1]), t)); piece(b.base[i - 1], b.top[i - 1], z, z, y0); piece(z, z, b.base[i], b.top[i], y1); } else piece(b.base[i - 1], b.top[i - 1], b.base[i], b.top[i], y0 + y1);
+    }
+    for (const key of ['pos', 'neg'] as const) {
+      if (!fill[key].length) continue;
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(fill[key], 3));
+      const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: key === 'pos' ? C.pos : C.neg, side: THREE.DoubleSide, transparent: true, opacity: 0.22, depthWrite: false, depthTest: false })); mesh.renderOrder = 4; this.group.add(mesh);
+      this.fat(edge[key], { color: key === 'pos' ? C.pos : C.neg, width: 1.8, overlay: true });
+    }
+    for (const p of [...b.base, ...b.top]) this.track(p);
+    const hi = b.y.indexOf(Math.max(...b.y)), lo = b.y.indexOf(Math.min(...b.y)), big = Math.max(Math.abs(b.y[hi]), Math.abs(b.y[lo]));
+    for (const i of new Set([hi, lo])) if (Math.abs(b.y[i]) > 1e-6 * big) this.label(b.top[i], fmtNum(b.y[i], 4), Math.abs(b.y[i]) >= 0.999 * big ? 'diag strong' : 'diag', undefined, 3, mul(b.up, Math.sign(b.y[i])));
+    this.points([b.at], C.pos, 9); this.info.push(b.text);
   }
   private element(e: any, col: number | string): void {
     const f = 1 / this.u.len.f;

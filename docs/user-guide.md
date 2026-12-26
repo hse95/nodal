@@ -192,6 +192,7 @@ Each load has a **Case** name. Loads with the same name are solved together; com
 | Response Spectrum | modal response spectrum analysis, CQC or SRSS (see *Dynamics* below) |
 | Time History | linear time history under a ground acceleration or a time-varying load case (see *Dynamics* below) |
 | Pushover Analysis | nonlinear static analysis with plastic hinges: gravity first, then a lateral pattern pushed to a target displacement (see *Pushover* below) |
+| Influence Line | the response to a load of 1 that moves along the structure (see *Influence lines* below) |
 | Nonlinear Analysis | large displacements of cables, trusses and frames (frames: large rotations, small strains); load steps or arc-length. Give a *Monitor* point and a *Direction* (for example `uz`) to get the load–displacement path at that node as two lists, *Factors* and *Displacements*. Shells and springs stay linear. |
 
 Analyses run in a background worker, so the interface stays responsive. The status in the top bar shows what is being solved, with a **Cancel** link.
@@ -214,6 +215,17 @@ Both are linear analyses and are not code-compliant seismic design checks.
 4. **Capacity Curve** draws base shear against control displacement on the component, and gives the steps as a table (connect a Panel), as CSV text and as lists. The inspector's result tables have *Pushover steps* and *Plastic hinges*, with CSV export.
 
 The analysis stops at the target, at a mechanism, or when the tangent stiffness falls to *Min Stiffness* times the initial (0 by default; with *P-Delta* on, a negative value follows the falling branch). Members need nodes where hinges are expected: hinges form at element ends, so split beams with *Size*. This is nonlinear static analysis for teaching and early design, not an ASCE 41 evaluation; the theory manual (Section 8.2) lists what it leaves out.
+
+### Influence lines
+
+**Influence Line** shows how one response changes while a load of 1 moves along the structure. Connect the *Model* (its own loads are not used), choose the *Response* and give the *Point* where it is read.
+
+- **Response**: `moment`, `shear`, `axial`, `reaction` (vertical) or `deflection` (vertical). For anything else use an exact name: `N`, `Vy`, `Vz`, `T`, `My`, `Mz`; `reaction x`, `reaction my`, …; `ux`, `uy`, `uz`, `rx`, `ry`, `rz`.
+- **Point**: any point on a member, or a support for a reaction. Where members meet, the section is just after the point in the direction of travel, so at a support give a point slightly to the left to get the section on its left.
+- **Path**: the ID of the members the load moves along, for example `deck`. Leave it empty if all members form one line. The path starts at the end with the smaller X.
+- **Direction** is the direction of the load, downward by default.
+
+The line is drawn on the component and on the structure in the 3D view, with positive values above the path. *Max*, *Min* and their positions, the areas above and below zero, and a table are outputs. Multiply an ordinate by the weight of a wheel, or an area by a uniform load, to get the effect of that load. Signs are those of the member diagrams. On truss members the load is shared by the two joints of the bar, so the line is straight between joints. The structure is taken as linear. Example: *Influence lines of a two-span girder*.
 
 For second-order, buckling and nonlinear analyses, split each member into several elements (for example `Size` = one quarter of the member length; for large rotations, ten or more per member).
 
@@ -245,7 +257,7 @@ The display list at the right has four styles. **Realistic** (the default) draws
   - a node held only sideways has a short bar along each held direction.
 - **Loads** are orange arrows with solid heads. A distributed load is a row of arrows joined by a line, with a light band down to the member; with solid members the arrows end on the member's surface. A point load that comes in along a member, such as a load on the bottom chord under a vertical, is drawn hanging from the joint, so that the member does not hide it. An applied moment is an arc with an arrowhead. Equal loads on many nodes or members are labelled once.
 - **Reactions** are purple: an arrow for the force, drawn clear of the support symbol, and an arc with its value for a moment.
-- **Node numbers** (the **Nodes** button, off by default) are small blue tags next to the nodes, counted from 1. They are the same numbers as in the result tables, the node inspector and the step-by-step view. Each tag sits on the side of its node away from the members, so it does not cover them; where tags would overlap load or reaction values, the values win. Models with more than 400 nodes are not numbered.
+- **Node numbers** (the **Nodes** button, off by default) are small blue tags next to the nodes, counted from 1. They are the same numbers as in the result tables and the node inspector. Each tag sits on the side of its node away from the members, so it does not cover them; where tags would overlap load or reaction values, the values win. Models with more than 400 nodes are not numbered.
 
 ### Quick controls
 
@@ -288,7 +300,14 @@ Both output the relaxed lines, the node positions and the line forces. Feed the 
 - **Autosave** keeps your work in this browser (IndexedDB) as you go: about a second after each change, and again when you switch tabs or close the page. The canvas view, the window layout and the AI Assistant's conversation are kept too. The toolbar shows *Saving…* and *Saved*. On your next visit the work comes back with the note "Restored your last session"; its **Undo** opens the start page instead. **File → Clear autosave** deletes the stored copy (the open work stays). Autosave is a safety net: *File → Save* is still the way to keep a project. Keys are never part of the autosave.
 - **Import geometry** (File menu, or the `Geometry From File` component): STL, OBJ, DXF (lines, polylines, circles, arcs, 3D faces, points), 3DM (meshes, curves, points; bodies through their saved render meshes), CSV (rows of `x, y, z` become points).
 - **Export** the geometry shown in the 3D view as STL, OBJ, glTF, 3DM or DXF; the data of the selected component as CSV; the 3D view as PNG or SVG; the canvas as PNG or SVG.
+- **Calculation report**: *File → Calculation report (PDF)*, or **More** on a phone. See below.
 - **STEP and IGES** are not available in this version (they need a B-rep kernel).
+
+### Calculation report
+
+*File → Calculation report (PDF)* writes the work on the canvas as a document: a summary, the model with its members, sections, materials and supports, the loads and combinations, and for each analysis the displacements, an equilibrium check, the reactions, the smallest and largest member forces with the case that gives them, and diagrams. **AISC 360 Check** and **ACI 318 Beam Check** components are printed step by step: the clause, the equation, the numbers put into it and the result, so that a reviewer can follow them by hand. **Influence Line** components are printed as charts. Modes, buckling factors, the capacity curve and shell results are included when there are any.
+
+Give a title, your name and an introduction, choose which analyses to print and the paper size, and press **Save PDF**. A table with the end forces of every element is optional, because it can be long. Drawings are lines, not pictures, so they stay sharp in print. The report is made on your device and nothing is uploaded. It prints what was modeled and computed; it does not judge whether the model or the checks are complete. Example: *Steel beam with code check and report*.
 
 ## 9 Units
 
@@ -322,7 +341,7 @@ These components are in the Structure tab, under *Materials and sections*, *Load
 - **ACI 318 Beam Check** gives the flexural and one-way shear strength of a rectangular reinforced concrete section by ACI 318-19.
 - **Truss Generator** and **Frame Grid** (under *Generators*) give the member lines of Pratt, Howe and Warren trusses and of regular building frames.
 
-The checks are tested against the AISC Design Examples and Manual tables and against hand calculations (see the tests in `tests/design.test.ts`). They report strengths and ratios; they do not design the member and they are not a substitute for an engineer's check against the code.
+The checks are tested against the AISC Design Examples and Manual tables and against hand calculations (see the tests in `tests/design.test.ts`). The calculation report prints every step of a check. The checks report strengths and ratios; they do not design the member and they are not a substitute for an engineer's check against the code.
 
 ## More modeling components
 
@@ -332,10 +351,6 @@ The checks are tested against the AISC Design Examples and Manual tables and aga
 - **Meshes**: Subdivide Mesh (Catmull-Clark), Smooth Mesh, Weld Mesh.
 - **Transform**: Twist, Taper, Bend.
 - **Sun** (Tools tab): Sun Position, Sun Path and Shadow, for a place, a date and a time.
-
-## Stiffness method, step by step
-
-**Help → Stiffness method, step by step** writes out the direct stiffness method for the model on the canvas: the nodes and unknowns, each member's stiffness matrix in its own axes, its transformation and its matrix in the structure's axes, the assembled structure matrix (with the terms of one member highlighted), the supports and loads, the solution and the reactions. It uses the solver's own member matrices and compares its answer with the solver's. It is meant for teaching and for small models: frames and trusses of up to 10 nodes and 14 members under a linear static analysis.
 
 ## On a phone
 
@@ -398,7 +413,7 @@ Nodal has an optional AI Assistant that builds and edits components for you from
 
 Each check in the Verification panel shows its reference formula typeset next to the computed and reference values. Opening a benchmark as an example gives the same comparison as a table in a panel.
 
-The **Verification** tab of the ribbon lists the 42 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
+The **Verification** tab of the ribbon lists the 46 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
 
 Clicking a benchmark opens it as a project, in one of two ways, chosen with the switch at the left of the tab:
 

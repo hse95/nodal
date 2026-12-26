@@ -399,7 +399,7 @@ export class FESystem {
     for (let e = 0; e < this.nb; e++) {
       const kin = this.kin[e], dofs = this.elementDofs(e), de = dofs.map(i => uS[i]);
       const feq = Array.from(loads.feq.subarray(12 * e, 12 * e + 12));
-      const dl = localDisplacements(kin, de, feq);
+      const dl = localDisplacements(kin, de, feq, this.B[e]);        // B with the axes of rotated supports folded in, like `de`
       let q = endForces(kin, dl, feq);
       const sc = opt.scale ? opt.scale[e] : 1;
       if (sc !== 1) q = q.map((x, i) => (x + feq[i]) * sc - feq[i]);

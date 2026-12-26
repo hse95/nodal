@@ -1,70 +1,11 @@
-/** Dialogs added in version 0.5: the step-by-step stiffness method, sharing, and the guide for Grasshopper users. */
+/** Dialogs: sharing, the calculation report, and the guide for Grasshopper users. */
 import { For, JSX, Show, createMemo, createSignal, onMount } from 'solid-js';
-import { project, engine, runTick, registry, unwrap, toast, ui } from './store';
+import { project, engine, runTick, registry, unwrap, toast, ui, download } from './store';
 import { Dialog } from './App';
 import { ALIASES } from '../core/aliases';
-import { teach, teachable, Teach, DOF } from '../teach/steps';
 import { shareLink } from './share';
-import type { FEResult } from '../fe/system';
-import { unitSystem } from '../fe/units';
-
-// ---- step-by-step stiffness method ------------------------------------------------------------
-const num = (x: number, digits = 4): string => { if (x === 0 || Math.abs(x) < 1e-300) return '0'; const a = Math.abs(x); return a >= 1e5 || a < 1e-3 ? x.toExponential(digits - 2).replace('e+', 'e') : Number(x.toPrecision(digits)).toString(); };
-function Matrix(props: { m: number[][]; rows?: string[]; cols?: string[]; hot?: (i: number, j: number) => boolean; dim?: (i: number, j: number) => boolean; scale?: number; caption?: string }): JSX.Element {
-  const k = props.scale ?? 1;
-  return <div class="mx-wrap"><table class="mx"><Show when={props.caption}><caption>{props.caption}</caption></Show>
-    <Show when={props.cols}><thead><tr><Show when={props.rows}><th /></Show><For each={props.cols}>{c => <th>{c}</th>}</For></tr></thead></Show>
-    <tbody><For each={props.m}>{(row, i) => <tr><Show when={props.rows}><th>{props.rows![i()]}</th></Show><For each={row}>{(x, j) => <td classList={{ zero: Math.abs(x) < 1e-12 * Math.max(1, ...row.map(Math.abs)), hot: props.hot?.(i(), j()) ?? false, dim: props.dim?.(i(), j()) ?? false }}>{num(x / k)}</td>}</For></tr>}</For></tbody></table></div>;
-}
-export function TeachDialog(): JSX.Element {
-  const result = createMemo<FEResult | null>(() => { runTick(); for (const n of project.graph.nodes) for (const t of engine.outputs(n.id)) { const r = t?.first?.() as any; if (r && r.k === 'result' && r.kind === 'static') return r as FEResult; } return null; });
-  const data = createMemo<{ t?: Teach; why?: string }>(() => { const r = result(); if (!r) return { why: 'There is no linear static result on the canvas yet. Build a small frame or truss (the Templates tab has some) and solve it with Linear Static.' }; const no = teachable(r.model); if (no) return { why: no }; try { return { t: teach(r) }; } catch (e) { return { why: (e as Error).message }; } });
-  const [step, setStep] = createSignal(0), [el, setEl] = createSignal(0);
-  const u = () => unitSystem(project.units);
-  const STEPS = ['Nodes and unknowns', 'Member stiffness', 'Assembly', 'Supports and loads', 'Solution', 'Reactions'];
-  const isRot = (label: string) => label.startsWith('r');
-  return <Dialog title="Stiffness method, step by step" wide>
-    <Show when={data().t} fallback={<p class="muted">{data().why}</p>}>{tt => { const t = tt(), e = () => t.elements[Math.min(el(), t.elements.length - 1)];
-      return <div class="teach">
-        <div class="teach-steps" role="tablist"><For each={STEPS}>{(s, i) => <button role="tab" aria-selected={step() === i()} classList={{ on: step() === i() }} onClick={() => setStep(i())}><b>{i() + 1}</b> {s}</button>}</For></div>
-        <p class="muted">Values are in N, m and rad, the units the solver works in. Load case: {t.caseName}. <For each={t.notes}>{n => <>{n} </>}</For></p>
-        <Show when={step() === 0}>
-          <p>The structure has {t.nodes.length} nodes and {t.elements.length} members. Each node has {t.per.length} unknown displacement{t.per.length > 1 ? 's' : ''} ({t.per.map(i => DOF[i]).join(', ')}), so there are {t.labels.length} degrees of freedom in all. They are numbered node by node.</p>
-          <table class="grid"><thead><tr><th>Node</th><th>x [m]</th><th>y [m]</th><th>z [m]</th><th>Degrees of freedom</th><th>Restrained</th></tr></thead><tbody><For each={t.nodes}>{(p, i) => { const mine = t.labels.map((l, k) => ({ l, k })).filter(x => Number(x.l.slice(2)) === i() + 1); return <tr><td>{i() + 1}</td><td>{num(p.x)}</td><td>{num(p.y)}</td><td>{num(p.z)}</td><td>{mine.map(x => `${x.k + 1}: ${x.l}`).join(', ')}</td><td>{mine.filter(x => t.fixed[x.k]).map(x => x.l).join(', ') || '–'}</td></tr>; }}</For></tbody></table>
-        </Show>
-        <Show when={step() === 1}>
-          <div class="row">Member <select value={el()} onChange={ev => setEl(Number(ev.currentTarget.value))} aria-label="Member"><For each={t.elements}>{(x, i) => <option value={i()}>{i() + 1}: {x.id} (nodes {x.nodes[0]}–{x.nodes[1]})</option>}</For></select><span class="muted">{e().type === 'truss' ? 'truss member (axial only)' : 'frame member'}, L = {num(e().L)} m</span></div>
-          <p>1. The stiffness matrix of the member in its own axes, <b>k′</b>, relates its end displacements to its end forces.</p>
-          <Matrix m={e().kLocal} caption="k′ (local axes)" />
-          <p>2. The transformation matrix <b>T</b> turns the displacements of the structure's axes into the member's axes.</p>
-          <Matrix m={e().T} cols={e().labels} caption="T" />
-          <p>3. In the structure's axes the member stiffness is <b>k = Tᵀ k′ T</b>. Its rows and columns belong to the degrees of freedom of the member's two nodes.</p>
-          <Matrix m={e().kGlobal} rows={e().labels} cols={e().labels} caption="k (structure axes)" />
-        </Show>
-        <Show when={step() === 2}>
-          <div class="row">Show the contribution of member <select value={el()} onChange={ev => setEl(Number(ev.currentTarget.value))} aria-label="Member"><For each={t.elements}>{(x, i) => <option value={i()}>{i() + 1}: {x.id}</option>}</For></select></div>
-          <p>The structure stiffness matrix <b>K</b> is the sum of all member matrices, each term added at the row and column of its degrees of freedom. The highlighted cells are where member {el() + 1} adds its terms.</p>
-          <Matrix m={t.K} rows={t.labels} cols={t.labels} hot={(i, j) => e().dofs.includes(i) && e().dofs.includes(j)} caption={`K (${t.labels.length} × ${t.labels.length})`} />
-        </Show>
-        <Show when={step() === 3}>
-          <p>Restrained degrees of freedom are known (zero), so their rows and columns are set aside (shown faded). What remains is <b>K_ff u_f = F_f</b> for the {t.free.length} free degrees of freedom. Member loads have been replaced by their equivalent nodal loads.</p>
-          <Matrix m={t.K.map((r, i) => [...r, t.F[i]])} rows={t.labels} cols={[...t.labels, 'F']} dim={(i, j) => !t.free.includes(i) || (j < t.labels.length && !t.free.includes(j))} caption="K and the load vector F" />
-        </Show>
-        <Show when={step() === 4}>
-          <p>Solving <b>K_ff u_f = F_f</b> by Gaussian elimination gives the displacements.</p>
-          <Matrix m={t.Kff.map((r, i) => [...r, t.Ff[i]])} rows={t.free.map(i => t.labels[i])} cols={[...t.free.map(i => t.labels[i]), 'F_f']} caption="K_ff and F_f" />
-          <table class="grid"><thead><tr><th>Degree of freedom</th><th>Displacement</th><th>In project units</th></tr></thead><tbody><For each={t.free}>{i => <tr><td>{t.labels[i]}</td><td>{num(t.u[i], 6)} {isRot(t.labels[i]) ? 'rad' : 'm'}</td><td>{isRot(t.labels[i]) ? num(t.u[i], 6) + ' rad' : `${num(t.u[i] / u().dim.f, 6)} ${u().dim.label}`}</td></tr>}</For></tbody></table>
-          <p class="teach-check" classList={{ ok: t.agreement < 1e-6 }}>Compared with Nodal's solver: the largest difference is {t.agreement < 1e-12 ? 'below 1e-12' : t.agreement.toExponential(1)} of the largest displacement. {t.agreement < 1e-6 ? 'The two solutions agree.' : 'The two solutions differ; this view does not cover something in this model.'}</p>
-        </Show>
-        <Show when={step() === 5}>
-          <p>The reactions follow from the rows that were set aside: <b>R = K_sf u_f − F_s</b>.</p>
-          <table class="grid"><thead><tr><th>Restrained degree of freedom</th><th>Reaction</th><th>In project units</th></tr></thead><tbody><For each={t.labels.map((l, i) => ({ l, i })).filter(x => t.fixed[x.i])}>{x => <tr><td>{x.l}</td><td>{num(t.reactions[x.i], 6)} {isRot(x.l) ? 'N·m' : 'N'}</td><td>{isRot(x.l) ? `${num(t.reactions[x.i] / u().moment.f, 6)} ${u().moment.label}` : `${num(t.reactions[x.i] / u().force.f, 6)} ${u().force.label}`}</td></tr>}</For></tbody></table>
-          <p class="muted">Member end forces then follow member by member from <b>q′ = k′ T u</b> plus the fixed-end forces of member loads; the Member Forces component and the diagrams in the 3D view show them.</p>
-        </Show>
-        <div class="row end"><button disabled={step() === 0} onClick={() => setStep(step() - 1)}>Back</button><button class="primary" disabled={step() === STEPS.length - 1} onClick={() => setStep(step() + 1)}>Next</button></div>
-      </div>; }}</Show>
-  </Dialog>;
-}
+import { VERSION } from './App';
+import { reportItems, reportChecks, reportInfluence, ReportItem, ReportSource } from '../io/report';
 
 // ---- sharing -------------------------------------------------------------------------------------
 export function ShareDialog(): JSX.Element {
@@ -82,6 +23,43 @@ export function ShareDialog(): JSX.Element {
       <label class="field">Show <select value={layout()} onChange={e => { setLayout(e.currentTarget.value as 'view'); void make(); }} aria-label="Embed layout"><option value="view">3D view only</option><option value="split">Canvas and 3D view</option><option value="canvas">Canvas only</option></select></label>
       <label class="field">HTML<textarea class="share-box" readOnly rows={4} value={embed()} aria-label="Embed code" onFocus={e => e.currentTarget.select()} /></label>
       <div class="row"><button disabled={!embed()} onClick={() => void copy(embed(), 'Embed code')}>Copy embed code</button></div>
+    </Show>
+  </Dialog>;
+}
+
+// ---- calculation report ----------------------------------------------------------------------------
+const stored = (key: string): string => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
+const store = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* storage unavailable */ } };
+export function ReportDialog(): JSX.Element {
+  const source = (): ReportSource => ({ project: unwrap(project), outputs: id => engine.outputs(id) });
+  const found = createMemo(() => { runTick(); const s = source(); return { results: reportItems(s), checks: reportChecks(s).length, lines: reportInfluence(s).length }; });
+  const analyses = createMemo(() => { const seen = new Map<string, ReportItem>(); for (const r of found().results) if (!seen.has(r.id)) seen.set(r.id, r); return [...seen.values()]; });
+  const [title, setTitle] = createSignal(project.name || 'Structural model'), [by, setBy] = createSignal(stored('nodal.report.by')), [notes, setNotes] = createSignal(project.description ?? ''), [off, setOff] = createSignal<string[]>([]), [members, setMembers] = createSignal(false), [busy, setBusy] = createSignal(false);
+  const [paper, setPaper] = createSignal<'A4' | 'Letter'>((stored('nodal.report.paper') || (/-(US|CA|MX)$/i.test(navigator.language) ? 'Letter' : 'A4')) as 'A4');
+  const empty = () => !analyses().length && !found().checks && !found().lines;
+  const make = async () => {
+    setBusy(true);
+    try {
+      const { calculationReport } = await import('../io/report'), d = new Date(), name = (title().trim() || 'Structural model');
+      store('nodal.report.by', by().trim()); store('nodal.report.paper', paper());
+      const bytes = calculationReport(source(), { title: name, by: by().trim(), notes: notes(), paper: paper(), version: VERSION, date: d.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }), include: analyses().map(a => a.id).filter(id => !off().includes(id)), members: members() });
+      download(`${name.replace(/[^\p{L}\p{N}._-]+/gu, ' ').trim().slice(0, 80) || 'Nodal'} - calculation report.pdf`, bytes as BlobPart, 'application/pdf');
+    } catch (e) { toast(`The report could not be made: ${(e as Error).message}`, 8000); }
+    setBusy(false);
+  };
+  return <Dialog title="Calculation report">
+    <Show when={!empty()} fallback={<p class="muted">There is no result on the canvas yet. Add an analysis such as Linear Static to a model, then come back here.</p>}>
+      <div class="report">
+        <p>A PDF with the model, loads, reactions, member forces, diagrams and code checks. It is made on this device; nothing is uploaded.</p>
+        <label class="field">Title<input type="text" value={title()} onInput={e => setTitle(e.currentTarget.value)} /></label>
+        <label class="field">Prepared by (optional)<input type="text" value={by()} autocomplete="name" onInput={e => setBy(e.currentTarget.value)} /></label>
+        <label class="field">Introduction (optional)<textarea rows={3} value={notes()} onInput={e => setNotes(e.currentTarget.value)} /></label>
+        <Show when={analyses().length}><fieldset><legend>Analyses</legend><For each={analyses()}>{a => <label class="check"><input type="checkbox" checked={!off().includes(a.id)} onChange={e => { const on = e.currentTarget.checked; setOff(l => (on ? l.filter(x => x !== a.id) : [...l, a.id])); }} /> {a.name.replace(/ 1$/, '')}</label>}</For></fieldset></Show>
+        <p class="muted">Also included: {[found().checks ? `${found().checks} code check${found().checks > 1 ? 's' : ''}` : '', found().lines ? `${found().lines} influence line${found().lines > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ') || 'nothing else; AISC 360 Check, ACI 318 Beam Check and Influence Line components are added when they are on the canvas'}.</p>
+        <Show when={analyses().length}><label class="check"><input type="checkbox" checked={members()} onChange={e => setMembers(e.currentTarget.checked)} /> Add a table with the end forces of every element</label></Show>
+        <label class="field">Paper<select value={paper()} onChange={e => setPaper(e.currentTarget.value as 'A4')}><option value="Letter">Letter</option><option value="A4">A4</option></select></label>
+        <div class="row end"><button class="primary" disabled={busy()} onClick={() => void make()}>{busy() ? 'Making the report…' : 'Save PDF'}</button></div>
+      </div>
     </Show>
   </Dialog>;
 }

@@ -45,13 +45,16 @@ Open [Nodal](https://hse95.github.io/nodal/) in Safari and add it to the Home Sc
 ## What it does
 
 - **Model**: 290+ components for geometry, data trees, meshes, form-finding, optimization and scripting.
-- **Analyze**: frames, trusses, cables, springs and shells. Linear, second-order, buckling, modal, geometrically nonlinear, pushover, response spectrum and time history.
-- **Check**: 42 benchmarks against closed-form and published solutions, run in the app and in every test.
+- **Analyze**: frames, trusses, cables, springs and shells. Linear, second-order, buckling, modal, geometrically nonlinear, pushover, response spectrum, time history and influence lines.
+- **Report**: a calculation report as a PDF, with the model, loads, results, diagrams and every step of the code checks.
+- **Check**: 46 benchmarks against closed-form and published solutions, run in the app and in every test.
 - **Share**: a link that carries the model, an embed mode for course pages, and offline use as an installed app.
 - **AI Assistant** (optional): see [above](#ai-assistant-from-a-sketch-to-a-solved-model). Autosave keeps your work and the conversation in the browser.
 
 
 ## Recent versions
+
+**0.15.0**: a calculation report as a PDF, influence lines, and a fix for reactions at supports in rotated axes.
 
 **0.14.0**: an interface for phones that can be added to the Home Screen as an app, a free reader that builds models from typed sentences on a phone without AI, and Claude Opus 5.6 and Sonnet 5.6.
 
@@ -77,7 +80,7 @@ Full list: [CHANGELOG](CHANGELOG.md).
 
 ## Verification
 
-All 42 benchmarks pass. Each shows the reference value, the computed value, the error and the tolerance in the app's Verification panel and in the [verification report](docs/verification-report.md). A second, independent solver cross-checks the main one on random frames and trusses in every test run.
+All 46 benchmarks pass. Each shows the reference value, the computed value, the error and the tolerance in the app's Verification panel and in the [verification report](docs/verification-report.md). A second, independent solver cross-checks the main one on random frames and trusses in every test run.
 
 ## Limits
 
@@ -99,7 +102,7 @@ git clone https://github.com/hse95/nodal.git
 cd nodal
 npm install
 npm run dev        # development server
-npm test           # unit tests and all 42 benchmarks
+npm test           # unit tests and all 46 benchmarks
 npm run test:ui    # browser tests
 ```
 

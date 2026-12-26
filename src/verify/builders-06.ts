@@ -3,10 +3,10 @@
  * end moment, Lee's frame, the Williams toggle), two-node springs and point masses. All values SI except Lee's
  * frame, which uses the consistent units of the NAFEMS problem and is checked through dimensionless ratios.
  */
-import { v } from '../geom/vec';
+import { v, V3, planeFromAxes } from '../geom/vec';
 import { material, secGeneric, SupportPart, ElementPart } from '../fe/model';
 import { beamChain, support, pointLoad, spring, pointMass } from '../fe/parts';
-import { nearestNode } from '../fe/post';
+import { nearestNode, memberForces } from '../fe/post';
 import type { Builder, Built } from './builders';
 import { mk, BUILDERS } from './builders';
 import type { FEResult } from '../fe/system';
@@ -176,3 +176,25 @@ export const pointMasses: Builder = (p) => {
 };
 
 Object.assign(BUILDERS, { rollup, leeFrame, toggle, springs, pointMasses });
+
+/**
+ * Beam of two elements on a pin and an inclined roller: the roller stands on a plane at angle t to the horizontal and
+ * slides along it. Load P at midspan. By statics the roller pushes at right angles to its plane, so its vertical part is
+ * P/2 and its horizontal part P/2 tan t, and the beam carries the compression P/2 tan t.
+ */
+const inclinedRoller: Builder = p => {
+  const t = p.t * Math.PI / 180, L = p.L, mat = material('Test material', p.E, 0.3, 0, 355e6, 0), sec = secGeneric('Test section', p.A, p.I, p.I, 2e-6), mid = v(L / 2, 0, 0), end = v(L, 0, 0);
+  const els = [...beamChain(v(0, 0, 0), mid, 1, mat, sec), ...beamChain(mid, end, 1, mat, sec)];
+  const sups = [support(v(0, 0, 0), 'ux uy uz rx'), support(end, 'uy uz', { axes: planeFromAxes(v(), v(Math.cos(t), 0, Math.sin(t)), v(0, 1, 0)) })];
+  const R = (r: FEResult, x: V3, d: number) => r.cases[0].reactions[6 * nearestNode(r.model, x) + d];
+  return {
+    model: mk(els, sups, [pointLoad(mid, v(0, 0, -p.P))]), options: { kind: 'static' },
+    quantities: {
+      rollerZ: r => R(r, end, 2), rollerX: r => -R(r, end, 0), pinX: r => R(r, v(), 0), axial: r => memberForces(r.model, r.cases[0], 1, L / 4)[0], moment: r => memberForces(r.model, r.cases[0], 1, 0)[4],
+      // The roller moves along its plane by what the beam shortens: N L/EA = u cos t.
+      slide: r => { const n = nearestNode(r.model, end), u = r.cases[0].u; return -(u[6 * n] * Math.cos(t) + u[6 * n + 2] * Math.sin(t)); },
+      equilibriumError: r => r.cases[0].equilibrium.relError,
+    },
+  };
+};
+Object.assign(BUILDERS, { inclinedRoller });
