@@ -32,7 +32,7 @@ Architecture and theory decisions, newest last. Each has a one-line reason. Chan
 | 26 | Solver and script code run in workers; cancelling terminates the worker | The UI never blocks, and a runaway script or analysis can always be stopped. |
 | 27 | Browser tests use the installed Chrome (Playwright "chrome" channel) | No browser download in CI or in restricted environments. |
 | 28 | Build order: engine, geometry, solver and benchmarks first; then components; then the interface | The headless layers can be tested exhaustively in Node before any UI exists. The phases in PLAN.md are all covered, in a different order from the brief. |
-| 29 | Credit line exactly as given in the brief, in the About dialog and the README | Requested wording. |
+| 29 | Credit line "Built by Dr. Sam Smith (drsamsmith.com)" in the About dialog, the README and the exported solver (changed 2026-12-27) | Requested wording. |
 | 30 | American spelling throughout the interface, documentation and code (color, center, optimize) | The author and most likely first users are at a US university, and one spelling is easier to search. |
 | 31 | Only the last stage of a structural chain is drawn automatically | Drawing the model under its own result was the main cause of cluttered views. Selecting a component or ticking its Preview still shows any stage. |
 | 32 | A hidden last stage hides the whole chain (earlier stages do not reappear) | Switching a Result View off means "do not show this", not "show the raw result instead". |

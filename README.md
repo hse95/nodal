@@ -112,6 +112,6 @@ npm run test:ui    # browser tests
 
 ## Credits
 
-Built by Sam Smith at K-State (email me for feedback: samsmith@ksu.edu)
+Built by Dr. Sam Smith ([drsamsmith.com](https://drsamsmith.com))
 
 Uses [Solid](https://www.solidjs.com/), [Three.js](https://threejs.org/), [Manifold](https://github.com/elalish/manifold) and [rhino3dm](https://github.com/mcneel/rhino3dm); see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). [MIT license](LICENSE).

@@ -188,7 +188,7 @@ Interface:
 - **Co-rotational tangent**: symmetrized central differences of the exact forces (decision 88). An analytic consistent tangent would be faster per iteration.
 - **Pushover**: concentrated hinges only; the axial force interaction is applied when a hinge forms and then kept (decision 96); biaxial bending hinges are uncoupled.
 - **Dynamics**: one direction of ground motion at a time; Rayleigh damping only; base shear of a time history excludes damping forces (decision 110).
-- **Live checks after deploy** (2026-12-16, Chrome): the live site loads with an empty console, the counter request goes out once per load with the fixed fields only, and the visit appears at https://hse95-nodal.goatcounter.com. GoatCounter collects referrer, browser, screen size, country and sessions; region, language and individual page views are off. The account email (samsmith@ksu.edu) still needs to be confirmed from GoatCounter's message.
+- **Live checks after deploy** (2026-12-16, Chrome): the live site loads with an empty console, the counter request goes out once per load with the fixed fields only, and the visit appears at https://hse95-nodal.goatcounter.com. GoatCounter collects referrer, browser, screen size, country and sessions; region, language and individual page views are off. The account email still needs to be confirmed from GoatCounter's message.
 
 ## Known limitations of what is there
 

@@ -161,7 +161,7 @@ test('work is kept when the app is closed, and sharing uses the phone’s own sh
 
 test('the steps for the Home Screen are in More, and dialogs fill the screen', async ({ page }) => {
   await open(page); await tab(page, 'More'); await expect(page.locator('.ph-install')).toContainText('Add to Home Screen');
-  await page.getByRole('button', { name: /About Nodal/ }).tap(); const d = (await page.locator('.dialog').boundingBox())!; expect(d.width).toBeGreaterThan(390); await expect(page.locator('.dialog')).toContainText('Built by Sam Smith at K-State');
+  await page.getByRole('button', { name: /About Nodal/ }).tap(); const d = (await page.locator('.dialog').boundingBox())!; expect(d.width).toBeGreaterThan(390); await expect(page.locator('.dialog')).toContainText('Built by Dr. Sam Smith (drsamsmith.com)');
   await page.locator('.dialog-head button').tap(); await page.getByRole('button', { name: /Verification/ }).tap(); await expect(page.locator('.dialog')).toContainText('B01', { timeout: 30_000 });
   const m = await page.evaluate(async () => { const r = await fetch('./manifest.webmanifest').then(x => x.json()); return { display: r.display, icon: (await fetch('./apple-touch-icon.png')).ok }; }); expect(m).toEqual({ display: 'standalone', icon: true });
 });
