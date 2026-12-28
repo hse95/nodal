@@ -181,11 +181,11 @@ export function influenceLine(model: FEModel, opt: InfluenceOptions, cancelled?:
       } else if (sys.spring[i] > 0) a[i] -= w * sys.spring[i];
     }
   }
-  const b = new Float64Array(sys.neq);
-  for (let i = 0; i < a.length; i++) if (sys.eq[i] >= 0) b[sys.eq[i]] = a[i];
+  const b = sys.gather(a);
   const f = sys.factor(sys.assembleK()), x = f.solve(b), y = new Float64Array(6 * sys.nn);
   f.dispose?.();
   for (let i = 0; i < y.length; i++) y[i] = (sys.eq[i] >= 0 ? x[sys.eq[i]] : 0) + direct[i];
+  for (const [i, ts] of sys.terms) for (const t of ts) if (sys.eq[t.d] >= 0) y[i] += t.c * x[sys.eq[t.d]];
   sys.toGlobalAxes(y);
 
   // ---- read y along the path

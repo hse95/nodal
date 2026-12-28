@@ -16,6 +16,8 @@ import { ShellGeom, shellGeometry, shellLocalK, shellTransform, shellNodalAreas,
 import { SymCSC, buildPattern, Factor } from './sparse';
 import { factorize, solverKernel } from './factor';
 import { chooseOrdering } from './ordering';
+import { initialStiffness, linkLength, linkStiffness } from './links';
+import { diaphragmTerms, heldReactions, ConstraintError, DiaphragmData, Term } from './constraints';
 import { v, len, V3 } from '../geom/vec';
 
 export interface SolveStats {
@@ -74,7 +76,7 @@ export interface CaseLoads { F: Float64Array; feq: Float64Array; w: Float64Array
 
 export class FESystem {
   readonly nn: number; readonly nb: number; readonly ns: number;
-  /** Two-node springs: element indices nb + ns ... nb + ns + nk - 1. */
+  /** Two-node springs, then links (with their elastic stiffness): element indices nb + ns ... nb + ns + nk - 1. */
   readonly nk: number;
   readonly kin: BeamKin[] = [];
   readonly sgeom: ShellGeom[] = [];
@@ -86,9 +88,13 @@ export class FESystem {
   readonly Ke: Mat[] = [];
   readonly elNodes: number[][] = [];
   readonly nodeAxes = new Map<number, number[]>();
-  readonly fixed: Uint8Array;          // 0 free, 1 supported, 2 inactive (no stiffness)
+  readonly fixed: Uint8Array;          // 0 free, 1 supported, 2 inactive (no stiffness), 3 constrained (follows other DOFs, see `terms`)
   readonly presc: Float64Array;
   readonly spring: Float64Array;
+  /** Exact constraints (rigid diaphragms): a constrained DOF is a sum of coefficient x DOF. Empty for most models. */
+  readonly terms: Map<number, Term[]>;
+  readonly diaphragms: DiaphragmData[];
+  /** Equation number of every DOF, −1 when it has none (supported, inactive or constrained). Use gather() and expand() instead of reading it. */
   eq!: Int32Array;
   neq = 0;
   pattern!: SymCSC;
@@ -105,7 +111,7 @@ export class FESystem {
    */
   constructor(readonly model: FEModel, readonly cancelled: () => boolean = () => false, keepBarTranslations = false) {
     const t0 = now();
-    this.nn = nodeCount(model); this.nb = model.beams.length; this.ns = model.shells.length; this.nk = (model.springs ?? []).length;
+    this.nn = nodeCount(model); this.nb = model.beams.length; this.ns = model.shells.length; this.nk = (model.springs ?? []).length + (model.links ?? []).length;
     const ndof = 6 * this.nn;
     this.fixed = new Uint8Array(ndof); this.presc = new Float64Array(ndof); this.spring = new Float64Array(ndof);
     for (const s of model.supports) {
@@ -115,6 +121,8 @@ export class FESystem {
         else if (s.spring && s.spring[d] > 0) this.spring[6 * s.node + d] = s.spring[d];
       }
     }
+    try { const c = diaphragmTerms(model); this.terms = c.terms; this.diaphragms = c.data; } catch (e) { if (e instanceof ConstraintError) throw new ModelError(e.message); throw e; }
+    for (const i of this.terms.keys()) this.fixed[i] = 3;
     // Element kinematics and stiffness.
     model.beams.forEach((b, i) => {
       const kin = beamKinematics(model, b);
@@ -130,9 +138,14 @@ export class FESystem {
       this.B.push(B); this.kl.push(Kl); this.Ke.push(congruence(Kl, B)); this.elNodes.push(s.n);
     });
     // Two-node springs: k = diag(stiffness) in the spring axes; B takes nodal DOFs to the spring axes.
-    for (const sp of model.springs ?? []) {
-      const kl = zeros(12), Bs = zeros(12), A = sp.axes;
+    // Links use the same transformation, with a stiffness that keeps the shear forces and end moments in equilibrium.
+    const two = [...(model.springs ?? []).map(sp => {
+      const kl = zeros(12);
       for (let d = 0; d < 6; d++) { kl[d][d] = sp.k[d]; kl[6 + d][6 + d] = sp.k[d]; kl[d][6 + d] = -sp.k[d]; kl[6 + d][d] = -sp.k[d]; }
+      return { n: sp.n, axes: sp.axes, kl };
+    }), ...(model.links ?? []).map(l => ({ n: l.n, axes: l.axes, kl: linkStiffness(l.laws.map(initialStiffness), linkLength(model, l)) }))];
+    for (const sp of two) {
+      const kl = sp.kl, Bs = zeros(12), A = sp.axes;
       for (let e = 0; e < 2; e++) for (const o of [0, 3]) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) Bs[6 * e + o + i][6 * e + o + j] = A[3 * i + j];
       const B = this.foldAxes(Bs, sp.n);
       this.B.push(B); this.kl.push(kl); this.Ke.push(congruence(kl, B)); this.elNodes.push(sp.n);
@@ -141,6 +154,7 @@ export class FESystem {
     const diag = new Float64Array(ndof);
     this.Ke.forEach((K, e) => { const nd = this.elNodes[e]; nd.forEach((n, a) => { for (let d = 0; d < 6; d++) diag[6 * n + d] += Math.abs(K[6 * a + d][6 * a + d]); }); });
     for (let i = 0; i < ndof; i++) diag[i] += this.spring[i];
+    for (const [i, ts] of this.terms) for (const t of ts) diag[t.d] += t.c * t.c * diag[i];
     let maxDiag = 0; for (let i = 0; i < ndof; i++) maxDiag = Math.max(maxDiag, diag[i]);
     let inactive = 0;
     const barNode = new Uint8Array(this.nn);
@@ -153,11 +167,16 @@ export class FESystem {
     // Fill-reducing node ordering, then equation numbers.
     const adjSets: Set<number>[] = Array.from({ length: this.nn }, () => new Set<number>());
     for (const nd of this.elNodes) for (const a of nd) for (const b of nd) if (a !== b) adjSets[a].add(b);
+    if (this.terms.size) for (const nd of this.elNodes) {
+      const all = new Set(nd);
+      for (const n of nd) for (const d of [0, 1, 5]) for (const t of this.terms.get(6 * n + d) ?? []) all.add(Math.floor(t.d / 6));
+      if (all.size > nd.length) for (const a of all) for (const b of all) if (a !== b) adjSets[a].add(b);
+    }
     const adj = adjSets.map(s => [...s]);
     const { perm, name: ordering } = chooseOrdering(this.nn, adj);
     this.eq = new Int32Array(ndof).fill(-1);
     for (let k = 0; k < this.nn; k++) { const n = perm[k]; for (let d = 0; d < 6; d++) if (!this.fixed[6 * n + d]) this.eq[6 * n + d] = this.neq++; }
-    this.pattern = buildPattern(this.neq, this.elNodes.map((_, e) => this.elementEqs(e)));
+    this.pattern = buildPattern(this.neq, this.elNodes.map((_, e) => this.reducedEqs(this.elementDofs(e)).eqs));
     this.stats = {
       nodes: this.nn, lineElements: this.nb, shellElements: this.ns, dofs: ndof, freeDofs: this.neq, inactiveDofs: inactive,
       nnzK: this.pattern.nnz, nnzL: 0, ordering, kernel: '', tAssemble: now() - t0, tFactor: 0, tSolve: 0, tTotal: 0,
@@ -180,6 +199,31 @@ export class FESystem {
   }
   elementDofs(e: number): number[] { const out: number[] = []; for (const n of this.elNodes[e]) for (let d = 0; d < 6; d++) out.push(6 * n + d); return out; }
   elementEqs(e: number): Int32Array { return Int32Array.from(this.elementDofs(e), i => this.eq[i]); }
+  /** Equations that a set of DOFs contributes to, and the coefficients of each DOF on them (constraints folded in). */
+  private reducedEqs(dofs: number[]): { eqs: Int32Array; T: { k: number; c: number }[][] | null } {
+    if (!this.terms.size || !dofs.some(i => this.terms.has(i))) return { eqs: Int32Array.from(dofs, i => this.eq[i]), T: null };
+    const eqs: number[] = [], at = new Map<number, number>();
+    const pos = (q: number) => { let k = at.get(q); if (k === undefined) { k = eqs.length; eqs.push(q); at.set(q, k); } return k; };
+    const T = dofs.map(i => (this.terms.get(i) ?? [{ d: i, c: 1 }]).filter(t => this.eq[t.d] >= 0).map(t => ({ k: pos(this.eq[t.d]), c: t.c })));
+    return { eqs: Int32Array.from(eqs), T };
+  }
+  /** Add an element matrix given on solver DOFs to a global matrix, through the constraints. */
+  addTo(K: SymCSC, dofs: number[], M: Mat): void {
+    const { eqs, T } = this.reducedEqs(dofs), n = eqs.length;
+    if (T) {
+      const R = zeros(n);
+      for (let i = 0; i < dofs.length; i++) for (const a of T[i]) for (let j = 0; j < dofs.length; j++) { const m = M[i][j]; if (m !== 0) for (const b of T[j]) R[a.k][b.k] += a.c * m * b.c; }
+      M = R;
+    }
+    for (let a = 0; a < n; a++) { const ia = eqs[a]; if (ia < 0) continue; const row = M[a]; for (let b = a; b < n; b++) { const ib = eqs[b]; if (ib >= 0 && row[b] !== 0) K.add(ia, ib, row[b]); } }
+  }
+  /** Force vector on all solver DOFs -> right-hand side on the equations (T^T f). */
+  gather(f: ArrayLike<number>): Float64Array {
+    const b = new Float64Array(this.neq);
+    for (let i = 0; i < f.length; i++) if (this.eq[i] >= 0) b[this.eq[i]] = f[i];
+    for (const [i, ts] of this.terms) if (f[i] !== 0) for (const t of ts) if (this.eq[t.d] >= 0) b[this.eq[t.d]] += t.c * f[i];
+    return b;
+  }
   /** Vector between global axes and solver axes at rotated nodes (in place). */
   toSolverAxes(f: Float64Array): void { for (const [n, Q] of this.nodeAxes) for (const o of [6 * n, 6 * n + 3]) { const a = f[o], b = f[o + 1], c = f[o + 2]; for (let i = 0; i < 3; i++) f[o + i] = Q[3 * i] * a + Q[3 * i + 1] * b + Q[3 * i + 2] * c; } }
   toGlobalAxes(f: Float64Array): void { for (const [n, Q] of this.nodeAxes) for (const o of [6 * n, 6 * n + 3]) { const a = f[o], b = f[o + 1], c = f[o + 2]; for (let i = 0; i < 3; i++) f[o + i] = Q[i] * a + Q[3 + i] * b + Q[6 + i] * c; } }
@@ -189,9 +233,7 @@ export class FESystem {
     const K = this.pattern.like();
     for (let e = 0; e < this.elNodes.length; e++) {
       const M = get(e);
-      if (!M) continue;
-      const eqs = this.elementEqs(e), n = eqs.length;
-      for (let a = 0; a < n; a++) { const ia = eqs[a]; if (ia < 0) continue; const row = M[a]; for (let b = a; b < n; b++) { const ib = eqs[b]; if (ib >= 0 && row[b] !== 0) K.add(ia, ib, row[b]); } }
+      if (M) this.addTo(K, this.elementDofs(e), M);
     }
     return K;
   }
@@ -201,7 +243,10 @@ export class FESystem {
       if (scale && e < this.nb && scale[e] !== 1) return this.Ke[e].map(r => r.map(x => x * scale[e]));
       return this.Ke[e];
     });
-    for (let i = 0; i < this.spring.length; i++) if (this.spring[i] > 0 && this.eq[i] >= 0) K.add(this.eq[i], this.eq[i], this.spring[i]);
+    for (let i = 0; i < this.spring.length; i++) if (this.spring[i] > 0) {
+      if (this.eq[i] >= 0) K.add(this.eq[i], this.eq[i], this.spring[i]);
+      else if (this.fixed[i] === 3) this.addTo(K, [i], [[this.spring[i]]]);
+    }
     return K;
   }
   /** Geometric stiffness for given member axial forces (tension positive) and shell membrane forces. */
@@ -219,7 +264,9 @@ export class FESystem {
     });
   }
   assembleM(consistent: boolean): SymCSC {
+    const own = this.model.massSource?.self !== false;
     const M = this.assemble(e => {
+      if (!own) return null;
       if (e < this.nb) {
         const b = this.model.beams[e], kin = this.kin[e];
         return congruence(localMass(this.model.materials[b.mat], this.model.sections[b.sec], kin.L, consistent, kin.axialOnly), this.B[e]);
@@ -232,13 +279,24 @@ export class FESystem {
     for (const pm of this.model.masses ?? []) {
       const Q = this.nodeAxes.get(pm.node), J = [pm.I[0], 0, 0, 0, pm.I[1], 0, 0, 0, pm.I[2]];
       const Jl = Q ? [0, 1, 2].flatMap(i => [0, 1, 2].map(j => { let s = 0; for (let k = 0; k < 3; k++) s += Q[3 * i + k] * J[3 * k + k] * Q[3 * j + k]; return s; })) : J;
-      for (let i = 0; i < 3; i++) {
-        const q = this.eq[6 * pm.node + i];
-        if (q >= 0 && pm.m) M.add(q, q, pm.m);
-        for (let j = i; j < 3; j++) { const a = this.eq[6 * pm.node + 3 + i], b = this.eq[6 * pm.node + 3 + j]; if (a >= 0 && b >= 0 && Jl[3 * i + j]) M.add(a, b, Jl[3 * i + j]); }
-      }
+      const P = zeros(6);
+      for (let i = 0; i < 3; i++) { P[i][i] = pm.m; for (let j = 0; j < 3; j++) P[3 + i][3 + j] = Jl[3 * i + j]; }
+      this.addTo(M, [0, 1, 2, 3, 4, 5].map(d => 6 * pm.node + d), P);
     }
+    // Mass source: masses from the vertical loads of the chosen cases, on the three translations of each node.
+    this.loadMasses().forEach((m, n) => { if (m > 0) this.addTo(M, [6 * n, 6 * n + 1, 6 * n + 2], [[m, 0, 0], [0, m, 0], [0, 0, m]]); });
     return M;
+  }
+  /** Nodal masses of the mass source: net downward load of the factored cases over g (0 where the net load is upward). */
+  loadMasses(): Float64Array {
+    const out = new Float64Array(this.nn), src = this.model.massSource;
+    if (!src || !src.factors.some(f => f !== 0)) return out;
+    const F = this.combine(this.buildLoads(false), src.factors).F;
+    this.toGlobalAxes(F);
+    let up = 0;
+    for (let n = 0; n < this.nn; n++) { const m = -F[6 * n + 2] / this.model.g; if (m > 0) out[n] = m; else if (m < 0) up -= m; }
+    if (up > 1e-9) { const note = 'Some nodes have a net upward load in the mass source; their mass from loads was set to zero.'; if (!this.messages.includes(note)) this.messages.push(note); }
+    return out;
   }
   /** Shell matrices that are produced directly in global axes still need the support-axes rotation. */
   private rotateShellGlobal(K: Mat, nodes: number[]): Mat {
@@ -345,19 +403,20 @@ export class FESystem {
 
   /** Right-hand side on free DOFs, including the effect of prescribed support displacements. */
   rhs(F: Float64Array, extra?: (e: number) => Mat): Float64Array {
-    const b = new Float64Array(this.neq);
-    for (let i = 0; i < F.length; i++) if (this.eq[i] >= 0) b[this.eq[i]] = F[i];
     let any = false; for (let i = 0; i < this.presc.length; i++) if (this.presc[i] !== 0) { any = true; break; }
-    if (any) for (let e = 0; e < this.elNodes.length; e++) {
+    if (!any) return this.gather(F);
+    const g = Float64Array.from(F);
+    for (let e = 0; e < this.elNodes.length; e++) {
       const dofs = this.elementDofs(e), K = extra ? extra(e) : this.Ke[e];
-      for (let j = 0; j < dofs.length; j++) { const up = this.presc[dofs[j]]; if (up === 0 || this.fixed[dofs[j]] !== 1) continue; for (let i = 0; i < dofs.length; i++) { const q = this.eq[dofs[i]]; if (q >= 0) b[q] -= K[i][j] * up; } }
+      for (let j = 0; j < dofs.length; j++) { const up = this.presc[dofs[j]]; if (up === 0 || this.fixed[dofs[j]] !== 1) continue; for (let i = 0; i < dofs.length; i++) if (this.fixed[dofs[i]] !== 1) g[dofs[i]] -= K[i][j] * up; }
     }
-    return b;
+    return this.gather(g);
   }
   /** Full solver-axes displacement vector from the free-DOF solution. */
   expand(x: Float64Array): Float64Array {
     const u = new Float64Array(6 * this.nn);
     for (let i = 0; i < u.length; i++) u[i] = this.eq[i] >= 0 ? x[this.eq[i]] : (this.fixed[i] === 1 ? this.presc[i] : 0);
+    for (const [i, ts] of this.terms) { let s = 0; for (const t of ts) if (this.eq[t.d] >= 0) s += t.c * x[this.eq[t.d]]; u[i] = s; }
     return u;
   }
 
@@ -439,7 +498,14 @@ export class FESystem {
       maxF = Math.max(maxF, Math.abs(loads.F[i]));
       if (this.fixed[i] === 1) reactions[i] = r[i];
       else if (this.spring[i] > 0) reactions[i] = -this.spring[i] * uS[i];
-      else maxRes = Math.max(maxRes, Math.abs(r[i]));
+      else if (this.fixed[i] !== 3) { if (!this.terms.size) maxRes = Math.max(maxRes, Math.abs(r[i])); }
+    }
+    if (this.terms.size) {
+      // Forces in the plane of a rigid floor: supports on it take their share, the rest must balance on the reduced equations.
+      const rest = Float64Array.from(r);
+      for (let i = 0; i < ndof; i++) if (this.spring[i] > 0) rest[i] += this.spring[i] * uS[i];
+      for (const dg of this.diaphragms) for (const h of heldReactions(dg, rest)) { reactions[h.dof] = h.value; rest[h.dof] -= h.value; }
+      for (const x of this.gather(rest)) maxRes = Math.max(maxRes, Math.abs(x));
     }
     if (opt.axial) maxRes = 0;     // the nodal residual of a second-order solution is checked by its own iteration
     const u = Float64Array.from(uS), F = Float64Array.from(loads.F);

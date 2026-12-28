@@ -38,7 +38,7 @@ export interface AnalysisOptions {
 export function checkModel(m: FEModel): string[] {
   const warn: string[] = [];
   const nn = nodeCount(m);
-  if (m.beams.length + m.shells.length + (m.springs ?? []).length === 0) throw new ModelError('The model has no elements. Connect line, shell or spring elements to the Assemble component.');
+  if (m.beams.length + m.shells.length + (m.springs ?? []).length + (m.solids ?? []).length + (m.links ?? []).length === 0) throw new ModelError('The model has no elements. Connect line, shell or spring elements to the Assemble component.');
   if (m.supports.length === 0) throw new ModelError('The model has no supports, so it can move freely. Add at least one Support component.');
   const zero = m.beams.filter(b => b.n[0] === b.n[1]);
   if (zero.length) throw new ModelError(`${zero.length} line element(s) have zero length (start and end merge into one node), e.g. element "${zero[0].id}". Remove them or reduce the merge tolerance.`);
@@ -64,6 +64,9 @@ export function checkModel(m: FEModel): string[] {
   for (const b of m.beams) union(b.n[0], b.n[1]);
   for (const s of m.shells) for (let i = 1; i < s.n.length; i++) union(s.n[0], s.n[i]);
   for (const k of m.springs ?? []) union(k.n[0], k.n[1]);
+  for (const k of m.links ?? []) union(k.n[0], k.n[1]);
+  for (const s of m.solids ?? []) for (let i = 1; i < s.n.length; i++) union(s.n[0], s.n[i]);
+  for (const d of m.diaphragms ?? []) for (const s of d.slaves) union(d.master, s);
   const supported = new Set(m.supports.map(s => find(s.node)));
   const roots = new Set<number>();
   for (let i = 0; i < nn; i++) roots.add(find(i));
@@ -264,7 +267,7 @@ export function subspaceIteration(K: SymCSC, fK: Factor, B: SymCSC, p: number, c
 /** Scale a mode so that its largest translation is 1 and return it in global axes. */
 function modeShape(sys: FESystem, x: Float64Array): Float64Array {
   const u = sys.expand(x);
-  for (let i = 0; i < u.length; i++) if (sys.fixed[i]) u[i] = 0;
+  for (let i = 0; i < u.length; i++) if (sys.fixed[i] === 1) u[i] = 0;
   sys.toGlobalAxes(u);
   let mx = 0, sign = 1;
   for (let nIdx = 0; nIdx < sys.nn; nIdx++) for (let d = 0; d < 3; d++) { const a = u[6 * nIdx + d]; if (Math.abs(a) > mx) { mx = Math.abs(a); sign = Math.sign(a) || 1; } }
