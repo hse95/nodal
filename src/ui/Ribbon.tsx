@@ -41,8 +41,9 @@ const GROUP_RULES: [RegExp, string][] = [
   [/^srf\.(panel|diagrid|spacetruss)/, 'Panels and grids'], [/^srf\./, 'Surfaces'], [/^solid\./, 'Solids'],
   [/^mesh\.(union|difference|intersection)$/, 'Booleans'], [/^mesh\.(subdivide|smooth|weld)$/, 'Refine'], [/^mesh\./, 'Meshes'],
   [/^xform\.array/, 'Arrays'], [/^xform\.(twist|taper|bend)$/, 'Deform'], [/^xform\./, 'Move and shape'], [/^disp\./, 'Display'],
-  [/^fe\.(material|sec)/, 'Materials and sections'], [/^fe\.fiber/, 'Fiber sections'], [/^fe\.link/, 'Links and devices'], [/^fe\.(vehicle|tendon)/, 'Bridges'], [/^fe\.gen/, 'Generators'], [/^fe\.check/, 'Code checks'], [/^fe\.(beam|truss|cable|release|offset|shell|spring|mass|hinge)$/, 'Elements'], [/^fe\.support/, 'Supports'], [/^fe\.load/, 'Loads'],
-  [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|spectrum|history|influence|sizing)$/, 'Analysis'], [/^fe\.(view|res|capacity)/, 'Results'], [/^fe\.benchmark/, 'Verification'],
+  [/^fe\.(material|sec)/, 'Materials and sections'], [/^fe\.fiber/, 'Fiber sections'], [/^fe\.link/, 'Links and devices'], [/^fe\.gen/, 'Generators'], [/^fe\.(check|design)/, 'Code checks'], [/^fe\.(beam|truss|cable|release|offset|shell|spring|mass|hinge|solid)/, 'Elements'], [/^fe\.(support|diaphragm)/, 'Supports'],
+  [/^fe\.(load\.(seismic|wind|site|specscale|asce7|notional))/, 'Loads by code'], [/^fe\.(vehicle|tendon)$/, 'Bridge loads'], [/^fe\.(load|masssource|addloads)/, 'Loads'], [/^fe\.stage/, 'Construction stages'],
+  [/^fe\.(moving|influence)/, 'Moving loads'], [/^fe\.(spectrum|history|nlhistory|modal)$/, 'Dynamics'], [/^fe\.(nonlinear|nlstatic|pushover)$/, 'Nonlinear'], [/^fe\.(assemble|static|second|buckling|sizing)$/, 'Analysis'], [/^fe\.(view|res|capacity|story|nlplot|tendon)/, 'Results'], [/^fe\.benchmark/, 'Verification'],
   [/^ff\./, 'Form-finding'], [/^env\./, 'Sun'], [/^opt\./, 'Optimization'], [/^(script|cluster)/, 'Script and clusters'],
 ];
 export const groupOf = (id: string): string => GROUP_RULES.find(([re]) => re.test(id))?.[1] ?? 'Other';

@@ -11,6 +11,7 @@ import { unitSystem, UnitSystem } from '../fe/units';
 import { FEModel, FESupport, nodeXYZ, nodeCount, beamEnds, memberAxes } from '../fe/model';
 import type { FEResult, CaseResult } from '../fe/system';
 import * as post from '../fe/post';
+import { floorOutlines } from '../fe/mass';
 import { resultTable } from '../components/structure';
 import { n4 } from '../design/calc';
 import { V3, v, add, mul, unit, len, dist } from '../geom/vec';
@@ -43,9 +44,11 @@ export function reportItems(s: ReportSource): ReportItem[] {
   }
   return out;
 }
+/** Components outside the code checks whose table carries a written-out calculation. */
+const CALCULATIONS = new Set(['fe.load.seismic', 'fe.load.wind', 'fe.story']);
 interface Named<T> { node: NodeData; name: string; value: T }
 export function reportChecks(s: ReportSource): Named<TableValue & { calc: CalcSheet }>[] {
-  return s.project.graph.nodes.filter(n => n.type.startsWith('fe.check.') && n.enabled !== false).flatMap(node => s.outputs(node.id).flatMap(items).filter(t => t?.k === 'table' && t.calc).map((value, i, all) => ({ node, name: (node.label || registry.get(node.type)!.name) + (all.length > 1 ? ` ${i + 1}` : ''), value })));
+  return s.project.graph.nodes.filter(n => (n.type.startsWith('fe.check.') || CALCULATIONS.has(n.type)) && n.enabled !== false).flatMap(node => s.outputs(node.id).flatMap(items).filter(t => t?.k === 'table' && t.calc).map((value, i, all) => ({ node, name: (node.label || registry.get(node.type)!.name) + (all.length > 1 ? ` ${i + 1}` : ''), value })));
 }
 interface Influence { s: number[]; y: number[]; info: string[]; title: string }
 export function reportInfluence(s: ReportSource): Named<Influence>[] {
@@ -66,6 +69,7 @@ function viewOf(m: FEModel, x: number, w: number, hMax: number, pad: number): (y
 }
 function structure(pdf: Pdf, m: FEModel, V: View, o: { labels?: boolean; faint?: boolean; supports?: Map<number, string> } = {}): void {
   const many = m.beams.length + m.shells.length > 1500;
+  if (!o.faint) for (const f of floorOutlines(m)) pdf.path([...f, f[0]].map(q => V.p(q)), f.length > 2 ? { fill: [0.93, 0.95, 0.98], stroke: [0.62, 0.7, 0.8], w: 0.4 } : { stroke: [0.62, 0.7, 0.8], w: 0.4 });
   for (const s of m.shells) pdf.path([...s.n, s.n[0]].map(n => V.p(nodeXYZ(m, n))), { fill: SHELL, stroke: [0.72, 0.75, 0.8], w: many ? 0.15 : 0.35 });
   for (const b of m.beams) { const [a, c] = beamEnds(m, b); pdf.path([V.p(a), V.p(c)], { stroke: o.faint ? [0.5, 0.54, 0.6] : LINE, w: o.faint ? 0.7 : b.type === 'beam' ? 1.5 : 1, dash: b.type === 'cable' ? [3, 2] : undefined }); }
   for (const s of m.springs ?? []) pdf.path([V.p(nodeXYZ(m, s.n[0])), V.p(nodeXYZ(m, s.n[1]))], { stroke: LINE, w: 0.8, dash: [1.5, 1.5] });
@@ -210,7 +214,7 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
     if (r.pushover) summary.push([`${name}: largest base shear`, `${F(Math.max(...r.pushover.steps.map(s => s.baseShear)))} ${u.force.label}`, '']);
     if (r.spectrum) summary.push([`${name}: base shear`, `${F(r.spectrum.baseShear)} ${u.force.label}`, r.spectrum.combination]);
   }
-  for (const c of checks) summary.push([`${c.name} (${c.value.calc.code})`, `ratio ${c.value.calc.ratio.toFixed(3)}, ${c.value.calc.ok ? 'OK' : 'not OK'}`, '']);
+  for (const c of checks) summary.push([`${c.name} (${c.value.calc.code})`, c.value.calc.result ?? `ratio ${c.value.calc.ratio.toFixed(3)}, ${c.value.calc.ok ? 'OK' : 'not OK'}`, '']);
   if (summary.length) { pdf.paragraph('Summary', { size: 12, bold: true, gap: 4 }); table(['Result', 'Value', 'Load case'], summary, [0.52, 0.28, 0.2]); }
   if (messages.length) { pdf.paragraph(messages.length === 1 ? 'Warning from the analysis' : 'Warnings from the analysis', { size: 10.5, bold: true, color: BAD, gap: 2 }); for (const t of messages) p(`• ${t}`, { gap: 2 }); pdf.y -= 4; }
   p(`Units are ${u.force.label} and ${u.len.label}; displacements and section sizes are in ${u.dim.label}. Axial force is positive in tension. $M_y$ is positive when the lower side of a member is in tension; diagrams of moment are drawn on the tension side.`, { size: 8.5, color: MUTED });
@@ -246,6 +250,8 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
       if (vis.some(s => s.axes)) p('Some supports act in rotated axes; their directions are those of the plane given to the support.', { size: 8.5, color: MUTED });
       if (vis.length < m.supports.length) p(`${plural(m.supports.length - vis.length, 'further restraint')} only hold${m.supports.length - vis.length === 1 ? 's' : ''} the flat model in its plane.`, { size: 8.5, color: MUTED });
     }
+    if (m.diaphragms?.length) p(`${plural(m.diaphragms.length, 'rigid diaphragm')}: ${m.diaphragms.slice(0, 30).map(d => `${d.name} at Z = ${Le(d.level)} ${u.len.label} (${plural(d.slaves.length + 1, 'node')})`).join('; ')}. The nodes of each move together in X, Y and in rotation about Z.`, { size: 9 });
+    if (m.massSource) p(`Mass source: ${[...(m.massSource.self ? ['element masses'] : []), ...((m.masses ?? []).length ? ['point masses'] : []), ...m.massSource.factors.map((f, i) => (f ? `${n4(f)} × the vertical loads of ${m.cases[i]}` : '')).filter(Boolean)].join(' + ')}${m.massSource.shift ? `, floor masses shifted by ${m.massSource.shift.map(x => `${n4(100 * x)} %`).join(' and ')} of the floor size in X and Y` : ''}.`, { size: 9 });
     // Loads.
     const loaded = m.cases.map((name, i) => ({ name, i, list: m.loads.filter(l => l.lc === i) })).filter(c => c.list.length);
     if (loaded.length) {
@@ -328,12 +334,23 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
   if (lines.length) { h1('Influence lines'); for (const l of lines) { pdf.room(190); p(l.value.title.replace(/\b([VTMRu])([xyz])\b/, '$$$1_$2$$'), { size: 10, bold: true, gap: 4 }); chart(pdf, l.value.s, l.value.y, `Position of the load along the path [${u.len.label}]`, /, in (.+)$/.exec(l.value.title)?.[1] ?? 'per unit load'); caption(`${l.name}. ${l.value.info[2] ?? ''}. The load is 1 ${u.force.label}.`); } }
 
   // ---- code checks
-  if (checks.length) {
-    h1('Code checks');
-    if (checks.length > 1) table(['Check', 'Code', 'Ratio', 'Result'], checks.map(c => [c.name, c.value.calc.code, c.value.calc.ratio.toFixed(3), c.value.calc.ok ? 'OK' : 'not OK']), [0.46, 0.24, 0.14, 0.16], { align: ['left', 'left', 'right', 'left'], mark: r => (r[3] === 'OK' ? GOOD : BAD) });
-    for (const { name, value } of checks) {
+  const loadCalcs = checks.filter(c => c.value.calc.result !== undefined), ratios = checks.filter(c => c.value.calc.result === undefined);
+  if (loadCalcs.length) {
+    h1('Loads by code');
+    for (const { name, value } of loadCalcs) {
       const c = value.calc; h2(`${name}, ${c.code}`); table(['Given', ''], c.given, [0.2, 0.8]);
       for (const s of c.steps) { pdf.room(56); pdf.paragraph(`${s.title} (${s.ref})`, { size: 9.5, bold: true, gap: 1 }); for (const t of s.lines) p(t, { size: 9, gap: 1.5 }); pdf.y -= 4; }
+      table(value.head, value.rows, value.head.map((_, i) => (i ? 0.8 / (value.head.length - 1) : 0.2)), { align: right(value.head.length) });
+      p(c.note, { size: 8.5, color: MUTED });
+    }
+  }
+  if (ratios.length) {
+    h1('Code checks');
+    if (ratios.length > 1) table(['Check', 'Code', 'Ratio', 'Result'], ratios.map(c => [c.name, c.value.calc.code, c.value.calc.ratio.toFixed(3), c.value.calc.ok ? 'OK' : 'not OK']), [0.46, 0.24, 0.14, 0.16], { align: ['left', 'left', 'right', 'left'], mark: r => (r[3] === 'OK' ? GOOD : BAD) });
+    for (const { node, name, value } of ratios) {
+      const c = value.calc; h2(`${name}, ${c.code}`); table(['Given', ''], c.given, [0.2, 0.8]);
+      for (const s of c.steps) { pdf.room(56); pdf.paragraph(`${s.title} (${s.ref})`, { size: 9.5, bold: true, gap: 1 }); for (const t of s.lines) p(t, { size: 9, gap: 1.5 }); pdf.y -= 4; }
+      if (node.type === 'fe.story') table(value.head, value.rows.map(r => r.map(x => (x === '✓' ? 'OK' : x === '✗' ? 'not OK' : x))), value.head.map((_, i) => (i ? 0.86 / (value.head.length - 1) : 0.14)), { align: right(value.head.length) });
       if (!c.steps.length) p('No required strength was given, so there is nothing to check.');
       pdf.room(24); pdf.paragraph(`Largest ratio ${c.ratio.toFixed(3)}: ${c.ok ? 'passes these checks.' : 'does not pass.'}`, { size: 10, bold: true, color: c.ok ? GOOD : BAD, gap: 2 }); p(c.note, { size: 8.5, color: MUTED });
     }

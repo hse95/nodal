@@ -19,6 +19,7 @@ import { FESystem, FEResult, CaseResult, CaseLoads, ModelError, now } from './sy
 import { kinOf } from './post';
 import { checkModel, subspaceIteration } from './analysis';
 import type { AnalysisOptions } from './analysis';
+import { nodalMasses } from './mass';
 
 export interface PushoverHinge {
   /** Element, end (0 start, 1 end) and axis (0 bending about local y, 1 about local z). */
@@ -112,9 +113,9 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
   let patternLoads: FELoad[] = [];
   const PATTERN_CASE = model.cases.length;
   if (massPattern) {
-    const kind = patternName.toLowerCase(), M = base.assembleM(false), diag = M.diagonal();
-    const mass = new Float64Array(nn0);
-    for (let n = 0; n < nn0; n++) for (let j = 0; j < 3; j++) { const q = base.eq[6 * n + j]; if (q >= 0) { mass[n] = diag[q]; break; } }
+    const kind = patternName.toLowerCase(), M = base.assembleM(false), mass = nodalMasses(model);
+    // Nodes held in all three translations take no part.
+    for (let n = 0; n < nn0; n++) if ([0, 1, 2].every(j => base.fixed[6 * n + j] === 1)) mass[n] = 0;
     const supported = (n: number) => model.supports.some(s => s.node === n && !s.axes && s.fix[d]);
     let shape = new Float64Array(nn0);
     if (kind === 'uniform') for (let n = 0; n < nn0; n++) shape[n] = 1;
@@ -165,8 +166,10 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
         if (along > 0.999 && (sp.fix[3 + k] || (sp.spring?.[3 + k] ?? 0) > 0)) return true;
       }
     }
+    if (floorNodes.has(n) && Math.abs(ax[2]) > 0.999) return true;       // the rotation about Z is that of the floor
     return (model.springs ?? []).some(k => k.n.includes(n) && k.k.slice(3).some(x => x > 0));
   };
+  const floorNodes = new Set((model.diaphragms ?? []).flatMap(g => [g.master, ...g.slaves]));
   const endsAt = new Map<number, { e: number; end: 0 | 1 }[]>();
   model.beams.forEach((b, e) => { if (b.type !== 'beam') return; for (const end of [0, 1] as const) { const l = endsAt.get(b.n[end]); if (l) l.push({ e, end }); else endsAt.set(b.n[end], [{ e, end }]); } });
   const assignShadows = () => {
@@ -222,6 +225,7 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
   };
   const steps: PushoverStep[] = [], cases: CaseResult[] = [], path: number[][] = [];
   let lambda = 0, vUnit = 0, k0 = 0, stop = '', events = 0, stalled = 0, Ng: Float64Array | null = null;
+  const floorK = (model.diaphragms ?? []).map(() => 0);        // geometric stiffness of rigid floors, summed over the gravity stage
   const dispC = () => sg * st.u[6 * control + d];
   const record = (name: string, stiffness: number, evs: string[]) => {
     const err = Math.hypot(st.applied[0] + sum3(st.reactions, 0), st.applied[1] + sum3(st.reactions, 1), st.applied[2] + sum3(st.reactions, 2));
@@ -245,7 +249,7 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
     const set = which === 'gravity' ? gravity! : massPattern ? { lc: PATTERN_CASE } : patternSet!;
     const L = set.lc !== undefined ? loads[set.lc] : sys.combine(loads, set.factors!);
     let K = sys.assembleK();
-    if (which === 'pattern' && Ng) K = K.axpy(1, sys.assembleKg(Ng));
+    if (which === 'pattern' && Ng) K = sys.addFloorK(K.axpy(1, sys.assembleKg(Ng)), floorK);
     const f = sys.factorRaw(K, { regularize: true });
     if (f.zeroPivots.length) { f.dispose?.(); return null; }
     const du = sys.expand(f.solve(sys.rhs(L.F)));
@@ -268,6 +272,7 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
     for (let i = 0; i < st.shellS.length; i++) st.shellS[i] += t * inc.shellS[i];
     for (let i = 0; i < st.springF.length; i++) st.springF[i] += t * (inc.springF?.[i] ?? 0);
     for (let i = 0; i < 3; i++) st.applied[i] += t * inc.equilibrium.applied[i];
+    if (!Ng) inc.floorK?.forEach((k, i) => { floorK[i] += t * k; });
     hinges.forEach((h, i) => { if (h.plastic) h.thp += t * dTh[i]; });
   };
   const momentOf = (q: Float64Array, h: Hinge) => q[12 * h.e + h.idx];

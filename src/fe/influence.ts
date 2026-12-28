@@ -122,6 +122,7 @@ export function influenceLine(model: FEModel, opt: InfluenceOptions, cancelled?:
     for (const s of model.supports) { const dd = dist(nodeXYZ(model, s.node), opt.at); if (dd < bd) { bd = dd; node = s.node; } }
     if (bd > far) throw new ModelError(`There is no support at ${where(opt.at)}. The nearest one is at ${where(nodeXYZ(model, node))}.`);
     const s = model.supports.find(x => x.node === node)!, held = (i: number) => s.fix[i] || (s.spring?.[i] ?? 0) > 0;
+    if (resp.k !== 2 && resp.k !== 3 && resp.k !== 4 && (model.diaphragms ?? []).some(g => g.master === node || g.slaves.includes(node))) throw new ModelError(`The support at ${where(nodeXYZ(model, node))} lies on a rigid diaphragm. Influence lines of its reactions in the plane of the floor (x, y, mz) are not available; the other reactions are.`);
     if (!(s.axes ? [0, 1, 2].some(i => held(i + (resp.k > 2 ? 3 : 0))) : held(resp.k))) throw new ModelError(`The support at ${where(nodeXYZ(model, node))} does not restrain that direction, so it has no such reaction.`);
   } else {
     const h = onMember(resp.kind === 'section');

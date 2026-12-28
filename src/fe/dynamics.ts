@@ -5,12 +5,13 @@
  * Masses: the element masses (consistent by default, or lumped) and the point masses.
  * Neither analysis is a code-compliant seismic design check.
  */
-import { FEModel, nodeCount } from './model';
+import type { FEModel } from './model';
 import { FESystem, FEResult, CaseResult, CaseLoads, ModelError, now } from './system';
 import { SymCSC } from './sparse';
 import { checkModel, subspaceIteration } from './analysis';
 import type { AnalysisOptions } from './analysis';
 import { parseDirection } from './pushover';
+import { groundMotion } from './mass';
 
 /** Two-period design response spectrum of ASCE 7-16 Section 11.4.6 (Sa in g). */
 export function asce716Spectrum(T: number, SDS: number, SD1: number, TL: number): number {
@@ -44,15 +45,6 @@ export interface HistoryInfo {
   dt: number; damping: { zeta: number; a0: number; a1: number; Ta: number; Tb: number }; input: string; direction: string;
 }
 
-/** Influence vector of a rigid-body unit translation in global direction d, in solver DOFs. */
-function influence(sys: FESystem, d: number): Float64Array {
-  const r = new Float64Array(sys.neq), nn = nodeCount(sys.model);
-  for (let n = 0; n < nn; n++) {
-    const Q = sys.nodeAxes.get(n);
-    for (let j = 0; j < 3; j++) { const q = sys.eq[6 * n + j]; if (q >= 0) r[q] = Q ? Q[3 * j + d] : (j === d ? 1 : 0); }
-  }
-  return r;
-}
 const dot = (a: Float64Array, b: Float64Array) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
 const zeroLoads = (sys: FESystem): CaseLoads => ({ F: new Float64Array(6 * sys.nn), feq: new Float64Array(12 * sys.nb), w: new Float64Array(6 * sys.nb) });
 const hasMass = (M: SymCSC) => { for (let i = 0; i < M.val.length; i++) if (M.val[i] !== 0) return true; return false; };
@@ -72,8 +64,8 @@ export function solveSpectrum(model: FEModel, opt: AnalysisOptions, cancelled?: 
   }
   const K = sys.assembleK(), f = sys.factor(K), M = sys.assembleM(opt.consistentMass !== false);
   if (!hasMass(M)) throw new ModelError('The model has no mass: give the materials a density or add Point Masses.');
-  const r = influence(sys, d), Mr = M.mul(r), totalMass = dot(r, Mr);
-  if (!(totalMass > 0)) throw new ModelError(`No free mass moves in the ${AX[d]} direction.`);
+  const { Mr, mass: totalMass } = groundMotion(sys, K, M, d, opt.consistentMass !== false);
+  if (!(totalMass > 0) || !Mr.some(x => x !== 0)) throw new ModelError(`No free mass moves in the ${AX[d]} direction.`);
   const p = Math.min(Math.max(1, Math.round(opt.modes ?? 12)), sys.neq);
   const ts = now(), eig = subspaceIteration(K, f, M, p, cancelled);
   sys.stats.tSolve = now() - ts;
@@ -81,7 +73,7 @@ export function solveSpectrum(model: FEModel, opt: AnalysisOptions, cancelled?: 
   const zero = zeroLoads(sys), modal: CaseResult[] = [], modes: SpectrumMode[] = [], omegas: number[] = [];
   let cum = 0;
   eig.values.forEach((lam, i) => {
-    const phi = eig.vectors[i], Mphi = M.mul(phi), m = dot(phi, Mphi), L = sg * dot(Mphi, r), gamma = L / m, mEff = L * L / m;
+    const phi = eig.vectors[i], Mphi = M.mul(phi), m = dot(phi, Mphi), L = sg * dot(phi, Mr), gamma = L / m, mEff = L * L / m;
     const w = Math.sqrt(lam), T = 2 * Math.PI / w, Sa = spec(T) * scale, A = Sa * g;
     cum += mEff / totalMass;
     modes.push({ T, gamma, mEff, ratio: mEff / totalMass, cumRatio: cum, Sa, baseShear: mEff * A });
@@ -134,8 +126,8 @@ export function solveHistory(model: FEModel, opt: AnalysisOptions, cancelled?: (
   if (!hasMass(M)) throw new ModelError('The model has no mass: give the materials a density or add Point Masses.');
   // Load shape: −M r g (ground acceleration in g) or the free-DOF loads of a load set.
   let P: Float64Array, Lc: CaseLoads | null = null;
-  const r = influence(sys, d);
-  if (ground) { const Mr = M.mul(r); P = Float64Array.from(Mr, x => -sg * x * model.g); }
+  const { Mr, shear } = groundMotion(sys, K, M, d, opt.consistentMass !== false);
+  if (ground) { P = Float64Array.from(Mr, x => -sg * x * model.g); }
   else {
     const name = opt.input!.trim(), loads = sys.buildLoads(false), lc = model.cases.indexOf(name), c = model.combos.find(x => x.name === name);
     if (lc < 0 && !c) throw new ModelError(`Input must be "ground" or the name of a load case or combination; "${name}" is neither. Cases: ${model.cases.join(', ') || 'none'}.`);
@@ -180,7 +172,7 @@ export function solveHistory(model: FEModel, opt: AnalysisOptions, cancelled?: (
     const o = 6 * mon.node + (mon.dof >= 3 ? 3 : 0), k = mon.dof % 3;
     return monQ[k] * full[o] + monQ[3 + k] * full[o + 1] + monQ[6 + k] * full[o + 2];
   };
-  const shearOf = (x: Float64Array) => sg * dot(r, K.mul(x));
+  const shearOf = (x: Float64Array) => sg * dot(shear, x);
   // Frames every `stride` steps, so that their times are whole multiples of the time step.
   const nFrames = Math.max(2, Math.min(Math.round(opt.frames ?? 100), nSteps + 1));
   const frameStep = Math.max(1, Math.round(nSteps / (nFrames - 1)));

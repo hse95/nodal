@@ -10,6 +10,8 @@ import { SymCSC, Factor, jacobiEigen, denseCholesky } from './sparse';
 import { dist, V3 } from '../geom/vec';
 import { CorotElement, corotForces, corotTangent, localK7, expSO3, mm } from './corot';
 import { matVec, endForces } from './beam';
+import type { Mat } from './beam';
+import { turnFloor, floorStiffness, heldReactions } from './constraints';
 import { solvePushover } from './pushover';
 import { solveSpectrum, solveHistory } from './dynamics';
 
@@ -177,7 +179,7 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
     let res = sys.recover(set.name, u, set.loads), it = 0, converged = false;
     for (it = 1; it <= maxIter; it++) {
       const N = axialOf(res, sys.nb);
-      const Kt = K.axpy(1, sys.assembleKg(N, res.shellS));
+      const Kt = sys.addFloorK(K.axpy(1, sys.assembleKg(N, res.shellS)), res.floorK);
       const f = sys.factorRaw(Kt);
       if (f.zeroPivots.length || f.negativePivots > 0) {
         f.dispose?.();
@@ -284,7 +286,7 @@ export function solveBuckling(model: FEModel, opt: AnalysisOptions, cancelled?: 
   const loads = sys.buildLoads(true), K = sys.assembleK(), f = sys.factor(K);
   const set = loadSets(sys, loads, opt.loadSet)[0];
   const ref = sys.recover(set.name, sys.expand(f.solve(sys.rhs(set.loads.F))), set.loads);
-  const Kg = sys.assembleKg(axialOf(ref, sys.nb), ref.shellS);
+  const Kg = sys.addFloorK(sys.assembleKg(axialOf(ref, sys.nb), ref.shellS), ref.floorK);
   let any = false; for (let i = 0; i < Kg.val.length; i++) if (Kg.val[i] !== 0) { any = true; break; }
   if (!any) throw new ModelError(`Load set "${set.name}" produces no axial or membrane forces, so there is nothing to buckle.`);
   const B = K.like(); for (let i = 0; i < B.val.length; i++) B.val[i] = -Kg.val[i];
@@ -328,6 +330,10 @@ export function solveModal(model: FEModel, opt: AnalysisOptions, cancelled?: () 
  * bar (engineering strain on the current chord). Shell elements, two-node springs
  * and frame members with released translations stay geometrically linear.
  *
+ * Rigid diaphragms turn about the vertical axis by any angle: the constraint is rewritten for the present position of
+ * the floor before every evaluation (turnFloor), and the tangent gets the term of the circular paths (floorStiffness).
+ * The floor stays level: its nodes still move up and down and tilt freely, as in the other analyses.
+ *
  * Robustness: slack cables give a singular tangent. The Newton step is then
  * regularized (K + mu*I, Levenberg–Marquardt style) and accepted only if it
  * lowers the total potential energy, which makes the iteration behave like a
@@ -353,8 +359,11 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
   const ndof = 6 * sys.nn, neq = sys.neq, nn = sys.nn;
   const nonlinearSet = new Set([...bars, ...corot]);
   // Linear part of the stiffness (shells, springs, frames with released translations).
-  const Klin = sys.assemble(e => (nonlinearSet.has(e) ? null : sys.Ke[e]));
-  for (let i = 0; i < ndof; i++) if (sys.spring[i] > 0 && sys.eq[i] >= 0) Klin.add(sys.eq[i], sys.eq[i], sys.spring[i]);
+  const linearPart = (): SymCSC => { const K = sys.assemble(e => (nonlinearSet.has(e) ? null : sys.Ke[e])); for (let i = 0; i < ndof; i++) if (sys.spring[i] > 0) sys.addTo(K, [i], [[sys.spring[i]]]); return K; };
+  let Klin = linearPart();
+  // Rigid floors that can turn, and those that cannot because of supports in their plane.
+  const turning = sys.diaphragms.filter(g => !g.held.length);
+  for (const g of sys.diaphragms) if (g.held.length && sys.terms.get(6 * g.def.master + 5)?.length !== 0) throw new ModelError(`The rigid diaphragm "${g.def.name}" is held by supports in its plane but can still turn about them. The nonlinear analysis does not follow that motion. Also restrain rz of one of its nodes, remove the supports in its plane, or use the second-order analysis.`);
   const barData = bars.map(e => {
     const b = model.beams[e], mat = model.materials[b.mat], sec = model.sections[b.sec];
     const L0 = dist(nodeXYZ(model, b.n[0]), nodeXYZ(model, b.n[1])), EA = mat.E * sec.A;
@@ -375,15 +384,21 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
   const apply = (st: NLState, x: Float64Array, s: number) => {
     for (let n = 0; n < nn; n++) {
       const w = [0, 0, 0];
-      for (let d = 0; d < 6; d++) { const q = sys.eq[6 * n + d]; if (q < 0) continue; const dx = s * x[q]; st.u[6 * n + d] += dx; if (d >= 3) w[d - 3] = dx; }
+      for (let d = 0; d < 6; d++) { const i = 6 * n + d, q = sys.eq[i], t = q < 0 ? sys.terms.get(i) : undefined; if (q < 0 && !t) continue; const dx = s * (t ? t.reduce((a, y) => a + (sys.eq[y.d] >= 0 ? y.c * x[sys.eq[y.d]] : 0), 0) : x[q]); st.u[i] += dx; if (d >= 3) w[d - 3] = dx; }
       if (w[0] !== 0 || w[1] !== 0 || w[2] !== 0) st.R.set(mm(expSO3(w), Array.from(st.R.subarray(9 * n, 9 * n + 9))), 9 * n);
     }
+    // Nodes of a rigid floor: exact positions for its rotation.
+    for (const g of turning) { const m = 6 * g.def.master, D = turnFloor(g, st.u[m + 5], sys.terms); g.nodes.forEach((n, i) => { if (i) { st.u[6 * n] = st.u[m] + D.dx[i] - g.dx[i]; st.u[6 * n + 1] = st.u[m + 1] + D.dy[i] - g.dy[i]; } }); }
   };
   const posOf = (st: NLState, n: number) => [X0[3 * n] + st.u[6 * n], X0[3 * n + 1] + st.u[6 * n + 1], X0[3 * n + 2] + st.u[6 * n + 2]];
   const rotOf = (st: NLState, n: number) => Array.from(st.R.subarray(9 * n, 9 * n + 9));
 
   /** Internal force (solver axes are taken as global here), tangent, strain energy and member forces at a configuration. */
-  const evaluate = (st: NLState, wantK: boolean) => {
+  let Fnow: Float64Array | null = null;         // external forces of the load set that is being solved
+  const evaluate = (st: NLState, wantK: boolean, lam = 1) => {
+    // The constraints are written for this configuration, also for every gather() that follows.
+    const floors = turning.map(g => turnFloor(g, st.u[6 * g.def.master + 5], sys.terms));
+    if (turning.length && wantK) Klin = linearPart();
     const u = st.u, fint = new Float64Array(ndof), Kt = wantK ? Klin.axpy(0, Klin) : null, Nbar = new Float64Array(barData.length);
     let energy = 0;
     // Linear elements: f = Ke u, energy = 0.5 u^T Ke u.
@@ -405,13 +420,9 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
       for (let i = 0; i < 3; i++) { fint[6 * a + i] -= N * ex[i]; fint[6 * b + i] += N * ex[i]; }
       if (Kt) {
         const km = active ? bd.EA / bd.Ln : 0, kgeo = N / l;
-        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
-          const val = km * ex[i] * ex[j] + kgeo * ((i === j ? 1 : 0) - ex[i] * ex[j]);
-          if (val === 0) continue;
-          const ai = sys.eq[6 * a + i], aj = sys.eq[6 * a + j], bi = sys.eq[6 * b + i], bj = sys.eq[6 * b + j];
-          if (j >= i) { Kt.add(ai, aj, val); Kt.add(bi, bj, val); }
-          Kt.add(ai, bj, -val);
-        }
+        const Kb: Mat = Array.from({ length: 6 }, () => new Array<number>(6).fill(0));
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const val = km * ex[i] * ex[j] + kgeo * ((i === j ? 1 : 0) - ex[i] * ex[j]); Kb[i][j] = val; Kb[3 + i][3 + j] = val; Kb[i][3 + j] = -val; Kb[3 + i][j] = -val; }
+        sys.addTo(Kt, [6 * a, 6 * a + 1, 6 * a + 2, 6 * b, 6 * b + 1, 6 * b + 2], Kb);
       }
     });
     const cr = corotData.map(cd => {
@@ -420,24 +431,29 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
       energy += res.energy;
       for (let i = 0; i < 12; i++) fint[cd.dofs[i]] += res.f[i];
       if (Kt) {
-        const K = corotTangent(cd.el, x1, x2, R1, R2), eqs = cd.dofs.map(d => sys.eq[d]);
-        for (let i = 0; i < 12; i++) { if (eqs[i] < 0) continue; for (let j = 0; j < 12; j++) if (eqs[j] >= eqs[i] && K[i][j] !== 0) Kt.add(eqs[i], eqs[j], K[i][j]); }
+        sys.addTo(Kt, cd.dofs, corotTangent(cd.el, x1, x2, R1, R2));
       }
       return res;
     });
+    // Second derivative of the circular paths of floor nodes; `lam` scales the external forces.
+    if (Kt) turning.forEach((g, i) => { const k = floorStiffness(g, Fnow ? fint.map((f, q) => f - lam * Fnow![q]) : fint, floors[i].dx, floors[i].dy); if (k !== 0) sys.addTo(Kt, [6 * g.def.master + 5], [[k]]); });
     return { fint, Kt, energy, Nbar, cr };
   };
   if (sys.nodeAxes.size && (bars.length || corot.length)) sys.messages.push('Rotated supports are treated as global-axis supports for frame, truss and cable members in nonlinear analysis.');
 
-  const freeOf = (full: Float64Array) => { const b = new Float64Array(neq); for (let i = 0; i < ndof; i++) if (sys.eq[i] >= 0) b[sys.eq[i]] = full[i]; return b; };
+  /** Forces on all degrees of freedom to the equations (through the rigid floors in their present position), and displacements read at the equations. */
+  const freeOf = (full: Float64Array) => sys.gather(full), dispOf = (full: Float64Array) => { const b = new Float64Array(neq); for (let i = 0; i < ndof; i++) if (sys.eq[i] >= 0) b[sys.eq[i]] = full[i]; return b; };
   const norm = (a: Float64Array) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * a[i]; return Math.sqrt(s); };
   const cases: CaseResult[] = [];
   const mon = opt.monitor && opt.monitor.node >= 0 && opt.monitor.node < nn ? 6 * opt.monitor.node + opt.monitor.dof : -1;
   const path: number[][] = [mon >= 0 ? [0, 0, 0] : [0, 0]];
-  const record = (lam: number, uu: Float64Array) => path.push(mon >= 0 ? [lam, norm(freeOf(uu)), uu[mon]] : [lam, norm(freeOf(uu))]);
+  const record = (lam: number, uu: Float64Array) => path.push(mon >= 0 ? [lam, norm(dispOf(uu)), uu[mon]] : [lam, norm(dispOf(uu))]);
 
   for (const set of loadSets(sys, loads, opt.loadSet)) {
-    const Fext = set.loads.F, Ff = freeOf(Fext), fn = Math.max(norm(Ff), 1e-12);
+    const Fext = set.loads.F; Fnow = Fext;
+    for (const g of turning) turnFloor(g, 0, sys.terms);
+    // With rigid floors the reduced load vector depends on their rotation: it is formed again after every evaluation.
+    let Ff = freeOf(Fext); const fn = Math.max(norm(Ff), 1e-12);
     let state: NLState = { u: new Float64Array(ndof), R: identity() };
     let totalIt = 0, lambda = 0;
     const trial = (x: Float64Array, s: number) => { const t = copyState(state); apply(t, x, s); return t; };
@@ -468,8 +484,8 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
         let converged = false;
         for (let it = 0; it < maxIter; it++) {
           totalIt++;
-          const st = evaluate(state, true);
-          const r = new Float64Array(neq); const fi = freeOf(st.fint);
+          const st = evaluate(state, true, lambda);
+          const r = new Float64Array(neq); const fi = freeOf(st.fint); if (turning.length) Ff = freeOf(Fext);
           for (let i = 0; i < neq; i++) r[i] = lambda * Ff[i] - fi[i];
           if (norm(r) <= tol * fn && it > 0) { converged = true; break; }
           if (norm(r) <= 1e-13 * fn) { converged = true; break; }
@@ -477,7 +493,9 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
           const du = fr.f.solve(r); fr.f.dispose?.();
           // Backtracking on the total potential energy.
           const P0 = potential(state.u, lambda, st.energy);
-          let alpha = 1, ok = false;
+          // A floor turns by at most half a radian per iteration: with almost no stiffness at the start it could otherwise go around several times.
+          const spin = turning.reduce((a, g) => Math.max(a, Math.abs(du[sys.eq[6 * g.def.master + 5]] ?? 0)), 0), first = spin > 0.5 ? 0.5 / spin : 1;
+          let alpha = first, ok = false;
           for (let ls = 0; ls < 30; ls++) {
             const ut = trial(du, alpha), et = evaluate(ut, false);
             if (potential(ut.u, lambda, et.energy) <= P0 + 1e-14 * Math.abs(P0)) { ok = true; break; }
@@ -485,7 +503,7 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
           }
           if (!ok) { mu = mu === 0 ? 1e-8 : mu * 10; continue; }
           apply(state, du, alpha);
-          if (alpha === 1) mu = mu < 1e-12 ? 0 : mu / 10; else if (alpha < 0.25) mu = mu === 0 ? 1e-8 : mu * 2;
+          if (alpha === first) mu = mu < 1e-12 ? 0 : mu / 10; else if (alpha < 0.25) mu = mu === 0 ? 1e-8 : mu * 2;
         }
         if (!converged) { sys.messages.push(`Load set "${set.name}": Newton iteration did not converge at load step ${step} of ${nSteps}. Try more load steps.`); break; }
         record(lambda, state.u);
@@ -496,7 +514,8 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
       const maxSteps = nSteps * 40;
       for (let step = 1; step <= maxSteps && lambda < 1 - 1e-12; step++) {
         if (cancelled?.()) throw new Error('Analysis cancelled');
-        const st = evaluate(state, true), fr = factorReg(st.Kt!, 0);
+        const st = evaluate(state, true, lambda); if (turning.length) Ff = freeOf(Fext);
+        const fr = factorReg(st.Kt!, 0);
         const ut = fr.f.solve(Ff); fr.f.dispose?.();
         if (step === 1) { dl = norm(ut) / nSteps; dl0 = dl; }
         let dlam = dl / norm(ut);
@@ -510,7 +529,7 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
           its = it;
           totalIt++;
           state = copyState(start); apply(state, dU, 1);
-          const s2 = evaluate(state, true), fi = freeOf(s2.fint);
+          const s2 = evaluate(state, true, lam), fi = freeOf(s2.fint); if (turning.length) Ff = freeOf(Fext);
           const r = new Float64Array(neq); for (let i = 0; i < neq; i++) r[i] = lam * Ff[i] - fi[i];
           if (norm(r) <= tol * fn) { ok = true; break; }
           const f2 = factorReg(s2.Kt!, 0).f, dr = f2.solve(r), dt = f2.solve(Ff);
@@ -538,7 +557,7 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
         // The last arc step overshoots the target: finish with plain Newton iterations at exactly the full load.
         for (let it = 0; it < 40; it++) {
           totalIt++;
-          const st = evaluate(state, true), fi = freeOf(st.fint), r = new Float64Array(neq);
+          const st = evaluate(state, true, 1), fi = freeOf(st.fint), r = new Float64Array(neq); if (turning.length) Ff = freeOf(Fext);
           for (let i = 0; i < neq; i++) r[i] = Ff[i] - fi[i];
           if (norm(r) <= tol * fn) break;
           const fe = factorReg(st.Kt!, 0).f; apply(state, fe.solve(r), 1); fe.dispose?.();
@@ -566,8 +585,10 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
     for (let i = 0; i < ndof; i++) {
       if (sys.fixed[i] === 1) res.reactions[i] = fin.fint[i] - scaled.F[i];
       else if (sys.spring[i] > 0) res.reactions[i] = -sys.spring[i] * u[i];
-      if (i % 6 < 3) { applied[i % 6] += scaled.F[i]; react[i % 6] += res.reactions[i]; }
     }
+    // Supports in the plane of a rigid floor.
+    if (sys.diaphragms.length) { const rest = Float64Array.from(fin.fint, (f, i) => f - scaled.F[i]); for (const g of sys.diaphragms) for (const h of heldReactions(g, rest)) res.reactions[h.dof] = h.value; delete res.floorK; }
+    for (let i = 0; i < ndof; i++) if (i % 6 < 3) { applied[i % 6] += scaled.F[i]; react[i % 6] += res.reactions[i]; }
     const err = Math.hypot(applied[0] + react[0], applied[1] + react[1], applied[2] + react[2]);
     // Relative to the force level in the structure, with moments divided by the size of the model: the applied force
     // can be zero (a pure moment load), and in pure bending so are the nodal forces.

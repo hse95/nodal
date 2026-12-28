@@ -225,13 +225,14 @@ export interface SupportPart {
   summary: string;
 }
 export type LoadPart = { k: 'load'; lc: string; summary: string } & (
-  | { kind: 'point'; p: V3; f: V3; m: V3; snap?: boolean }
+  /** `pattern` describes a generated lateral load (see addloads.ts). */
+  | { kind: 'point'; p: V3; f: V3; m: V3; snap?: boolean; pattern?: string }
   | { kind: 'line'; ids: string[] | null; w1: V3; w2: V3; sys: 'global' | 'local' | 'projected' }
   | { kind: 'gravity'; dir: V3 }                 // multiples of g, e.g. (0,0,-1)
   | { kind: 'temp'; ids: string[] | null; dT: number; gy: number; gz: number }
   | { kind: 'pressure'; ids: string[] | null; p: number; dir: V3 | null; projected: boolean }
   /** Mass source: masses equal to the vertical loads of these cases times a factor over g, added to the element and point masses (`self`: false leaves the element masses out). */
-  | { kind: 'mass'; factors: Record<string, number>; self: boolean }
+  | { kind: 'mass'; factors: Record<string, number>; self: boolean; shift?: [number, number] }
   | { kind: 'combo'; factors: Record<string, number> });
 
 // ---- solver model --------------------------------------------------------------
@@ -249,7 +250,7 @@ export interface FESpring { id: string; n: [number, number]; k: number[]; axes: 
 export interface FESolid { id: string; n: number[]; mat: number; part: number }
 export interface FELink { id: string; n: [number, number]; laws: (LinkLaw | null)[]; axes: number[]; part: number }
 /** Rigid diaphragm: the slaves follow the master (the floor node nearest to the center of the floor) in ux, uy and rz. */
-export interface FEDiaphragm { name: string; level: number; master: number; slaves: number[] }
+export interface FEDiaphragm { name: string; level: number; master: number; slaves: number[]; tol?: number }
 export interface FEMass { node: number; m: number; I: number[] }
 export interface FESupport { node: number; fix: boolean[]; axes: number[] | null; disp: number[] | null; spring: number[] | null }
 export type FELoad = { lc: number } & (
@@ -266,7 +267,8 @@ export interface FEModel {
   springs: FESpring[]; masses: FEMass[];
   /** Solids, nonlinear links, rigid diaphragms and the mass source (from version 0.16; older saved models have none). */
   solids?: FESolid[]; links?: FELink[]; diaphragms?: FEDiaphragm[];
-  massSource?: { factors: number[]; self: boolean };
+  /** `shift`: accidental torsion, the masses of every rigid floor moved by these fractions of its size in X and Y. */
+  massSource?: { factors: number[]; self: boolean; shift?: [number, number] };
   materials: Material[]; sections: Section[];
   supports: FESupport[]; loads: FELoad[];
   cases: string[];
@@ -364,7 +366,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
     const cx = inside.reduce((a, i) => a + merger.coords[3 * i], 0) / inside.length, cy = inside.reduce((a, i) => a + merger.coords[3 * i + 1], 0) / inside.length;
     let master = inside[0], bd = Infinity;
     for (const i of inside) { const q = Math.hypot(merger.coords[3 * i] - cx, merger.coords[3 * i + 1] - cy); if (q < bd - 1e-9) { bd = q; master = i; } }
-    diaphragms.push({ name: d.name, level: d.level, master, slaves: inside.filter(i => i !== master) });
+    diaphragms.push({ name: d.name, level: d.level, master, slaves: inside.filter(i => i !== master), tol: d.tol });
   }
   const cases: string[] = [];
   const caseIndex = (name: string) => { let i = cases.indexOf(name); if (i < 0) { i = cases.length; cases.push(name); } return i; };
@@ -411,8 +413,9 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
   for (const l of loads) if (l.kind === 'mass') {
     for (const name of Object.keys(l.factors)) if (!cases.includes(name)) warnings.push(`The mass source refers to load case "${name}", which has no loads.`);
     const f = cases.map(name => l.factors[name] ?? 0);
-    massSource = massSource ? { factors: massSource.factors.map((x, i) => x + f[i]), self: massSource.self && l.self } : { factors: f, self: l.self };
+    massSource = massSource ? { factors: massSource.factors.map((x, i) => x + f[i]), self: massSource.self && l.self, ...(massSource.shift ?? l.shift ? { shift: massSource.shift ?? l.shift } : {}) } : { factors: f, self: l.self, ...(l.shift ? { shift: l.shift } : {}) };
   }
+  if (massSource?.self) for (const c of new Set(fl.filter(l => l.t === 'gravity' && massSource!.factors[l.lc] !== 0).map(l => cases[l.lc]))) warnings.push(`The mass source counts the self-weight twice: once as element mass and once through Self Weight in load case "${c}". Turn off "Include Self" on the Mass Source, or put the self-weight in its own load case.`);
   const nn = merger.coords.length / 3;
   return {
     k: 'model', nodes: merger.coords, beams, shells, springs, masses, ...(solids.length ? { solids } : {}), ...(links.length ? { links } : {}), ...(diaphragms.length ? { diaphragms } : {}), ...(massSource ? { massSource } : {}), materials, sections, supports: fsup, loads: fl, cases, combos, g, warnings,

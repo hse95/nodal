@@ -17,7 +17,8 @@ import { SymCSC, buildPattern, Factor } from './sparse';
 import { factorize, solverKernel } from './factor';
 import { chooseOrdering } from './ordering';
 import { initialStiffness, linkLength, linkStiffness } from './links';
-import { diaphragmTerms, heldReactions, ConstraintError, DiaphragmData, Term } from './constraints';
+import { diaphragmTerms, heldReactions, floorStiffness, ConstraintError, DiaphragmData, Term } from './constraints';
+import { floorMassShift } from './mass';
 import { v, len, V3 } from '../geom/vec';
 
 export interface SolveStats {
@@ -38,6 +39,8 @@ export interface CaseResult {
   shellS: Float64Array;     // 8 per shell: Nx, Ny, Nxy, Mx, My, Mxy, Qx, Qy (local, center)
   /** 6 per two-node spring: force and moment carried, in the spring's axes (end b relative to end a: tension positive). */
   springF?: Float64Array;
+  /** Per rigid diaphragm: geometric stiffness of its rotation about Z from the forces that act in its plane (see constraints.ts, floorStiffness). */
+  floorK?: number[];
   equilibrium: Equilibrium;
   /** 0 where a tension-/compression-only member is slack in this case. */
   active: Uint8Array | null;
@@ -159,9 +162,10 @@ export class FESystem {
     let inactive = 0;
     const barNode = new Uint8Array(this.nn);
     if (keepBarTranslations) for (const b of model.beams) if (b.type !== 'beam') { barNode[b.n[0]] = 1; barNode[b.n[1]] = 1; }
+    const floorTurn = new Set(keepBarTranslations ? this.diaphragms.map(d => 6 * d.def.master + 5) : []);
     for (let i = 0; i < ndof; i++) {
       if (this.fixed[i] || diag[i] > 1e-14 * maxDiag) continue;
-      if (i % 6 < 3 && barNode[Math.floor(i / 6)]) continue;
+      if (i % 6 < 3 && barNode[Math.floor(i / 6)] || floorTurn.has(i)) continue;
       this.fixed[i] = 2; inactive++;
     }
     // Fill-reducing node ordering, then equation numbers.
@@ -263,6 +267,11 @@ export class FESystem {
       return this.rotateShellGlobal(shellGeometric(this.sgeom[s], Nm), this.model.shells[s].n);
     });
   }
+  /** Add the geometric stiffness of the rigid floors (`floorK` of a case result) to a stiffness matrix. */
+  addFloorK(K: SymCSC, floorK: number[] | undefined): SymCSC {
+    floorK?.forEach((k, i) => { if (k !== 0) this.addTo(K, [6 * this.diaphragms[i].def.master + 5], [[k]]); });
+    return K;
+  }
   assembleM(consistent: boolean): SymCSC {
     const own = this.model.massSource?.self !== false;
     const M = this.assemble(e => {
@@ -285,13 +294,15 @@ export class FESystem {
     }
     // Mass source: masses from the vertical loads of the chosen cases, on the three translations of each node.
     this.loadMasses().forEach((m, n) => { if (m > 0) this.addTo(M, [6 * n, 6 * n + 1, 6 * n + 2], [[m, 0, 0], [0, m, 0], [0, 0, m]]); });
+    // Accidental torsion: the masses of each rigid floor moved sideways as one body.
+    if (this.model.massSource?.shift?.some(x => x !== 0)) for (const s of floorMassShift(this.model)) this.addTo(M, s.dofs, s.dM);
     return M;
   }
   /** Nodal masses of the mass source: net downward load of the factored cases over g (0 where the net load is upward). */
   loadMasses(): Float64Array {
     const out = new Float64Array(this.nn), src = this.model.massSource;
     if (!src || !src.factors.some(f => f !== 0)) return out;
-    const F = this.combine(this.buildLoads(false), src.factors).F;
+    const F = this.combine(this.buildLoads(false, false), src.factors).F;
     this.toGlobalAxes(F);
     let up = 0;
     for (let n = 0; n < this.nn; n++) { const m = -F[6 * n + 2] / this.model.g; if (m > 0) out[n] = m; else if (m < 0) up -= m; }
@@ -319,8 +330,8 @@ export class FESystem {
     return [rot(w1g), rot(w2g)];
   }
 
-  /** Load vector (solver axes) and member load records for each load case. */
-  buildLoads(includePretension: boolean): CaseLoads[] {
+  /** Load vector (solver axes) and member load records for each load case. With `strict` off, loads that nothing can carry are not an error (used where only the size of the loads matters). */
+  buildLoads(includePretension: boolean, strict = true): CaseLoads[] {
     const m = this.model, ndof = 6 * this.nn;
     const out: CaseLoads[] = m.cases.map(() => ({ F: new Float64Array(ndof), feq: new Float64Array(12 * this.nb), w: new Float64Array(6 * this.nb) }));
     const nodal = m.cases.map(() => new Float64Array(ndof));     // loads given in global axes
@@ -379,7 +390,7 @@ export class FESystem {
       }
       // A load on a direction that no element stiffens cannot be carried: report it instead of dropping it silently.
       let maxF = 0; for (let i = 0; i < ndof; i++) maxF = Math.max(maxF, Math.abs(c.F[i]));
-      for (let i = 0; i < ndof; i++) if (this.fixed[i] === 2 && Math.abs(c.F[i]) > 1e-9 * maxF) {
+      if (strict) for (let i = 0; i < ndof; i++) if (this.fixed[i] === 2 && Math.abs(c.F[i]) > 1e-9 * maxF) {
         const n = Math.floor(i / 6), p = nodeXYZ(m, n);
         throw new ModelError(`Load case "${m.cases[lc]}" loads node ${n} at (${+p.x.toFixed(3)}, ${+p.y.toFixed(3)}, ${+p.z.toFixed(3)}) in ${DOF_NAMES[i % 6]}, but no element provides stiffness in that direction. For example, a truss node cannot take a moment, and a planar truss cannot take out-of-plane load.`);
       }
@@ -500,12 +511,14 @@ export class FESystem {
       else if (this.spring[i] > 0) reactions[i] = -this.spring[i] * uS[i];
       else if (this.fixed[i] !== 3) { if (!this.terms.size) maxRes = Math.max(maxRes, Math.abs(r[i])); }
     }
+    let floorK: number[] | undefined;
     if (this.terms.size) {
       // Forces in the plane of a rigid floor: supports on it take their share, the rest must balance on the reduced equations.
       const rest = Float64Array.from(r);
       for (let i = 0; i < ndof; i++) if (this.spring[i] > 0) rest[i] += this.spring[i] * uS[i];
       for (const dg of this.diaphragms) for (const h of heldReactions(dg, rest)) { reactions[h.dof] = h.value; rest[h.dof] -= h.value; }
       for (const x of this.gather(rest)) maxRes = Math.max(maxRes, Math.abs(x));
+      floorK = this.diaphragms.map(dg => floorStiffness(dg, rest));
     }
     if (opt.axial) maxRes = 0;     // the nodal residual of a second-order solution is checked by its own iteration
     const u = Float64Array.from(uS), F = Float64Array.from(loads.F);
@@ -516,7 +529,7 @@ export class FESystem {
     const ref = Math.max(Math.hypot(...applied), Math.hypot(...react), maxF, 1e-300);
     let active: Uint8Array | null = null;
     if (opt.scale) { active = new Uint8Array(this.nb).fill(1); for (const e of this.unilateral) active[e] = opt.scale[e] === 1 ? 1 : 0; }
-    return { name, u, reactions, beamQ, beamD, beamW: Float64Array.from(loads.w), shellS, springF, equilibrium: { applied, reactions: react, error, relError: error / ref, maxResidual: maxRes }, active, iterations: opt.iterations ?? 1 };
+    return { name, u, reactions, beamQ, beamD, beamW: Float64Array.from(loads.w), shellS, springF, ...(floorK ? { floorK } : {}), equilibrium: { applied, reactions: react, error, relError: error / ref, maxResidual: maxRes }, active, iterations: opt.iterations ?? 1 };
   }
 
   finish(kind: FEResult['kind'], cases: CaseResult[], modes: ModeResult[], t0: number, extra = ''): FEResult {

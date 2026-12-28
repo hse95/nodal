@@ -1,0 +1,112 @@
+{
+  "id": "B47",
+  "number": 47,
+  "group": "Buildings",
+  "title": "Eccentric one-story building: coupled periods and CQC spectrum",
+  "description": "A rigid floor on four columns, two of them 2.5 times as stiff in Y as the others, so that the center of rigidity lies off the center of mass. Sway in Y and rotation are coupled. Periods, effective mass, base shear and corner displacements of a response spectrum analysis along Y are compared with the two-degree-of-freedom solution worked out by hand. The floor mass comes from the mass source.",
+  "source": "Closed form derived in the builder: K = [[Ky, Ky e], [Ky e, Kθ]], M = diag(m, J), J = m(a² + b²)/4; frequencies from the quadratic. CQC: Der Kiureghian (1981). The theory of one-story systems with stiffness eccentricity is in Chopra, Dynamics of Structures, chapter on earthquake analysis of linear systems.",
+  "builder": "eccentricStory",
+  "params": {
+    "a": 9,
+    "b": 6,
+    "h": 3.5,
+    "k": 20000000.0,
+    "r": 2.5,
+    "s": 1.6,
+    "m": 60000,
+    "Sa": 0.5
+  },
+  "checks": [
+    {
+      "label": "First coupled period",
+      "quantity": "T1",
+      "tex": "\\omega^2=\\frac{A+D}{2}\\mp\\sqrt{\\frac{(A-D)^2}{4}+\\frac{B^2}{mJ}}",
+      "tolerance": 1e-08,
+      "unit": "s",
+      "expected": {
+        "reference": "T1"
+      }
+    },
+    {
+      "label": "Second coupled period",
+      "quantity": "T2",
+      "tolerance": 1e-08,
+      "unit": "s",
+      "expected": {
+        "reference": "T2"
+      }
+    },
+    {
+      "label": "Effective mass share of the first mode",
+      "quantity": "share1",
+      "tolerance": 1e-08,
+      "unit": "",
+      "expected": {
+        "reference": "share1"
+      }
+    },
+    {
+      "label": "Total mass from the mass source",
+      "quantity": "mass",
+      "tolerance": 1e-12,
+      "unit": "kg",
+      "expected": {
+        "value": 60000
+      }
+    },
+    {
+      "label": "Base shear, CQC",
+      "quantity": "shear",
+      "tolerance": 1e-08,
+      "unit": "N",
+      "expected": {
+        "reference": "shear"
+      }
+    },
+    {
+      "label": "Displacement of the flexible edge, CQC",
+      "quantity": "corner",
+      "tolerance": 1e-08,
+      "unit": "m",
+      "expected": {
+        "reference": "corner"
+      }
+    },
+    {
+      "label": "Displacement of the stiff edge, CQC",
+      "quantity": "farCorner",
+      "tolerance": 1e-08,
+      "unit": "m",
+      "expected": {
+        "reference": "farCorner"
+      }
+    },
+    {
+      "label": "Rotation of the floor, CQC",
+      "quantity": "rotation",
+      "tolerance": 1e-08,
+      "unit": "rad",
+      "expected": {
+        "reference": "rotation"
+      }
+    },
+    {
+      "label": "Story shear from the column forces",
+      "quantity": "storyShear",
+      "tolerance": 1e-08,
+      "unit": "N",
+      "expected": {
+        "reference": "shear"
+      }
+    },
+    {
+      "label": "Story drift at the center of mass, CQC",
+      "quantity": "storyDrift",
+      "tolerance": 1e-08,
+      "unit": "m",
+      "expected": {
+        "reference": "drift"
+      }
+    }
+  ]
+}
