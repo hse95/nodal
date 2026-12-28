@@ -1,0 +1,59 @@
+{
+  "id": "B95",
+  "number": 95,
+  "group": "Prestressing",
+  "title": "Girder profile with inflection points; harped tendon",
+  "description": "A two-span girder with the usual profile of three parabolas in each span: low point at 0.4 L and inflection points at 0.1 L from the middle support. The secondary moment is compared with the force method, for which the integral of the eccentricity is written out by hand. A harped tendon on a simple beam acts like the point load 4Pe/L at midspan.",
+  "source": "Force method: X = (3P/L²)∫e x dx over one span of two equal spans; camber of a harped tendon PeL²/(12EI) from the beam tables. Derived in the builder.",
+  "builder": "ptProfile",
+  "params": {
+    "L": 32,
+    "e1": 0.7,
+    "e2": 0.6,
+    "beta": 0.1,
+    "P": 9000000,
+    "E": 30000000000.0,
+    "I": 2
+  },
+  "checks": [
+    {
+      "label": "Secondary moment over the support",
+      "quantity": "secondary",
+      "tex": "\\frac{3P}{L^2}\\int_0^L e\\,x\\,dx",
+      "tolerance": 1e-09,
+      "unit": "N·m",
+      "expected": {
+        "reference": "secondary"
+      }
+    },
+    {
+      "label": "Primary moment at the inflection point",
+      "quantity": "atInflection",
+      "tex": "-Pe",
+      "tolerance": 1e-09,
+      "unit": "N·m",
+      "expected": {
+        "reference": "atInflection"
+      }
+    },
+    {
+      "label": "Total angle change of the tendon",
+      "quantity": "angle",
+      "tolerance": 1e-10,
+      "unit": "rad",
+      "expected": {
+        "reference": "angle"
+      }
+    },
+    {
+      "label": "Harped tendon: camber",
+      "quantity": "harped",
+      "tex": "\\frac{Pe L^2}{12EI}",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "formula": "P*e1*L^2/(12*E*I)"
+      }
+    }
+  ]
+}

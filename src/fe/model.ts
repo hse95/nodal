@@ -226,7 +226,8 @@ export interface SupportPart {
 }
 export type LoadPart = { k: 'load'; lc: string; summary: string } & (
   | { kind: 'point'; p: V3; f: V3; m: V3; snap?: boolean }
-  | { kind: 'line'; ids: string[] | null; w1: V3; w2: V3; sys: 'global' | 'local' | 'projected' }
+  /** `at`: only elements that lie between these two points take the load, each its own part of the variation from w1 to w2 (loads of a tendon). */
+  | { kind: 'line'; ids: string[] | null; w1: V3; w2: V3; sys: 'global' | 'local' | 'projected'; at?: [V3, V3] }
   | { kind: 'gravity'; dir: V3 }                 // multiples of g, e.g. (0,0,-1)
   | { kind: 'temp'; ids: string[] | null; dT: number; gy: number; gz: number }
   | { kind: 'pressure'; ids: string[] | null; p: number; dir: V3 | null; projected: boolean }
@@ -370,6 +371,19 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
   const caseIndex = (name: string) => { let i = cases.indexOf(name); if (i < 0) { i = cases.length; cases.push(name); } return i; };
   const fl: FELoad[] = [];
   const match = (ids: string[] | null, id: string) => ids === null || ids.length === 0 || ids.includes(id);
+  let lost = 0;
+  /** A line load between two points: goes to the elements inside that stretch; true when they cover all of it. */
+  const lineBetween = (at: [V3, V3], ids: string[] | null, w1: V3, w2: V3, lc: number, sys: 'global' | 'local' | 'projected'): boolean => {
+    const d = sub(at[1], at[0]), L = len(d), on = (i: number, off?: number[]): number | null => { const p = v(merger.coords[3 * i] + (off?.[0] ?? 0), merger.coords[3 * i + 1] + (off?.[1] ?? 0), merger.coords[3 * i + 2] + (off?.[2] ?? 0)), t = dot(sub(p, at[0]), d) / (L * L); return t > -2 * tol / L && t < 1 + 2 * tol / L && len(sub(p, add(at[0], mul(d, t)))) < 2 * tol ? Math.min(1, Math.max(0, t)) : null; };
+    let sum = 0;
+    beams.forEach((b, el) => {
+      if (!match(ids, b.id)) return;
+      const t0 = on(b.n[0], b.off?.[0]), t1 = t0 === null ? null : on(b.n[1], b.off?.[1]);
+      if (t0 === null || t1 === null || !(t1 > t0)) return;
+      const w = (t: number) => toArr(add(w1, mul(sub(w2, w1), t))); sum += t1 - t0; fl.push({ lc, t: 'line', el, w1: w(t0), w2: w(t1), sys });
+    });
+    return Math.abs(sum - 1) < 1e-6 + 4 * tol / L;
+  };
   for (const l of loads) {
     if (l.kind === 'combo' || l.kind === 'mass') continue;
     const lc = caseIndex(l.lc || 'LC1');
@@ -387,6 +401,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
       }
       case 'line': {
         let n = 0;
+        if (l.at) { if (!lineBetween(l.at, l.ids, l.w1, l.w2, lc, l.sys)) lost++; break; }
         beams.forEach((b, el) => { if (match(l.ids, b.id)) { n++; fl.push({ lc, t: 'line', el, w1: toArr(l.w1), w2: toArr(l.w2), sys: l.sys }); } });
         if (!n) warnings.push(`A line load refers to element IDs (${l.ids?.join(', ')}) that are not in the model.`);
         break;
@@ -401,6 +416,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
       }
     }
   }
+  if (lost) warnings.push(`${lost} tendon load${lost === 1 ? '' : 's'} found no matching elements, so the prestress is not complete. Connect the Elements output of the Tendon component to Assemble Model (instead of the elements that went into it).`);
   if (cases.length === 0) cases.push('LC1');
   const combos = loads.filter(l => l.kind === 'combo').map(l => {
     const c = l as Extract<LoadPart, { kind: 'combo' }>;

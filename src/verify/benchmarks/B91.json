@@ -1,0 +1,63 @@
+{
+  "id": "B91",
+  "number": 91,
+  "group": "Moving loads",
+  "title": "Three-span girder under HL-93",
+  "description": "Spans of 100, 140 and 100 ft under the full HL-93 live load with a dynamic load allowance of 33 %: truck with a variable rear spacing or tandem, in both directions, with the lane load, and 90 % of two trucks with 90 % of the lane load for the pier moment and the pier reaction. The reference is a brute-force search on influence ordinates from the three-moment equation.",
+  "source": "Three-moment equation (Clapeyron) for the influence ordinates and AASHTO LRFD 3.6.1.2 and 3.6.1.3 for the loads; the search is written out in the builder and shares no code with the envelope. The same girder was also run in OpenSees (scripts/crosscheck/opensees_moving.py).",
+  "builder": "mvThree",
+  "params": {
+    "L1": 100,
+    "L2": 140
+  },
+  "checks": [
+    {
+      "label": "Largest moment at 0.4 of the first span",
+      "quantity": "span1",
+      "tolerance": 2e-06,
+      "unit": "kip·ft",
+      "expected": {
+        "reference": "span1"
+      },
+      "note": "The search moves in steps of 0.05 ft and integrates the lane load with 20 000 strips."
+    },
+    {
+      "label": "Smallest moment at 0.4 of the first span",
+      "quantity": "span1min",
+      "tolerance": 2e-06,
+      "unit": "kip·ft",
+      "expected": {
+        "reference": "span1min"
+      }
+    },
+    {
+      "label": "Largest moment in the middle of the second span",
+      "quantity": "span2",
+      "tolerance": 2e-06,
+      "unit": "kip·ft",
+      "expected": {
+        "reference": "span2"
+      }
+    },
+    {
+      "label": "Pier moment (two trucks)",
+      "quantity": "pierM",
+      "tolerance": 5e-06,
+      "unit": "kip·ft",
+      "expected": {
+        "reference": "pierM"
+      },
+      "note": "Two trucks are searched on the 0.05 ft grid without refinement."
+    },
+    {
+      "label": "Pier reaction (two trucks)",
+      "quantity": "pierR",
+      "tolerance": 5e-06,
+      "unit": "kip",
+      "expected": {
+        "reference": "pierR"
+      },
+      "note": "Two trucks are searched on the 0.05 ft grid without refinement."
+    }
+  ]
+}
