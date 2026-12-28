@@ -3,8 +3,8 @@
  *
  * One factorization lives in the kernel's memory at a time ("resident"). A new factorization reuses that
  * memory; if the previous factor has not been disposed it is first copied out to ordinary arrays, and its
- * later solves run in TypeScript (same panels, same answers). Single-threaded: no shared memory, so no
- * cross-origin isolation is needed.
+ * later solves run in TypeScript (same panels, same answers). No shared memory is used, so no
+ * cross-origin isolation is needed; a factorization on several cores (parallel-factor.ts) uses one kernel per worker.
  *
  * WebAssembly memory here is 32-bit, so it is limited to 4 GB (less on some browsers and phones). A model
  * whose factor does not fit raises an error that says so; the caller then falls back to TypeScript.
@@ -64,11 +64,12 @@ function layout(F: Fronts, base: number): Layout {
   for (const k of ['c', 'm', 'col', 'x', 'cb', 'seq'] as const) take(k, 4 * nf);
   take('kid0', 4 * (nf + 1)); take('kids', 4 * F.kids.length); take('rel0', 4 * (nf + 1)); take('rows', 4 * F.rows.length); take('rel', 4 * F.rel.length); take('a0', 4 * (nf + 1)); take('apos', 4 * nnz);
   take('zp', 4 * Math.max(n, 1)); take('counts', 8);
-  take('D', 8 * n); take('diag0', 8 * n); take('X', 8 * F.stored); take('CB', 8 * F.work);
-  // Only needed while factoring or while solving, so they share the room of the work array when it is large enough.
-  take('vals', 8 * nnz);
+  take('D', 8 * n); take('diag0', 8 * n); take('X', 8 * F.stored);
+  // The rest is needed only while factoring (matrix values and update matrices) or only while solving, in the same room.
+  // Everything from `vals` on is free for other use while factoring on several cores.
+  take('vals', 8 * nnz); take('CB', 8 * F.work);
   const end = off;
-  off = at.CB; take('xs', 8 * n * RHS_BLOCK); take('Y', 8 * RHS_BLOCK * (F.maxRows + 2));
+  off = at.vals; take('xs', 8 * n * RHS_BLOCK); take('Y', 8 * RHS_BLOCK * (F.maxRows + 2));
   return { bytes: Math.max(off, end), at };
 }
 export function ensureMemory(k: Exports, bytes: number): void {
@@ -94,7 +95,7 @@ export function evict(): void {
   }
   resident = null;
 }
-/** Say that the kernel's memory has been used for something else: nothing in it can be reused. */
+/** Say that the kernel's memory is used for something else from now on: nothing in it can be reused. */
 export function forgetLayout(): void { evict(); loaded = null; }
 
 /** Put the index arrays of F in the kernel's memory (unless they are there already) and return where everything is. */
