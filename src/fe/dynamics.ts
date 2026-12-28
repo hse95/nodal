@@ -56,13 +56,13 @@ function influence(sys: FESystem, d: number): Float64Array {
 /**
  * Force −p on the equations for a unit acceleration of the ground in direction d: p = M_ff r + M_fs r_s, where the second part
  * is the mass that a consistent mass matrix puts between the free and the supported nodes (Chopra, "Dynamics of
- * Structures", section 9.7: effective force −(m iota + m_g) a_g). It is zero for a lumped mass matrix. The products are
- * formed on the same model without supports and floors, where every node can move.
+ * Structures", section 9.7: effective force −(m iota + m_g) a_g); it is zero for a lumped mass matrix. The products are
+ * formed on the same model without supports and floors, where every node can move, and then brought onto the equations:
+ * a floor that a support holds in one point does not follow a unit translation, so M_ff r cannot be formed on them.
  */
 function groundInertia(sys: FESystem, d: number, consistent: boolean): Float64Array {
-  if (!consistent) return sys.assembleM(false).mul(influence(sys, d));
   const m = sys.model, free = new FESystem({ ...m, supports: [], diaphragms: undefined, loads: [], massSource: { factors: [], self: m.massSource?.self !== false } }, sys.cancelled);
-  const p = free.expand(free.assembleM(true).mul(influence(free, d)));
+  const p = free.expand(free.assembleM(consistent).mul(influence(free, d)));
   sys.loadMasses().forEach((q, n) => { p[6 * n + d] += q; });
   sys.toSolverAxes(p);
   return sys.gather(p);

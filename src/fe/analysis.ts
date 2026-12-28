@@ -270,7 +270,7 @@ export function subspaceIteration(K: SymCSC, fK: Factor, B: SymCSC, p: number, c
     X = Xn;
     const m = Math.min(p, values.length);
     let done = prev.length >= m;
-    for (let i = 0; i < m && done; i++) if (!(Math.abs(values[i] - prev[i]) <= 1e-10 * Math.abs(values[i]))) done = false;
+    for (let i = 0; i < m && done; i++) if (values[i] !== prev[i] && !(Math.abs(values[i] - prev[i]) <= 1e-10 * Math.abs(values[i]))) done = false;
     prev = values.slice();
     if (done) { converged = true; break; }
   }
@@ -299,7 +299,9 @@ export function solveBuckling(model: FEModel, opt: AnalysisOptions, cancelled?: 
   const set = loadSets(sys, loads, opt.loadSet)[0];
   const ref = sys.recover(set.name, sys.expand(f.solve(sys.rhs(set.loads.F))), set.loads);
   const Kg = sys.assembleKg(axialOf(ref, sys.nb), ref.shellS);
-  let any = false; for (let i = 0; i < Kg.val.length; i++) if (Kg.val[i] !== 0) { any = true; break; }
+  // Forces that strain the material by less than 1e-15 are rounding error, not a load that could make anything buckle.
+  const any = axialOf(ref, sys.nb).some((N, e) => Math.abs(N) > 1e-15 * model.materials[model.beams[e].mat].E * model.sections[model.beams[e].sec].A)
+    || ref.shellS.some((N, i) => i % 8 < 3 && Math.abs(N) > 1e-15 * model.materials[model.shells[Math.floor(i / 8)].mat].E * model.shells[Math.floor(i / 8)].t);
   if (!any) throw new ModelError(`Load set "${set.name}" produces no axial or membrane forces, so there is nothing to buckle.`);
   const B = K.like(); for (let i = 0; i < B.val.length; i++) B.val[i] = -Kg.val[i];
   const ts = now();

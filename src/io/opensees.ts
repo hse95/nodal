@@ -322,7 +322,9 @@ export function openSeesScript(m: FEModel, o: OpenSeesOptions = {}): string {
   });
 
   // ---- constraint handler ----
-  const lagrange = equations > 0 || [...constrained].some(n => retained.has(n) || held.has(n) || constrainedBySupport.has(n));
+  // The Transformation handler takes no chains of constraints, and loses inertia forces when a node that others follow is itself supported.
+  const supported = (n: number) => held.has(n) || constrainedBySupport.has(n);
+  const lagrange = equations > 0 || [...constrained].some(n => retained.has(n) || supported(n)) || [...retained].some(supported);
 
   // ---- write the body of build() ----
   put("ops.wipe(); ops.model('basic', '-ndm', 3, '-ndf', 6)");
@@ -535,8 +537,8 @@ ${modes ? "    print('frequencies [Hz]:', ', '.join(f'{f:.6g}' for f in result['
 
   function addMass(tag: number, mass: number, I: number[]) { const a = nodeMass.get(tag) ?? [0, 0, 0, 0]; a[0] += mass; for (let i = 0; i < 3; i++) a[1 + i] += I[i]; nodeMass.set(tag, a); }
   function axialInertia(tag: number, x: number[], J: number) { const a = alongAxis(x); if (a) { const I = [0, 0, 0]; I[a.g] = J; addMass(tag, 0, I); return; }
-    // About a skew axis: an extra node whose first translation follows the rotation about that axis and carries the inertia as mass.
+    // About a skew axis: an extra node whose rotation about X follows the rotation about that axis and carries the inertia.
     const t = ++extra;
-    inertiaLines.push(`ops.node(${t}, 0.0, 0.0, 0.0); ops.fix(${t}, 0, 1, 1, 1, 1, 1); ops.mass(${t}, MASS_SCALE * ${num(J)}, 0.0, 0.0, 0.0, 0.0, 0.0)`, equation([...component(tag, 3, x, -1), [t, 0, 1]])); rows += 5;
+    inertiaLines.push(`ops.node(${t}, 0.0, 0.0, 0.0); ops.fix(${t}, 1, 1, 1, 0, 1, 1); ops.mass(${t}, 0.0, 0.0, 0.0, MASS_SCALE * ${num(J)}, 0.0, 0.0)`, equation([...component(tag, 3, x, -1), [t, 3, 1]])); rows += 5;
   }
 }

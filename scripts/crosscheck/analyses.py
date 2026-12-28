@@ -64,6 +64,7 @@ def mean_axial(m):
 
 def buckling(ns, p):
     """Load factors from K0 + lambda Kg(N), both matrices taken from OpenSees; Kg uses the axial forces of the linear solution."""
+    ns['HANDLER'] = ('Lagrange',)        # the Transformation handler moves the supports before the first tangent is formed
     def linear(factors): ns['solve'](factors); return [[m, mean_axial(m)] for m in ns['MEMBERS']]
     def tangent(factors, axial, loaded):
         # One linear step gives the elements the axial forces of the linear solution; printA then forms the tangent.
@@ -86,7 +87,7 @@ def buckling(ns, p):
 
 def spectrum(ns, p):
     """Modal responses of OpenSees (responseSpectrumAnalysis) for every mode; the combination is made by the caller."""
-    n = p['modes']; ns['build'](modal=True, load_mass=ns['load_masses']() if 'load_masses' in ns else ())
+    n = p['modes']; ns['build'](modal=True, load_mass=ns['fresh'](ns['load_masses']) if 'load_masses' in ns else ())
     real.constraints(*ns['HANDLER']); real.numberer('RCM'); real.system('UmfPack')
     w2 = real.eigen('-fullGenLapack', n); props = real.modalProperties('-return')
     real.timeSeries('Constant', 1); real.test('NormUnbalance', 1.0, 10); real.algorithm('Linear'); real.integrator('LoadControl', 0.0); real.analysis('Static')
@@ -101,7 +102,9 @@ def spectrum(ns, p):
 
 def history(ns, p):
     """Newmark's average acceleration method with Rayleigh damping under a ground acceleration or a load set."""
-    ns['build'](modal=True, load_mass=ns['load_masses']() if 'load_masses' in ns else ())
+    ns['HANDLER'] = ('Lagrange',)
+    ns['MASS_SCALE'] = 1.0             # the scale of the exported script serves the eigenvalue solver only
+    ns['build'](modal=True, load_mass=ns['fresh'](ns['load_masses']) if 'load_masses' in ns else ())
     t, v = zip(*p['record']); real.timeSeries('Path', 1, '-time', *t, '-values', *v, '-factor', p['factor'])
     if p['input'] == 'ground': real.pattern('UniformExcitation', 1, p['dir'], '-accel', 1)
     else:
