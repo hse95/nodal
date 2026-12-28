@@ -12,6 +12,7 @@ import { describeForm } from '../ai/basic/describe';
 import { createStore, produce } from 'solid-js/store';
 import type { StructureForm } from '../ai/basic/form';
 import { Sparkle } from './AiIcon';
+import { assistantAsk } from './assistantMode';
 
 const MAX_SIDE = 1568, TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 /** Read an image file and scale it down in the browser so its longest side is at most 1568 px. */
@@ -53,6 +54,8 @@ export default function Assistant(): JSX.Element {
   const [settings, setSettings] = createSignal(engine() === 'claude' && !saved.key), [over, setOver] = createSignal(false);
   const setEngine = (e: Engine) => { setEngineValue(e); try { localStorage.setItem('nodal.ai.engine', e); } catch { /* storage unavailable */ } if (e === 'nano') void checkNano(); };
   if (engine() === 'nano') void checkNano();
+  // The tour shows the assistant with a given engine; the user's own choice in storage stays as it is.
+  createEffect(() => { const a = assistantAsk(); if (a) { setEngineValue(a.engine); setSettings(a.settings); if (a.engine === 'nano') void checkNano(); } });
   const running = () => engine() === 'reader' ? 'Free reader, no AI' : engine() === 'nano' ? 'Gemini Nano, on this computer' : `${MODELS.find(m => m.id === model())?.name ?? model()}, from Anthropic`;
   const ready = () => engine() === 'reader' ? true : engine() === 'nano' ? nanoState() === 'available' : !!key();
   // The conversation itself lives in src/ai/session.ts, so hiding this panel neither clears it nor stops a turn.
@@ -103,7 +106,7 @@ export default function Assistant(): JSX.Element {
         <label>Anthropic API key<input type="password" autocomplete="off" spellcheck={false} placeholder="sk-ant-…" value={key()} onInput={e => applyKey(e.currentTarget.value, remember())} aria-label="Anthropic API key" /></label>
         <label>Model<select onChange={e => { setModel(e.currentTarget.value); saveModel(e.currentTarget.value); }} aria-label="Model"><For each={MODELS}>{m => <option value={m.id} selected={model() === m.id}>{m.name} ({m.note})</option>}</For></select></label>
         <label class="check"><input type="checkbox" checked={remember()} onChange={e => applyKey(key(), e.currentTarget.checked)} /> Remember key on this device</label>
-        <div class="row"><button onClick={() => { forgetKey(); setKey(''); setRemember(false); }}>Forget key</button><a href="https://console.anthropic.com" target="_blank" rel="noopener noreferrer">Get a key at console.anthropic.com</a></div>
+        <div class="row"><button onClick={() => { forgetKey(); setKey(''); setRemember(false); }}>Forget key</button><a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Get a key in the Claude Console</a></div>
         <p class="muted">Your messages, images and the current model are sent to Anthropic using your own API key. Usage is billed to your Anthropic account. Without a key, Nodal never contacts Anthropic. {remember() ? 'The key is stored in this browser until you press Forget key.' : 'The key is kept only until you close this tab.'}</p>
         <p class="muted as-privacy">{PRIVACY_TEXT}</p>
         </Show>

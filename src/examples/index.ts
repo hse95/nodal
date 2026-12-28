@@ -42,6 +42,25 @@ export class GB {
 }
 export const BLUE = '#4f8ef7', GREEN = '#3fae6b', RED = '#d4504c', PURPLE = '#9b7fd1', ORANGE = '#e0703a';
 
+function quickFrame() {
+  const g = new GB('Quick start: a small steel building', 'Two bays, three stories, floor loads and wind. Drag the sliders: the building, its moments and its sway change with them. Switch on the preview of "Sway" (and off that of "Moments") to see the first mode move.');
+  g.slider('ns', 'Stories', 0, 0, 3, 1, 8, 1, true); g.slider('h', 'Story height [m]', 0, 1.2, 3.5, 2.5, 5, 0.1); g.slider('q', 'Floor load [kN/m]', 0, 6.2, 20, 0, 60, 1); g.slider('w', 'Wind on columns [kN/m]', 0, 7.7, 2, 0, 8, 0.5);
+  g.n('grid', 'fe.gen.frame', 1, 0, { consts: { 'Bays X': 2, 'Bays Y': 1, 'Bay X': 6, 'Bay Y': 5 } }); g.w('ns', 'grid', 'Stories').w('h', 'grid', 'Height');
+  g.n('sc', 'fe.sec.rhs', 1, 3.1, { consts: { Width: 300, Depth: 300, Thickness: 12 }, label: 'Column section' }); g.n('sb', 'fe.sec.i', 1, 4.6, { consts: { Depth: 360, Width: 170, Web: 8, Flange: 12.7 }, label: 'Beam section' });
+  g.n('col', 'fe.beam', 2, 0, { consts: { ID: 'column' }, label: 'Columns' }); g.w('grid', 'col', 'Curve', 'Columns').w('sc', 'col', 'Section');
+  g.n('beam', 'fe.beam', 2, 2.8, { consts: { ID: 'beam' }, label: 'Beams' }); g.w('grid', 'beam', 'Curve', 'Beams X').w('grid', 'beam', 'Curve', 'Beams Y').w('sb', 'beam', 'Section');
+  g.n('sup', 'fe.support', 3, 0, { consts: { Conditions: 'fixed' }, label: 'Column bases' }); g.w('grid', 'sup', 'Point', 'Bases');
+  g.n('neg', 'math.neg', 1, 6.2); g.w('q', 'neg', 'X'); g.n('vq', 'vec.vector', 2, 6.2); g.w('neg', 'vq', 'Z'); g.n('lq', 'fe.load.line', 3, 4.6, { consts: { IDs: 'beam', Case: 'Floors and wind' }, label: 'Floor load' }); g.w('vq', 'lq', 'Load');
+  g.n('vw', 'vec.vector', 2, 7.7); g.w('w', 'vw', 'X'); g.n('lw', 'fe.load.line', 3, 6.7, { consts: { IDs: 'column', Case: 'Floors and wind' }, label: 'Wind' }); g.w('vw', 'lw', 'Load');
+  g.n('model', 'fe.assemble', 4, 1.6); g.w('col', 'model', 'Elements').w('beam', 'model', 'Elements').w('sup', 'model', 'Supports').w('lq', 'model', 'Loads').w('lw', 'model', 'Loads');
+  g.n('static', 'fe.static', 5, 0.4); g.w('model', 'static', 'Model'); g.n('view', 'fe.view', 6, 0, { state: { diagram: 'My', values: false, reactions: false }, label: 'Moments' }); g.w('static', 'view', 'Result');
+  g.n('react', 'fe.res.react', 6, 1.4); g.w('static', 'react', 'Result'); g.n('sum', 'param.panel', 7, 1.4, { label: 'Sum of the reactions [kN]', w: 200, h: 46 }); g.w('react', 'sum', 'Data', 'Sum');
+  g.n('mass', 'fe.masssource', 3, 8.8, { consts: { Cases: ['Floors and wind'], Factors: [1] }, label: 'Mass: elements and floor load' }); g.w('mass', 'model', 'Loads');
+  g.n('modal', 'fe.modal', 5, 4.4, { consts: { Modes: 3 } }); g.w('model', 'modal', 'Model'); g.n('sway', 'fe.view', 6, 4.4, { state: { animate: true, loads: false, undeformed: true }, label: 'Sway', preview: false }); g.w('modal', 'sway', 'Result');
+  g.group('Building', ['ns', 'h', 'grid', 'sc', 'sb', 'col', 'beam'], GREEN); g.group('Supports and loads', ['q', 'w', 'neg', 'vq', 'vw', 'sup', 'lq', 'lw', 'mass'], RED); g.group('Analysis and results', ['model', 'static', 'view', 'react', 'sum', 'modal', 'sway'], PURPLE);
+  // Three floors with 2 × 12 + 3 × 5 m of beams each, and six columns of 10.5 m in the wind.
+  return { project: g.p, expected: [g.exp('Vertical reactions = floor load × length of the beams', 'react', 3, 'first', 20 * 3 * 39, 1e-9, 'kN', 'z'), g.exp('Horizontal reactions = −wind × length of the columns', 'react', 3, 'first', -2 * 6 * 10.5, 1e-9, 'kN', 'x')] };
+}
 function quickTruss() {
   const g = new GB('Quick start: a simple truss', 'Three bars, two supports and one load. Drag the sliders and watch the forces change.');
   g.slider('span', 'Span [m]', 0, 0, 6, 2, 12); g.slider('height', 'Height [m]', 0, 1, 3, 1, 6); g.slider('load', 'Load [kN]', 0, 6.5, 10, 0, 100, 1);
@@ -497,7 +516,8 @@ function benchmarkExample(id: string) {
 }
 
 const LIST: Example[] = [
-  { id: 'quick-truss', title: 'Quick start: a simple truss', group: 'Start here', summary: 'Three bars, two supports, one load.', description: 'The smallest complete workflow: points → lines → truss elements → supports and a load → model → analysis → results. Expected: rafters −7.07 kN, tie +5.00 kN for the default sliders.', benchmark: 'B10', build: quickTruss },
+  { id: 'quick-frame', title: 'Quick start: a small steel building', group: 'Start here', summary: 'Sliders, floor loads and wind, moments and sway.', description: 'Expected for the defaults: the vertical reactions add up to 2,340 kN (20 kN/m on 117 m of beams) and the horizontal ones to −126 kN (2 kN/m on 63 m of columns). The first mode sways sideways; add stories and its period grows.', build: quickFrame },
+  { id: 'quick-truss', title: 'A simple truss', group: 'Start here', summary: 'Three bars, two supports, one load.', description: 'The smallest complete workflow: points → lines → truss elements → supports and a load → model → analysis → results. Expected: rafters −7.07 kN, tie +5.00 kN for the default sliders.', benchmark: 'B10', build: quickTruss },
   { id: 'truss-bridge', title: 'Parametric truss bridge', group: 'Parametric structures', summary: 'Depth and panel sliders with a live weight and deflection readout.', description: 'Expected for the defaults (24 m span, 3 m deep, 8 panels, 50 kN per bottom node): steel weight about 4,537 kg and midspan deflection about 19.0 mm. Increase the depth and the deflection drops while the weight rises.', build: bridge },
   { id: 'portal-building', title: 'Portal frame building with load combinations', group: 'Parametric structures', summary: 'Five frames, three load cases, two combinations.', description: 'Expected for the defaults: largest displacement about 12.7 mm (in the 1.2DL+1.6RL combination) and a largest simplified utilization of about 0.26.', benchmark: 'B13', build: portal },
   { id: 'space-truss', title: 'Space truss roof on a grid', group: 'Parametric structures', summary: 'Double-layer grid generated by a script component.', description: 'Expected for the defaults (6 × 6 bays of 3 m, 2 m deep, 15 kN on each of the 36 top nodes): largest displacement about 28.7 mm and largest bar compression about 197 kN.', build: spaceTruss },

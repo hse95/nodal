@@ -382,6 +382,7 @@ const THUMBS: Record<string, string> = {
   'block-section': 'F M7 5h13v3.5h-4.5v15H20V27H7v-3.5h4.5v-15H7z|r 28 8 14 14 2|a M28 14l6-6M28 20l12-12M34 22l8-8',
   'block-loads': 'a M8 7h32M10 7v11M20 7v11M30 7v11M38 7v11M8.5 16l1.5 2 1.5-2M18.5 16l1.5 2 1.5-2M28.5 16l1.5 2 1.5-2M36.5 16l1.5 2 1.5-2|p M6 24h36',
   'block-results': 'l 6 11 42 11|F M6 11c9 16 27 16 36 0z|p M6 11l-2.5 4h5zM42 11l-2.5 4h5z',
+  'quick-frame': 'a M12 30V3h24v27M12 12h24M12 21h24M24 3v27|p M7 30h34M3 6h5M6 4.300L8 6l-2 1.700M3 15h5M6 13.300L8 15l-2 1.700',
   'quick-truss': 'a M8 25h32L24 6z|p M8 25l-2.5 4.5h5zM40 25l-2.5 4.5h5zM24 0v5M22.5 3.5L24 5l1.5-1.5',
   'truss-bridge': 'a M3 23h42M8 10h32M3 23l5-13 5.3 13 5.3-13 5.4 13 5.3-13 5.4 13 5.3-13 5 13',
   'portal-building': 'a M5 27V15l8-6 8 6v12M21 15l12-5v12M13 9l12-5 8 6M5 15l12-5|p M25 4v0',
