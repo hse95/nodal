@@ -51,9 +51,10 @@ export interface CaseResult {
 export interface ModeResult { value: number; shape: Float64Array; label: string }
 import type { PushoverInfo } from './pushover';
 import type { SpectrumInfo, HistoryInfo } from './dynamics';
+import type { StagedInfo } from './staged';
 export interface FEResult {
   k: 'result';
-  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history';
+  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history' | 'staged';
   model: FEModel;
   cases: CaseResult[];
   modes: ModeResult[];
@@ -70,6 +71,8 @@ export interface FEResult {
   spectrum?: SpectrumInfo;
   /** Time history results: the response at the monitored node and the base shear at every time step. */
   history?: HistoryInfo;
+  /** Staged construction: the stages, and what is in place in every case. */
+  staged?: StagedInfo;
   summary: string;
 }
 export class ModelError extends Error {}
@@ -225,7 +228,7 @@ export class FESystem {
       this.B.push([]); this.kl.push(op.K); this.Ke.push(T ? congruence(op.K, T) : op.K); this.elNodes.push(s.n);
     }
   }
-  private solidOp(i: number): SolidOp { const s = this.model.solids![i]; return this.solidOps[i] ?? solidOperator(solidX(this.model, s), this.model.materials[s.mat]); }
+  solidOp(i: number): SolidOp { const s = this.model.solids![i]; return this.solidOps[i] ?? solidOperator(solidX(this.model, s), this.model.materials[s.mat]); }
   /** Turns translations in the axes of rotated supports into global ones (null when no node of the element has them). */
   private solidAxes(nodes: number[]): Mat | null {
     if (!nodes.some(n => this.nodeAxes.has(n))) return null;

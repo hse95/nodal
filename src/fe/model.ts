@@ -16,6 +16,7 @@
  *   Iy is the second moment of area for bending about y (deflection along z),
  *   so for a beam under gravity Iy is the strong-axis value.
  */
+import type { CreepLaw } from './creep';
 import { orientSolid, outerFaces, growFace } from './solid';
 import { V3, v, sub, unit, cross, dot, len, mul, add, xPoint, xRotate, Plane } from '../geom/vec';
 
@@ -27,6 +28,8 @@ export interface Material {
   rho: number;    // density [kg/m3]
   fy: number;     // yield / characteristic strength used for the simplified utilization [Pa]
   alpha: number;  // coefficient of thermal expansion [1/K]
+  /** Creep and shrinkage (used by the staged construction analysis only). */
+  creep?: CreepLaw;
 }
 export interface Section {
   k: 'section'; name: string;

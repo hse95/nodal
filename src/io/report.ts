@@ -27,7 +27,7 @@ export interface ReportSource { project: ProjectFile; outputs: (id: string) => D
 export interface ReportItem { id: string; name: string; result: FEResult }
 
 const INK: RGB = [0.12, 0.14, 0.18], MUTED: RGB = [0.4, 0.43, 0.48], LINE: RGB = [0.25, 0.3, 0.38], POS: RGB = [0.16, 0.42, 0.78], NEG: RGB = [0.8, 0.25, 0.2], POSF: RGB = [0.8, 0.88, 0.97], NEGF: RGB = [0.98, 0.85, 0.83], GOOD: RGB = [0.1, 0.45, 0.2], BAD: RGB = [0.72, 0.15, 0.12], SHELL: RGB = [0.93, 0.94, 0.96];
-const KIND: Record<FEResult['kind'], string> = { static: 'Linear static analysis', 'second-order': 'Second-order analysis', buckling: 'Linear buckling analysis', modal: 'Modal analysis', nonlinear: 'Nonlinear analysis (large displacements)', pushover: 'Pushover analysis', spectrum: 'Response spectrum analysis', history: 'Linear time history analysis' };
+const KIND: Record<FEResult['kind'], string> = { static: 'Linear static analysis', 'second-order': 'Second-order analysis', buckling: 'Linear buckling analysis', modal: 'Modal analysis', nonlinear: 'Nonlinear analysis (large displacements)', pushover: 'Pushover analysis', spectrum: 'Response spectrum analysis', history: 'Linear time history analysis', staged: 'Staged construction analysis' };
 const FORCES = ['N', 'Vy', 'Vz', 'T', 'My', 'Mz'], FORCE_TEX = ['$N$', '$V_y$', '$V_z$', '$T$', '$M_y$', '$M_z$'];
 const items = (t?: DataTree): any[] => (t ? t.allItems() : []);
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;

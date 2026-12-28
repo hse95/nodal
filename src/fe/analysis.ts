@@ -12,9 +12,10 @@ import { CorotElement, corotForces, corotTangent, localK7, expSO3, mm } from './
 import { matVec, endForces } from './beam';
 import { solvePushover } from './pushover';
 import { solveSpectrum, solveHistory } from './dynamics';
+import { solveStaged, StageDef } from './staged';
 
 export interface AnalysisOptions {
-  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history';
+  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history' | 'staged';
   /** Load case or combination used by second-order, buckling and nonlinear runs ('' = every combination, or every case when there are none). */
   loadSet?: string;
   modes?: number;
@@ -31,6 +32,8 @@ export interface AnalysisOptions {
   combination?: 'SRSS' | 'CQC'; damping?: number; scale?: number; SDS?: number; SD1?: number; TL?: number; table?: number[][];
   /** Time history: record rows (time, value), input ("ground" for a ground acceleration in g, or a load set scaled by the record), time step, duration, Rayleigh periods, number of stored frames. */
   record?: number[][]; input?: string; dt?: number; duration?: number; periodA?: number; periodB?: number; frames?: number;
+  /** Staged construction: the stages, new nodes on the tangent of the deformed structure, creep and shrinkage on or off, time steps per decade, and results stored within each stage. */
+  stages?: StageDef[]; tangent?: boolean; creep?: boolean; shrinkage?: boolean; stepsPerDecade?: number; snapshots?: number;
 }
 
 // ---- model checks ---------------------------------------------------------------
@@ -617,6 +620,7 @@ export function runAnalysis(model: FEModel, opt: AnalysisOptions, cancelled?: ()
     case 'pushover': return solvePushover(model, opt, cancelled);
     case 'spectrum': return solveSpectrum(model, opt, cancelled);
     case 'history': return solveHistory(model, opt, cancelled);
+    case 'staged': return solveStaged(model, opt, cancelled);
   }
 }
 export { ModelError };
