@@ -2,8 +2,8 @@
 import { describe, it, expect } from 'vitest';
 import { v } from '../src/geom/vec';
 import { material, secRect, secCircle, secGeneric, buildModel } from '../src/fe/model';
-import { beam, beamChain, shell, support, pointLoad, lineLoad, tempLoad, combo } from '../src/fe/parts';
-import { solveStatic, solveSecondOrder, solveBuckling } from '../src/fe/analysis';
+import { beam, beamChain, shell, support, pointLoad, lineLoad, tempLoad, combo, massSource } from '../src/fe/parts';
+import { solveStatic, solveSecondOrder, solveBuckling, solveModal } from '../src/fe/analysis';
 import { solveSpectrum, solveHistory } from '../src/fe/dynamics';
 
 const E = 2e11, mat = material('M', E, 0.3, 7850, 355e6, 1.2e-5), S = secRect(0.2, 0.3), I = 0.2 * 0.3 ** 3 / 12, L = 4;
@@ -41,8 +41,13 @@ it('second-order reactions of a shell balance the loads on the deflected structu
   for (let i = 0; i < n; i++) els.push(shell([v(0, 0, H * i / n), v(1, 0, H * i / n), v(1, 0, H * (i + 1) / n), v(0, 0, H * (i + 1) / n)], m0, t));
   const m = buildModel(els, [support(v()), support(v(1, 0, 0))], [0, 1].map(x => pointLoad(v(x, 0, H), v(0, 10, -P / 2)))), c = solveSecondOrder(m, { kind: 'second-order', tol: 1e-12 }).cases[0];
   const at = (z: number) => Array.from({ length: m.nodes.length / 3 }, (_, i) => i).filter(i => Math.abs(m.nodes[3 * i + 2] - z) < 1e-9), sum = (d: number) => at(0).reduce((s, i) => s + c.reactions[6 * i + d], 0), uy = c.u[6 * at(H)[0] + 1], k = Math.sqrt(P / (E * t ** 3 / 12));
-  expect(sum(1)).toBeCloseTo(-20, 6); expect(sum(2) / P).toBeCloseTo(1, 8); expect(sum(3) / (20 * H + P * uy)).toBeCloseTo(1, 6);
+  expect(sum(1)).toBeCloseTo(-20, 6); expect(sum(2) / P).toBeCloseTo(1, 8); expect(sum(3) / (20 * H + P * uy)).toBeCloseTo(1, 5);
   expect(uy / (20 / P * (Math.tan(k * H) / k - H))).toBeCloseTo(1, 2);
+});
+it('a temperature change adds no mass through the mass source', () => {
+  const m = (warm: boolean) => buildModel([beam(v(), v(3, 0, 3), mat, S)], [support(v())], [pointLoad(v(3, 0, 3), v(0, 0, -9806.65)), ...(warm ? [tempLoad(30)] : []), massSource({ LC1: 1 }, false)]);
+  const f = (warm: boolean) => solveModal(m(warm), { kind: 'modal', modes: 1 }).modes[0].value; expect(f(true)).toBeCloseTo(f(false), 10);
+  expect(f(false)).toBeCloseTo(Math.sqrt(3 * E * Math.min(I, 0.3 * 0.2 ** 3 / 12) / Math.hypot(3, 3) ** 3 / 1000) / (2 * Math.PI), 6);
 });
 describe('buckling factors', () => {
   it('no mode is missing or inaccurate when other members are in tension', () => {

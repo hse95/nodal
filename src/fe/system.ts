@@ -293,7 +293,7 @@ export class FESystem {
   loadMasses(): Float64Array {
     const out = new Float64Array(this.nn), src = this.model.massSource;
     if (!src || !src.factors.some(f => f !== 0)) return out;
-    const F = this.combine(this.buildLoads(false), src.factors).F;
+    const F = this.combine(this.buildLoads(false, false), src.factors).F;      // the restraint forces of a temperature change are not weight
     this.toGlobalAxes(F);
     let up = 0;
     for (let n = 0; n < this.nn; n++) { const m = -F[6 * n + 2] / this.model.g; if (m > 0) out[n] = m; else if (m < 0) up -= m; }
@@ -322,7 +322,7 @@ export class FESystem {
   }
 
   /** Load vector (solver axes) and member load records for each load case. */
-  buildLoads(includePretension: boolean): CaseLoads[] {
+  buildLoads(includePretension: boolean, withTemperature = true): CaseLoads[] {
     const m = this.model, ndof = 6 * this.nn;
     const out: CaseLoads[] = m.cases.map(() => ({ F: new Float64Array(ndof), feq: new Float64Array(12 * this.nb), w: new Float64Array(6 * this.nb) }));
     const nodal = m.cases.map(() => new Float64Array(ndof));     // loads given in global axes
@@ -348,6 +348,7 @@ export class FESystem {
           break;
         }
         case 'temp': {
+          if (!withTemperature) break;
           const b = m.beams[l.el], mat = m.materials[b.mat], sec = m.sections[b.sec], o = 12 * l.el;
           const fa = mat.E * sec.A * mat.alpha * l.dT;
           c.feq[o] -= fa; c.feq[o + 6] += fa;

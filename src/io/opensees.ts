@@ -163,7 +163,7 @@ export function openSeesScript(m: FEModel, o: OpenSeesOptions = {}): string {
   if (idle) remark(`${idle} directions that no element stiffens (for example the rotations of nodes that only bars meet) are fixed, as Nodal does.`);
 
   // ---- members ----
-  const cases = m.cases.map(() => ({ lines: [] as string[], ends: new Map() as EndLoads, strain: new Map<number, number>() }));
+  const cases = m.cases.map(() => ({ lines: [] as string[], warm: [] as string[], thermal: new Map() as EndLoads, ends: new Map() as EndLoads, strain: new Map<number, number>() }));
   const nodeLoad = m.cases.map(() => new Map<number, number[]>());
   const addNode = (lc: number, tag: number, f: number[]) => { const a = nodeLoad[lc].get(tag) ?? [0, 0, 0, 0, 0, 0]; f.forEach((x, i) => { a[i] += x; }); nodeLoad[lc].set(tag, a); };
   const uniform = m.cases.map(() => new Map<number, { w1: number[]; w2: number[] }>());
@@ -187,9 +187,9 @@ export function openSeesScript(m: FEModel, o: OpenSeesOptions = {}): string {
     } else if (l.t === 'temp') {
       const b = m.beams[l.el], s = m.sections[b.sec], mt = m.materials[b.mat], c = cases[l.lc];
       if (b.type !== 'beam') { c.strain.set(l.el, (c.strain.get(l.el) ?? 0) - mt.alpha * l.dT); continue; }
-      const N = mt.E * s.A * mt.alpha * l.dT, My = mt.E * s.Iy * mt.alpha * l.gz, Mz = mt.E * s.Iz * mt.alpha * l.gy, f = c.ends.get(l.el) ?? new Array<number>(12).fill(0);
+      const N = mt.E * s.A * mt.alpha * l.dT, My = mt.E * s.Iy * mt.alpha * l.gz, Mz = mt.E * s.Iz * mt.alpha * l.gy, f = c.thermal.get(l.el) ?? new Array<number>(12).fill(0);
       f[0] -= N; f[6] += N; f[4] -= My; f[10] += My; f[5] += Mz; f[11] -= Mz;
-      c.ends.set(l.el, f);
+      c.thermal.set(l.el, f);
     } else {
       const s = m.shells[l.el], g = shellGeometry(s.n.map(i => nodeXYZ(m, i))), nrm = g.R.slice(6, 9);
       let dir = nrm, f = 1;
@@ -201,12 +201,12 @@ export function openSeesScript(m: FEModel, o: OpenSeesOptions = {}): string {
   const GAUSS: [number, number][] = [[0.5 - Math.sqrt(0.15), 5 / 18], [0.5, 8 / 18], [0.5 + Math.sqrt(0.15), 5 / 18]];
   const transf = new Map<string, number>(), transfLines: string[] = [];
   const transfOf = (z: number[]): number => { const k = list(z); let t = transf.get(k); if (!t) { t = transf.size + 1; transf.set(k, t); transfLines.push(`ops.geomTransf('Linear', ${t}, ${k})`); } return t; };
-  const ends: [number, number][] = [], memberRows: string[] = [], barStrain: string[] = [];
+  const memberNodes: [number, number][] = [], memberRows: string[] = [], barStrain: string[] = [];
   const massLines: string[] = [];
   /** Node of a member end: the joint, a node at the end of the rigid offset, and a node behind the releases. */
   const endNode = (b: FEBeam, k: 0 | 1, R: number[]): number => {
     let n = b.n[k] + 1;
-    const off = b.off?.[k], p = k ? axes[ends.length].c : axes[ends.length].a;
+    const off = b.off?.[k], p = k ? axes[memberNodes.length].c : axes[memberNodes.length].a;
     if (off && off.some(x => x !== 0)) {
       const t = newNode([p.x, p.y, p.z], `${k ? 'end' : 'start'} of member ${b.id} at its rigid offset`);
       out.ties.push(`ops.rigidLink('beam', ${n}, ${t})`); constrained.add(t); retained.add(n); rows += 6;
@@ -234,7 +234,7 @@ export function openSeesScript(m: FEModel, o: OpenSeesOptions = {}): string {
   m.beams.forEach((b, e) => {
     const { R, L: len, a } = axes[e], s = m.sections[b.sec], mt = m.materials[b.mat], z = row(R, 2), rhoA = mt.rho * s.A;
     const i = endNode(b, 0, R), j = endNode(b, 1, R), tag = e + 1;
-    ends.push([i, j]);
+    memberNodes.push([i, j]);
     out.elements.push(`# ${tag}: ${note(b.id)}, ${note(s.name)}, ${note(mt.name)}`);
     if (b.type !== 'beam') {
       const E = num(mt.E), slack = num(mt.E * 1e-9), eps = unilateral ? sys.effPre(e) / (mt.E * s.A) : 0;
@@ -332,8 +332,14 @@ export function openSeesScript(m: FEModel, o: OpenSeesOptions = {}): string {
       else if (same) eleLoads.push(`ops.eleLoad('-ele', ${tag}, '-type', '-beamUniform', ${num(w.w1[1])}, ${num(w.w1[2])}, ${num(w.w1[0])})`);
       else for (const [x, wt] of GAUSS) { const q = w.w1.map((a, d) => wt * len * (a + (w.w2[d] - a) * x)); eleLoads.push(`ops.eleLoad('-ele', ${tag}, '-type', '-beamPoint', ${num(q[1])}, ${num(q[2])}, ${num(x)}, ${num(q[0])})`); }
     });
-    c.ends.forEach((f, e) => { const R = axes[e].R; [0, 1].forEach(k => addNode(lc, ends[e][k], [...toGlobal(R, f.slice(6 * k, 6 * k + 3)), ...toGlobal(R, f.slice(6 * k + 3, 6 * k + 6))])); });
-    nodeLoad[lc].forEach((f, tag) => { if (f.some(x => x !== 0)) c.lines.push(`ops.load(${tag}, ${list(f)})`); });
+    const onNodes = (ends: EndLoads, add: (tag: number, f: number[]) => void) => ends.forEach((f, e) => { const R = axes[e].R; [0, 1].forEach(k => add(memberNodes[e][k], [...toGlobal(R, f.slice(6 * k, 6 * k + 3)), ...toGlobal(R, f.slice(6 * k + 3, 6 * k + 6))])); });
+    const write = (loads: Map<number, number[]>, to: string[]) => loads.forEach((f, tag) => { if (f.some(x => x !== 0)) to.push(`ops.load(${tag}, ${list(f)})`); });
+    onNodes(c.ends, (tag, f) => addNode(lc, tag, f));
+    write(nodeLoad[lc], c.lines);
+    const warm = new Map<number, number[]>();
+    onNodes(c.thermal, (tag, f) => { const a = warm.get(tag) ?? [0, 0, 0, 0, 0, 0]; warm.set(tag, a.map((x, i) => x + f[i])); });
+    write(warm, c.warm);
+    c.thermal.forEach((f, e) => { const a = c.ends.get(e); c.ends.set(e, a ? a.map((x, i) => x + f[i]) : f); });
     c.lines.push(...eleLoads);
   });
 
@@ -383,6 +389,7 @@ export function openSeesScript(m: FEModel, o: OpenSeesOptions = {}): string {
   const endRows = cases.flatMap((c, i) => (c.ends.size ? [`${i + 1}: {${[...c.ends].map(([e, f]) => `${e + 1}: (${list(f)})`).join(', ')}}`] : []));
   const strainRows = cases.flatMap((c, i) => (c.strain.size ? [`${i + 1}: {${[...c.strain].map(([e, s]) => `${e + 1}: ${num(s)}`).join(', ')}}`] : []));
   const supRows = m.supports.map(s => `${s.node + 1}`);
+  const warmFns = cases.flatMap((c, i) => (c.warm.length ? [`def temperature_${i + 1}():  # restraint forces of the temperature change in ${note(m.cases[i])}\n${c.warm.map(s => '    ' + s).join('\n')}`] : []));
   const loadFns = cases.map((c, i) => `def loads_${i + 1}():  # ${note(m.cases[i])}\n${(c.lines.length ? c.lines : ['pass']).map(s => '    ' + s).join('\n')}`);
   const eTop = 10 ** Math.ceil(Math.log10(K0 + (m.links ?? []).length + m.supports.length + 5));
 
@@ -436,7 +443,7 @@ def build(strain={}, modal=False, hold=False, load_mass=()):
 ${L.join('\n')}
 
 
-${loadFns.join('\n\n')}
+${[...loadFns, ...warmFns].join('\n\n')}
 
 
 def support_movements():
@@ -444,21 +451,23 @@ ${(moves.length ? moves : ['pass']).map(s => '    ' + s).join('\n')}
 
 
 LOADS = {${m.cases.map((_c, i) => `${i + 1}: loads_${i + 1}`).join(', ')}}
+TEMPERATURE = {${cases.flatMap((c, i) => (c.warm.length ? [`${i + 1}: temperature_${i + 1}`] : [])).join(', ')}}
 
 
 def solve(factors, hold=False):
     """Static solution of the factored load cases; movements of supports act in full in every load set."""
     strain = {}
     for c, f in factors.items():
-        for e, s in STRAIN.get(c, {}).items(): strain[e] = strain.get(e, 0.0) + f * s
+        for e, s in STRAIN.get(c, {}).items() if not hold else (): strain[e] = strain.get(e, 0.0) + f * s
     build(strain, hold=hold)
     ops.timeSeries('Constant', 1)
     for c, f in factors.items():
         ops.pattern('Plain', c, 1, '-fact', f); LOADS[c]()
+        if c in TEMPERATURE and not hold: TEMPERATURE[c]()
     if not hold:
         ops.pattern('Plain', len(LOADS) + 1, 1); support_movements()
     ops.constraints(*HANDLER); ops.numberer('RCM'); ops.system('UmfPack')
-    ops.test('NormDispIncr', 1e-7, 100); ops.algorithm(${unilateral ? "'Newton'" : "'Linear'"})
+    ops.test('RelativeNormDispIncr', 1e-9, 100); ops.algorithm(${unilateral ? "'Newton'" : "'Linear'"})
     ops.integrator('LoadControl', 1.0); ops.analysis('Static')
     if ops.analyze(1) != 0: raise RuntimeError('OpenSees found no solution: the structure is not stable or the iteration failed.')
     ops.reactions()

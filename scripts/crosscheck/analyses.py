@@ -108,7 +108,7 @@ def history(ns, p):
     t, v = zip(*p['record']); real.timeSeries('Path', 1, '-time', *t, '-values', *v, '-factor', p['factor'])
     if p['input'] == 'ground': real.pattern('UniformExcitation', 1, p['dir'], '-accel', 1)
     else:
-        for c, f in dict(ns['LOAD_SETS'])[p['input']].items(): real.pattern('Plain', c, 1, '-fact', f); ns['LOADS'][c]()
+        for c, f in dict(ns['LOAD_SETS'])[p['input']].items(): real.pattern('Plain', c, 1, '-fact', f); (ns['LOADS'][c](), ns['TEMPERATURE'].get(c, int)())
     real.rayleigh(p['a0'], p['a1'], 0.0, 0.0)
     real.constraints(*ns['HANDLER']); real.numberer('RCM'); real.system('UmfPack'); real.test('NormDispIncr', 1e-12, 10)
     real.algorithm('Linear'); real.integrator('Newmark', 0.5, 0.25); real.analysis('Transient')
