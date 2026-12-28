@@ -17,7 +17,7 @@
 import { FEModel, FESpring, FELoad, nodeXYZ, nodeCount } from './model';
 import { FESystem, FEResult, CaseResult, CaseLoads, ModelError, now } from './system';
 import { kinOf } from './post';
-import { checkModel, subspaceIteration } from './analysis';
+import { checkModel, refuseTendons, subspaceIteration } from './analysis';
 import type { AnalysisOptions } from './analysis';
 import { nodalMasses } from './mass';
 
@@ -104,6 +104,7 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
     return c ? { factors: c.factors } : null;
   };
   const gravity = opt.gravity ? findSet(opt.gravity) : null;
+  if (gravity && opt.pDelta) refuseTendons(model, [opt.gravity!]);
   if (opt.gravity && !gravity) throw new ModelError(`There is no load case or combination named "${opt.gravity}" for the gravity loads. Cases: ${model.cases.join(', ') || 'none'}.`);
   const patternName = (opt.pattern ?? 'uniform').trim();
   const massPattern = ['uniform', 'triangular', 'mode'].includes(patternName.toLowerCase());

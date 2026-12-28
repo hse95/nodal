@@ -21,7 +21,7 @@
 import { FEModel, FESupport, FELoad, nodeCount } from './model';
 import { FESystem, FEResult, CaseResult, CaseLoads, ModelError, now } from './system';
 import { heldReactions } from './constraints';
-import { checkModel } from './analysis';
+import { checkModel, refuseTendons } from './analysis';
 import type { AnalysisOptions } from './analysis';
 import { BeamKin, localDisplacements, endForces, localGeometric, matVec, tMatVec, congruence } from './beam';
 import { shellStress } from './shell';
@@ -80,6 +80,7 @@ export function solveStaged(model: FEModel, opt: AnalysisOptions, cancelled?: ()
   const t0 = now(), stages = opt.stages ?? [], messages: string[] = [], notes: string[] = [];
   if (!stages.length) throw new ModelError('Give at least one construction stage (connect Construction Stage components).');
   messages.push(...checkModel(model));
+  if (opt.pDelta) refuseTendons(model, [...model.cases, ...model.combos.map(c => c.name)].filter(name => stages.some(st => st.loads.some(l => l.name === name))));
   const nn = nodeCount(model), nb = model.beams.length, springs = model.springs ?? [], links = model.links ?? [], solids = model.solids ?? [], ns = model.shells.length;
   const withCreep = opt.creep !== false, withShrink = opt.shrinkage !== false, perDecade = Math.min(200, Math.max(2, opt.stepsPerDecade ?? 12));
   // Elements in one list: beams, shells, springs, links, solids.

@@ -16,7 +16,7 @@ and a load before the section adds its resultant on the piece $[0,x]$. Deflectio
 
 **Axles that reduce the effect** are left out by replacing $\eta$ with $\max(0,\pm\eta)$, whose extra breaks are the zeros of $\eta$. **Lane load:** $w\int\max(0,\pm\eta)\,ds$, integrated exactly.
 
-**AASHTO LRFD live load HL-93** (3.6.1.2, 3.6.1.3, 3.6.2): design truck 8, 32, 32 kip at 14 ft and 14 to 30 ft, or tandem 25, 25 kip at 4 ft, each times $(1+IM)$ with $IM=0.33$, plus lane load 0.64 kip/ft without $IM$. For negative moment between the points of contraflexure under a uniform load on all spans, and for reactions at interior supports: 90 % of two trucks (rear spacing 14 ft, at least 50 ft between the rear axle of the first and the front axle of the second) plus 90 % of the lane load. Whether a section lies between the points of contraflexure is read from the sign of $\int\eta\,ds$ over the whole path. Fatigue truck (3.6.1.4): rear spacing 30 ft, $IM=0.15$. Deflection (3.6.1.3.2): the larger of the truck alone, or 25 % of it with the lane load. SI projects use the rounded values of the SI edition: 35, 145, 145 kN; 4.3 m, 4.3 to 9.0 m; 110 kN at 1.2 m; 9.3 kN/m; 15 m; 9.0 m.
+**AASHTO LRFD live load HL-93** (3.6.1.2, 3.6.1.3, 3.6.2): design truck 8, 32, 32 kip at 14 ft and 14 to 30 ft, or tandem 25, 25 kip at 4 ft, each times $(1+IM)$ with $IM=0.33$, plus lane load 0.64 kip/ft without $IM$. For negative moment between the points of contraflexure under a uniform load on all spans, and for reactions at interior supports: 90 % of two trucks (rear spacing 14 ft, at least 50 ft between the rear axle of the first and the front axle of the second) plus 90 % of the lane load. Whether a section lies between the points of contraflexure is read from the sign of $\int\eta\,ds$ over the whole path; hogging is recognized from the direction of the load in local axes, so turned sections are covered. Fatigue truck (3.6.1.4): rear spacing 30 ft, $IM=0.15$. Deflection (3.6.1.3.2): the larger of the truck alone, or 25 % of it with the lane load. SI projects use the rounded values of the SI edition: 35, 145, 145 kN; 4.3 m, 4.3 to 9.0 m; 110 kN at 1.2 m; 9.3 kN/m; 15 m; 9.0 m.
 
 **Largest value along the member.** Between stations, the envelope is searched by golden section next to every local maximum within 10 % of the largest one. In a simple beam this finds the section of the absolute maximum moment.
 
@@ -61,7 +61,7 @@ Factor = Lanes × Presence × Distribution, all 1 by default. The approximate AA
 
 - Influence lines are kept as cubics instead of sampling them, so the envelope has no step size to choose.
 - Axles that reduce an effect are left out for HL-93 and, by default, for own vehicles (switch *Skip Axles*). The fatigue truck always keeps all axles.
-- Tendon loads are ordinary point and line loads, so every analysis, table and report works with them. Line loads have a new optional field `at` (two points): only elements inside that stretch take the load, so a second tendon may divide the members further.
+- Tendon loads are ordinary point and line loads with a mark, so linear analyses, tables and reports work with them, and analyses with geometric stiffness can refuse them. Line loads have a new optional field `at` (two points): only elements inside that stretch take the load, so a second tendon may divide the members further.
 - The Tendon component returns divided elements. If the original elements are connected instead, Assemble Model warns that the prestress is not complete.
 - Exact tendon geometry is the default; small angles are an option for comparison with hand calculations.
 
@@ -71,6 +71,7 @@ Moving loads:
 - Linear structures and one line of members. No transverse distribution, no influence surfaces, no centrifugal or braking force, no wheel lines.
 - Not enforced: that the two trucks stand in adjacent spans (AASHTO LRFD). The envelope takes the worst position with at least 50 ft between them, which is the same or on the safe side.
 - The two-truck combination for reactions applies to supports whose nearest path point is more than 1 % of the path length from the path ends. For a pier modeled with columns, moments and axial forces in the columns do not get it.
+- The multiple presence factor is never applied by itself, and must not be used with the fatigue truck. The optional pair of tandems for negative moment in the AASHTO commentary is not included.
 - No permit trucks, no design lane of other codes, no pedestrian load, no tire contact area. Load combinations of the envelope with dead load must be made by the user.
 - Concurrent forces are given for the governing position only (moment with shear, and the other way round).
 - Wheels that govern exactly at a jump (shear at a support) are placed 0.02 % of the path length inside in the returned load case, so its value is slightly smaller than the envelope.
@@ -78,15 +79,16 @@ Moving loads:
 - About 2 s for 180 path elements with 361 stations in the container (shared machine). The time grows with elements × stations.
 
 Tendons:
-- **Linear static analysis only.** In Second-Order, Buckling and Nonlinear analyses the loads act as an external compression P and would reduce the stiffness of the member. A tendon inside the concrete does not do that. The component description says so; the program does not stop it.
+- **No prestress in analyses with geometric stiffness.** As external loads the tendon forces would act like a compression P in Second-Order, Buckling, Nonlinear and Pushover with P-Δ. A tendon inside the member follows its deflection, so its tension cancels the geometric stiffness of that compression. The tendon loads carry a mark, and these analyses stop with an error when the chosen load set contains them. Second-order effects of the other loads on a prestressed member must be run without the tendon and combined by the user. External tendons between deviators are not modeled.
 - Loads only: no tendon stiffness, no bond, no stress increase under load, no strength or crack check, no time-dependent analysis (creep, shrinkage and relaxation are one given number), no construction stages.
 - Elastic shortening uses the prestress alone and one average for the tendon.
 - A tendon given as a curve needs straight members. With eccentricities, cranked or curved members work, but the tendon follows the chords of the elements.
-- Friction at an eccentricity is a distributed moment. Line loads follow it exactly only from node to node, so secondary moments depend slightly on the mesh when friction or exact geometry is on. In a two-span test at the default size (a twentieth of the tendon length) the total moment over the pier was off by 0.05 % and the secondary moment by 0.16 %; the error falls about with the square of the element size. Without friction and with small angles there is no such error.
+- Friction at an eccentricity is a distributed moment. Line loads follow it exactly only from node to node, so secondary moments depend slightly on the mesh when friction or exact geometry is on. At the default size (a twentieth of the tendon length) the secondary moment was off by 0.16 % in a two-span test, by up to 0.09 % in a review of two- and three-span girders with usual profiles, and by 0.8 % for a very steep profile (sag 1.2 m in spans of 10 and 12 m); the error falls about with the square of the element size. Without friction and with small angles there is no such error.
+- Members along a tendon must have their local z axes on the same side. A vertical member drawn downwards has its z axis opposite to one drawn upwards; the component stops with an error when the two meet.
 - Anchors cannot sit at released member ends. Tendons do not pass their force through hinges.
 - Fiber stresses: gross elastic section, bending about local y only.
 
-Not checked in a primary source: the clause on neglected axles (AASHTO LRFD 3.6.1.3.1), the 25 % deflection rule, and the SI values 15 m and 9.0 m are from knowledge of the specification. The text of the specification could not be opened. The truck, tandem, lane, 90 % and 50 ft values were confirmed in secondary sources (Caltrans BDM 4.7, Louisiana DOTD LADV-11 development report, University of Maryland course notes).
+Not checked in a primary source: the 25 % deflection rule, the placement of the two trucks in adjacent spans, the friction coefficient range 0.15 to 0.25, and the SI value 9.0 m are from knowledge of the specification. The text of the specification could not be opened. The truck, tandem, lane, 90 % and 50 ft values were confirmed in secondary sources (Caltrans BDM 4.7, Louisiana DOTD LADV-11 development report, University of Maryland course notes), and so were the SI values 15 m, 145 kN and 4.3 m of the two-truck rule (Bentley CONSPAN help). That axles which do not contribute are neglected is stated in Caltrans Bridge Design Practice, chapter 3 (Oct. 2022).
 
 The components, icons and chart were tested without a browser: the 3D drawing of the envelope reuses the influence-line drawing and has not been looked at on screen.
 
@@ -117,5 +119,7 @@ Formula checks agree to 1e-11 or better except positions of flat maxima (about 1
 | Uplift at the abutment | −19.0585 kip | −19.0585 kip |
 
 The envelope is never below the stepped result. At 69 sections the differences are below 1.5 kip ft, from the 1 ft grid.
+
+**Independent review**: own frame solver and brute-force search in Python for 13 bridges (472 extremes: odd spans, unequal elements, grade of 14 %, frame with columns, elastic supports, trains longer than the bridge, variable spacing inside the vehicle, patterned lane load on five spans), largest difference 4.4e-6 of the peak, from the grid of the search. Nine tendons against a numerical integration of friction and slip and the force method: tendon force within 3e-6 (steep profile; 6e-7 otherwise), secondary moment converging with the element size. `tests/bridge-review.test.ts` holds the cases that failed before a correction.
 
 **Unit tests**: `tests/bridge.test.ts`, `bridge-tendon.test.ts`, `bridge-components.test.ts`. Influence cubics against `influence.ts` for all responses of a space frame (hinge, offset, turned section, springs, rotated support, shear deformation); returned load cases against static analyses; random broken cubics against brute force; overhang, Gerber beam, truss deck, span shorter than the truck; rotated models; tendons in 3D, on arches and backward members; Caltrans Bridge Design Practice 5.2 example values for friction (0.907) and slip length (94.37 ft; within 3 %, since the example takes friction as a straight line).

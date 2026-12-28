@@ -108,6 +108,17 @@ function checkSolids(m: FEModel): string[] {
 
 const axialOf = (c: CaseResult, nb: number): Float64Array => { const N = new Float64Array(nb); for (let e = 0; e < nb; e++) N[e] = (c.beamQ[12 * e + 6] - c.beamQ[12 * e]) / 2; return N; };
 
+/**
+ * A tendon inside a member follows the deflected member: its tension P and the compression P it puts on the concrete have opposite geometric
+ * stiffness, which add up to zero. As external loads the tendon forces would leave only the compression, so analyses with geometric stiffness refuse them.
+ */
+export function refuseTendons(m: FEModel, names: string[]): void {
+  const held = new Set(m.loads.filter(l => l.tendon).map(l => l.lc));
+  for (const name of held.size ? names : []) {
+    const lc = m.cases.indexOf(name), c = m.combos.find(x => x.name === name);
+    if (lc >= 0 ? held.has(lc) : c?.factors.some((f, i) => f !== 0 && held.has(i))) throw new ModelError(`Load set "${name}" contains tendon forces. They would act like an external compression in this analysis, but a tendon inside the member follows its deflection and causes no P-Δ effect and no buckling. Choose a load case or combination without the tendon, and take the effect of the prestress from Linear Static.`);
+  }
+}
 /** Load sets to analyze one at a time: named set, else all combinations, else all cases. */
 function loadSets(sys: FESystem, loads: CaseLoads[], name?: string): { name: string; loads: CaseLoads }[] {
   const m = sys.model;
@@ -199,7 +210,9 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
   const loads = sys.buildLoads(true), K = sys.assembleK(), f0 = sys.factor(K);
   const tol = opt.tol ?? 1e-8, maxIter = opt.maxIter ?? 50;
   const cases: CaseResult[] = [];
-  for (const set of loadSets(sys, loads, opt.loadSet)) {
+  const sets = loadSets(sys, loads, opt.loadSet);
+  refuseTendons(model, sets.map(s => s.name));
+  for (const set of sets) {
     const b = sys.rhs(set.loads.F);
     let u = sys.expand(f0.solve(b));
     let res = sys.recover(set.name, u, set.loads), it = 0, converged = false;
@@ -311,6 +324,7 @@ export function solveBuckling(model: FEModel, opt: AnalysisOptions, cancelled?: 
   sys.messages.push(...warn);
   const loads = sys.buildLoads(true), K = sys.assembleK(), f = sys.factor(K);
   const set = loadSets(sys, loads, opt.loadSet)[0];
+  refuseTendons(model, [set.name]);
   const uRef = sys.expand(f.solve(sys.rhs(set.loads.F))), ref = sys.recover(set.name, uRef, set.loads);
   const Kg = sys.addFloorK(sys.assembleKg(axialOf(ref, sys.nb), ref.shellS, { uS: uRef, loads: set.loads }), ref.floorK);
   let any = false; for (let i = 0; i < Kg.val.length; i++) if (Kg.val[i] !== 0) { any = true; break; }
@@ -476,7 +490,9 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
   const path: number[][] = [mon >= 0 ? [0, 0, 0] : [0, 0]];
   const record = (lam: number, uu: Float64Array) => path.push(mon >= 0 ? [lam, norm(dispOf(uu)), uu[mon]] : [lam, norm(dispOf(uu))]);
 
-  for (const set of loadSets(sys, loads, opt.loadSet)) {
+  const sets = loadSets(sys, loads, opt.loadSet);
+  refuseTendons(model, sets.map(s => s.name));
+  for (const set of sets) {
     const Fext = set.loads.F; Fnow = Fext;
     for (const g of turning) turnFloor(g, 0, sys.terms);
     // With rigid floors the reduced load vector depends on their rotation: it is formed again after every evaluation.

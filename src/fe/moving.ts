@@ -249,6 +249,8 @@ export class InfluenceSet {
     this.f = this.sys.factor(this.sys.assembleK());
   }
   dispose(): void { this.f.dispose?.(); }
+  /** Component of the unit load along local axis i (0 = x, 1 = y, 2 = z) of element e. */
+  loadAlong(e: number, i: number): number { return this.dl[e][i]; }
   /** True when path elements i − 1 and i are parts of one straight, prismatic beam drawn in one direction: every response is the same on both sides of their joint. */
   plain(i: number): boolean { return i > 0 && !this.breaks[i] && this.path[i].flip === this.path[i - 1].flip; }
   private solve(key: string, a: () => Row, direct?: Row): Row {
@@ -405,7 +407,8 @@ export function movingLoads(model: FEModel, opt: MovingOptions, cancelled?: () =
     /** Whether the two-truck combination applies to an extreme of this sign. */
     const pier = (f: Pieces, sign: number, st: { e: number; s: number; node: number }): boolean => {
       const full = areaOver(f, 0, L);
-      if (resp.kind === 'section') return resp.k === 4 && sign < 0 && full < 0 && onPath.has(st.e);
+      // Hogging is the negative My (Mz) when the load acts along −z (−y), and the positive one when the section is turned over.
+      if (resp.kind === 'section') { if (resp.k < 4 || !onPath.has(st.e)) return false; const w = set.loadAlong(st.e, resp.k === 4 ? 2 : 1); return Math.abs(w) > 1e-6 && sign * w > 0 && full * sign > 0; }
       return resp.kind === 'reaction' && resp.k < 3 && full * sign > 0 && st.s > 0.01 * L && st.s < 0.99 * L;
     };
     const extreme = (fs: Pieces[], sign: number, st: { e: number; s: number; node: number }, detail: boolean): Governing => {

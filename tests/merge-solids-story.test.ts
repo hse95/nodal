@@ -29,3 +29,13 @@ describe('packages together: solids, rigid floors and story shears', () => {
     expect(Math.abs(P.equilibrium.applied[0] - 1000 * 0.3 * 4)).toBeLessThan(1e-6);
   });
 });
+
+describe('packages together: tendons and construction stages', () => {
+  it('stages with P-Delta refuse tendon loads; without it they take them', async () => {
+    const { lineLoad } = await import('../src/fe/parts');
+    const m = buildModel([beam(v(0, 0, 0), v(5, 0, 0), mat, secRect(0.3, 0.6), { id: 'b' }), beam(v(5, 0, 0), v(10, 0, 0), mat, secRect(0.3, 0.6), { id: 'b' })], [support(v(0, 0, 0), 'ux uy uz rx'), support(v(10, 0, 0), 'uy uz')], [{ ...lineLoad(v(0, 0, 1e3), undefined, { lc: 'PT' }), tendon: true as const }]);
+    const stages: any = [{ name: 'S1', days: 0, add: [], remove: [], supAdd: [], supRemove: [], loads: [{ name: 'PT', factor: 1 }], unload: [], age: 28 }];
+    expect(() => runAnalysis(m, { kind: 'staged', stages, pDelta: true } as any)).toThrow(/tendon/);
+    expect(runAnalysis(m, { kind: 'staged', stages } as any).cases.length).toBeGreaterThan(0);
+  });
+});
