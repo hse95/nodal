@@ -31,8 +31,8 @@ const GROUP_RULES: [RegExp, string][] = [
   [/^srf\.(panel|diagrid|spacetruss)/, 'Panels and grids'], [/^srf\./, 'Surfaces'], [/^solid\./, 'Solids'],
   [/^mesh\.(union|difference|intersection)$/, 'Booleans'], [/^mesh\.(subdivide|smooth|weld)$/, 'Refine'], [/^mesh\./, 'Meshes'],
   [/^xform\.array/, 'Arrays'], [/^xform\.(twist|taper|bend)$/, 'Deform'], [/^xform\./, 'Move and shape'], [/^disp\./, 'Display'],
-  [/^fe\.(material|sec)/, 'Materials and sections'], [/^fe\.gen/, 'Generators'], [/^fe\.check/, 'Code checks'], [/^fe\.(beam|truss|cable|release|offset|shell|spring|mass|hinge)$/, 'Elements'], [/^fe\.support/, 'Supports'], [/^fe\.load/, 'Loads'],
-  [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|spectrum|history|influence|sizing)$/, 'Analysis'], [/^fe\.(view|res|capacity)/, 'Results'], [/^fe\.benchmark/, 'Verification'],
+  [/^fe\.(material|sec)/, 'Materials and sections'], [/^fe\.gen/, 'Generators'], [/^fe\.check/, 'Code checks'], [/^fe\.(beam|truss|cable|release|offset|shell|spring|mass|hinge)$/, 'Elements'], [/^fe\.(fiber|link)\./, 'Fibers and links'], [/^fe\.support/, 'Supports'], [/^fe\.load/, 'Loads'],
+  [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|spectrum|history|influence|sizing|nlstatic|nlhistory|nlmotion)$/, 'Analysis'], [/^fe\.(view|res|capacity|nlplot)/, 'Results'], [/^fe\.benchmark/, 'Verification'],
   [/^ff\./, 'Form-finding'], [/^env\./, 'Sun'], [/^opt\./, 'Optimization'], [/^(script|cluster)/, 'Script and clusters'],
 ];
 export const groupOf = (id: string): string => GROUP_RULES.find(([re]) => re.test(id))?.[1] ?? 'Other';

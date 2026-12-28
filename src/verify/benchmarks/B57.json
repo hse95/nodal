@@ -1,0 +1,121 @@
+{
+  "id": "B57",
+  "number": 57,
+  "group": "Nonlinear",
+  "title": "Steel laws under cyclic strain: bilinear and Giuffré–Menegotto–Pinto",
+  "description": "A bar with one steel fiber material is pulled and pushed through the strains 4, 3, −4, −1 and 5 times the yield strain (E = 200 GPa, fy = 400 MPa, b = 0.02). The stress at each of them is compared with the published equations, evaluated branch by branch by hand. This tests the law, the element in pure axial force and the displacement protocol together.",
+  "source": "Bilinear: kinematic hardening, two parallel yield lines. Curved law: M. Menegotto and P. E. Pinto (1973) and F. C. Filippou, E. P. Popov and V. V. Bertero, Report UCB/EERC-83/19 (1983), with R0 = 20, cR1 = 0.925, cR2 = 0.15 and without isotropic hardening.",
+  "builder": "nlBar",
+  "params": {
+    "law": 1
+  },
+  "checks": [
+    {
+      "label": "Bilinear, 4 εy",
+      "quantity": "s1",
+      "tex": "f_y+bE(\\varepsilon-\\varepsilon_y)",
+      "expected": {
+        "reference": "s1"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Bilinear, back at 3 εy",
+      "quantity": "s2",
+      "expected": {
+        "reference": "s2"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Bilinear, −4 εy",
+      "quantity": "s3",
+      "expected": {
+        "reference": "s3"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Bilinear, −1 εy",
+      "quantity": "s4",
+      "expected": {
+        "reference": "s4"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Bilinear, 5 εy",
+      "quantity": "s5",
+      "expected": {
+        "reference": "s5"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Menegotto–Pinto, 4 εy",
+      "quantity": "s1",
+      "tex": "\\sigma^*=b\\varepsilon^*+\\frac{(1-b)\\varepsilon^*}{(1+|\\varepsilon^*|^R)^{1/R}}",
+      "expected": {
+        "reference": "s1"
+      },
+      "tolerance": 1e-09,
+      "params": {
+        "law": 2
+      },
+      "unit": "Pa"
+    },
+    {
+      "label": "Menegotto–Pinto, 3 εy",
+      "quantity": "s2",
+      "expected": {
+        "reference": "s2"
+      },
+      "tolerance": 1e-09,
+      "params": {
+        "law": 2
+      },
+      "unit": "Pa"
+    },
+    {
+      "label": "Menegotto–Pinto, −4 εy",
+      "quantity": "s3",
+      "expected": {
+        "reference": "s3"
+      },
+      "tolerance": 1e-09,
+      "params": {
+        "law": 2
+      },
+      "unit": "Pa"
+    },
+    {
+      "label": "Menegotto–Pinto, −1 εy",
+      "quantity": "s4",
+      "expected": {
+        "reference": "s4"
+      },
+      "tolerance": 1e-09,
+      "params": {
+        "law": 2
+      },
+      "unit": "Pa"
+    },
+    {
+      "label": "Menegotto–Pinto, 5 εy",
+      "quantity": "s5",
+      "expected": {
+        "reference": "s5"
+      },
+      "tolerance": 1e-09,
+      "params": {
+        "law": 2
+      },
+      "unit": "Pa"
+    }
+  ]
+}

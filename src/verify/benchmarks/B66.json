@@ -1,0 +1,109 @@
+{
+  "id": "B66",
+  "number": 66,
+  "group": "Nonlinear",
+  "title": "Bouc–Wen link: exact loops for the exponents 1 and 2",
+  "description": "A link is cycled between ±D under displacement control. For β = γ = ½ the equation of the hysteretic variable can be integrated: z = 1 − e^(−x) for n = 1 and z = tanh x for n = 2 on loading, a straight line of slope 1 on unloading. The forces at the turning points, at zero displacement and the effective stiffness are compared.",
+  "source": "Y. K. Wen, Method for random vibration of hysteretic systems, J. Eng. Mech. Div. ASCE 102 (1976). Closed forms derived from dz/dx = 1 − |z|^n.",
+  "builder": "nlLoop",
+  "params": {
+    "law": 1,
+    "r": 0.1,
+    "D": 5,
+    "exp": 1
+  },
+  "checks": [
+    {
+      "label": "n = 1: force at +D",
+      "quantity": "f1",
+      "tex": "rkD+(1-r)f_y\\left(1-e^{-D/d_y}\\right)",
+      "expected": {
+        "reference": "f1"
+      },
+      "tolerance": 1e-09,
+      "unit": "N"
+    },
+    {
+      "label": "n = 1: force at −D",
+      "quantity": "f2",
+      "expected": {
+        "reference": "f2"
+      },
+      "tolerance": 1e-09,
+      "unit": "N"
+    },
+    {
+      "label": "n = 1: force back at +D",
+      "quantity": "f3",
+      "expected": {
+        "reference": "f3"
+      },
+      "tolerance": 1e-09,
+      "unit": "N"
+    },
+    {
+      "label": "n = 1: force at zero displacement",
+      "quantity": "half",
+      "expected": {
+        "reference": "half"
+      },
+      "tolerance": 1e-09,
+      "unit": "N"
+    },
+    {
+      "label": "n = 1: effective stiffness",
+      "quantity": "keff",
+      "expected": {
+        "reference": "keff"
+      },
+      "tolerance": 1e-09,
+      "unit": "N/m"
+    },
+    {
+      "label": "n = 2: force at +D",
+      "quantity": "f1",
+      "tex": "rkD+(1-r)f_y\\tanh(D/d_y)",
+      "expected": {
+        "reference": "f1"
+      },
+      "tolerance": 1e-09,
+      "params": {
+        "law": 1,
+        "r": 0.1,
+        "D": 3,
+        "exp": 2
+      },
+      "unit": "N"
+    },
+    {
+      "label": "n = 2: force at −D",
+      "quantity": "f2",
+      "expected": {
+        "reference": "f2"
+      },
+      "tolerance": 1e-09,
+      "params": {
+        "law": 1,
+        "r": 0.1,
+        "D": 3,
+        "exp": 2
+      },
+      "unit": "N"
+    },
+    {
+      "label": "n = 2: force at zero displacement",
+      "quantity": "half",
+      "expected": {
+        "reference": "half"
+      },
+      "tolerance": 1e-09,
+      "params": {
+        "law": 1,
+        "r": 0.1,
+        "D": 3,
+        "exp": 2
+      },
+      "unit": "N"
+    }
+  ]
+}

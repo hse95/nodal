@@ -1,0 +1,61 @@
+{
+  "id": "B64",
+  "number": 64,
+  "group": "Nonlinear",
+  "title": "Oscillator with a viscous damper: free vibration and order of accuracy",
+  "description": "A mass on a linear spring with a viscous dashpot (damping ratio 0.1) is released from its static deflection. Displacements after one and three periods and the dissipated energy are compared with the exact solution. Halving the time step must divide the error by four.",
+  "source": "Closed form of damped free vibration, e.g. A. K. Chopra, Dynamics of Structures, section 2.2. The average acceleration method is of second order.",
+  "builder": "nlDashpot",
+  "params": {
+    "zeta": 0.1,
+    "steps": 400
+  },
+  "checks": [
+    {
+      "label": "Displacement after one period, u/u0",
+      "quantity": "at",
+      "tex": "e^{-\\zeta\\omega t}\\left(\\cos\\omega_Dt+\\tfrac{\\zeta}{\\sqrt{1-\\zeta^2}}\\sin\\omega_Dt\\right)",
+      "expected": {
+        "reference": "at"
+      },
+      "tolerance": 0.0001
+    },
+    {
+      "label": "Displacement after three periods, u/u0",
+      "quantity": "at3",
+      "expected": {
+        "reference": "at3"
+      },
+      "tolerance": 0.0001
+    },
+    {
+      "label": "Energy dissipated after four periods",
+      "quantity": "energy",
+      "expected": {
+        "reference": "energy"
+      },
+      "tolerance": 1e-05
+    },
+    {
+      "label": "Order of convergence",
+      "quantity": "order",
+      "tex": "\\log_2\\frac{e(\\Delta t)}{e(\\Delta t/2)}",
+      "expected": {
+        "value": 2
+      },
+      "tolerance": 0.001
+    }
+  ],
+  "convergence": {
+    "param": "steps",
+    "values": [
+      25,
+      50,
+      100,
+      200,
+      400
+    ],
+    "check": 0,
+    "label": "Displacement after one period against the time steps per period"
+  }
+}

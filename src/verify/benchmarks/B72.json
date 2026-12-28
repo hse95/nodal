@@ -1,0 +1,54 @@
+{
+  "id": "B72",
+  "number": 72,
+  "group": "Nonlinear",
+  "title": "Three ground motions at once",
+  "description": "A mass on three springs of different stiffness is shaken by three different harmonic ground accelerations along X, Y and Z at the same time. Each direction must follow its own closed-form solution.",
+  "source": "Closed form of an undamped oscillator under harmonic base acceleration from rest, e.g. Chopra, Dynamics of Structures, section 3.1.",
+  "builder": "nlThreeWay",
+  "params": {
+    "dt": 0.001
+  },
+  "checks": [
+    {
+      "label": "Displacement along X at 2.7 s",
+      "quantity": "ux",
+      "tex": "-\\frac{A g}{\\omega^2-\\Omega^2}\\left(\\sin\\Omega t-\\tfrac{\\Omega}{\\omega}\\sin\\omega t\\right)",
+      "expected": {
+        "reference": "ux"
+      },
+      "tolerance": 0.0002,
+      "unit": "m",
+      "note": "Second-order error of the time integration"
+    },
+    {
+      "label": "Displacement along Y at 2.7 s",
+      "quantity": "uy",
+      "expected": {
+        "reference": "uy"
+      },
+      "tolerance": 0.0002,
+      "unit": "m"
+    },
+    {
+      "label": "Displacement along Z at 2.7 s",
+      "quantity": "uz",
+      "expected": {
+        "reference": "uz"
+      },
+      "tolerance": 0.0002,
+      "unit": "m"
+    }
+  ],
+  "convergence": {
+    "param": "dt",
+    "values": [
+      0.008,
+      0.004,
+      0.002,
+      0.001
+    ],
+    "check": 1,
+    "label": "Displacement along Y against the time step"
+  }
+}
