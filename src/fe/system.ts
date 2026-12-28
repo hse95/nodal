@@ -73,6 +73,8 @@ export interface FEResult {
 export class ModelError extends Error {}
 
 const DOF_NAMES = ['translation in X', 'translation in Y', 'translation in Z', 'rotation about X', 'rotation about Y', 'rotation about Z'];
+/** ux, uy or rz among the six directions of a node. */
+const isPlane = (i: number): boolean => { const d = i % 6; return d < 2 || d === 5; };
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 export interface CaseLoads { F: Float64Array; feq: Float64Array; w: Float64Array }
@@ -97,6 +99,8 @@ export class FESystem {
   /** Exact constraints (rigid diaphragms): a constrained DOF is a sum of coefficient x DOF. Empty for most models. */
   readonly terms: Map<number, Term[]>;
   readonly diaphragms: DiaphragmData[];
+  /** Index of the rigid floor of every node that lies on one. */
+  private readonly floorOf = new Map<number, number>();
   /** Equation number of every DOF, −1 when it has none (supported, inactive or constrained). Use gather() and expand() instead of reading it. */
   eq!: Int32Array;
   neq = 0;
@@ -126,6 +130,7 @@ export class FESystem {
     }
     try { const c = diaphragmTerms(model); this.terms = c.terms; this.diaphragms = c.data; } catch (e) { if (e instanceof ConstraintError) throw new ModelError(e.message); throw e; }
     for (const i of this.terms.keys()) this.fixed[i] = 3;
+    this.diaphragms.forEach((g, i) => { for (const n of g.nodes) this.floorOf.set(n, i); });
     // Element kinematics and stiffness.
     model.beams.forEach((b, i) => {
       const kin = beamKinematics(model, b);
@@ -241,11 +246,22 @@ export class FESystem {
     }
     return K;
   }
+  /**
+   * True for a member, shell or link with all its nodes on one rigid floor. A plane motion of the floor does not strain it, so its
+   * terms in ux, uy and rz add up to zero. They are left out of K: the rounding error of the sum would otherwise act like a small
+   * stiffness and hide a floor that nothing holds in its plane.
+   */
+  private withinFloor(e: number): boolean {
+    if (!this.floorOf.size || (e >= this.nb + this.ns && e < this.nb + this.ns + (this.model.springs ?? []).length)) return false;
+    const f = this.floorOf.get(this.elNodes[e][0]);
+    return f !== undefined && this.elNodes[e].every(n => this.floorOf.get(n) === f);
+  }
   /** Elastic stiffness with supports springs; `scale` reduces the stiffness of slack unilateral members. */
   assembleK(scale?: Float64Array): SymCSC {
     const K = this.assemble(e => {
-      if (scale && e < this.nb && scale[e] !== 1) return this.Ke[e].map(r => r.map(x => x * scale[e]));
-      return this.Ke[e];
+      const Ke = this.withinFloor(e) ? this.Ke[e].map((r, i) => r.map((x, j) => (isPlane(i) || isPlane(j) ? 0 : x))) : this.Ke[e];
+      if (scale && e < this.nb && scale[e] !== 1) return Ke.map(r => r.map(x => x * scale[e]));
+      return Ke;
     });
     for (let i = 0; i < this.spring.length; i++) if (this.spring[i] > 0) {
       if (this.eq[i] >= 0) K.add(this.eq[i], this.eq[i], this.spring[i]);
@@ -390,7 +406,7 @@ export class FESystem {
       }
       // A load on a direction that no element stiffens cannot be carried: report it instead of dropping it silently.
       let maxF = 0; for (let i = 0; i < ndof; i++) maxF = Math.max(maxF, Math.abs(c.F[i]));
-      if (strict) for (let i = 0; i < ndof; i++) if (this.fixed[i] === 2 && Math.abs(c.F[i]) > 1e-9 * maxF) {
+      if (strict) for (let i = 0; i < ndof; i++) if (Math.abs(c.F[i]) > 1e-9 * maxF && (this.fixed[i] === 2 || this.terms.get(i)?.some(t => this.fixed[t.d] === 2))) {
         const n = Math.floor(i / 6), p = nodeXYZ(m, n);
         throw new ModelError(`Load case "${m.cases[lc]}" loads node ${n} at (${+p.x.toFixed(3)}, ${+p.y.toFixed(3)}, ${+p.z.toFixed(3)}) in ${DOF_NAMES[i % 6]}, but no element provides stiffness in that direction. For example, a truss node cannot take a moment, and a planar truss cannot take out-of-plane load.`);
       }
@@ -462,7 +478,7 @@ export class FESystem {
    * displacement vector (solver axes). `kgLocal` adds the geometric stiffness
    * to the member end forces in second-order analyses.
    */
-  recover(name: string, uS: Float64Array, loads: CaseLoads, opt: { scale?: Float64Array; axial?: ArrayLike<number>; iterations?: number } = {}): CaseResult {
+  recover(name: string, uS: Float64Array, loads: CaseLoads, opt: { scale?: Float64Array; axial?: ArrayLike<number>; shellN?: ArrayLike<number>; iterations?: number } = {}): CaseResult {
     const m = this.model, ndof = 6 * this.nn;
     const beamQ = new Float64Array(12 * this.nb), beamD = new Float64Array(12 * this.nb), shellS = new Float64Array(8 * this.ns);
     const r = new Float64Array(ndof);        // internal minus external, solver axes
@@ -485,6 +501,8 @@ export class FESystem {
     for (let s = 0; s < this.ns; s++) {
       const e = this.nb + s, dofs = this.elementDofs(e), de = dofs.map(i => uS[i]), sh = m.shells[s];
       const dl = matVec(this.B[e], de), f = tMatVec(this.B[e], matVec(this.kl[e], dl));
+      const Nm = opt.shellN ? [0, 1, 2].map(i => opt.shellN![8 * s + i]) : null;
+      if (Nm?.some(x => x !== 0)) matVec(this.rotateShellGlobal(shellGeometric(this.sgeom[s], Nm), sh.n), de).forEach((x, i) => { f[i] += x; });
       for (let i = 0; i < dofs.length; i++) r[dofs[i]] += f[i];
       const st = shellStress(this.sgeom[s], m.materials[sh.mat], sh.t, dl);
       shellS.set([...st.N, ...st.M, ...st.Q], 8 * s);

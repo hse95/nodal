@@ -178,8 +178,8 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
     let u = sys.expand(f0.solve(b));
     let res = sys.recover(set.name, u, set.loads), it = 0, converged = false;
     for (it = 1; it <= maxIter; it++) {
-      const N = axialOf(res, sys.nb);
-      const Kt = sys.addFloorK(K.axpy(1, sys.assembleKg(N, res.shellS)), res.floorK);
+      const N = axialOf(res, sys.nb), shellN = res.shellS;
+      const Kt = sys.addFloorK(K.axpy(1, sys.assembleKg(N, shellN)), res.floorK);
       const f = sys.factorRaw(Kt);
       if (f.zeroPivots.length || f.negativePivots > 0) {
         f.dispose?.();
@@ -190,7 +190,7 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
       let dn = 0, nn = 0;
       for (let i = 0; i < un.length; i++) { dn += (un[i] - u[i]) ** 2; nn += un[i] ** 2; }
       u = un;
-      res = sys.recover(set.name, u, set.loads, { axial: N, iterations: it });
+      res = sys.recover(set.name, u, set.loads, { axial: N, shellN, iterations: it });
       if (Math.sqrt(dn) <= tol * Math.sqrt(nn) + 1e-300) { converged = true; break; }
     }
     if (!converged) sys.messages.push(`Load set "${set.name}": second-order iteration did not converge in ${maxIter} iterations.`);

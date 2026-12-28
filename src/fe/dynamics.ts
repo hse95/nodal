@@ -11,7 +11,7 @@ import { SymCSC } from './sparse';
 import { checkModel, subspaceIteration } from './analysis';
 import type { AnalysisOptions } from './analysis';
 import { parseDirection } from './pushover';
-import { groundMotion } from './mass';
+import { groundMotion, heldFloorForces } from './mass';
 
 /** Two-period design response spectrum of ASCE 7-16 Section 11.4.6 (Sa in g). */
 export function asce716Spectrum(T: number, SDS: number, SD1: number, TL: number): number {
@@ -55,6 +55,7 @@ export function solveSpectrum(model: FEModel, opt: AnalysisOptions, cancelled?: 
   sys.messages.push(...warn);
   const { d, sg } = parseDirection(opt.direction ?? 'x');
   const comb = (opt.combination ?? 'CQC').toUpperCase() === 'SRSS' ? 'SRSS' : 'CQC', zeta = opt.damping ?? 0.05, scale = opt.scale ?? 1, g = model.g;
+  sys.presc.fill(0);       // settlements of supports are not part of the dynamic response
   let spec: (T: number) => number, specName: string;
   if (opt.table && opt.table.length) { spec = tableSpectrum(opt.table); specName = `table of ${opt.table.length} points`; }
   else {
@@ -70,7 +71,8 @@ export function solveSpectrum(model: FEModel, opt: AnalysisOptions, cancelled?: 
   const ts = now(), eig = subspaceIteration(K, f, M, p, cancelled);
   sys.stats.tSolve = now() - ts;
   f.dispose?.();
-  const zero = zeroLoads(sys), modal: CaseResult[] = [], modes: SpectrumMode[] = [], omegas: number[] = [];
+  // The inertia of a floor that supports hold in its plane goes into those supports.
+  const zero = zeroLoads(sys), floors = heldFloorForces(sys, opt.consistentMass !== false), modal: CaseResult[] = [], modes: SpectrumMode[] = [], omegas: number[] = [];
   let cum = 0;
   eig.values.forEach((lam, i) => {
     const phi = eig.vectors[i], Mphi = M.mul(phi), m = dot(phi, Mphi), L = sg * dot(phi, Mr), gamma = L / m, mEff = L * L / m;
@@ -79,7 +81,8 @@ export function solveSpectrum(model: FEModel, opt: AnalysisOptions, cancelled?: 
     modes.push({ T, gamma, mEff, ratio: mEff / totalMass, cumRatio: cum, Sa, baseShear: mEff * A });
     omegas.push(w);
     const u = new Float64Array(sys.neq); for (let k = 0; k < u.length; k++) u[k] = gamma * A / lam * phi[k];
-    const c = sys.recover(`Mode ${i + 1}: T = ${T.toPrecision(4)} s`, sys.expand(u), zero);
+    const full = sys.expand(u), c = sys.recover(`Mode ${i + 1}: T = ${T.toPrecision(4)} s`, full, floors ? { ...zero, F: floors.mass(full).map(x => lam * x) } : zero);
+    if (floors) c.equilibrium = { ...c.equilibrium, error: 0, relError: 0 };
     modal.push(c);
   });
   // Combination of every response component over the modes.
@@ -120,13 +123,14 @@ export function solveHistory(model: FEModel, opt: AnalysisOptions, cancelled?: (
   sys.messages.push(...warn);
   const rec = (opt.record ?? []).filter(x => x.length >= 2 && Number.isFinite(x[0]) && Number.isFinite(x[1])).sort((a, b) => a[0] - b[0]);
   if (rec.length < 2) throw new ModelError('The record needs at least two rows of time and value.');
+  sys.presc.fill(0);       // settlements of supports are not part of the dynamic response
   const ground = (opt.input ?? 'ground').trim().toLowerCase() === 'ground';
   const { d, sg } = parseDirection(opt.direction ?? 'x');
   const K = sys.assembleK(), M = sys.assembleM(opt.consistentMass !== false);
   if (!hasMass(M)) throw new ModelError('The model has no mass: give the materials a density or add Point Masses.');
   // Load shape: −M r g (ground acceleration in g) or the free-DOF loads of a load set.
   let P: Float64Array, Lc: CaseLoads | null = null;
-  const { Mr, shear } = groundMotion(sys, K, M, d, opt.consistentMass !== false);
+  const { Mr, shear, mass, follows } = groundMotion(sys, K, M, d, opt.consistentMass !== false), floors = heldFloorForces(sys, opt.consistentMass !== false);
   if (ground) { P = Float64Array.from(Mr, x => -sg * x * model.g); }
   else {
     const name = opt.input!.trim(), loads = sys.buildLoads(false), lc = model.cases.indexOf(name), c = model.combos.find(x => x.name === name);
@@ -172,18 +176,32 @@ export function solveHistory(model: FEModel, opt: AnalysisOptions, cancelled?: (
     const o = 6 * mon.node + (mon.dof >= 3 ? 3 : 0), k = mon.dof % 3;
     return monQ[k] * full[o] + monQ[3 + k] * full[o + 1] + monQ[6 + k] * full[o + 2];
   };
-  const shearOf = (x: Float64Array) => sg * dot(shear, x);
+  // Base shear: the forces of all supports in the direction of the motion. When a support holds a floor in its plane it takes a part that
+  // the members do not show; then the sum comes from the balance of loads, inertia and damping of the whole structure.
+  let push = 0;
+  if (Lc) { const F = Float64Array.from(Lc.F); for (let i = 0; i < F.length; i++) if (sys.fixed[i] === 1) F[i] = 0; sys.toGlobalAxes(F); for (let i = d; i < F.length; i += 6) push += F[i]; }
+  const shearOf = (x: Float64Array, f: number) => (follows ? sg * dot(shear, x) : sg * (push * f - dot(Mr, a) - a0 * dot(Mr, v) - a1 * dot(shear, v)) - (ground ? mass * model.g * f : 0));
   // Frames every `stride` steps, so that their times are whole multiples of the time step.
   const nFrames = Math.max(2, Math.min(Math.round(opt.frames ?? 100), nSteps + 1));
   const frameStep = Math.max(1, Math.round(nSteps / (nFrames - 1)));
-  const ts: number[] = [], mons: number[] = [], shears: number[] = [], frames: { t: number; u: Float64Array; f: number }[] = [];
-  let peak = { t: t0r, value: 0, u: u, f: p0 }, peakV = { t: t0r, value: 0 }, nextFrame = 0;
+  const ts: number[] = [], mons: number[] = [], shears: number[] = [], frames: { t: number; u: Float64Array; f: number; dyn: Float64Array | null }[] = [];
+  /** Inertia and damping forces on floors held in their plane, at the present state. */
+  const dynamic = (f: number): Float64Array | null => {
+    if (!floors) return null;
+    const A = sys.expand(a), V = sys.expand(v), C = sys.expand(v);
+    for (let i = 0; i < A.length; i++) A[i] += a0 * V[i];
+    // Absolute acceleration: the ground moves every node that is not held.
+    if (ground) for (let n = 0; n < sys.nn; n++) { const Q = sys.nodeAxes.get(n); for (let j = 0; j < 3; j++) A[6 * n + j] += sg * model.g * f * (Q ? Q[3 * j + d] : j === d ? 1 : 0); }
+    const F = floors.mass(A), S = floors.stiffness(C);
+    return F.map((x, i) => x + a1 * S[i]);
+  };
+  let peak = { t: t0r, value: 0, u: u, f: p0, dyn: dynamic(p0) }, peakV = { t: t0r, value: 0 }, nextFrame = 0;
   const record = (i: number, t: number, f: number) => {
-    const m = monitorOf(u), V = shearOf(u);
+    const m = monitorOf(u), V = shearOf(u, f);
     ts.push(t); mons.push(m); shears.push(V);
-    if (Math.abs(m) > Math.abs(peak.value) || (!mon && Math.abs(V) > Math.abs(peak.value))) peak = { t, value: mon ? m : V, u: Float64Array.from(u), f };
+    if (Math.abs(m) > Math.abs(peak.value) || (!mon && Math.abs(V) > Math.abs(peak.value))) peak = { t, value: mon ? m : V, u: Float64Array.from(u), f, dyn: dynamic(f) };
     if (Math.abs(V) > Math.abs(peakV.value)) peakV = { t, value: V };
-    if (i >= nextFrame - 1e-9) { frames.push({ t, u: Float64Array.from(u), f }); nextFrame += frameStep; }
+    if (i >= nextFrame - 1e-9) { frames.push({ t, u: Float64Array.from(u), f, dyn: dynamic(f) }); nextFrame += frameStep; }
   };
   record(0, t0r, p0);
   const Mu = new Float64Array(n), tmp = new Float64Array(n), rhs = new Float64Array(n);
@@ -205,8 +223,11 @@ export function solveHistory(model: FEModel, opt: AnalysisOptions, cancelled?: (
   }
   fe.dispose?.();
   // Member forces of the frames (from the displacements, plus the member loads of the load set at that time).
-  const caseAt = (name: string, x: Float64Array, f: number): CaseResult => sys.recover(name, sys.expand(x), Lc ? sys.combine([Lc], [f]) : zeroLoads(sys));
-  const cases = [caseAt(`Peak: t = ${peak.t.toPrecision(4)} s`, peak.u, peak.f), ...frames.map(fr => caseAt(`t = ${fr.t.toPrecision(4)} s`, fr.u, fr.f))];
+  const caseAt = (name: string, x: Float64Array, f: number, dyn: Float64Array | null): CaseResult => {
+    const q = Lc ? sys.combine([Lc], [f]) : zeroLoads(sys);
+    return sys.recover(name, sys.expand(x), dyn ? { ...q, F: q.F.map((y, i) => y - dyn[i]) } : q);
+  };
+  const cases = [caseAt(`Peak: t = ${peak.t.toPrecision(4)} s`, peak.u, peak.f, peak.dyn), ...frames.map(fr => caseAt(`t = ${fr.t.toPrecision(4)} s`, fr.u, fr.f, fr.dyn))];
   for (const c of cases) c.equilibrium = { ...c.equilibrium, error: 0, relError: 0 };   // inertia and damping forces are not loads
   const out = sys.finish('history', cases, [], t0, `, ${nSteps} steps of ${dt.toPrecision(3)} s, peak ${peak.value.toPrecision(4)} at ${peak.t.toPrecision(4)} s`);
   out.history = { t: ts, monitor: mons, baseShear: shears, frameTimes: frames.map(fr => fr.t), peak: { t: peak.t, value: peak.value }, peakShear: peakV, dt, damping: { zeta, a0, a1, Ta, Tb }, input: ground ? 'ground acceleration (g)' : opt.input!, direction: `${sg < 0 ? '-' : ''}${AX[d]}` };

@@ -16,7 +16,8 @@ ux_s = ux_m + Dx − dx, uy_s = uy_m + Dy − dy, coefficients −Dy and Dx, and
 by at most 0.5 rad per iteration.
 
 **Ground motion.** The load vector is M r with r = 1 on every free translation in the direction of the motion. If a support on a floor makes it turn about a point,
-r is not a motion of the reduced equations; then M r and the base shear row K r are formed on all degrees of freedom and reduced with Tᵀ.
+r is not a motion of the reduced equations; then M r is formed on all degrees of freedom and reduced with Tᵀ. A support that holds a floor in its plane carries the inertia (and damping) of the
+floor: its reaction is the resultant of internal, inertia and damping forces on all floor nodes. The base shear is the sum of all support forces, V = −rᵀ[M(ü + r üg) + C u̇].
 
 **Masses.** Nodal masses are read from the lumped mass matrix of the same model without constraints. Mass source: m = Σ f_i · (downward load of case i)/g at
 every node. Shift (accidental torsion in dynamic analysis): moving the floor mass by e = (ex, ey) adds ΔM(ux, ψ) = −Σm ey, ΔM(uy, ψ) = Σm ex and
@@ -84,6 +85,12 @@ Why Add Loads: the alternatives were a second Assemble Model with all inputs wir
 - Large displacements: a floor held by supports in its plane must also be held against rotation, else the analysis stops with a message. The floor stays level; its rotation about Z and the finite tilts of its nodes are combined by
   spins, which is exact for a floor that turns while its nodes tilt little.
 - Influence lines of in-plane reactions of supports on a rigid floor are not available (error).
+- Several separate rigid floors at one level (towers on a common model) are one story in Story Results: V, K and θ are sums and the drift at the center of mass is an average (a note says so). Where an outline leaves nodes of the level outside the floor, the drift at
+  the center of mass is the mean motion of all nodes of the level, not that of the rigid floor alone.
+- Two supports that fix the same direction and are less than a millionth of the floor size out of line count as in line. Further out of line they lock the rotation of a rigid floor, as the exact constraint demands, with very large opposite reactions.
+- Reactions of more supports in the plane of a floor than statics needs are shared by a least-squares rule; only their resultant is exact.
+- Response spectrum and time history leave out prescribed support movements (settlements).
+- The nonlinear analysis can stop converging well below the buckling load for slender columns, with or without rigid floors; it then gives a message.
 - Story results: not for the large-displacement analysis; solid elements are not counted in story shears (a note says so); time history values are taken at stored times only; Ax and the edge ratio only for single static cases.
   Drift checks use one direction at a time. ASCE 7-22 also asks for β ≥ 1.25/Ω0 and sets θmax ≥ 0.1; neither is applied.
 - ELF: not covered are the limits on its use (Table 12.6-1), redundancy ρ, Ev, overstrength, orthogonal 100/30 combination, irregularity checks, two-stage procedure, soil–structure interaction, the cap on SDS of 12.8.1.3, period formulas
@@ -91,8 +98,11 @@ Why Add Loads: the alternatives were a second Assemble Model with all inputs wir
 - Accidental torsion shift moves the lumped masses at the floor nodes; mass of column parts between floors stays.
 - Site coefficients: 7-16 only; of the exceptions in 11.4.8 only the 50 % increase of SM1 is available.
 - Wind: rigid buildings (G is an input; no calculation for flexible ones), rectangular plan, flat roof, walls only (no roof uplift or parapets), no low-rise torsion exemption, no escarpment calculation for Kzt, one floor per level when rigid floors are used.
+- Not confirmed in any source that could be opened: leeward Cp = −0.2 for L/B ≥ 4, GCpi = 0.18 for partially open buildings, linear interpolation of Cu between the rows of Table 12.8-1, Fa ≥ 1.2 for the default Site Class D, that 7-22 keeps 100 % scaling of the modal base shear and Table 12.12-1.
 - The text of ASCE 7 itself could not be opened. Constants were checked against secondary sources: ASCE 7-16 Supplement 3 (sbcc.wa.gov), S. K. Ghosh Associates (Fa, Fv), ideCAD (Tables 12.8-1, 12.12-1), IISEE/BRI (Table 12.8-2, ft values), NIST TN 1863-1 (ELF results),
-  prose-eng.com and Tekla help (7-22 Kz constants, Kd), Dlubal KB 002021 and a reproduction of ASCE 7-10 Figure 27.4-8 (wind load cases and pressures). The 16 psf minimum, side wall Cp, the k exponent and the 7-22 use of 100 % scaling are from general knowledge of the Standard and agree with the published examples where these cover them.
+  prose-eng.com and Tekla help (7-22 Kz constants, Kd), Dlubal KB 002021 and a reproduction of ASCE 7-10 Figure 27.4-8 (wind load cases and pressures). An independent review also found: Tables 11.4-1, 11.4-2 and Section 11.4.8 in the Supplement 3 copy at sbcc.wa.gov; the k exponent, Cu and Table 12.12-1 (ideCAD help); the minimum Cs values and the
+  two-period form in 7-22 (ICC, "Method 1 vs Method 2"); Ct and x with buckling-restrained frames (Bentley RAM help); Ax and its limits (Tekla help, ideCAD); θmax, also its 7-22 lower bound 0.1 (Dlubal KB 001877); (α, zg) of both editions and Ke (ICC slides, SkyCiv); 16 psf (ASCE Collaborate, quoting 7-10 Section 27.4.7);
+  side walls −0.7 and leeward −0.34 at L/B = 1.8 (published wind example), which fits −0.3 at L/B = 2; e = 0.15 B, 75 % and 56.3 % (Bentley, Dlubal KB 002021).
 
 ## Verification
 | Benchmark | What it proves | Source of the reference |
@@ -110,4 +120,4 @@ Why Add Loads: the alternatives were a second Assemble Model with all inputs wir
 
 Largest relative errors: B47 to B51, B53 and B54 below 1e-10 (tolerances 1e-7 to 1e-9); B56 against OpenSees 4e-12. B52 and B55 are limited by the rounding of the published values: all forces of B52 agree after rounding to 1 kip.
 Unit tests: `tests/story.test.ts` (balance, rotation of the building in plan, a floor pinned at a corner, undamped step motion, eccentric mass, pushover of two frames against one, separate towers, trusses held only by the floor, reciprocity),
-`tests/asce7.test.ts` (tables, branches, continuity, θ of NIST TN 1863-1 Table B-10), `tests/seismic.test.ts` (components, SI against US units, saved file, messages, report).
+`tests/seismic-review.test.ts` (independent review: free floors, dropped loads, supports out of line by rounding, second-order shear in shell walls, reactions of supports that hold a floor in dynamic analyses), `tests/asce7.test.ts` (tables, branches, continuity, θ of NIST TN 1863-1 Table B-10), `tests/seismic.test.ts` (components, SI against US units, saved file, messages, report).
