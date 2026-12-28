@@ -493,7 +493,9 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
           const du = fr.f.solve(r); fr.f.dispose?.();
           // Backtracking on the total potential energy.
           const P0 = potential(state.u, lambda, st.energy);
-          let alpha = 1, ok = false;
+          // A floor turns by at most half a radian per iteration: with almost no stiffness at the start it could otherwise go around several times.
+          const spin = turning.reduce((a, g) => Math.max(a, Math.abs(du[sys.eq[6 * g.def.master + 5]] ?? 0)), 0), first = spin > 0.5 ? 0.5 / spin : 1;
+          let alpha = first, ok = false;
           for (let ls = 0; ls < 30; ls++) {
             const ut = trial(du, alpha), et = evaluate(ut, false);
             if (potential(ut.u, lambda, et.energy) <= P0 + 1e-14 * Math.abs(P0)) { ok = true; break; }
@@ -501,7 +503,7 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
           }
           if (!ok) { mu = mu === 0 ? 1e-8 : mu * 10; continue; }
           apply(state, du, alpha);
-          if (alpha === 1) mu = mu < 1e-12 ? 0 : mu / 10; else if (alpha < 0.25) mu = mu === 0 ? 1e-8 : mu * 2;
+          if (alpha === first) mu = mu < 1e-12 ? 0 : mu / 10; else if (alpha < 0.25) mu = mu === 0 ? 1e-8 : mu * 2;
         }
         if (!converged) { sys.messages.push(`Load set "${set.name}": Newton iteration did not converge at load step ${step} of ${nSteps}. Try more load steps.`); break; }
         record(lambda, state.u);

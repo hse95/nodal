@@ -1,0 +1,56 @@
+{
+  "id": "B51",
+  "number": 51,
+  "group": "Buildings",
+  "title": "P-Δ amplification of a story with leaning columns",
+  "description": "A cantilever column gives a story its lateral stiffness; two pin-ended columns carry the whole gravity load and lean on it through the rigid floor. The second-order drift is the first-order drift divided by 1 − θ, with the stability coefficient θ = PΔ/(Vh). Story Results must give P, V and θ of the second-order state, θ₁/(1 − θ₁).",
+  "source": "Closed form: the leaning columns add the stiffness −P/h, so Δ = H/(k − P/h) = Δ₁/(1 − θ₁). Stability coefficient: ASCE 7-16 Section 12.8.7 (Eq. 12.8-16).",
+  "builder": "leaning",
+  "params": {
+    "h": 4,
+    "k": 5000000.0,
+    "H": 50000.0,
+    "P": 3000000.0
+  },
+  "checks": [
+    {
+      "label": "Second-order drift",
+      "quantity": "drift",
+      "tex": "\\frac{H/k}{1-\\theta_1},\\ \\theta_1=\\frac{P}{kh}",
+      "tolerance": 1e-07,
+      "unit": "m",
+      "expected": {
+        "formula": "H/k/(1-P/(k*h))"
+      }
+    },
+    {
+      "label": "Stability coefficient of the second-order state",
+      "quantity": "theta",
+      "tex": "\\frac{\\theta_1}{1-\\theta_1}",
+      "tolerance": 1e-07,
+      "unit": "",
+      "expected": {
+        "formula": "P/(k*h)/(1-P/(k*h))"
+      }
+    },
+    {
+      "label": "Story shear",
+      "quantity": "shear",
+      "tolerance": 1e-07,
+      "unit": "N",
+      "expected": {
+        "formula": "H"
+      },
+      "note": "The horizontal force in all columns, the leaning ones included."
+    },
+    {
+      "label": "Gravity load above",
+      "quantity": "P",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "P"
+      }
+    }
+  ]
+}

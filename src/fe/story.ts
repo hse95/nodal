@@ -8,7 +8,8 @@
  *  - The displacement of a level is the plane rigid motion of its nodes: exact for a rigid floor; without one, the
  *    mass-weighted mean and the least-squares rotation of the nodes.
  *  - The shear of story i is the horizontal force in all members just below level i. By equilibrium it is the sum of all
- *    forces on the structure above that cut. The overturning moment is that of the same forces about the bottom of the story.
+ *    forces on the structure above that cut. The overturning moment is that of the loads above the cut, and of the inertia forces
+ *    in a dynamic analysis, about the bottom of the story.
  *  - In a response spectrum analysis every quantity is found in each mode with its sign and then combined. Drifts are
  *    therefore combined drifts, not differences of combined displacements.
  */
@@ -177,7 +178,9 @@ export function storyResults(r: FEResult, opt: StoryOptions): StoryResult {
   const raw = (c: CaseResult): number[][] => {
     const mo: Motion[] = [base.length ? planeMotion(m, c.u, base, base.map(() => 1)) : { at: () => [0, 0] }, ...lev.map(l => planeMotion(m, c.u, l.nodes, wts(l.nodes)))];
     return lev.map((l, i) => {
-      const u = mo[i + 1].at(l.x, l.y)[d], ub = mo[i].at(l.x, l.y)[d], F = cutForce(m, c, inside[i], { x: l.x, y: l.y, z: i ? L.z[i - 1] : L.base });
+      const u = mo[i + 1].at(l.x, l.y)[d], ub = mo[i].at(l.x, l.y)[d], o = { x: l.x, y: l.y, z: i ? L.z[i - 1] : L.base }, F = cutForce(m, c, inside[i], o);
+      // Supports above the cut that hold nodes vertically or against tilting take part of the overturning moment of the loads: put it back.
+      for (const s of m.supports) if (inside[i][s.node]) { const R = c.reactions.subarray(6 * s.node, 6 * s.node + 6); F[3] -= R[3] + (m.nodes[3 * s.node + 1] - o.y) * R[2]; F[4] -= R[4] - (m.nodes[3 * s.node] - o.x) * R[2]; }
       const nodes = l.nodes.map(n => c.u[6 * n + d]), some = below[i].some(n => n >= 0);
       const drifts = l.nodes.map((n, k) => (below[i][k] >= 0 ? nodes[k] - c.u[6 * below[i][k] + d] : some ? 0 : nodes[k] - mo[i].at(m.nodes[3 * n], m.nodes[3 * n + 1])[d]));
       const edge = edges[i].map(list => list.reduce((a, n) => a + c.u[6 * n + d], 0) / list.length);

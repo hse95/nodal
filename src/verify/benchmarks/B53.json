@@ -1,0 +1,57 @@
+{
+  "id": "B53",
+  "number": 53,
+  "group": "Buildings",
+  "title": "Rigid floor turning by 60 degrees",
+  "description": "A rigid floor hangs from three vertical bars and is turned by horizontal forces that keep their direction. The large-displacement analysis must follow the finite rotation of the floor: the hangers incline and lift it. The forces are chosen so that the exact answer is a rotation of 60 degrees.",
+  "source": "Closed form (equilibrium of a multifilar suspension): F = W r tan ψ/(n z), z² = l² − 2r²(1 − cos ψ), with the small stretch of the bars included. Derived in the builder.",
+  "builder": "hangingFloor",
+  "params": {
+    "n": 3,
+    "L": 4,
+    "r": 1.5,
+    "W": 30000,
+    "psi": 60,
+    "A": 0.0001
+  },
+  "checks": [
+    {
+      "label": "Rotation of the floor",
+      "quantity": "angle",
+      "tex": "\\frac{nFr\\cos\\psi\\,z}{Wr^2}=\\sin\\psi",
+      "tolerance": 1e-07,
+      "unit": "°",
+      "expected": {
+        "reference": "angle"
+      }
+    },
+    {
+      "label": "Rise of the floor",
+      "quantity": "rise",
+      "tex": "L-z",
+      "tolerance": 1e-07,
+      "unit": "m",
+      "expected": {
+        "reference": "rise"
+      }
+    },
+    {
+      "label": "Movement of a corner in X",
+      "quantity": "chordX",
+      "tolerance": 1e-07,
+      "unit": "m",
+      "expected": {
+        "reference": "chordX"
+      }
+    },
+    {
+      "label": "Movement of a corner in Y",
+      "quantity": "chordY",
+      "tolerance": 1e-07,
+      "unit": "m",
+      "expected": {
+        "reference": "chordY"
+      }
+    }
+  ]
+}

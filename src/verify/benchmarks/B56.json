@@ -1,0 +1,233 @@
+{
+  "id": "B56",
+  "number": 56,
+  "group": "Buildings",
+  "title": "Three-story building with an L-shaped plan, compared with OpenSees",
+  "description": "Elastic concrete frame with wall-like columns on one side, uneven masses and an L-shaped plan, so that sway and rotation are coupled in all modes. Static loads, periods and a CQC response spectrum analysis along X are compared with the same model in OpenSees with rigidDiaphragm. This is a comparison with another program, not with theory; benchmarks B47 to B50 check the theory.",
+  "source": "OpenSees 3.8 (openseespy): elasticBeamColumn, rigidDiaphragm, Transformation constraints, responseSpectrumAnalysis mode by mode and CQC (Der Kiureghian 1981). Script: scripts/crosscheck/opensees_seismic.py.",
+  "builder": "openseesBuilding",
+  "params": {
+    "spectrum": 0
+  },
+  "checks": [
+    {
+      "label": "Roof ux at (13, 0)",
+      "quantity": "ux",
+      "tolerance": 1e-08,
+      "unit": "m",
+      "expected": {
+        "value": 0.0142384864942
+      }
+    },
+    {
+      "label": "Roof uy at (13, 0)",
+      "quantity": "uy",
+      "tolerance": 1e-08,
+      "unit": "m",
+      "expected": {
+        "value": 0.0116269132379
+      }
+    },
+    {
+      "label": "Rotation of the roof",
+      "quantity": "rz",
+      "tolerance": 1e-08,
+      "unit": "rad",
+      "expected": {
+        "value": 0.00101628165112
+      }
+    },
+    {
+      "label": "Roof uz at (13, 0)",
+      "quantity": "uz",
+      "tolerance": 1e-08,
+      "unit": "m",
+      "expected": {
+        "value": -0.000670696277338
+      }
+    },
+    {
+      "label": "Reaction Fy at (0, 0)",
+      "quantity": "Fy",
+      "tolerance": 1e-08,
+      "unit": "N",
+      "expected": {
+        "value": 26045.8244311
+      }
+    },
+    {
+      "label": "Reaction Mx at (0, 0)",
+      "quantity": "Mx",
+      "tolerance": 1e-08,
+      "unit": "N·m",
+      "expected": {
+        "value": -108506.304589
+      }
+    },
+    {
+      "label": "Reaction Fz at (0, 0)",
+      "quantity": "Fz",
+      "tolerance": 1e-08,
+      "unit": "N",
+      "expected": {
+        "value": 260377.483557
+      }
+    },
+    {
+      "label": "Period of mode 1",
+      "quantity": "T1",
+      "tolerance": 1e-07,
+      "unit": "s",
+      "expected": {
+        "value": 0.667771927431
+      },
+      "params": {
+        "spectrum": 1
+      }
+    },
+    {
+      "label": "Period of mode 2",
+      "quantity": "T2",
+      "tolerance": 1e-07,
+      "unit": "s",
+      "expected": {
+        "value": 0.63097326549
+      },
+      "params": {
+        "spectrum": 1
+      }
+    },
+    {
+      "label": "Period of mode 3",
+      "quantity": "T3",
+      "tolerance": 1e-07,
+      "unit": "s",
+      "expected": {
+        "value": 0.330988383769
+      },
+      "params": {
+        "spectrum": 1
+      }
+    },
+    {
+      "label": "Period of mode 4",
+      "quantity": "T4",
+      "tolerance": 1e-07,
+      "unit": "s",
+      "expected": {
+        "value": 0.194913587724
+      },
+      "params": {
+        "spectrum": 1
+      }
+    },
+    {
+      "label": "Period of mode 5",
+      "quantity": "T5",
+      "tolerance": 1e-07,
+      "unit": "s",
+      "expected": {
+        "value": 0.183311749657
+      },
+      "params": {
+        "spectrum": 1
+      }
+    },
+    {
+      "label": "Period of mode 6",
+      "quantity": "T6",
+      "tolerance": 1e-07,
+      "unit": "s",
+      "expected": {
+        "value": 0.104244973064
+      },
+      "params": {
+        "spectrum": 1
+      }
+    },
+    {
+      "label": "CQC roof ux at (13, 0)",
+      "quantity": "cqcUx",
+      "tolerance": 1e-06,
+      "unit": "m",
+      "expected": {
+        "value": 0.0405021463752
+      },
+      "params": {
+        "spectrum": 1
+      }
+    },
+    {
+      "label": "CQC roof uy at (13, 0)",
+      "quantity": "cqcUy",
+      "tolerance": 1e-06,
+      "unit": "m",
+      "expected": {
+        "value": 0.0235808758855
+      },
+      "params": {
+        "spectrum": 1
+      }
+    },
+    {
+      "label": "CQC drift x of story 3 at (13, 0)",
+      "quantity": "cqcDx",
+      "tolerance": 1e-06,
+      "unit": "m",
+      "expected": {
+        "value": 0.00892364757388
+      },
+      "params": {
+        "spectrum": 1
+      }
+    },
+    {
+      "label": "CQC drift y of story 3 at (13, 0)",
+      "quantity": "cqcDy",
+      "tolerance": 1e-06,
+      "unit": "m",
+      "expected": {
+        "value": 0.00501355102873
+      },
+      "params": {
+        "spectrum": 1
+      }
+    },
+    {
+      "label": "CQC base shear along X",
+      "quantity": "cqcV",
+      "tolerance": 1e-06,
+      "unit": "N",
+      "expected": {
+        "value": 1102105.95804
+      },
+      "params": {
+        "spectrum": 1
+      }
+    },
+    {
+      "label": "Story shear of story 1 from the columns",
+      "quantity": "storyV",
+      "tolerance": 1e-06,
+      "unit": "N",
+      "expected": {
+        "value": 1102105.95804
+      },
+      "params": {
+        "spectrum": 1
+      }
+    },
+    {
+      "label": "CQC base moment Mx of the column at (0, 0)",
+      "quantity": "cqcMx",
+      "tolerance": 1e-06,
+      "unit": "N·m",
+      "expected": {
+        "value": 82667.5512033
+      },
+      "params": {
+        "spectrum": 1
+      }
+    }
+  ]
+}

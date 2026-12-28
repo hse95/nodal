@@ -1,0 +1,26 @@
+{
+  "id": "B54",
+  "number": 54,
+  "group": "Buildings",
+  "title": "Buckling of a rigid floor in its own plane",
+  "description": "Two opposite horizontal forces press on a rigid floor that only a torsional spring keeps from turning. When it turns, the forces get a lever arm and turn it further. The floor buckles at the load for which the moment F d equals the torsional stiffness.",
+  "source": "Closed form: potential energy ½ kθ ψ² − F d (1 − cos ψ), stationary and neutral at F d = kθ.",
+  "builder": "pressedFloor",
+  "params": {
+    "F": 10000,
+    "d": 6,
+    "kt": 500000
+  },
+  "checks": [
+    {
+      "label": "Buckling load factor",
+      "quantity": "factor",
+      "tex": "\\frac{k_\\theta}{F d}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "kt/(F*d)"
+      }
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "id": "B50",
+  "number": 50,
+  "group": "Buildings",
+  "title": "Accidental torsion of a rectangular building",
+  "description": "A doubly symmetric story under a seismic force of 0.12 W along X with 5 % accidental eccentricity. The floor moves and turns; the displacements of the two edges, the ratio of the largest to the average displacement and the torsional moment in the columns follow from the stiffness of the column group. A second case with 25 % eccentricity checks the amplification factor Ax.",
+  "source": "Statics of a rigid floor on columns: u = V/K ± V e (b/2)/Kθ, derived in the builder. Accidental torsion and Ax = (δmax/1.2δavg)²: ASCE 7-16 Sections 12.8.4.2 and 12.8.4.3 (Eq. 12.8-14).",
+  "builder": "accidentalTorsion",
+  "params": {
+    "a": 8,
+    "b": 24,
+    "h": 4,
+    "k": 15000000.0,
+    "m": 80000,
+    "Cs": 0.12,
+    "ecc": 0.05
+  },
+  "checks": [
+    {
+      "label": "Displacement at the center of mass",
+      "quantity": "center",
+      "tex": "\\frac{V}{K}",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "reference": "center"
+      }
+    },
+    {
+      "label": "Displacement of the edge on the side of the force",
+      "quantity": "far",
+      "tex": "\\frac{V}{K}+\\frac{Ve}{K_\\theta}\\frac{b}{2}",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "reference": "far"
+      }
+    },
+    {
+      "label": "Displacement of the other edge",
+      "quantity": "near",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "reference": "near"
+      }
+    },
+    {
+      "label": "Largest over average displacement",
+      "quantity": "ratio",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "reference": "ratio"
+      }
+    },
+    {
+      "label": "Torsional moment in the story",
+      "quantity": "torsion",
+      "tex": "0.05\\,b\\,V",
+      "tolerance": 1e-09,
+      "unit": "N·m",
+      "expected": {
+        "reference": "torsion"
+      }
+    },
+    {
+      "label": "Story shear",
+      "quantity": "shear",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "reference": "shear"
+      }
+    },
+    {
+      "label": "Amplification Ax with 25 % eccentricity",
+      "quantity": "Ax",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "reference": "Ax"
+      },
+      "params": {
+        "ecc": 0.25
+      }
+    }
+  ]
+}
