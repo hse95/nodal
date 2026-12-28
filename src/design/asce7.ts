@@ -146,6 +146,8 @@ export interface WindInput {
   edition: Edition; /** Basic wind speed [m/s]. */ V: number; exposure: ExposureClass; Kzt: number; Kd: number; Ke: number; G: number; GCpi: number;
   /** Plan size across and along the wind, mean roof height [m]. */
   B: number; L: number; h: number;
+  /** Use the constant 0.613 of the SI form of Eq. 26.10-1 instead of 0.00256 (they differ by 0.06 percent). */
+  si?: boolean;
 }
 export interface WindLevel { name: string; z: number }
 export interface WindRow extends WindLevel { z0: number; z1: number; Kz: number; qz: number; pw: number; pl: number; F: number; Fmin: number; governs: 'wind' | 'minimum' }
@@ -167,8 +169,8 @@ export interface WindResult {
 export function windLoads(q: WindInput, levels: WindLevel[]): WindResult {
   if (!(q.V > 0) || !(q.B > 0) || !(q.L > 0) || !(q.h > 0)) throw new Error('Wind speed, plan dimensions and roof height must be positive.');
   if (!['B', 'C', 'D'].includes(q.exposure)) throw new Error('Exposure must be B, C or D.');
-  // qz in Pa: 0.00256 V² psf with V in mph (Eq. 26.10-1). In ASCE 7-16 it contains Kd, in 7-22 Kd is in the pressure (Eq. 27.3-1).
-  const base = 0.00256 * (q.V / MPH) ** 2 * PSF * q.Kzt * q.Ke * (q.edition === '7-16' ? q.Kd : 1), kd = q.edition === '7-22' ? q.Kd : 1;
+  // qz in Pa: 0.00256 V² psf with V in mph, or 0.613 V² (Eq. 26.10-1). In ASCE 7-16 it contains Kd, in 7-22 Kd is in the pressure (Eq. 27.3-1).
+  const base = (q.si ? 0.613 * q.V ** 2 : 0.00256 * (q.V / MPH) ** 2 * PSF) * q.Kzt * q.Ke * (q.edition === '7-16' ? q.Kd : 1), kd = q.edition === '7-22' ? q.Kd : 1;
   const Kh = exposureKz(q.edition, q.exposure, q.h), qh = base * Kh, LB = q.L / q.B, CpL = leewardCp(LB), pl = qh * kd * q.G * CpL, min = 16 * PSF;
   const mid = (i: number) => (i <= 0 ? levels[0].z / 2 : (levels[i - 1].z + levels[i].z) / 2);
   const rows = levels.map((l, i): WindRow => {
