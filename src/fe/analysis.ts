@@ -17,8 +17,6 @@ export interface AnalysisOptions {
   kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history';
   /** Load case or combination used by second-order, buckling and nonlinear runs ('' = every combination, or every case when there are none). */
   loadSet?: string;
-  /** Second-order: false leaves out the twist term of the geometric stiffness. Without warping stiffness it would report open sections as buckled too early (see design/direct.ts). */
-  twist?: boolean;
   modes?: number;
   consistentMass?: boolean;
   tol?: number;
@@ -158,6 +156,9 @@ export function solveStatic(model: FEModel, cancelled?: () => boolean): FEResult
 }
 
 // ---- second-order -------------------------------------------------------------------
+/** What K + Kg does not contain for frame members (localGeometric in beam.ts). */
+export const NO_TORSIONAL_BUCKLING = 'Torsional, flexural-torsional and lateral-torsional buckling of single frame members are not found by this analysis (the elements have no warping stiffness). The design checks cover them: AISC 360, E4 and F2 to F10.';
+const noteTorsion = (sys: FESystem) => { if (sys.model.beams.some(b => b.type === 'beam')) sys.notes.push(NO_TORSIONAL_BUCKLING); };
 /**
  * Second-order elastic analysis: K + Kg(N) is re-formed with the current
  * member axial forces (and shell membrane forces) until the displacements
@@ -170,7 +171,6 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
   const sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
   if (sys.unilateral.length) sys.messages.push('Tension/compression-only members are treated as ordinary two-way truss members in second-order analysis.');
-  if (opt.twist === false) sys.twist = false;
   const loads = sys.buildLoads(true), K = sys.assembleK(), f0 = sys.factor(K);
   const tol = opt.tol ?? 1e-8, maxIter = opt.maxIter ?? 50;
   const cases: CaseResult[] = [];
@@ -198,6 +198,7 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
     if (!converged) sys.messages.push(`Load set "${set.name}": second-order iteration did not converge in ${maxIter} iterations.`);
     cases.push(res);
   }
+  noteTorsion(sys);
   return sys.finish('second-order', cases, [], t0);
 }
 
@@ -298,6 +299,7 @@ export function solveBuckling(model: FEModel, opt: AnalysisOptions, cancelled?: 
   if (!eig.values.length) throw new ModelError(`Load set "${set.name}" only puts the structure in tension: no positive buckling load factor exists.`);
   const modes: ModeResult[] = eig.values.map((val, i) => ({ value: val, shape: modeShape(sys, eig.vectors[i]), label: `Mode ${i + 1}: load factor ${val.toPrecision(6)}` }));
   if (modes[0].value < 1) sys.messages.push(`The first buckling load factor is ${modes[0].value.toPrecision(4)} (< 1): load set "${set.name}" exceeds the elastic critical load.`);
+  noteTorsion(sys);
   return sys.finish('buckling', [ref], modes, t0, `, reference load set "${set.name}"`);
 }
 

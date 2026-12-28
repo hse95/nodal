@@ -59,6 +59,7 @@ export function axialLimits(s: ColumnSection): { Po: number; phiPmax: number; ph
 export function checkSection(s: ColumnSection): void {
   if (!(s.h > 0) || (s.shape === 'rect' && !(s.b > 0)) || !(s.fc > 0) || !(s.fy > 0)) throw new Error('Column dimensions and strengths must be positive');
   if (s.fc < 2500) throw new Error(`f′c = ${s.fc.toFixed(0)} psi (${(s.fc * 0.00689476).toFixed(1)} MPa) is less than the 2500 psi (17 MPa) that ACI 318-19 requires (Table 19.2.1.1). Check the units.`);
+  if (s.fy > 100500) throw new Error(`fy = ${(s.fy / 1000).toFixed(0)} ksi (${(s.fy * 0.00689476).toFixed(0)} MPa) is more than the 100 ksi (690 MPa) that ACI 318-19 permits for longitudinal bars (Table 20.2.2.4(a)). Check the units.`);
   if (!s.bars.length || s.bars.some(b => !(b.A > 0))) throw new Error('A column needs longitudinal bars with a positive area');
   for (const b of s.bars) if (s.shape === 'circle' ? Math.hypot(b.y, b.z) >= s.h / 2 : Math.abs(b.y) >= s.b / 2 || Math.abs(b.z) >= s.h / 2) throw new Error('A longitudinal bar lies outside the concrete section. Check the cover and the section size.');
 }

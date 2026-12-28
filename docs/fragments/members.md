@@ -8,7 +8,9 @@ Code: `src/design/` (`shapes.ts`, `aisc360.ts`, `physical.ts`, `steel-frame.ts`,
 
 Source: `src/design/physical.ts`. The pieces of a subdivided member (`ci` of `cn`) are one member. Elements that meet end to end in one line, with the same ID, type, section, material and orientation, are also one member when nothing else (element, support, release) is at the joint. Internal forces are read at 20 or more stations, on both sides of every node, and where a shear force passes through zero, so the largest moment is found exactly under linear loads.
 
-The unbraced length is the length of the whole member unless brace points or lengths are given. The moment gradient factor of each unbraced segment is computed from its own moments (AISC 360, Equation F1-1):
+A joint where only the next piece of the line is connected (another ID or shape, a hinge, or the next chord of a curve, up to a change of direction of 45°) braces nothing. Members that meet at such joints get the length of the whole line as their unbraced and effective length, with $C_b = 1$, and the program says so. A joint with other members or a support ends a member. If the line goes on straight past it, the joint counts as a brace, and the program says that too.
+
+Otherwise the unbraced length is the length of the whole member unless brace points or lengths are given. The moment gradient factor of each unbraced segment is computed from its own moments (AISC 360, Equation F1-1):
 
 $$C_b = \frac{12.5\,M_{max}}{2.5\,M_{max} + 3M_A + 4M_B + 3M_C},$$
 
@@ -20,7 +22,17 @@ In a second-order analysis the end forces of an element are in equilibrium on it
 
 $$M_y(x) = M_{y,lin}(x) + N\,[w(x) - w(0)], \qquad M_z(x) = M_{z,lin}(x) + N\,[v(x) - v(0)],$$
 
-with $M_{lin}$ from the end forces and the distributed load, and $N$ positive in tension. Earlier versions left out the second term, so moments inside elements and at their far ends were wrong: the free tip of a cantilever with an axial load showed a moment $N\Delta$ instead of zero. Moments at the start of elements, reactions and displacements were right. Benchmark B77 covers this.
+with $M_{lin}$ from the end forces and the distributed load, and $N$ positive in tension. Earlier versions left out the second term, so moments inside elements and at their far ends were wrong: the free tip of a cantilever with an axial load showed a moment $N\Delta$ instead of zero. Moments at the start of elements, reactions and displacements were right. Benchmark B77 covers this. Single elements with released ends keep a small moment at the hinge, because their geometric stiffness is condensed with the elastic shape: 4 % of the span moment with one element in a strongly compressed beam, 1 % with two, 0.15 % with four.
+
+A pushover with P-Δ is first-order under gravity, and the geometric stiffness of the gravity forces $N_g$ acts during the push. There the added term is $N_g$ times the change of deflection since the start of the push. Before, a cantilever of one element showed 45 kN·m at its free tip instead of zero, with 97 kN·m at its base. End moments, plastic hinges and the capacity curve were right.
+
+### Geometric stiffness of frame elements (replaces the sentence on the twist term and the last sentence of the approximation in Section 2.3 of the theory manual)
+
+The geometric stiffness holds bending and sway only. The twist term $N(I_y+I_z)/(AL)$ of a uniformly compressed member is right in theory, but only together with the warping stiffness: a doubly symmetric member buckles in torsion at
+
+$$N = \frac{A}{I_y+I_z}\left(GJ + \frac{\pi^2EC_w}{L^2}\right),$$
+
+and an element without a warping degree of freedom has only the first part. For a W16x36 that gave 89 MPa at every length. The term is left out in second-order, buckling and pushover analysis; no benchmark depended on it. OpenSees 3.8 has no such term either: with elastic and force-based beam elements and the linear, P-Delta and corotational transformations, the twist stiffness of a column does not change with its axial force. Torsional, flexural-torsional and lateral-torsional buckling of members are therefore not found by any frame analysis in Nodal; the results say so, and the design checks cover them (E4, F2 to F10). This also holds for cruciform sections and angles, whose real torsional buckling the term did describe.
 
 ### Steel strengths
 
@@ -55,7 +67,7 @@ $$\tau_b = 4\frac{\alpha P_r}{P_{ns}}\left(1 - \frac{\alpha P_r}{P_{ns}}\right),
 
 and that combination is solved again until $\tau_b$ settles. $P_{ns}$ is $F_yA_g$, or $F_yA_e$ with slender elements. For ASD the analysis runs under 1.6 times the combinations and the results are divided by 1.6. Members are designed with $K = 1$.
 
-The twist term of the geometric stiffness is left out here. The elements have uniform torsion only, and with that term an open section is reported as unstable at $N/A = GJ/(I_y+I_z)$, for example 89 MPa for a W16x36, long before it buckles in torsion. Torsional buckling is covered by the member strength (E4).
+Torsional buckling is not part of the analysis (see above); it is covered by the member strength (E4).
 
 Notional loads (C2.2b): each gravity load gets a lateral companion of 0.002 times its vertical part at the same place, in companion load cases, and each gravity combination is replaced by one per direction with the same factors. Then $N_i = 0.002\,\alpha Y_i$ holds in every combination.
 
@@ -75,7 +87,7 @@ ANSI/AISC 360-22 and 360-16, Specification for Structural Steel Buildings. AISC,
 
 ## User guide
 
-**Steel frames.** Loads and combinations → *Notional Loads* → *Assemble Model* → *Direct Analysis* → *Steel Design*. Sections must come from *AISC Shape* or *Built-up I Section*. Without settings, every member is unbraced over its full length with K = 1. Use *Steel Member Settings* for brace points (0.5 is midspan), lengths, Cb, Fu and Ae for rupture, or Section E5 for angles. Wire the Result output to a Result View with "Color by utilization", and Table and Calculations to Panels. With names in the Shapes input, every ID gets the lightest passing shape. The example "Steel frame with all members checked" shows all of it.
+**Steel frames.** Loads and combinations → *Notional Loads* → *Assemble Model* → *Direct Analysis* → *Steel Design*. Sections must come from *AISC Shape* or *Built-up I Section*. Without settings, every member is unbraced over its full length with K = 1; draw a member that no joint braces as one line, or read the messages about members drawn in pieces. Use *Steel Member Settings* for brace points (0.5 is midspan), lengths, Cb, Fu and Ae for rupture, or Section E5 for angles. Wire the Result output to a Result View with "Color by utilization", and Table and Calculations to Panels. With names in the Shapes input, every ID gets the lightest passing shape. The example "Steel frame with all members checked" shows all of it.
 
 **One steel member.** *Steel Member Check* takes any shape and typed forces. The older *AISC 360 Check* (W-shapes, 360-16) is unchanged.
 
@@ -92,6 +104,9 @@ The calculation report prints the table of all members and the governing member 
 - The Result View colors members by the ratio of a design, and the calculation report prints the design of all members.
 - New example: Steel frame with all members checked.
 - Fixed: bending moments inside elements in second-order results left out the axial force times the deflection.
+- Fixed: the same term was missing in the diagrams of pushover results with P-Δ.
+- Fixed: second-order, buckling and pushover analysis reported open sections as unstable in torsion far too early. Torsional buckling now belongs to the member checks only.
+- Fixed: the drawn deflection of a loaded member with released ends left out a part (20 % too small for a pin-ended beam of one element).
 - Fixed: Force Envelope dropped combinations of second-order results (it skipped as many of them as the model has load cases).
 - Fixed: HSS names with mixed fractions (HSS3-1/2x3-1/2x1/4) and W6x8.5 were not found.
 
@@ -118,14 +133,18 @@ Steel
 - An angle bar in a truss is treated as concentrically loaded unless Section E5 is chosen; eccentric end moments are not added.
 - E = 29,000 ksi is always used in the strengths. Material E in the model affects only the analysis.
 - Shapes from the Tube, I Section, Channel or Angle components carry no design data and are listed as not checked. Metric names exist for W-shapes only.
-- Second-Order Analysis itself still has the twist term, so it can stop with a buckling message for open sections at moderate stress; Direct Analysis does not.
-- P-Delta pushover results still have moment diagrams without the N times deflection term inside elements.
+- Torsional and lateral-torsional buckling are not found by second-order, buckling, direct and pushover analysis, only by the member checks. Cruciform and other sections without a check have no torsional check at all.
+- Second-order and direct analysis treat tension-only and compression-only members as ordinary bars. When one of them carries the wrong sign, Steel Design marks these members as not covered and says that the forces of the bracing are not right. The tension in an X brace is then only about half of the real one.
+- With a linear result K = 1 is used, which is not safe for columns of unbraced frames and cantilevers; there is a warning.
+- Local buckling of unequal angles about the minor axis uses the long leg with the section modulus of the farther toe. This is on the safe side, by up to about 40 % of that strength.
+- Built-up girders beyond the limits of Section F13.2 without stiffeners (h/tw above 260 or 0.40E/Fy, web area above 10 times the flange area) are reported as not covered.
+- The numbers of the equations for lateral-torsional buckling of HSS (F7-10 to F7-13) are those of 360-16 and the first printing of 360-22; the errata of January 2025 renumber them F7-8 to F7-11.
 
 Concrete
 - Not covered: T-sections, beams with axial tension, torsion above the threshold (reported), two-way slabs, walls, joints, bar spacing, laps and development, crack control, deflection, Chapter 18, prestress, lightweight concrete, f′c dependent limits of high-strength bars.
 - Slenderness from a linear analysis is for nonsway frames only; the program does not decide whether a frame is nonsway. Sway frames need a second-order analysis with reduced stiffness set by the user. The limit of 1.4 on second-order over first-order moments (6.2.5.3) is not checked.
 - Beam shear is taken at the node, not at d from the support; this is on the safe side. Compression steel is not counted in the strength of given beams.
-- fy above 80 ksi is limited only in Po.
+- fy above 80 ksi is limited only in Po; bars above 100 ksi are refused (Table 20.2.2.4(a)).
 
 Both: the bars, shapes and checks are not a substitute for an engineer's check.
 
@@ -148,6 +167,8 @@ Both: the bars, shapes and checks are not a substitute for an engineer's check.
 | B86 | direct analysis and design of a whole frame | OpenSees 3.8 and an independent AISC check in Python, `scripts/crosscheck/opensees_direct_analysis.py` (stored numbers) |
 
 The published examples were read as text extracted from the PDF files; values that were garbled there were not used. The design examples are printed for 360-16 (v15.1); the first-semester examples v16.0 give the same strengths for 360-22 where both have the example.
+
+Independent review: a second implementation of Chapters D to H and of ACI 318-19 (22.2 to 22.5, 6.6.4) in Python, compared on 5,200 random steel checks over all shape families, 189 beams and beam-columns from the analysis to the governing ratio, and 420 random columns. The strengths agree to 1e-13 or better, except single angles (2e-4 from the integration of βw, and the safe-side choice listed under Limits). The cases that failed are in `tests/members-review.test.ts`.
 
 Unit tests (`tests/members-*.test.ts`): every shape against formulas for its dimensions; all W-shapes against the earlier check; equations of E4, E5, F5, F9 written out; continuity at the limits; signs and symmetry; random members; columns against a section cut into a million cells and against a brute-force search over neutral axes; members independent of subdivision, direction and rotation; error messages; saved files; report.
 

@@ -221,7 +221,7 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
     beamW: new Float64Array(6 * nb), shellS: new Float64Array(8 * ns), springF: new Float64Array(6 * nk0), applied: [0, 0, 0],
   };
   const steps: PushoverStep[] = [], cases: CaseResult[] = [], path: number[][] = [];
-  let lambda = 0, vUnit = 0, k0 = 0, stop = '', events = 0, stalled = 0, Ng: Float64Array | null = null;
+  let lambda = 0, vUnit = 0, k0 = 0, stop = '', events = 0, stalled = 0, Ng: Float64Array | null = null, from: CaseResult['axialFrom'];
   const dispC = () => sg * st.u[6 * control + d];
   const record = (name: string, stiffness: number, evs: string[]) => {
     const err = Math.hypot(st.applied[0] + sum3(st.reactions, 0), st.applied[1] + sum3(st.reactions, 1), st.applied[2] + sum3(st.reactions, 2));
@@ -229,7 +229,7 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
     cases.push({
       name, u: Float64Array.from(st.u), reactions: Float64Array.from(st.reactions), beamQ: Float64Array.from(st.beamQ), beamD: Float64Array.from(st.beamD), beamW: Float64Array.from(st.beamW),
       shellS: Float64Array.from(st.shellS), springF: Float64Array.from(st.springF),
-      equilibrium: { applied: [...st.applied], reactions: [0, 1, 2].map(i => sum3(st.reactions, i)), error: err, relError: err / ref, maxResidual: 0 }, active: null, iterations: 1,
+      equilibrium: { applied: [...st.applied], reactions: [0, 1, 2].map(i => sum3(st.reactions, i)), error: err, relError: err / ref, maxResidual: 0 }, active: null, iterations: 1, ...(Ng ? { axial: Ng, axialFrom: from } : {}),
     });
     const V = lambda * vUnit;
     steps.push({ lambda, baseShear: V, disp: dispC(), stiffness, events: evs });
@@ -340,7 +340,10 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
       if (evs.length || s >= 1 - 1e-12) record(s >= 1 - 1e-12 ? 'Gravity loads' : `Gravity ${(s * 100).toFixed(1)} %`, 1, evs);
       if (cases.length > maxSteps) { stop = `Stopped after ${maxSteps} steps under gravity.`; break; }
     }
-    if (opt.pDelta) Ng = Float64Array.from({ length: nb }, (_, e) => (st.beamQ[12 * e + 6] - st.beamQ[12 * e]) / 2);
+    if (opt.pDelta) {
+      Ng = Float64Array.from({ length: nb }, (_, e) => (st.beamQ[12 * e + 6] - st.beamQ[12 * e]) / 2);
+      from = { beamD: Float64Array.from(st.beamD), beamW: Float64Array.from(st.beamW) };
+    }
   }
   const gravitySteps = cases.length;
 
@@ -390,6 +393,6 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
   };
   out.notes.push('Nonlinear static analysis for teaching and early design, not an ASCE 41 evaluation.');
   if (hinges.some(h => h.pm) ) out.notes.push('With the axial force interaction, a hinge keeps the yield moment it had when it formed; it is not updated as the axial force changes afterwards.');
-  if (opt.pDelta) out.notes.push('P-Δ: the geometric stiffness of the axial forces under the gravity loads is included during the push.');
+  if (opt.pDelta) out.notes.push('P-Δ: the geometric stiffness of the axial forces under the gravity loads is included during the push. Torsional and lateral-torsional buckling of members are not found.');
   return out;
 }

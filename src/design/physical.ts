@@ -19,6 +19,10 @@ export interface PhysicalMember {
   /** True where nothing else is connected to the end of the member (tip of a cantilever). */
   free: [boolean, boolean];
   type: string; sec: number; mat: number;
+  /** Length of the line of members through this one [m]: it runs on where two members meet at up to 45° and nothing else is connected (another ID or shape, a hinge, a chord of a curve). Such a joint braces nothing. Equal to L when the member stands alone. */
+  run: number;
+  /** True when a member goes on straight past an end where other members are connected too, so that this joint is taken as a brace. */
+  past: boolean;
 }
 const COL = 1 - 1e-8;
 export function physicalMembers(m: FEModel): PhysicalMember[] {
@@ -51,8 +55,15 @@ export function physicalMembers(m: FEModel): PhysicalMember[] {
       at.push(L); L += kinOf(m, e).L; n = m.beams[e].n[m.beams[e].n[0] === n ? 1 : 0]; nodes.push(n); e = next(e, n);
     }
     const mine = new Set(els.map(x => x.e)), other = (q: number) => held.has(q) || touch.get(q)!.some(o => !mine.has(o)), b = m.beams[els[0].e];
-    list.push({ id: b.id, no: list.length + 1, els, L, at, nodes, joints: at.slice(1).filter((_, i) => other(nodes[i + 1])), free: [!other(nodes[0]), !other(nodes[nodes.length - 1])], type: b.type, sec: b.sec, mat: b.mat });
+    list.push({ id: b.id, no: list.length + 1, els, L, at, nodes, joints: at.slice(1).filter((_, i) => other(nodes[i + 1])), free: [!other(nodes[0]), !other(nodes[nodes.length - 1])], type: b.type, sec: b.sec, mat: b.mat, run: L, past: false });
   }
+  // Lines of members: group the members that meet at a joint where nothing else is connected.
+  const owner = new Int32Array(nb), group = list.map((_, i) => i), find = (i: number): number => (group[i] === i ? i : (group[i] = find(group[i]))); list.forEach((p, i) => p.els.forEach(q => { owner[q.e] = i; }));
+  list.forEach((p, i) => { for (const n of [p.nodes[0], p.nodes[p.nodes.length - 1]]) {
+    const l = touch.get(n)!, e = l.find(o => owner[o] === i)!, out = (o: number) => mul(axis[o], m.beams[o].n[0] === n ? 1 : -1);
+    for (const o of l) { if (owner[o] === i || held.has(n) || p.type !== 'beam' || m.beams[o].type !== 'beam') continue; const c = dot(out(e), out(o)); if (l.length === 2) { if (c < -Math.SQRT1_2) group[find(i)] = find(owner[o]); } else if (c < -COL) p.past = true; }
+  } });
+  const sum = new Float64Array(list.length); list.forEach((p, i) => { sum[find(i)] += p.L; }); list.forEach((p, i) => { p.run = sum[find(i)]; });
   return list;
 }
 /** Point on the member axis at distance x from its start. */

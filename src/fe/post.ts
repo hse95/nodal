@@ -37,7 +37,8 @@ export function memberForces(m: FEModel, c: CaseResult, e: number, x: number): n
   // Second order: the end forces are in equilibrium on the deflected element, so the moment at x also has N times the deflection since the start.
   const N = c.axial?.[e] ?? 0;
   if (N !== 0 && m.beams[e].type === 'beam') {
-    const b = m.beams[e], d = Array.from(c.beamD.subarray(12 * e, 12 * e + 12)), at = (xi: number) => localDeflection(kin, d, w1, w2, m.materials[b.mat], m.sections[b.sec], xi), a = at(0), q = at(x / L);
+    const b = m.beams[e], o = c.axialFrom, less = (a: Float64Array, z: Float64Array | undefined, i: number, k: number) => Array.from(a.subarray(i, i + k), (y, j) => y - (z ? z[i + j] : 0));
+    const d = less(c.beamD, o?.beamD, 12 * e, 12), p1 = less(c.beamW, o?.beamW, 6 * e, 3), p2 = less(c.beamW, o?.beamW, 6 * e + 3, 3), at = (xi: number) => localDeflection(kin, d, p1, p2, m.materials[b.mat], m.sections[b.sec], xi), a = at(0), q = at(x / L);
     f[4] += N * (q[2] - a[2]); f[5] += N * (q[1] - a[1]);
   }
   return f;
