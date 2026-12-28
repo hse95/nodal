@@ -493,6 +493,8 @@ class Core {
   readonly work = { linear: 0, members: 0, links: 0, geo: 0, load: 0 };
   readonly conv = { steps: 0, increments: 0, cuts: 0, iterations: 0, factorizations: 0, maxIterations: 0, tol: 0, worst: 0 };
   ref = 0;
+  /** Rounding error of the internal forces with large displacements: member forces come from small differences of large coordinates. */
+  noise = 0;
   constructor(readonly model: FEModel, readonly opt: NLOptions, readonly cancelled?: () => boolean) {
     this.geometry = opt.geometry ?? 'pdelta';
     const sys = this.sys = new FESystem(model, cancelled, this.geometry !== 'linear', true), nb = sys.nb;
@@ -538,6 +540,7 @@ class Core {
     this.gp = sys.gather(g); this.hasGp = any;
     let L = 0; for (const k of sys.kin) L += k.L; L = sys.kin.length ? L / sys.kin.length : 1;
     this.w = new Float64Array(this.neq).fill(1); for (let i = 0; i < sys.eq.length; i++) if (sys.eq[i] >= 0 && i % 6 > 2) this.w[sys.eq[i]] = 1 / L;
+    if (corot) { let k = 0, c = 0; model.beams.forEach((b, e) => { k = Math.max(k, model.materials[b.mat].E * model.sections[b.sec].A / sys.kin[e].L); }); for (const q of model.nodes) c = Math.max(c, Math.abs(q)); this.noise = 4 * 2.2e-16 * k * c * Math.sqrt(this.neq); }
     this.conv.tol = opt.tol ?? 1e-7;
   }
   get settles(): boolean { return this.sys.presc.some(p => p !== 0); }
@@ -657,11 +660,12 @@ class Newton {
   run(p: Problem): boolean {
     const { core, r, r2, x0 } = this, conv = core.conv, tol = conv.tol, maxIt = core.opt.maxIter ?? 30;
     let lev = p.residual(r); if (Number.isNaN(lev)) return false;
-    let e = core.norm(r), ratio = 1, first = true;
+    // Force level: the larger of the start and the current state (at the solution of a pure settlement all forces may balance out).
+    const lev0 = lev; let e = core.norm(r), ratio = 1, first = true;
     for (let it = 0; it < maxIt; it++) {
       if (core.cancelled?.()) throw new Error('Analysis cancelled');
-      const ref = Math.max(core.ref, lev), gap = p.control ? p.control.gap() : 0;
-      if ((!first || e === 0) && gap === 0 && e <= tol * ref) { core.ref = ref; conv.maxIterations = Math.max(conv.maxIterations, it); if (ref > 0) conv.worst = Math.max(conv.worst, e / ref); return true; }
+      const ref = Math.max(core.ref, lev0, lev), gap = p.control ? p.control.gap() : 0;
+      if ((!first || e === 0) && gap === 0 && e <= Math.max(tol * ref, core.noise)) { core.ref = ref; conv.maxIterations = Math.max(conv.maxIterations, it); if (ref > 0) conv.worst = Math.max(conv.worst, e / ref); return true; }
       if (!this.fac || p.dirty || ((first ? !p.lazy : ratio > 0.1) && (p.stale || core.changed()))) this.refactor(p);
       conv.iterations++;
       let dx: Float64Array;

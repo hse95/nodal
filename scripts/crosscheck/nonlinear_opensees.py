@@ -131,12 +131,15 @@ def orbit(d):
 
 
 rows = {}
+samples = {}      # every 1/80 of each OpenSees curve, for tests/nonlinear-opensees.test.ts
 for path in sorted(glob.glob(os.path.join(sys.argv[1], '*.json'))):
-    if os.path.basename(path) == 'opensees_results.json': continue
+    if os.path.basename(path).startswith('opensees_'): continue
     d = json.load(open(path)); cmp = (static if d['kind'] == 'nl-static' else history)(d)
     if d['name'].startswith('isolator'): cmp.update(orbit(d))
     for what, (a, b) in cmp.items():
         pk = np.abs(b).max(); row = {'nodal_peak': float(np.abs(a).max()), 'other_peak': float(pk), 'peak_diff': float(np.abs(a).max() / pk - 1), 'max_diff': float(np.abs(a - b).max() / pk), 'rms_diff': float(np.sqrt(np.mean((a - b) ** 2)) / pk)}
         rows[f"{d['name']}: {what}"] = row
+        k = max(1, (len(b) - 1) // 80); samples[f"{d['name']}: {what}"] = {'every': k, 'peak': float(pk), 'values': [float(f'{x:.9g}') for x in b[::k]]}
         print(f"{d['name'] + ': ' + what:48s} peak {row['nodal_peak']:12.6g} vs {row['other_peak']:12.6g}  peak diff {100 * row['peak_diff']:+9.5f} %  largest diff {100 * row['max_diff']:9.5f} %  RMS {100 * row['rms_diff']:9.5f} % of peak", flush=True)
+json.dump(samples, open(os.path.join(sys.argv[1], 'opensees_samples.json'), 'w'))
 json.dump(rows, open(os.path.join(sys.argv[1], 'opensees_results.json'), 'w'), indent=1)
