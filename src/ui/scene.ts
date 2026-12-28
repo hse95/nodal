@@ -13,6 +13,7 @@ import * as cv from '../geom/curve';
 import * as sf from '../geom/surface';
 import * as ms from '../geom/mesh';
 import { FEModel, nodeXYZ, nodeCount, beamEnds, memberAxes } from '../fe/model';
+import { floorOutlines } from '../fe/mass';
 import type { FEResult, CaseResult } from '../fe/system';
 import * as post from '../fe/post';
 import { rampColor } from '../components/geometry';
@@ -269,7 +270,7 @@ export class SceneBuilder {
       case 'result': this.result(g as FEResult, { caseIndex: 0, scale: -1, deformed: true, undeformed: true, diagram: 'none', contour: (g as FEResult).model.shells.length ? 'disp' : 'none', layer: 'top', reactions: true, loads: false, supports: true, utilization: false, mode: 0, animate: false, values: true, sections: false, localAxes: false, principal: false }, nodeId); return;
       case 'feview': this.result(g.result, g.opts, nodeId); return;
       case 'element': this.element(g, col); return;
-      case 'support': { const p = mul(g.p, 1 / this.u.len.f); this.track(p); this.annotate(() => this.supportSymbol(p, g.fix, !!g.spring, v(0, 0, 1), this.size * 0.03, false)); return; }
+      case 'support': if (g.kind === 'diaphragm') { if (g.outline) this.floor((g.outline as number[][]).map(q => mul(v(q[0], q[1], g.level), 1 / this.u.len.f))); return; } else { const p = mul(g.p, 1 / this.u.len.f); this.track(p); this.annotate(() => this.supportSymbol(p, g.fix, !!g.spring, v(0, 0, 1), this.size * 0.03, false)); return; }
       case 'load': if (g.kind === 'point') { const p = mul(g.p, 1 / this.u.len.f), mag = len(g.f); this.track(p); if (mag > 0) this.annotate(() => this.arrow(sub(p, mul(g.f, this.size * 0.09 / mag)), p, C.load)); else this.points([p], C.load, 8); } return;
     }
   }
@@ -453,6 +454,7 @@ export class SceneBuilder {
    * models with many such restraints readable.
    */
   private supports(m: FEModel, size: number): void {
+    for (const h of floorOutlines(m)) this.floor(h.map(p => mul(p, 1 / this.u.len.f)));
     const many = m.supports.length > 24, s = size * (many ? 0.011 : 0.026);
     // Direction from each supported node into the structure, so that a fixed support sits behind the member end.
     const into = new Map<number, V3>();
@@ -469,6 +471,17 @@ export class SceneBuilder {
       const sum = into.get(sp.node), d = sum && len(sum) > 0.5 ? unit(sum) : v(0, 0, 1);
       this.supportSymbol(this.P(m, sp.node), sp.fix, !!sp.spring, d, s, many, Math.min(half.get(sp.node) ?? 0, size * 0.12));
     }
+  }
+  /** A rigid floor: a light plate with its outline. */
+  private floor(pts: V3[]): void {
+    for (const p of pts) this.track(p);
+    if (pts.length > 2) {
+      const pos: number[] = [], tri = THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p.x, p.y)), []);
+      for (const t of tri) for (const i of t) pos.push(pts[i].x, pts[i].y, pts[i].z);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: C.support, side: THREE.DoubleSide, transparent: true, opacity: 0.12, depthWrite: false })); o.renderOrder = 1; o.userData.annotation = true; this.group.add(o);
+    }
+    this.lines(pts.flatMap((p, i) => { const q = pts[(i + 1) % pts.length]; return [p.x, p.y, p.z, q.x, q.y, q.z]; }), C.support);
   }
   private supportSymbol(p: V3, fix: boolean[], spring: boolean, d: V3, s0: number, simple: boolean, member = 0): void {
     const s = Math.max(s0, member * 0.75);

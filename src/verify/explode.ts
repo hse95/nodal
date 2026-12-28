@@ -16,7 +16,7 @@ import { GB, BLUE, GREEN, RED, PURPLE, ORANGE } from '../examples';
 import { tidy } from '../ui/untangle';
 import { registry } from '../core/graph';
 import type { ProjectFile } from '../core/types';
-import type { BeamPart, ShellPart, SpringPart, MassPart, SupportPart, LoadPart, Material, Section } from '../fe/model';
+import type { BeamPart, ShellPart, SpringPart, MassPart, SupportPart, DiaphragmPart, LoadPart, Material, Section } from '../fe/model';
 import { nodeXYZ } from '../fe/model';
 import { unitSystem } from '../fe/units';
 import { V3, v, sub, cross, unit, len } from '../geom/vec';
@@ -116,6 +116,7 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
   // ---- supports
   const supportKeys: string[] = [], supGroups = new Map<string, SupportPart[]>();
   for (const s of parts.sups) {
+    if (s.kind === 'diaphragm') continue;
     const key = JSON.stringify([s.fix, s.disp, s.spring, s.axes ? [s.axes.x, s.axes.y] : null]); const l = supGroups.get(key); if (l) l.push(s); else supGroups.set(key, [s]);
   }
   level(5, 6);
@@ -131,6 +132,12 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
     supportKeys.push(k, points(k, 'Point', list.map(x => x.p), list.length > 1 ? `Supported points (${list.length})` : 'Supported point', 5));
     level(5, 6);
     sups.push(k);
+  }
+  // Rigid floors: one component each, with its own name.
+  for (const d of parts.sups.filter((s): s is DiaphragmPart => s.kind === 'diaphragm')) {
+    const k = place('fe.diaphragm', 6, { consts: { Levels: [d.level / u.len.f], Tolerance: d.tol / u.len.f, Name: d.name } });
+    if (d.outline) { const p = place('crv.polyline', 5, { label: 'Outline of the floor', consts: { Closed: true } }); g.w(p, k, 'Outline'); supportKeys.push(p, panel('Outline points', d.outline.map(q => pt(v(q[0], q[1], d.level))), 4)); g.w(supportKeys[supportKeys.length - 1], p, 0); }
+    supportKeys.push(k); sups.push(k);
   }
 
   // ---- loads
@@ -157,7 +164,8 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
       let dir = l.dir;
       if (!dir) { const ns = shells.map(s => unit(cross(sub(s.pts[1], s.pts[0]), sub(s.pts[2], s.pts[0])))); if (!ns.length || ns.some(n => len(sub(n, ns[0])) > 1e-9)) throw new Error('This benchmark has a pressure normal to a curved shell, which this conversion does not write out.'); dir = ns[0]; }
       k = place('fe.load.area', 6, { consts: { Pressure: l.p / u.pressure.f, Direction: dir, Projected: l.projected, Case: l.lc, ...ids(l.ids) } });
-    } else k = place('fe.load.combo', 6, { consts: { Name: l.lc, Cases: Object.keys(l.factors), Factors: Object.values(l.factors) } });
+    } else if (l.kind === 'mass') k = place('fe.masssource', 6, { consts: { ...(Object.keys(l.factors).length ? { Cases: Object.keys(l.factors), Factors: Object.values(l.factors) } : {}), 'Include Self': l.self, 'Shift X': l.shift?.[0] ?? 0, 'Shift Y': l.shift?.[1] ?? 0 } });
+    else k = place('fe.load.combo', 6, { consts: { Name: l.lc, Cases: Object.keys(l.factors), Factors: Object.values(l.factors) } });
     loadKeys.push(k); loads.push(k);
   }
 

@@ -95,8 +95,8 @@ export function combo(name: string, factors: Record<string, number>): LoadPart {
   return { k: 'load', kind: 'combo', lc: name, factors, summary: `Combination ${name} = ${Object.entries(factors).map(([k, f]) => `${f} ${k}`).join(' + ')}` };
 }
 /** Mass source for modal, spectrum, seismic and time history analyses: masses from the vertical loads of these cases times the factors. */
-export function massSource(factors: Record<string, number>, self = true): LoadPart {
-  return { k: 'load', kind: 'mass', lc: '', factors, self, summary: `Mass source: ${self ? 'element and point masses' : 'point masses only'}${Object.entries(factors).map(([k, f]) => ` + ${f} ${k}`).join('')}` };
+export function massSource(factors: Record<string, number>, self = true, shift?: [number, number]): LoadPart {
+  return { k: 'load', kind: 'mass', lc: '', factors, self, ...(shift?.some(x => x !== 0) ? { shift } : {}), summary: `Mass source: ${self ? 'element and point masses' : 'point masses only'}${Object.entries(factors).map(([k, f]) => ` + ${f} ${k}`).join('')}` };
 }
 /** Rigid floor diaphragm at a level (global Z, m), over all nodes at that level or those inside an outline in plan. */
 export function diaphragm(level: number, o: { name?: string; outline?: V3[] | null; tol?: number } = {}): DiaphragmPart {

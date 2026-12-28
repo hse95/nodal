@@ -123,4 +123,4 @@ export const TYPE_COLORS: Record<DType, string> = {
  */
 export interface TableValue { k: 'table'; title?: string; head: string[]; rows: string[][]; foot?: string; summary: string; /** The calculation behind a code check, for the calculation report. */ calc?: CalcSheet }
 /** A calculation written out so that it can be followed by hand. Text between dollar signs is a formula. */
-export interface CalcSheet { code: string; given: [string, string][]; steps: { ref: string; title: string; lines: string[] }[]; ok: boolean; ratio: number; note: string }
+export interface CalcSheet { code: string; given: [string, string][]; steps: { ref: string; title: string; lines: string[] }[]; ok: boolean; ratio: number; note: string; /** The result in words, for a calculation of loads: it has no ratio and is not a check. */ result?: string }

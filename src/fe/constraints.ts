@@ -101,3 +101,29 @@ export function heldReactions(dg: DiaphragmData, r: ArrayLike<number>): { dof: n
   for (const [i] of piv) y[i] = M[i][3] / M[i][i];
   return dg.held.map((h, i) => ({ dof: h.dof, value: base[i] + C[i][0] * y[0] + C[i][1] * y[1] + C[i][2] * y[2] }));
 }
+
+/**
+ * Geometric stiffness of the rotation of a rigid floor about Z. The force r = (internal − external) that the floor feels
+ * at a node moves with that node, whose path is a circle about the master: d²(ux, uy)/dψ² = −(dx, dy). The second
+ * derivative of the total potential energy with respect to ψ therefore has the term −Σ (rx dx + ry dy). Loads that press
+ * the floor together make it negative (they help the floor to turn). Forces in the plane keep their direction.
+ */
+export function floorStiffness(dg: DiaphragmData, r: ArrayLike<number>, dx: ArrayLike<number> = dg.dx, dy: ArrayLike<number> = dg.dy): number {
+  let k = 0;
+  dg.nodes.forEach((n, i) => { k -= r[6 * n] * dx[i] + r[6 * n + 1] * dy[i]; });
+  return k;
+}
+/**
+ * Large rotations of a rigid floor: the constraint is written for its present position, turned by ψ about the master.
+ * The offsets become D = R(ψ) d, the coefficients of the slaves −Dy and Dx, and the displacements ux_s = ux_m + Dx − dx,
+ * uy_s = uy_m + Dy − dy, which is exact for any ψ. Returns D. Only for floors without supports in their plane.
+ */
+export function turnFloor(dg: DiaphragmData, psi: number, terms: Map<number, Term[]>): { dx: number[]; dy: number[] } {
+  const c = Math.cos(psi), s = Math.sin(psi), m = 6 * dg.def.master, dx = dg.dx.map((x, i) => c * x - s * dg.dy[i]), dy = dg.dy.map((y, i) => s * dg.dx[i] + c * y);
+  dg.nodes.forEach((n, i) => {
+    if (i === 0) return;
+    terms.set(6 * n, [{ d: m, c: 1 }, { d: m + 5, c: -dy[i] }]);
+    terms.set(6 * n + 1, [{ d: m + 1, c: 1 }, { d: m + 5, c: dx[i] }]);
+  });
+  return { dx, dy };
+}
