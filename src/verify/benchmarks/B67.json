@@ -1,0 +1,105 @@
+{
+  "id": "B67",
+  "number": 67,
+  "group": "Nonlinear",
+  "title": "Friction pendulum: hysteresis loop and free vibration",
+  "description": "Test 1: a bearing with R = 2 m and μ = 0.05 under a constant weight of 1000 kN is cycled at ±200 mm. Test 2: the supported mass is released from 200 mm with μ = 0.005. Sliding friction shortens each half cycle by exactly 2μR and leaves the period 2π√(R/g) unchanged.",
+  "source": "V. Zayas, S. Low and S. Mahin (1987): restoring stiffness W/R, period 2π√(R/g), energy per cycle 4μWD. The sticking stiffness k reduces the sliding path to D − μW/k at each end. Coulomb-damped free vibration: Chopra, Dynamics of Structures, section 2.4.",
+  "builder": "nlPendulum",
+  "params": {
+    "test": 1,
+    "R": 2,
+    "mu": 0.05,
+    "D": 0.2
+  },
+  "checks": [
+    {
+      "label": "Force at D",
+      "quantity": "peak",
+      "tex": "\\frac{W}{R}D+\\mu W",
+      "expected": {
+        "reference": "peak"
+      },
+      "tolerance": 1e-09,
+      "unit": "N"
+    },
+    {
+      "label": "Energy per cycle",
+      "quantity": "energy",
+      "tex": "4\\mu W\\left(D-\\frac{\\mu W}{k}\\right)",
+      "expected": {
+        "reference": "energy"
+      },
+      "tolerance": 1e-09,
+      "unit": "J"
+    },
+    {
+      "label": "Displacement after T/2",
+      "quantity": "half",
+      "tex": "-(D-2\\mu R)",
+      "expected": {
+        "reference": "half"
+      },
+      "tolerance": 0.0001,
+      "params": {
+        "test": 2,
+        "R": 2,
+        "mu": 0.005,
+        "D": 0.2,
+        "k": 10000000000.0
+      },
+      "unit": "m"
+    },
+    {
+      "label": "Displacement after T",
+      "quantity": "full",
+      "tex": "D-4\\mu R",
+      "expected": {
+        "reference": "full"
+      },
+      "tolerance": 0.0001,
+      "params": {
+        "test": 2,
+        "R": 2,
+        "mu": 0.005,
+        "D": 0.2,
+        "k": 10000000000.0
+      },
+      "unit": "m"
+    },
+    {
+      "label": "Displacement after 2T",
+      "quantity": "two",
+      "tex": "D-8\\mu R",
+      "expected": {
+        "reference": "two"
+      },
+      "tolerance": 0.0001,
+      "params": {
+        "test": 2,
+        "R": 2,
+        "mu": 0.005,
+        "D": 0.2,
+        "k": 10000000000.0
+      },
+      "unit": "m"
+    },
+    {
+      "label": "Time to the first crossing of μR",
+      "quantity": "zero",
+      "tex": "\\frac{\\pi}{2}\\sqrt{R/g}",
+      "expected": {
+        "reference": "zero"
+      },
+      "tolerance": 0.001,
+      "params": {
+        "test": 2,
+        "R": 2,
+        "mu": 0.005,
+        "D": 0.2,
+        "k": 10000000000.0
+      },
+      "unit": "s"
+    }
+  ]
+}

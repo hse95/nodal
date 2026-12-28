@@ -12,8 +12,9 @@ import { influenceBands, InfluenceBand } from '../fe/influence';
 import * as cv from '../geom/curve';
 import * as sf from '../geom/surface';
 import * as ms from '../geom/mesh';
-import { FEModel, SolidPart, buildModel, nodeXYZ, nodeCount, beamEnds, memberAxes } from '../fe/model';
+import { FEModel, SolidPart, LinkLaw, buildModel, nodeXYZ, nodeCount, beamEnds, memberAxes } from '../fe/model';
 import { floorOutlines } from '../fe/mass';
+import { gaussLobatto } from '../fe/fiber';
 import type { FEResult, CaseResult } from '../fe/system';
 import * as post from '../fe/post';
 import { outerFacesOf, facePieces, faceCorners, solidFaces, solidSlots, solidNodalValues, SOLID_QUANTITIES, SolidQuantity } from '../fe/solid';
@@ -41,6 +42,18 @@ function zigzag(a: V3, b: V3): number[] {
   pts.push(add(a, mul(d, 0.85)), b);
   const out: number[] = [];
   for (let i = 0; i + 1 < pts.length; i++) out.push(pts[i].x, pts[i].y, pts[i].z, pts[i + 1].x, pts[i + 1].y, pts[i + 1].z);
+  return out;
+}
+
+/** Line segments of a link symbol from a to b: dashpot (damper), layered block (isolator), two plates (gap, hook), otherwise a spring with end plates. */
+function linkSymbol(a: V3, b: V3, laws: (LinkLaw | null)[]): number[] {
+  const d = sub(b, a), L = len(d); if (!(L > 0)) return [];
+  const t = mul(d, 1 / L), ref = Math.abs(t.z) < 0.9 ? v(0, 0, 1) : v(1, 0, 0), n = unit(cross(t, ref)), has = (...k: string[]) => laws.some(l => l && k.includes(l.t)), out: number[] = [];
+  const at = (x: number, y: number) => add(add(a, mul(d, x)), mul(n, y * L)), seg = (x0: number, y0: number, x1: number, y1: number) => { const p = at(x0, y0), q = at(x1, y1); out.push(p.x, p.y, p.z, q.x, q.y, q.z); };
+  if (has('damper')) { const h = 0.06; seg(0, 0, 0.35, 0); seg(0.35, -h, 0.35, h); seg(0.35, h, 0.65, h); seg(0.35, -h, 0.65, -h); seg(0.5, -0.8 * h, 0.5, 0.8 * h); seg(0.5, 0, 1, 0); }
+  else if (has('boucwen', 'friction')) { const w = 0.6; for (const x of has('friction') ? [0, 0.4, 0.6, 1] : [0, 0.2, 0.4, 0.6, 0.8, 1]) seg(x, -w, x, w); seg(0, -w, 1, -w); seg(0, w, 1, w); if (has('friction')) seg(0.4, -w, 0.6, w); }
+  else if (has('gap', 'hook')) { const h = 0.08; seg(0, 0, 0.42, 0); seg(0.42, -h, 0.42, h); seg(0.58, -h, 0.58, h); seg(0.58, 0, 1, 0); }
+  else { const h = 0.08; seg(0, -h, 0, h); seg(1, -h, 1, h); out.push(...zigzag(a, b)); }
   return out;
 }
 
@@ -302,6 +315,7 @@ export class SceneBuilder {
     const f = 1 / this.u.len.f;
     if (e.kind === 'beam') this.polyline([mul(e.a, f), mul(e.b, f)], e.type === 'beam' ? col : e.type === 'cable' ? C.cable : C.truss);
     else if (e.kind === 'spring') { const a = mul(e.a, f), b = mul(e.b, f); this.track(a); this.track(b); this.lines(zigzag(a, b), C.spring); }
+    else if (e.kind === 'link') { const a = mul(e.a, f), b = mul(e.b, f); this.track(a); this.track(b); this.lines(linkSymbol(a, b, e.laws), C.spring); }
     else if (e.kind === 'mass') { const p = mul(e.p, f); this.track(p); this.points([p], C.mass, 13); }
     else if (e.kind === 'link') { const a = mul(e.a, f), b = mul(e.b, f); this.track(a); this.track(b); this.lines(zigzag(a, b), C.spring); }
     else if (e.kind === 'solid') { this.looseSolids.push(e); if (col === C.hi) this.looseHi = true; for (const p of e.pts) this.track(mul(p, f)); }
@@ -360,11 +374,13 @@ export class SceneBuilder {
     }
     if (sk) this.info.push(`${info.gravitySteps > 1 && step < info.gravitySteps ? 'Gravity stage' : `Step ${step} of ${r.cases.length - 1}`} · base shear ${fmtNum(sk.baseShear / this.u.force.f, 4)} ${this.u.force.label} · control displacement ${fmtNum(sk.disp / this.u.dim.f, 4)} ${this.u.dim.label} · ${shown.length} hinge${shown.length === 1 ? '' : 's'}${step === r.cases.length - 1 ? ` · ${info.stop}` : ''}`);
   }
-  /** Two-node springs as zigzag lines and point masses as large dots, at their undeformed positions. */
+  /** Two-node springs as zigzag lines, links as symbols, point masses as large dots, and small dots at the integration points of fiber elements, at their undeformed positions. */
   private springsAndMasses(m: FEModel): void {
     const seg: number[] = [];
     for (const k of m.springs ?? []) seg.push(...zigzag(this.P(m, k.n[0]), this.P(m, k.n[1])));
+    for (const l of m.links ?? []) seg.push(...linkSymbol(this.P(m, l.n[0]), this.P(m, l.n[1]), l.laws));
     if (seg.length) this.lines(seg, C.spring);
+    const ip = m.beams.filter(b => b.fiber); if (ip.length && ip.length <= 1000) this.points(ip.flatMap(b => { const [p, q] = beamEnds(m, b), f = 1 / this.u.len.f; return gaussLobatto(b.fiber!.nip).x.map(x => mul(add(p, mul(sub(q, p), x)), f)); }), C.spring, 4);
     if (m.masses?.length) this.points(m.masses.map(q => this.P(m, q.node)), C.mass, 13);
   }
   private nodeDots(m: FEModel, nodeId: string): void {

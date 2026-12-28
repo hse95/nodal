@@ -287,15 +287,16 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
   // ---- results
   for (const { name, result: r } of all) {
     const m = r.model, cases = governs(r), labels = labelsOf(m), nl = r.kind === 'spectrum';
-    h1(name); p(`${KIND[r.kind]}${r.stats.freeDofs ? `, ${r.stats.freeDofs} equations` : ''}.${nl ? ' Values are envelopes of absolute values.' : ''}${r.notes.length ? ' ' + r.notes.join(' ') : ''}`);
+    h1(name); p(`${r.nl ? (r.nl.type === 'static' ? 'Nonlinear static analysis' : 'Nonlinear time history analysis') : KIND[r.kind]}${r.stats.freeDofs ? `, ${r.stats.freeDofs} equations` : ''}.${nl ? ' Values are envelopes of absolute values.' : ''}${r.notes.length ? ' ' + r.notes.join(' ') : ''}`);
     if (r.modes.length) { h2(r.kind === 'buckling' ? 'Buckling load factors' : 'Modes'); table(r.kind === 'buckling' ? ['Mode', 'Load factor'] : ['Mode', 'Frequency [Hz]', 'Period [s]'], r.modes.map((q, i) => (r.kind === 'buckling' ? [String(i + 1), n4(q.value)] : [String(i + 1), n4(q.value), n4(1 / q.value)])), r.kind === 'buckling' ? [0.3, 0.7] : [0.3, 0.35, 0.35], { align: right(3) }); }
     if (r.spectrum) { const t = resultTable(r, 0, 7, u); h2('Modal participation'); table(t[0].map(String), t.slice(1).map(x => x.map(q => (typeof q === 'number' ? n4(q) : q))), t[0].map(() => 1), { size: 7.5, align: right(9) }); }
     if (r.pushover) {
       const st = r.pushover.steps; h2('Capacity curve'); p(`Stopped because: ${r.pushover.stop}.`.replace('..', '.')); chart(pdf, st.map(s => s.disp / u.dim.f), st.map(s => s.baseShear / u.force.f), `Control displacement [${u.dim.label}]`, `Base shear [${u.force.label}]`); caption(`Capacity curve of ${name}.`);
       const t = resultTable(r, 0, 6, u); if (t.length > 1) { h2('Plastic hinges in the order they formed'); table(['Order', 'Element', 'End', 'Moment', 'Step', `$M_p$ [${u.moment.label}]`, `Yield moment [${u.moment.label}]`, 'Rotation [rad]'], t.slice(1, 81).map(x => [0, 1, 2, 3, 4, 5, 6, 8].map(i => (typeof x[i] === 'number' ? n4(x[i] as number) : String(x[i])))), [1, 1, 1, 1, 1, 1.4, 1.6, 1.4], { size: 8 }); }
     }
+    if (r.nl?.disp) { h2('Load–displacement curve'); p(`Ended because: ${r.nl.stop}.`); chart(pdf, r.nl.disp.map(x => x / u.dim.f), r.nl.shear!.map(x => x / u.force.f), `Control displacement [${u.dim.label}]`, `Lateral load [${u.force.label}]`); caption(`Load–displacement curve of ${name}.`); }
     if (r.history) { h2('Response at the monitored node'); chart(pdf, r.history.t, r.history.monitor.map(x => x / u.dim.f), 'Time [s]', `Displacement [${u.dim.label}]`); caption(`Response history of ${name}.`); }
-    const last = r.kind === 'pushover' || r.kind === 'history' ? cases.slice(-1) : cases;
+    const last = r.kind === 'pushover' || r.kind === 'history' || r.nl ? cases.slice(-1) : cases;
     if (!last.length) continue;
 
     // Displacements and equilibrium of every case.

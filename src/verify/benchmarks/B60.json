@@ -1,0 +1,80 @@
+{
+  "id": "B60",
+  "number": 60,
+  "group": "Nonlinear",
+  "title": "Elastic–plastic cantilever: spread of plasticity and collapse load",
+  "description": "Rectangular cantilever, elastic–perfectly plastic, with a tip load P. Between the yield load Py and 1.5 Py the yielded zone spreads from the fixed end and the tip deflection has a closed form. Four force-based elements with five Gauss–Lobatto points and 160 fibers follow it. Under displacement control the load approaches 1.5 Py, the plastic limit.",
+  "source": "Closed form derived by double integration of the curvature κy/√(3 − 2M/My) in the yielded zone (see W. Prager and P. G. Hodge, Theory of Perfectly Plastic Solids, for the bending of beams): δ/δy = (Py/P)² [5 − (3 + P/Py) √(3 − 2P/Py)].",
+  "builder": "nlCantilever",
+  "params": {
+    "p": 1.4,
+    "n": 4,
+    "nf": 40
+  },
+  "checks": [
+    {
+      "label": "Tip deflection δ/δy at 1.4 Py",
+      "quantity": "ratio",
+      "tex": "\\frac{5-(3+p)\\sqrt{3-2p}}{p^2}",
+      "expected": {
+        "formula": "(5-(3+p)*sqrt(3-2*p))/p^2"
+      },
+      "tolerance": 0.0002,
+      "note": "Set by the number of integration points in the yielded zone"
+    },
+    {
+      "label": "Tip deflection δ/δy at 1.2 Py",
+      "quantity": "ratio",
+      "expected": {
+        "formula": "(5-(3+p)*sqrt(3-2*p))/p^2"
+      },
+      "tolerance": 0.0003,
+      "params": {
+        "p": 1.2
+      }
+    },
+    {
+      "label": "Tip deflection δ/δy at 0.9 Py (elastic)",
+      "quantity": "ratio",
+      "expected": {
+        "formula": "p"
+      },
+      "tolerance": 1e-09,
+      "params": {
+        "p": 0.9
+      }
+    },
+    {
+      "label": "Collapse load over Py",
+      "quantity": "collapse",
+      "expected": {
+        "value": 1.5
+      },
+      "tolerance": 1e-06,
+      "params": {
+        "p": 0,
+        "control": 2
+      }
+    },
+    {
+      "label": "Energy balance error",
+      "quantity": "energy",
+      "expected": {
+        "value": 0
+      },
+      "tolerance": 1e-06,
+      "abs": 1e-06
+    }
+  ],
+  "convergence": {
+    "param": "n",
+    "values": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "check": 0,
+    "label": "Tip deflection at 1.4 Py against the number of elements"
+  }
+}

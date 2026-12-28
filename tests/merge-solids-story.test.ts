@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { v } from '../src/geom/vec';
 import { buildModel, material, secRect } from '../src/fe/model';
-import { beam, solid, support, pointLoad, diaphragm, tempLoad } from '../src/fe/parts';
+import { beam, solid, support, pointLoad, diaphragm, tempLoad, massSource } from '../src/fe/parts';
 import { runAnalysis } from '../src/fe/analysis';
 import { cutForce } from '../src/fe/story';
 import { addLoads } from '../src/fe/addloads';
@@ -52,5 +52,23 @@ describe('packages together: second-order analysis of solids', () => {
     expect(V).toBeCloseTo(-H, 5);
     expect(Math.abs(d / exact - 1)).toBeLessThan(0.01);
     expect(Math.abs(Math.abs(Mb) / (H * (L + r.u[6 * top + 2]) + P * d) - 1)).toBeLessThan(1e-5);
+  });
+});
+
+describe('packages together: nonlinear engine with solids, rigid floors and the mass source', () => {
+  // Eccentric floor on a solid wall and a column, with masses from loads: nothing yields, so the linear analyses are the reference.
+  const model = () => { const m = wall(); return addLoads(m, [pointLoad(v(5, 0, 4), v(0, 0, -200e3), v(), 'D'), pointLoad(v(0, 0, 4), v(0, 0, -100e3), v(), 'D'), pointLoad(v(1.5, 0.3, 4), v(0, 0, -100e3), v(), 'D'), massSource({ D: 1 })]); };
+  const node = (m: any, x: number, y: number, z: number) => { for (let n = 0; n < m.nodes.length / 3; n++) if (Math.hypot(m.nodes[3 * n] - x, m.nodes[3 * n + 1] - y, m.nodes[3 * n + 2] - z) < 1e-9) return n; return -1; };
+  it('nonlinear static equals linear static', () => {
+    const m = model(), c = node(m, 5, 0, 4), lin = runAnalysis(m, { kind: 'static' }).cases[0], nl = runAnalysis(m, { kind: 'nl-static', nl: { geometry: 'linear', control: 'load', pattern: 'LC1', node: c, protocol: [1], step: 0.5 } });
+    const last = nl.cases[nl.cases.length - 1]; let e = 0, mx = 0; for (let i = 0; i < lin.u.length; i++) { e = Math.max(e, Math.abs(last.u[i] - lin.u[i])); mx = Math.max(mx, Math.abs(lin.u[i])); }
+    expect(nl.nl!.completed).toBe(true); expect(e / mx).toBeLessThan(1e-7);
+  });
+  it('nonlinear time history equals the linear one', () => {
+    const m = model(), c = node(m, 5, 0, 4), rec = Array.from({ length: 101 }, (_, i) => [i * 0.01, 0.2 * Math.sin(2 * Math.PI * i * 0.01 / 0.3)]), T = { periodA: 0.3, periodB: 0.05 };
+    const lin = runAnalysis(m, { kind: 'history', record: rec, input: 'ground', direction: 'x', dt: 0.01, duration: 1, damping: 0.05, monitor: { node: c, dof: 0 }, consistentMass: false, ...T }).history!;
+    const nl = runAnalysis(m, { kind: 'nl-history', nl: { geometry: 'linear', ground: [rec, null, null], dt: 0.01, duration: 1, damping: 0.05, consistentMass: false, monitors: [c], dof: 0, ...T } }).history!;
+    const pk = Math.max(...lin.monitor.map(Math.abs)); expect(pk).toBeGreaterThan(1e-5); expect(nl.monitor.length).toBe(lin.monitor.length);
+    expect(Math.max(...lin.monitor.map((x, i) => Math.abs(x - nl.monitor[i]))) / pk).toBeLessThan(1e-6);
   });
 });

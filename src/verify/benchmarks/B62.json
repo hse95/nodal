@@ -1,0 +1,66 @@
+{
+  "id": "B62",
+  "number": 62,
+  "group": "Nonlinear",
+  "title": "Reinforced concrete section in bending by strain compatibility",
+  "description": "Singly reinforced section, 300 mm × 500 mm, d = 440 mm, As = 1500 mm², fc = 30 MPa, fy = 420 MPa, in pure bending at two curvatures: 0.004 1/m with elastic steel and 0.012 1/m with yielding steel. The moment and the strain at the compressed face are compared with a hand calculation. The curvature is applied in one increment, so that no concrete fiber unloads when the neutral axis moves up.",
+  "source": "Derived: compression resultant C = fc b c (η − η²/3) of the parabola, η = κc/εc0, at c(2/3 − η/4)/(1 − η/3) from the neutral axis, in equilibrium with T = As min(fy, Eκ(d − c)). Concrete in tension carries nothing.",
+  "builder": "nlRCSection",
+  "params": {
+    "kappa": 0.012
+  },
+  "checks": [
+    {
+      "label": "Moment at 0.012 1/m (steel yields)",
+      "quantity": "moment",
+      "tex": "C\\,\\bar z+T(d-c)",
+      "expected": {
+        "reference": "moment"
+      },
+      "tolerance": 1e-05,
+      "unit": "N·m"
+    },
+    {
+      "label": "Face strain at 0.012 1/m [mm/m]",
+      "quantity": "top",
+      "expected": {
+        "reference": "top"
+      },
+      "tolerance": 5e-05
+    },
+    {
+      "label": "Moment at 0.004 1/m (elastic steel)",
+      "quantity": "moment",
+      "expected": {
+        "reference": "moment"
+      },
+      "tolerance": 1e-05,
+      "params": {
+        "kappa": 0.004
+      },
+      "unit": "N·m"
+    },
+    {
+      "label": "Face strain at 0.004 1/m [mm/m]",
+      "quantity": "top",
+      "expected": {
+        "reference": "top"
+      },
+      "tolerance": 5e-05,
+      "params": {
+        "kappa": 0.004
+      }
+    }
+  ],
+  "convergence": {
+    "param": "n",
+    "values": [
+      10,
+      20,
+      50,
+      100
+    ],
+    "check": 1,
+    "label": "Face strain against the number of cells over the depth"
+  }
+}

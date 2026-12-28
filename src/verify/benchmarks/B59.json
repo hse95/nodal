@@ -1,0 +1,158 @@
+{
+  "id": "B59",
+  "number": 59,
+  "group": "Nonlinear",
+  "title": "Fiber sections: moment–curvature and plastic moment of a rectangle and an I shape",
+  "description": "Elastic–perfectly plastic cantilevers under an end moment, so that the curvature is constant and equals 2w/L². The moment at 0.5, 1.5, 2, 5 and 100 times the yield curvature is compared with the exact integral of the stresses. At 100 the moment is the plastic moment Zfy to 0.01 %: this checks the shape factors of the rectangle (1.5) and of the I shape about both axes.",
+  "source": "Derived: plane sections with σ = fy min(1, s/c′), c′ = c κy/κ, integrated over the strips of the section. For the rectangle M = Mp [1 − (κy/κ)²/3].",
+  "builder": "nlPureBending",
+  "params": {
+    "shape": 1,
+    "n": 40
+  },
+  "checks": [
+    {
+      "label": "Rectangle, elastic",
+      "quantity": "elastic",
+      "expected": {
+        "reference": "elastic"
+      },
+      "tolerance": 1e-09,
+      "unit": "N·m"
+    },
+    {
+      "label": "Rectangle, 1.5 κy",
+      "quantity": "M15",
+      "tex": "M_p\\left[1-\\tfrac13(\\kappa_y/\\kappa)^2\\right]",
+      "expected": {
+        "reference": "M15"
+      },
+      "tolerance": 0.0001,
+      "unit": "N·m",
+      "note": "Set by the size of the fibers"
+    },
+    {
+      "label": "Rectangle, 2 κy",
+      "quantity": "M2",
+      "expected": {
+        "reference": "M2"
+      },
+      "tolerance": 0.0001,
+      "unit": "N·m"
+    },
+    {
+      "label": "Rectangle, 5 κy",
+      "quantity": "M5",
+      "expected": {
+        "reference": "M5"
+      },
+      "tolerance": 0.0001,
+      "unit": "N·m"
+    },
+    {
+      "label": "Rectangle, 100 κy",
+      "quantity": "Mp",
+      "expected": {
+        "reference": "Mp"
+      },
+      "tolerance": 0.0001,
+      "unit": "N·m"
+    },
+    {
+      "label": "I shape, strong axis, elastic",
+      "quantity": "elastic",
+      "expected": {
+        "reference": "elastic"
+      },
+      "tolerance": 1e-09,
+      "params": {
+        "shape": 2,
+        "n": 24
+      },
+      "unit": "N·m"
+    },
+    {
+      "label": "I shape, strong axis, 1.5 κy",
+      "quantity": "M15",
+      "expected": {
+        "reference": "M15"
+      },
+      "tolerance": 0.0003,
+      "params": {
+        "shape": 2,
+        "n": 24
+      },
+      "unit": "N·m",
+      "note": "Set by the size of the fibers"
+    },
+    {
+      "label": "I shape, strong axis, 5 κy",
+      "quantity": "M5",
+      "expected": {
+        "reference": "M5"
+      },
+      "tolerance": 0.0003,
+      "params": {
+        "shape": 2,
+        "n": 24
+      },
+      "unit": "N·m",
+      "note": "Set by the size of the fibers"
+    },
+    {
+      "label": "I shape, strong axis, 100 κy (Mp)",
+      "quantity": "Mp",
+      "expected": {
+        "reference": "Mp"
+      },
+      "tolerance": 0.0001,
+      "params": {
+        "shape": 2,
+        "n": 24
+      },
+      "unit": "N·m",
+      "note": "Set by the size of the fibers"
+    },
+    {
+      "label": "I shape, weak axis, elastic",
+      "quantity": "elastic",
+      "expected": {
+        "reference": "elastic"
+      },
+      "tolerance": 1e-09,
+      "params": {
+        "shape": 3,
+        "n": 24
+      },
+      "unit": "N·m"
+    },
+    {
+      "label": "I shape, weak axis, 1.5 κy",
+      "quantity": "M15",
+      "expected": {
+        "reference": "M15"
+      },
+      "tolerance": 0.0003,
+      "params": {
+        "shape": 3,
+        "n": 24
+      },
+      "unit": "N·m",
+      "note": "Set by the size of the fibers"
+    },
+    {
+      "label": "I shape, weak axis, 2 κy",
+      "quantity": "M2",
+      "expected": {
+        "reference": "M2"
+      },
+      "tolerance": 0.0003,
+      "params": {
+        "shape": 3,
+        "n": 24
+      },
+      "unit": "N·m",
+      "note": "Set by the size of the fibers"
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "id": "B69",
+  "number": 69,
+  "group": "Nonlinear",
+  "title": "Pounding: an oscillator that hits an elastic stop",
+  "description": "A mass on a spring (T = 1 s) is released 100 mm away and meets, 50 mm beyond its rest position, a stop ten times as stiff as the spring. The motion consists of two harmonic pieces. The deepest contact, the contact force, the displacement after one full period of the combined motion and at 1.9 periods are compared. No energy may be lost.",
+  "source": "Derived: free vibration with ω1 = √(k1/m) out of contact and ω2 = √((k1 + k2)/m) about the shifted rest position in contact, joined at the gap.",
+  "builder": "nlImpact",
+  "params": {
+    "ratio": 10,
+    "gap": 0.5,
+    "steps": 2000
+  },
+  "checks": [
+    {
+      "label": "Deepest position",
+      "quantity": "closest",
+      "expected": {
+        "reference": "closest"
+      },
+      "tolerance": 0.0001,
+      "unit": "m"
+    },
+    {
+      "label": "Largest contact force",
+      "quantity": "force",
+      "expected": {
+        "reference": "force"
+      },
+      "tolerance": 0.0001,
+      "unit": "N"
+    },
+    {
+      "label": "Displacement after one period of the motion",
+      "quantity": "back",
+      "tex": "u(t_1+t_c+t_1)=u_0",
+      "expected": {
+        "reference": "back"
+      },
+      "tolerance": 0.0001,
+      "unit": "m"
+    },
+    {
+      "label": "Displacement after 1.9 periods",
+      "quantity": "second",
+      "expected": {
+        "reference": "second"
+      },
+      "tolerance": 0.0002,
+      "unit": "m"
+    },
+    {
+      "label": "Energy balance error",
+      "quantity": "energy",
+      "expected": {
+        "value": 0
+      },
+      "tolerance": 1e-06,
+      "abs": 1e-06
+    }
+  ],
+  "convergence": {
+    "param": "steps",
+    "values": [
+      250,
+      500,
+      1000,
+      2000
+    ],
+    "check": 3,
+    "label": "Displacement after 1.9 periods against the time steps per period"
+  }
+}

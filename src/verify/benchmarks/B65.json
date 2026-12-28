@@ -1,0 +1,146 @@
+{
+  "id": "B65",
+  "number": 65,
+  "group": "Nonlinear",
+  "title": "Nonlinear viscous dampers: energy per cycle in harmonic motion",
+  "description": "A damper F = C|v|^α sign(v) follows a harmonic motion of 50 mm at 0.5 Hz, driven through a spring a million times stiffer. The area of the loop and the largest force are compared with the closed forms for α = 1, 0.3, 0.5 and 2, and for a linear damper in series with a spring (Maxwell model) in steady state.",
+  "source": "Energy per cycle λ C ω^α u0^(1+α) with λ = 2^(2+α) Γ²(1 + α/2)/Γ(2 + α): M. C. Constantinou and M. D. Symans (1992) and FEMA 274; derived again here by integrating C|v|^(1+α). Maxwell model: πCωu0²/(1 + (Cω/k)²).",
+  "builder": "nlDamper",
+  "params": {
+    "alpha": 1
+  },
+  "checks": [
+    {
+      "label": "Energy per cycle, α = 1",
+      "quantity": "energy",
+      "expected": {
+        "reference": "energy"
+      },
+      "tolerance": 0.0001,
+      "params": {
+        "alpha": 1
+      },
+      "unit": "J",
+      "note": "Trapezoidal rule with 400 points per cycle"
+    },
+    {
+      "label": "Largest force, α = 1",
+      "quantity": "force",
+      "expected": {
+        "reference": "force"
+      },
+      "tolerance": 0.002,
+      "params": {
+        "alpha": 1
+      },
+      "unit": "N",
+      "note": "Includes a small free vibration of the drive"
+    },
+    {
+      "label": "Energy per cycle, α = 0.3",
+      "quantity": "energy",
+      "tex": "2^{2+\\alpha}\\frac{\\Gamma^2(1+\\alpha/2)}{\\Gamma(2+\\alpha)}C\\omega^\\alpha u_0^{1+\\alpha}",
+      "expected": {
+        "reference": "energy"
+      },
+      "tolerance": 0.0001,
+      "params": {
+        "alpha": 0.3
+      },
+      "unit": "J",
+      "note": "Trapezoidal rule with 400 points per cycle"
+    },
+    {
+      "label": "Largest force, α = 0.3",
+      "quantity": "force",
+      "expected": {
+        "reference": "force"
+      },
+      "tolerance": 0.002,
+      "params": {
+        "alpha": 0.3
+      },
+      "unit": "N",
+      "note": "Includes a small free vibration of the drive"
+    },
+    {
+      "label": "Energy per cycle, α = 0.5",
+      "quantity": "energy",
+      "expected": {
+        "reference": "energy"
+      },
+      "tolerance": 0.0001,
+      "params": {
+        "alpha": 0.5
+      },
+      "unit": "J",
+      "note": "Trapezoidal rule with 400 points per cycle"
+    },
+    {
+      "label": "Largest force, α = 0.5",
+      "quantity": "force",
+      "expected": {
+        "reference": "force"
+      },
+      "tolerance": 0.002,
+      "params": {
+        "alpha": 0.5
+      },
+      "unit": "N",
+      "note": "Includes a small free vibration of the drive"
+    },
+    {
+      "label": "Energy per cycle, α = 2",
+      "quantity": "energy",
+      "expected": {
+        "reference": "energy"
+      },
+      "tolerance": 0.0001,
+      "params": {
+        "alpha": 2
+      },
+      "unit": "J",
+      "note": "Trapezoidal rule with 400 points per cycle"
+    },
+    {
+      "label": "Largest force, α = 2",
+      "quantity": "force",
+      "expected": {
+        "reference": "force"
+      },
+      "tolerance": 0.002,
+      "params": {
+        "alpha": 2
+      },
+      "unit": "N",
+      "note": "Includes a small free vibration of the drive"
+    },
+    {
+      "label": "Maxwell model: energy per cycle",
+      "quantity": "energy",
+      "tex": "\\frac{\\pi C\\omega u_0^2}{1+(C\\omega/k)^2}",
+      "expected": {
+        "reference": "energy"
+      },
+      "tolerance": 0.0001,
+      "params": {
+        "alpha": 1,
+        "k": 300000
+      },
+      "unit": "J"
+    },
+    {
+      "label": "Maxwell model: largest force",
+      "quantity": "force",
+      "expected": {
+        "reference": "force"
+      },
+      "tolerance": 0.0001,
+      "params": {
+        "alpha": 1,
+        "k": 300000
+      },
+      "unit": "N"
+    }
+  ]
+}

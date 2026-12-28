@@ -15,9 +15,13 @@ import { turnFloor, floorStiffness, heldReactions } from './constraints';
 import { solvePushover } from './pushover';
 import { solveSpectrum, solveHistory } from './dynamics';
 import { solveStaged, StageDef } from './staged';
+import { solveNLStatic, solveNLHistory } from './nonlinear';
+import type { NLOptions } from './nonlinear';
 
 export interface AnalysisOptions {
-  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history' | 'staged';
+  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history' | 'staged' | 'nl-static' | 'nl-history';
+  /** Nonlinear static ('nl-static') and nonlinear time history ('nl-history') analysis with fiber sections and links: see nonlinear.ts. */
+  nl?: NLOptions;
   /** Load case or combination used by second-order, buckling and nonlinear runs ('' = every combination, or every case when there are none). */
   loadSet?: string;
   /** Second-order: false leaves out the twist term of the geometric stiffness. Without warping stiffness it would report open sections as buckled too early (see design/direct.ts). */
@@ -663,6 +667,8 @@ export function runAnalysis(model: FEModel, opt: AnalysisOptions, cancelled?: ()
     case 'spectrum': return solveSpectrum(model, opt, cancelled);
     case 'history': return solveHistory(model, opt, cancelled);
     case 'staged': return solveStaged(model, opt, cancelled);
+    case 'nl-static': return solveNLStatic(model, opt, cancelled);
+    case 'nl-history': return solveNLHistory(model, opt, cancelled);
   }
 }
 export { ModelError };
