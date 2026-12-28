@@ -195,5 +195,22 @@ The headless layers (engine, geometry, solver, benchmarks) were built and tested
 - [x] Influence lines for frames and trusses, three benchmarks, comparison with load-by-load solutions
 - [x] Remove the step-by-step stiffness method
 - [x] Fix reactions and end forces at supports in rotated axes (B46)
-- [ ] Moving loads (trains of axles) on top of the influence lines
+- [x] Moving loads (trains of axles) on top of the influence lines (0.16.0)
 - [ ] Rotated supports in the nonlinear analysis (it warns and uses global axes)
+
+## 25 Version 0.16.0: buildings, design, bridges, nonlinear analysis, solids, stages (requested)
+
+- [x] Rigid diaphragms, mass source, story results, ASCE 7 seismic and wind loads; benchmarks B47–B56
+- [x] Fiber sections, dampers, isolators, gaps; nonlinear static and time history; benchmarks B57–B72
+- [x] Steel design by AISC 360-22, direct analysis, concrete beams and columns by ACI 318-19; benchmarks B73–B86
+- [x] Moving loads (HL-93) and prestressing tendons; benchmarks B87–B96
+- [x] Solid elements, staged construction, creep and shrinkage; benchmarks B97–B110
+- [x] Slack one-way members in second-order and direct analysis
+- [x] Corrections to results of earlier versions, and a public list of known issues
+- [x] Ribbon with groups that open, tabs Data, Loads, Analysis, Results and Design; solid symbols in animations
+- [x] Tour with a frame, an animated mode, the assistant and a guide to an Anthropic key
+- [~] Multi-core solving, and the OpenSees export with a comparison on random models: on their own branches, to be merged
+- [ ] Comparison of the nonlinear analyses with laboratory tests
+- [ ] Checks against the text of ASCE 7, AASHTO LRFD and EN 1992-1-1 themselves (secondary sources so far)
+- [ ] Large displacements of shells and solids; prestress in analyses with geometric stiffness
+- [ ] Rotated supports for frames with large displacements (still open from 0.15.0)

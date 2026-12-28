@@ -2,19 +2,23 @@
 
 Nodal is a parametric modeling canvas with a structural finite element solver built in. It runs entirely in your browser: there is nothing to install, no account, and your models never leave your computer. Visits are counted with GoatCounter, with no cookies and no personal data; it records the page, browser, screen size, country and referring site.
 
-> Nodal is provided as is. Check every result independently before using it for any real design. The "utilization" it reports is a simplified stress ratio, not a design-code check.
+> Nodal is provided as is. Check every result independently before using it for any real design. The "utilization" it reports is a simplified stress ratio, not a design-code check. Errors found in released versions are listed in [known issues](known-issues.md).
 
-Contents: [Getting started](#1-getting-started) · [The canvas](#2-the-canvas) · [Data trees](#3-data-trees) · [The structural workflow](#4-the-structural-workflow) · [Results](#5-results) · [Optimization](#6-optimization) · [Form-finding](#7-form-finding) · [Files and formats](#8-files-and-formats) · [Units](#9-units) · [Verification](#10-verification) · [Troubleshooting](#11-troubleshooting)
+Contents: [Getting started](#1-getting-started) · [The canvas](#2-the-canvas) · [Data trees](#3-data-trees) · [The structural workflow](#4-the-structural-workflow) ([buildings](#buildings-seismic-and-wind-loads), [steel](#steel-frames), [concrete](#concrete-frames), [moving loads](#moving-loads), [prestress](#prestress), [nonlinear analysis](#yielding-members-dampers-and-isolators), [solids](#solids), [construction stages](#construction-stages-and-creep)) · [Results](#5-results) · [Optimization](#6-optimization) · [Form-finding](#7-form-finding) · [Files and formats](#8-files-and-formats) · [Units](#9-units) · [Verification](#10-verification) · [Troubleshooting](#11-troubleshooting)
 
 ## 1 Getting started
 
 The window has four parts: the **ribbon** across the top, the **canvas** where you build the graph, the **3D view**, and the **side panel** on the right, which holds the inspector and the optional AI assistant. The side panel can be made wider by dragging its left edge, and hidden with the arrows at its top right (a slim rail stays, from which it opens again). The top bar above the ribbon holds the menus, the solve status, the text size, the layout buttons and the theme. Phones have their own interface: see *On a phone*.
 
-The ribbon has one tab for each family of components (Params, Math, Lists, Trees, Vector, Curve, Surface, Mesh, Transform, Display, Structure, Tools) and three more for **Templates**, **Examples** and **Verification**. Every component has its own icon, and its name is written beside it where the window is wide enough; hover over any icon to see its name and what it does. Click an icon to add the component to the middle of the canvas, or drag it to where you want it. The search field at the right end of the ribbon looks through all tabs. The small arrow next to it hides the ribbon to leave more room (also **View → Hide ribbon**); click any tab to bring it back. The choice is remembered.
+The ribbon has one tab for each family of components, and three more for **Templates**, **Examples** and **Verification**. **Data** holds lists and trees. The structural components are in five tabs, in the order of the work: **Structure** (materials, sections, elements, supports), **Loads**, **Analysis**, **Results** and **Design**. The other tabs are Params, Math, Vector, Curve, Surface, Mesh, Transform, Display and Tools.
+
+Within a tab the components stand in groups. Every component has its own icon, and its name is written beside it where there is room. Rest the pointer on a group, or move to it with the keyboard: it slides open and shows the full names, and the other groups shrink to icons. Hover over an icon to read what the component does. Click an icon to add the component to the middle of the canvas, or drag it to where you want it. The search field at the right end of the ribbon looks through all tabs. The small arrow next to it hides the ribbon to leave more room (also **View → Hide ribbon**); click any tab to bring it back. The choice is remembered.
 
 The quickest start is a **template**: open the **Templates** tab of the ribbon and click *Simply supported beam*. A complete model appears on the canvas, with sliders for the span and the load, and the 3D view shows the beam, its bending moment diagram and its deflection. Drag a slider to see everything update. Templates are described in section 2.
 
-**Help → Take the tour** builds a small truss in five steps. To do the same by hand:
+**The tour** starts on the first visit and is always in **Help → Take the tour**. It puts a small steel building together step by step: geometry from sliders, columns and beams, supports and loads, the bending moments, and the first mode as an animation. Then the assistant builds a frame from one sentence, with Gemini Nano where the browser has it and with simple rules in Nodal otherwise. The last part explains how to get an Anthropic API key for Claude and where it goes. The tour does not change your choice of AI model. The building is also in **Examples → Quick start: a small steel building**.
+
+To build a small truss by hand:
 
 1. Double-click the canvas, type `slider`, press Enter. Do it twice: one slider for the span, one for the height.
 2. Add three `Construct Point` components. Leave the first at the origin; wire the span slider into the X of the second; wire the span (through a `Division` by 2) into the X of the third and the height slider into its Z.
@@ -26,7 +30,7 @@ The quickest start is a **template**: open the **Templates** tab of the ribbon a
 
 The 3D view now shows the truss, its supports, the load and the deformed shape. Select the Result View and choose **Axial force N** under *Member diagram* in the inspector. Drag the height slider and everything updates.
 
-The same model is in **Examples → Quick start: a simple truss**.
+The same model is in **Examples → A simple truss**.
 
 ## 2 The canvas
 
@@ -138,7 +142,7 @@ Geometry → elements → supports and loads → model → analysis → results.
 ### Materials and sections
 
 - `Material` offers typical steel, concrete, timber and aluminum values; `Custom Material` takes E, ν, G, density, strength and thermal expansion.
-- Sections: rectangular, hollow rectangular, circular, tube, I, channel, angle and `Generic Section` (A, Iy, Iz, J). `Section Table` reads your own CSV table (`name, A, Iy, Iz, J`), which is how to bring in standard steel shapes.
+- Sections: rectangular, hollow rectangular, circular, tube, I, channel, angle and `Generic Section` (A, Iy, Iz, J). `Section Table` reads your own CSV table (`name, A, Iy, Iz, J`), which is how to bring in shapes from other standards. AISC shapes come from `AISC Shape` (see *Design aids* below).
 - **Orientation**: local *x* runs along the member; local *z* is "up" (global Z made perpendicular to the member); for vertical members local *y* is global Y. `Iy` is the strong-axis value for a beam under gravity. Rotate a section with the *Angle* input of `Beam`, or give an *Up* vector. Turn on **Local axes** in the Result View to check.
 
 ### Elements
@@ -153,13 +157,16 @@ Geometry → elements → supports and loads → model → analysis → results.
 | Shell | surface or mesh → shell elements. Quadrilaterals are more accurate than triangles. |
 | Spring | linear spring between the two ends of a line: a stiffness for each of the three translations and three rotations, in global axes or (with *Local* on) in the axes of the line. The ends must be different nodes, so model a connection spring with a short gap. Drawn as a zigzag. |
 | Point Mass | mass and optional rotational inertia at a node, for modal and dynamic analyses. Mass only: add a load for its weight. Drawn as a large dot. |
+| Solid Box, Extrude Solid, Loft Solid, Solid Elements | solid elements (see *Solids* below). |
+| Damper, Isolator, Gap or Hook, General Link | two-node links with their own laws (see *Yielding members, dampers and isolators* below). |
+| Steel Fibers, RC Fibers, Custom Fibers | give frame elements a fiber section, so that they can yield in the nonlinear static and nonlinear time history analyses. |
 | Plastic Hinges | lets the ends of frame elements yield in a Pushover Analysis: plastic moments (default Z·fy of the section), hardening after yield, and optional axial force–moment interaction. |
 
 Every element has an **ID** (text). Loads use IDs to choose which members they act on, and section sizing groups members by ID.
 
 ### Supports
 
-`Support` takes a point and conditions as text: `fixed`, `pinned`, or a list such as `ux uz ry`. A plane input rotates the support axes. `Support Displacement` imposes a settlement; `Spring Support` adds elastic springs.
+`Support` takes a point and conditions as text: `fixed`, `pinned`, or a list such as `ux uz ry`. A plane input rotates the support axes. `Support Displacement` imposes a settlement; `Spring Support` adds elastic springs. `Rigid Diaphragm` makes a floor rigid in its own plane; it goes to the Supports input of `Assemble Model` too.
 
 Supports and point loads attach to the node **at their position**. If nothing is there (within the merge tolerance of `Assemble Model`), you get a warning naming the coordinates.
 
@@ -169,10 +176,16 @@ Supports and point loads attach to the node **at their position**. If nothing is
 |---|---|
 | Point Load | force and moment on a node |
 | Line Load | on line elements; optional end value for a linear variation; global, local, or per unit projected length |
-| Self Weight | from density and section; the vector is in multiples of *g* |
-| Temperature Load | uniform change and gradients on line elements |
+| Self Weight | from density and section, also of shells and solids; the vector is in multiples of *g* |
+| Temperature Load | uniform change and gradients on line elements; uniform change in solids |
 | Area Load | pressure on shells: normal, along a direction, or on plan (projected) |
 | Mesh Load | pressure on a separate mesh, passed to the nearest nodes |
+| Solid Face Load | pressure on a face of a solid body, found from one point near it |
+| Mass Source | turns the downward loads of the named cases into mass for the dynamic analyses |
+| Notional Loads | lateral companions of the gravity loads for the direct analysis method |
+| ASCE 7 Seismic Load, ASCE 7 Wind Load | lateral forces on the floors of an assembled model |
+| Add Loads | adds loads and combinations to a model that is already assembled |
+| Tendon | prestress as equivalent loads |
 | Load Combination | named, factored sum of load cases |
 
 Each load has a **Case** name. Loads with the same name are solved together; combinations refer to the names.
@@ -186,26 +199,56 @@ Each load has a **Case** name. Loads with the same name are solved together; com
 | Component | What it does |
 |---|---|
 | Linear Static | all load cases with one factorization; combinations by superposition |
-| Second-Order Analysis | P-Δ and P-δ through the geometric stiffness, iterated to convergence |
-| Buckling Analysis | load factors and shapes of elastic buckling for one load set |
+| Second-Order Analysis | P-Δ and P-δ through the geometric stiffness, iterated to convergence. Slack tension-only, compression-only and cable members are taken out for each load set. |
+| Direct Analysis | second-order analysis with the reduced stiffness of AISC 360, Chapter C (see *Steel frames* below) |
+| Buckling Analysis | load factors and shapes of elastic buckling for one load set. Members buckle in bending and sway only; torsional and lateral-torsional buckling belong to the design checks. |
 | Modal Analysis | natural frequencies and mode shapes (consistent or lumped mass) |
 | Response Spectrum | modal response spectrum analysis, CQC or SRSS (see *Dynamics* below) |
 | Time History | linear time history under a ground acceleration or a time-varying load case (see *Dynamics* below) |
 | Pushover Analysis | nonlinear static analysis with plastic hinges: gravity first, then a lateral pattern pushed to a target displacement (see *Pushover* below) |
 | Influence Line | the response to a load of 1 that moves along the structure (see *Influence lines* below) |
-| Nonlinear Analysis | large displacements of cables, trusses and frames (frames: large rotations, small strains); load steps or arc-length. Give a *Monitor* point and a *Direction* (for example `uz`) to get the load–displacement path at that node as two lists, *Factors* and *Displacements*. Shells and springs stay linear. |
+| Moving Load Envelope | the largest and smallest effect of vehicles that cross the structure (see *Moving loads* below) |
+| Nonlinear Static, Nonlinear Time History | yielding members, dampers, isolators and gaps (see *Yielding members, dampers and isolators* below) |
+| Staged Construction | a structure that is built and loaded in stages, with creep and shrinkage of concrete (see *Construction stages and creep* below) |
+| Nonlinear Analysis | large displacements of cables, trusses and frames (frames: large rotations, small strains); load steps or arc-length. Give a *Monitor* point and a *Direction* (for example `uz`) to get the load–displacement path at that node as two lists, *Factors* and *Displacements*. Shells, solids and springs stay linear. |
 
 Analyses run in a background worker, so the interface stays responsive. The status in the top bar shows what is being solved, with a **Cancel** link.
 
+For second-order, buckling and nonlinear analyses, split each member into several elements (for example `Size` = one quarter of the member length; for large rotations, ten or more per member).
+
 ### Dynamics
 
-Mass comes from material densities and **Point Mass** components.
+Mass comes from material densities, **Point Mass** components and a **Mass Source**, which turns the downward loads of named cases into mass. If one of these cases contains Self Weight, turn off *Include Self*.
 
 **Response Spectrum** uses the ASCE 7-16 two-period spectrum from *SDS*, *SD1* and *TL*, or a table you give in *Spectrum* (period in s and Sa in g, one pair per line; use this for the ASCE 7-22 multi-period spectrum or a site-specific one). Choose the *Direction*, the number of *Modes*, *CQC* or *SRSS*, and a *Scale* on Sa (for example Ie/R). The *Table* output (connect a Panel) lists every mode with its period, participation factor, effective mass, its share of the total mass, Sa and its base shear. The first case of the result is the combination: absolute values of each quantity, so the view shows diagrams and reactions but no deformed shape; each mode is also a case with its signed response.
 
 **Time History** integrates the equations of motion with Newmark's average acceleration method. *Record* is a table of time (s) and value, one pair per line. With *Input* `ground` the value is a ground acceleration in g in the given *Direction*; otherwise *Input* names a load case or combination that the record scales. *Damping* is the Rayleigh damping ratio, at two periods that you can give (by default the two modes that respond most to the input). Give a *Monitor* point to record its displacement. The outputs *Time*, *Displacement* and *Base Shear* go straight into a **Plot**. In the view, the *Frame* slider shows the moment of the peak response (0) and the stored frames; **Animate** plays them.
 
-Both are linear analyses and are not code-compliant seismic design checks.
+Both are linear analyses and are not code-compliant seismic design checks. Settlements of supports do not enter. Example: *Seismic response of a three-storey frame*.
+
+### Buildings: seismic and wind loads
+
+1. Give floors: **Rigid Diaphragm** (levels) → *Supports* of Assemble Model. Give mass: **Mass Source** (cases and factors) → *Loads*.
+2. Lateral loads need the masses, so they come after the model: Assemble Model → **ASCE 7 Seismic Load** or **ASCE 7 Wind Load** → **Add Loads** (with the same model) → analysis. Combinations that contain the new cases also go into Add Loads. **ASCE 7-16 Site Coefficients** gives *SDS* and *SD1* from the mapped values.
+3. For both signs of accidental torsion give two eccentricities (0.05, −0.05) and two case names (Ex+, Ex−) as lists. One name for both is an error.
+4. Response spectrum: run it once with *Scale* = Ie/R, feed its *Base Shear* and the *V* of ASCE 7 Seismic Load into **Spectrum Scale Factor**, and use its output in a second Response Spectrum. For accidental torsion use *Shift X* and *Shift Y* of the Mass Source.
+5. **Story Results** gives drift, shear, overturning moment, stiffness and the stability coefficient of every story, from static, second-order, spectrum and time history results. *Cd* and *Ie* give design drifts; *Risk Category* takes the limit from Table 12.12-1. For a time history set *Frames* to the number of steps to catch every peak.
+
+Not every rule of ASCE 7 is covered; the theory manual (Section 16.5) lists what is left out and which constants could not be confirmed. Example: *Five-story building: seismic forces and story drift*.
+
+### Steel frames
+
+Loads and combinations → **Notional Loads** → Assemble Model → **Direct Analysis** → **Steel Design**. Sections must come from *AISC Shape* or *Built-up I Section*.
+
+- Without settings, every member is unbraced over its full length with K = 1. Draw a member that no joint braces as one line, or read the messages about members drawn in pieces. **Steel Member Settings** gives brace points (0.5 is midspan), lengths, Cb, Fu and Ae for rupture, or Section E5 for angles.
+- Connect the *Result* output of Steel Design to a Result View with utilization colors, and *Table* and *Calculations* to Panels. With names in the *Shapes* input, every ID gets the lightest passing shape.
+- Use Direct Analysis for design forces, and Linear Static or Second-Order Analysis for deflections and drift. Use four or more elements per member in second-order analyses.
+
+Connections, torsion of open sections and serviceability are not checked. Example: *Steel frame with all members checked*.
+
+### Concrete frames
+
+**Beam Reinforcement** and **Column Reinforcement** describe the bars for each ID. **Concrete Design** checks every beam and column by ACI 318-19 and lists the steel that the beams need. A *Linear Static* result is magnified as for a nonsway frame. For sway frames put **Stiffness Modifiers** (0.35 for beams, 0.70 for columns) on the model and use *Second-Order Analysis*. The program does not decide whether a frame is nonsway. To see worked columns and beams, open the benchmarks B80 to B84.
 
 ### Pushover
 
@@ -214,7 +257,7 @@ Both are linear analyses and are not code-compliant seismic design checks.
 3. Connect a **Result View** and move the **Step** slider in the results bar: plastic hinges are drawn as red dots numbered in the order they formed (grey once a hinge unloads). **Animate** grows the deformation from zero to the chosen step, with the hinges appearing as they form.
 4. **Capacity Curve** draws base shear against control displacement on the component, and gives the steps as a table (connect a Panel), as CSV text and as lists. The inspector's result tables have *Pushover steps* and *Plastic hinges*, with CSV export.
 
-The analysis stops at the target, at a mechanism, or when the tangent stiffness falls to *Min Stiffness* times the initial (0 by default; with *P-Delta* on, a negative value follows the falling branch). Members need nodes where hinges are expected: hinges form at element ends, so split beams with *Size*. This is nonlinear static analysis for teaching and early design, not an ASCE 41 evaluation; the theory manual (Section 8.2) lists what it leaves out.
+The analysis stops at the target, at a mechanism, or when the tangent stiffness falls to *Min Stiffness* times the initial (0 by default; with *P-Delta* on, a negative value follows the falling branch). Members need nodes where hinges are expected: hinges form at element ends, so split beams with *Size*. This is nonlinear static analysis for teaching and early design, not an ASCE 41 evaluation; the theory manual (Sections 8.2 and 16.6) lists what it leaves out. Example: *Pushover of a two-storey steel frame*.
 
 ### Influence lines
 
@@ -227,7 +270,54 @@ The analysis stops at the target, at a mechanism, or when the tangent stiffness 
 
 The line is drawn on the component and on the structure in the 3D view, with positive values above the path. *Max*, *Min* and their positions, the areas above and below zero, and a table are outputs. Multiply an ordinate by the weight of a wheel, or an area by a uniform load, to get the effect of that load. Signs are those of the member diagrams. On truss members the load is shared by the two joints of the bar, so the line is straight between joints. The structure is taken as linear. Example: *Influence lines of a two-span girder*.
 
-For second-order, buckling and nonlinear analyses, split each member into several elements (for example `Size` = one quarter of the member length; for large rotations, ten or more per member).
+### Moving loads
+
+**Vehicle** → **Moving Load Envelope**, together with the model. The vehicle is HL-93 (or its truck, tandem, deflection rule or fatigue truck by AASHTO LRFD) or your own axles. *Response* is moment, shear, axial force, reaction or deflection. *Path* holds the IDs of the members the vehicle runs along, *Members* those where the response is read.
+
+- The chart shows both envelopes; the table gives the governing vehicle, the position of its front axle and its direction. The positions are exact, not the best of a number of steps.
+- The *Model* output has the load cases "LL max" and "LL min". Connect it to Linear Static to see the governing positions.
+- **Vehicle Position** puts the axles at the position of a slider.
+- The factor on the live load is Lanes × Presence × Distribution, all 1 by default. The approximate AASHTO distribution factors already contain the multiple presence factor.
+- Combine the envelope with dead load yourself.
+
+Example: *Three-span bridge girder under HL-93*.
+
+### Prestress
+
+Beam → **Tendon**, then connect both **Elements** and **Loads** to Assemble Model. Eccentricities are positive below the axis; without *Positions* they are evenly spaced. For two spans give, for example, start, low point, pier, low point, end. Friction, anchorage slip, elastic shortening and a lump sum for the long-term losses are included.
+
+**Secondary Prestress** splits a result into primary and secondary parts. **Fiber Stresses** gives top and bottom stresses for a case or combination. Use the tendon loads in Linear Static: second-order, buckling and other analyses with geometric stiffness refuse them. To see a two-span girder, open the benchmark B94.
+
+### Yielding members, dampers and isolators
+
+1. Give frame elements a fiber section: **Steel Fibers** (from the member's own section and material), **RC Fibers** (rectangle or circle, cover, bars, hoops) or **Custom Fibers**. Look at it with **Moment–Curvature**.
+2. Add **Damper**, **Isolator**, **Gap or Hook** or **General Link** along short lines or diagonals. An isolator goes from its bottom to its top.
+3. **Nonlinear Static** takes a gravity case, a pattern, a control point, and targets such as 20, −20, 40, −40.
+4. **Nonlinear Time History** takes a gravity case, ground motions in g for X, Y and Z, and a damping ratio. For isolated buildings give both damping periods. **Synthetic Ground Motion** makes a motion for teaching and testing; it is not a recorded earthquake.
+5. **Nonlinear Plot** draws the loops of links, the moment–curvature of the most strained sections, and the energies. Result View, tables and the animation work as for the linear time history.
+
+One element per member is enough for the spread of yielding between its ends; use two or more under strong member loads or for P-δ. Law 0 (bilinear) is several times faster than the curved law. Run again with half the time step before trusting a result. Nonlinear results depend on modeling choices. These analyses are for research and teaching and were not compared with laboratory tests. Example: *Steel frame with and without viscous dampers*.
+
+### Solids
+
+**Solid Box** makes a block of hexahedra, from a size or between eight corner points. **Extrude Solid** sweeps a mesh along a vector or a curve, **Loft Solid** fills the space between two meshes with the same faces, and **Solid Elements** takes corner points. Blocks that touch need matching divisions, so that their nodes coincide.
+
+- **Solid Face** finds the nodes of a face from one point near it: connect its points to Support. **Solid Face Load** puts a pressure on a face found in the same way.
+- Every analysis except pushover accepts solids; in the nonlinear analyses they stay linear.
+- In the Result View, choose a stress under *Contour*, and click an element to read its values. **Solid Results** gives the stresses as lists, Result Table 20 as a table.
+- A beam that ends on a solid is hinged there. To pass a moment, continue it into the solid along at least one element edge, with its nodes on nodes of the solid.
+
+Example: *Concrete corbel in solid elements*.
+
+### Construction stages and creep
+
+Model the complete structure, including props and temporary supports, and give the parts IDs by stage. One **Construction Stage** per stage says what is placed (IDs; `S1*` stands for all that begin with S1), taken away, loaded ("DL", "0.5 LL") and supported, how many days it lasts and how old the concrete is. Connect the stages in order to **Staged Construction**.
+
+- A load case stays on until it is taken off, and self-weight acts on new elements at once. Supports act as soon as something stands on them, except those named in *Supports On*.
+- In the results bar, the *Stage* slider steps through the stored moments and **Animate** plays them. The case names, such as `2 Joint, end (day 60)`, select a moment in the result components.
+- For creep and shrinkage, pass the concrete through **Concrete Creep ACI 209** or **Concrete Creep EN 1992** before it goes to Beam. **Creep Curve** shows the creep coefficient, shrinkage and modulus that the law gives for a section. Shells and solids do not creep.
+
+Example: *Bridge girder built in stages, with creep*.
 
 ## 5 Results
 
@@ -265,11 +355,11 @@ The second row of buttons in the 3D view changes the Result View directly: load 
 
 ### Components and tables
 
-- **Result View** draws a result in 3D. In its inspector: load case or mode, deformed shape with scale (−1 = automatic) and animation, undeformed overlay, member diagrams (N, Vy, Vz, T, My, Mz) drawn on the member with end and extreme values, shell contours (displacements, membrane forces, moments, principal and von Mises stresses at the top, middle or bottom surface), principal directions, reactions, loads, supports, utilization colors, section shapes and local axes.
+- **Result View** draws a result in 3D. In its inspector: load case or mode, deformed shape with scale (−1 = automatic) and animation, undeformed overlay, member diagrams (N, Vy, Vz, T, My, Mz) drawn on the member with end and extreme values, shell contours (displacements, membrane forces, moments, principal and von Mises stresses at the top, middle or bottom surface), principal directions, reactions, loads, supports, utilization colors (the ratios of a design component where the result comes from one), section shapes and local axes. Animated members, dampers and isolators move as solids. The result of a staged construction has a *Stage* slider.
 - **Click** a node, member or shell in the 3D view to read all its values in the inspector.
 - **Result tables** (inspector of any analysis or Result View): nodal displacements, reactions, member forces, shell results; click a column to sort, type to filter, **CSV** to export.
 - Every result reports an **equilibrium check** (sum of reactions against sum of applied loads) and the solver statistics.
-- Result components feed numbers back into the graph: `Nodal Displacements`, `Displacement At Point`, `Reactions`, `Member Forces`, `Axial Forces`, `Utilization`, `Shell Results`, `Modes`, `Deformed Geometry`, `Result Table`.
+- Result components feed numbers back into the graph: `Nodal Displacements`, `Displacement At Point`, `Reactions`, `Member Forces`, `Axial Forces`, `Utilization`, `Shell Results`, `Solid Results`, `Story Results`, `Modes`, `Deformed Geometry`, `Result Table`.
 
 **Sign conventions**: N is positive in tension. My is positive for sagging (tension on the −z side); moment diagrams are drawn on the tension side. Shell moments are positive when the top (+z) surface is in tension. Details are in the theory manual.
 
@@ -305,7 +395,7 @@ Both output the relaxed lines, the node positions and the line forces. Feed the 
 
 ### Calculation report
 
-*File → Calculation report (PDF)* writes the work on the canvas as a document: a summary, the model with its members, sections, materials and supports, the loads and combinations, and for each analysis the displacements, an equilibrium check, the reactions, the smallest and largest member forces with the case that gives them, and diagrams. **AISC 360 Check** and **ACI 318 Beam Check** components are printed step by step: the clause, the equation, the numbers put into it and the result, so that a reviewer can follow them by hand. **Influence Line** components are printed as charts. Modes, buckling factors, the capacity curve and shell results are included when there are any.
+*File → Calculation report (PDF)* writes the work on the canvas as a document: a summary, the model with its members, sections, materials and supports, the loads and combinations, and for each analysis the displacements, an equilibrium check, the reactions, the smallest and largest member forces with the case that gives them, and diagrams. **AISC 360 Check** and **ACI 318 Beam Check** components are printed step by step: the clause, the equation, the numbers put into it and the result, so that a reviewer can follow them by hand. **Influence Line** components are printed as charts. Seismic and wind loads by code, story tables, and the design of all steel and concrete members are printed as well. Modes, buckling factors, the capacity curve and shell results are included when there are any.
 
 Give a title, your name and an introduction, choose which analyses to print and the paper size, and press **Save PDF**. A table with the end forces of every element is optional, because it can be long. Drawings are lines, not pictures, so they stay sharp in print. The report is made on your device and nothing is uploaded. It prints what was modeled and computed; it does not judge whether the model or the checks are complete. Example: *Steel beam with code check and report*.
 
@@ -333,15 +423,18 @@ In the Realistic display the model is lit by a neutral studio environment as wel
 
 ## Design aids: shapes, load combinations and code checks
 
-These components are in the Structure tab (*Materials and sections*), the Loads tab (*Loads by code*) and the Design tab (*Code checks*).
+These components are in the Structure tab, the Loads tab (*Loads by code*) and the Design tab. The checks of whole frames are described under *Steel frames* and *Concrete frames* above.
 
-- **AISC Shape** gives a wide-flange (W) or rectangular HSS section by name: `W12x26`, the metric name `W310x38.7` (or `W310x39`), or `HSS8x4x1/4`. The tabulated properties of the AISC Shapes Database v15.0 are used.
+- **AISC Shape** gives a steel section by its name: W (`W12x26`, or the metric name `W310x38.7`), S, M, HP, C, MC, WT, MT, ST, L (`L4x4x1/4`), 2L (`2L4x3-1/2x3/8x3/4LLBB`), rectangular and round HSS (`HSS8x4x1/4`, `HSS6.625x0.280`) and pipe (`Pipe6STD`). The values are those of the AISC Shapes Database as distributed with the steelpy package 1.1.1. Check them against the current Steel Construction Manual.
+- **Built-up I Section** makes a welded I-section with equal flanges from four plate sizes.
 - **ASCE 7 Combinations** writes out the basic load combinations of ASCE 7-22 or 7-16, for strength design or allowable stress design, for the load cases you name (D, L, Lr, S, R, W, E). Wind and earthquake are taken in both directions. Special combinations (flood, ice, overstrength, self-straining) are not generated, and E stands for the whole seismic effect.
 - **AISC 360 Check** gives the available strengths of a W shape by AISC 360-16 and the demand over capacity ratios: tension yielding, flexural buckling (with slender elements), flexure about both axes (lateral-torsional and flange local buckling), shear, and combined axial force and bending (H1-1). It does not cover connections, tension rupture, torsion or second-order effects.
+- **Steel Member Check** checks one member of any AISC shape or built-up I-section under typed forces, by AISC 360-22 or 360-16.
 - **ACI 318 Beam Check** gives the flexural and one-way shear strength of a rectangular reinforced concrete section by ACI 318-19.
+- **Column Check** gives the strength of one rectangular or round concrete column under axial force and moments about both axes, and draws its interaction curve.
 - **Truss Generator** and **Frame Grid** (under *Generators*) give the member lines of Pratt, Howe and Warren trusses and of regular building frames.
 
-The checks are tested against the AISC Design Examples and Manual tables and against hand calculations (see the tests in `tests/design.test.ts`). The calculation report prints every step of a check. The checks report strengths and ratios; they do not design the member and they are not a substitute for an engineer's check against the code.
+The checks are tested against the AISC Design Examples and Manual tables and against hand calculations (benchmarks B73 to B86 and the tests in `tests/design.test.ts` and `tests/members-*.test.ts`). The calculation report prints every step of a check. The checks report strengths and ratios; they are not a substitute for an engineer's check against the code.
 
 ## More modeling components
 
@@ -378,7 +471,7 @@ Nodal has an optional AI Assistant that builds and edits components for you from
 
 **Opening it.** Click **AI Assistant** at the right end of the ribbon, or **View → AI Assistant**, or the *AI Assistant* tab of the side panel. The line under the panel's tabs says which model answers you, for example "Claude Sonnet 5.5".
 
-**The key.** The assistant uses Claude with your own Anthropic API key. Get one at [console.anthropic.com](https://console.anthropic.com), then paste it under *Settings* in the panel and pick a model (Claude Sonnet 5.5 is the default; Sonnet 5.6 costs the same, and the Opus models and Fable cost more).
+**The key.** The assistant uses Claude with your own Anthropic API key. Sign in to the [Claude Console](https://platform.claude.com/) (separate from a Claude chat subscription), add a small credit under *Billing*, and create a key under [API keys](https://platform.claude.com/settings/keys). It is shown only once. Paste it under *Settings* in the panel and pick a model (Claude Sonnet 5.5 is the default; Sonnet 5.6 costs the same, and the Opus models and Fable cost more).
 
 - Your messages and images go straight from your browser to Anthropic. Nodal has no server and stores nothing. Usage is billed to your Anthropic account. Without a key, Nodal never contacts Anthropic. Don't send confidential material.
 - By default the key is kept only until you close the tab. Tick *Remember key on this device* to store it in this browser; *Forget key* removes it. The key is never written into project files, links, the autosave or logs.
@@ -413,12 +506,12 @@ Nodal has an optional AI Assistant that builds and edits components for you from
 
 Each check in the Verification panel shows its reference formula typeset next to the computed and reference values. Opening a benchmark as an example gives the same comparison as a table in a panel.
 
-The **Verification** tab of the ribbon lists the 46 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
+The **Verification** tab of the ribbon lists the 110 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
 
 Clicking a benchmark opens it as a project, in one of two ways, chosen with the switch at the left of the tab:
 
 - **One component**: a single *Verification Model* component that builds the model internally, wired to a Result View and the comparison table. Quick to open and always in step with the benchmark file.
-- **As components**: the same model written out with the ordinary components you would use yourself: panels of coordinates, Line or Construct Mesh, Custom Material, a section, Beam, Truss, Cable or Shell, supports, loads, Assemble Model and the analysis. A *Verification Check* component at the end compares the result of that graph with the reference values. You can change any number and see the check respond, or copy parts of the graph into your own project. All 42 benchmarks are rebuilt this way and solved in the automated tests, and they pass the same checks. The same suite runs in the automated tests; the full table is in `docs/verification-report.md`.
+- **As components**: the same model written out with the ordinary components you would use yourself: panels of coordinates, Line or Construct Mesh, Custom Material, a section, Beam, Truss, Cable or Shell, supports, loads, Assemble Model and the analysis. A *Verification Check* component at the end compares the result of that graph with the reference values. You can change any number and see the check respond, or copy parts of the graph into your own project. All 110 benchmarks are rebuilt this way and solved in the automated tests, and they pass the same checks. The same suite runs in the automated tests; the full table is in `docs/verification-report.md`.
 
 ## 11 Troubleshooting
 
@@ -427,10 +520,11 @@ Clicking a benchmark opens it as a project, in one of two ways, chosen with the 
 | "Input … has no data" | connect the input, or type a value for it in the inspector |
 | "A support at (…) does not touch any node" | the point is not on an element end; fix the geometry or raise the tolerance of Assemble Model |
 | "The structure is not stable …" | the message names a node and direction. Typical causes: a flat truss not held out of plane; too many releases at a joint; truss bars that do not form triangles; missing supports |
+| "… contains tendon forces …" | prestress cannot be used where the geometric stiffness is active; run the second-order analysis without the tendon and take the effect of the prestress from Linear Static |
 | "… no element provides stiffness in that direction" | a load acts where nothing can carry it, such as a moment on a truss node |
 | "… separate parts … has no support" | members that should meet do not share a node: check end points or raise the tolerance |
 | Results look wrong by a factor of 1000 | check the units of the port in the inspector |
 | The 3D view is empty | press **Fit**; check that Preview is on for the components you want to see |
 | A long analysis blocks nothing but takes time | click **Cancel** in the top bar; reduce the mesh density |
 
-See also the [component reference](component-reference.md), the [theory manual](theory-manual.md) and the [verification report](verification-report.md).
+See also the [component reference](component-reference.md), the [theory manual](theory-manual.md), the [verification report](verification-report.md) and the list of [known issues](known-issues.md).
