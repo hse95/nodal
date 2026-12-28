@@ -14,9 +14,10 @@ import type { Mat } from './beam';
 import { turnFloor, floorStiffness, heldReactions } from './constraints';
 import { solvePushover } from './pushover';
 import { solveSpectrum, solveHistory } from './dynamics';
+import { solveStaged, StageDef } from './staged';
 
 export interface AnalysisOptions {
-  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history';
+  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history' | 'staged';
   /** Load case or combination used by second-order, buckling and nonlinear runs ('' = every combination, or every case when there are none). */
   loadSet?: string;
   modes?: number;
@@ -33,6 +34,8 @@ export interface AnalysisOptions {
   combination?: 'SRSS' | 'CQC'; damping?: number; scale?: number; SDS?: number; SD1?: number; TL?: number; table?: number[][];
   /** Time history: record rows (time, value), input ("ground" for a ground acceleration in g, or a load set scaled by the record), time step, duration, Rayleigh periods, number of stored frames. */
   record?: number[][]; input?: string; dt?: number; duration?: number; periodA?: number; periodB?: number; frames?: number;
+  /** Staged construction: the stages, new nodes on the tangent of the deformed structure, creep and shrinkage on or off, time steps per decade, and results stored within each stage. */
+  stages?: StageDef[]; tangent?: boolean; creep?: boolean; shrinkage?: boolean; stepsPerDecade?: number; snapshots?: number;
 }
 
 // ---- model checks ---------------------------------------------------------------
@@ -46,6 +49,7 @@ export function checkModel(m: FEModel): string[] {
   if (zero.length) throw new ModelError(`${zero.length} line element(s) have zero length (start and end merge into one node), e.g. element "${zero[0].id}". Remove them or reduce the merge tolerance.`);
   const badShell = m.shells.filter(s => new Set(s.n).size !== s.n.length);
   if (badShell.length) throw new ModelError(`${badShell.length} shell element(s) are degenerate (two corners merge into one node), e.g. "${badShell[0].id}". Use a finer merge tolerance or a cleaner mesh.`);
+  warn.push(...checkSolids(m));
   m.materials.forEach(mat => { if (!(mat.E > 0) || !(mat.G > 0)) throw new ModelError(`Material "${mat.name}" needs a positive Young's modulus and shear modulus.`); });
   for (const b of m.beams) {
     const s = m.sections[b.sec];
@@ -80,6 +84,28 @@ export function checkModel(m: FEModel): string[] {
   return warn;
 }
 
+/** Checks of solid elements: degenerate elements, stiff tetrahedra, and members or shells that end on a solid. */
+function checkSolids(m: FEModel): string[] {
+  const solids = m.solids ?? [], warn: string[] = [];
+  if (!solids.length) return warn;
+  const bad = solids.filter(s => new Set(s.n).size !== s.n.length);
+  if (bad.length) throw new ModelError(`${bad.length} solid element(s) are degenerate (two corners merge into one node), e.g. "${bad[0].id}". Use a finer merge tolerance, or give a wedge by its 6 corners and a tetrahedron by its 4 corners.`);
+  const seen = new Set<string>(); let dup = 0;
+  for (const s of solids) { const key = [...s.n].sort((a, b) => a - b).join(); if (seen.has(key)) dup++; seen.add(key); }
+  if (dup) warn.push(`${dup} duplicate solid element(s) share exactly the same nodes as another solid. Their stiffness is counted twice.`);
+  for (const i of new Set(solids.map(s => s.mat))) { const t = m.materials[i], G = t.E / (2 * (1 + t.nu)); if (Math.abs(t.G - G) > 0.02 * G) warn.push(`Solid elements are isotropic: for "${t.name}" they use G = E/(2(1+ν)), not the shear modulus of the material.`); }
+  const t4 = solids.filter(s => s.n.length === 4).length;
+  if (t4) warn.push(`${t4} solid element(s) are 4-node tetrahedra. They have constant strain and are much too stiff in bending: use hexahedra, or quadratic (10-node) tetrahedra.`);
+  // Solids give nodes no rotational stiffness, so a member or shell that touches them at isolated nodes can turn there.
+  const onSolid = new Set(solids.flatMap(s => s.n)), held = new Set(m.supports.filter(s => s.fix[3] && s.fix[4] && s.fix[5]).map(s => s.node)), touch = new Map<number, number>(), join = new Set<number>();
+  for (const b of m.beams) { if (b.type !== 'beam') continue; for (const n of b.n) touch.set(n, (touch.get(n) ?? 0) + 1); if (onSolid.has(b.n[0]) && onSolid.has(b.n[1])) { join.add(b.n[0]); join.add(b.n[1]); } }
+  const ends = [...touch].filter(([n, k]) => k === 1 && onSolid.has(n) && !join.has(n) && !held.has(n));
+  if (ends.length) { const p = nodeXYZ(m, ends[0][0]); warn.push(`${ends.length} member end(s) meet a solid at a single node, e.g. at (${+p.x.toFixed(3)}, ${+p.y.toFixed(3)}, ${+p.z.toFixed(3)}). A solid has no rotations, so the member is hinged there. To pass a moment, continue the member into the solid along its nodes.`); }
+  const edge = m.shells.some(s => { const k = s.n.filter(n => onSolid.has(n)).length; return k > 0 && k < s.n.length && !s.n.some(n => held.has(n)); });
+  if (edge && !m.shells.some(s => s.n.every(n => onSolid.has(n)))) warn.push('Shell elements meet solids along an edge. A solid has no rotations, so the shell is hinged there. To pass a moment, continue the shell into or over the solid by at least one element.');
+  return warn;
+}
+
 const axialOf = (c: CaseResult, nb: number): Float64Array => { const N = new Float64Array(nb); for (let e = 0; e < nb; e++) N[e] = (c.beamQ[12 * e + 6] - c.beamQ[12 * e]) / 2; return N; };
 
 /** Load sets to analyze one at a time: named set, else all combinations, else all cases. */
@@ -97,7 +123,7 @@ function loadSets(sys: FESystem, loads: CaseLoads[], name?: string): { name: str
 // ---- linear static ----------------------------------------------------------------
 /** Effective pretension of a cable: explicit pretension plus the force implied by an unstressed-length factor. */
 function addPretension(sys: FESystem, c: CaseLoads, scale?: Float64Array): CaseLoads {
-  const out: CaseLoads = { F: Float64Array.from(c.F), feq: Float64Array.from(c.feq), w: c.w };
+  const out: CaseLoads = { F: Float64Array.from(c.F), feq: Float64Array.from(c.feq), w: c.w, sT: c.sT };
   sys.model.beams.forEach((_b, e) => {
     const pre = sys.effPre(e);
     if (pre === 0 || (scale && scale[e] !== 1)) return;
@@ -179,7 +205,7 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
     let res = sys.recover(set.name, u, set.loads), it = 0, converged = false;
     for (it = 1; it <= maxIter; it++) {
       const N = axialOf(res, sys.nb);
-      const Kt = sys.addFloorK(K.axpy(1, sys.assembleKg(N, res.shellS)), res.floorK);
+      const Kt = sys.addFloorK(K.axpy(1, sys.assembleKg(N, res.shellS, { uS: u, loads: set.loads })), res.floorK);
       const f = sys.factorRaw(Kt);
       if (f.zeroPivots.length || f.negativePivots > 0) {
         f.dispose?.();
@@ -285,8 +311,8 @@ export function solveBuckling(model: FEModel, opt: AnalysisOptions, cancelled?: 
   sys.messages.push(...warn);
   const loads = sys.buildLoads(true), K = sys.assembleK(), f = sys.factor(K);
   const set = loadSets(sys, loads, opt.loadSet)[0];
-  const ref = sys.recover(set.name, sys.expand(f.solve(sys.rhs(set.loads.F))), set.loads);
-  const Kg = sys.addFloorK(sys.assembleKg(axialOf(ref, sys.nb), ref.shellS), ref.floorK);
+  const uRef = sys.expand(f.solve(sys.rhs(set.loads.F))), ref = sys.recover(set.name, uRef, set.loads);
+  const Kg = sys.addFloorK(sys.assembleKg(axialOf(ref, sys.nb), ref.shellS, { uS: uRef, loads: set.loads }), ref.floorK);
   let any = false; for (let i = 0; i < Kg.val.length; i++) if (Kg.val[i] !== 0) { any = true; break; }
   if (!any) throw new ModelError(`Load set "${set.name}" produces no axial or membrane forces, so there is nothing to buckle.`);
   const B = K.like(); for (let i = 0; i < B.val.length; i++) B.val[i] = -Kg.val[i];
@@ -351,6 +377,7 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
     else corot.push(e);
   });
   if (sys.ns) sys.notes.push('Shell elements are geometrically linear in this analysis; frame, truss and cable members follow large displacements.');
+  if (sys.nv) sys.notes.push('Solid elements are geometrically linear in this analysis.');
   if (sys.nk) sys.notes.push('Two-node springs are linear in this analysis: their stiffness acts in fixed axes and does not turn with the structure.');
   if (linearFrames.length) sys.notes.push(`${linearFrames.length} frame member(s) with released translations (for example an axial release) are kept geometrically linear in this analysis.`);
   if (bars.length === 0 && corot.length === 0) sys.messages.push('The model has no frame, truss or cable members, so the nonlinear analysis reduces to a linear one.');
@@ -570,7 +597,7 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
     // Recover results: linear elements through the standard route, bars and co-rotational frames from their own state.
     const u = state.u;
     const lf = opt.arcLength ? lambda : 1;
-    const scaled: CaseLoads = { F: Fext.map(x => x * lf) as Float64Array, feq: set.loads.feq.map(x => x * lf) as Float64Array, w: set.loads.w };
+    const scaled: CaseLoads = { F: Fext.map(x => x * lf) as Float64Array, feq: set.loads.feq.map(x => x * lf) as Float64Array, w: set.loads.w, sT: set.loads.sT?.map(x => x * lf) };
     const res = sys.recover(set.name, u, scaled);
     const fin = evaluate(state, false);
     barData.forEach((bd, k) => { const o = 12 * bd.e; res.beamQ.fill(0, o, o + 12); res.beamQ[o] = -fin.Nbar[k]; res.beamQ[o + 6] = fin.Nbar[k]; });
@@ -614,6 +641,7 @@ export function runAnalysis(model: FEModel, opt: AnalysisOptions, cancelled?: ()
     case 'pushover': return solvePushover(model, opt, cancelled);
     case 'spectrum': return solveSpectrum(model, opt, cancelled);
     case 'history': return solveHistory(model, opt, cancelled);
+    case 'staged': return solveStaged(model, opt, cancelled);
   }
 }
 export { ModelError };

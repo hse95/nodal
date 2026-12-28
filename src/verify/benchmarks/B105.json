@@ -1,0 +1,123 @@
+{
+  "id": "B105",
+  "number": 105,
+  "group": "Staged construction",
+  "title": "Two spans joined after the dead load",
+  "description": "Two simple beams of 20 m carry their dead load g. A joint of 1 m between their bearings is then placed, which makes them continuous, and a load q follows. The dead load gives no moment in the joint; q acts on the continuous beam. Two more models remove a prop under a beam, and set a prop under a beam that already carries its load.",
+  "source": "Statics, and the three-moment equation for the beam with spans L, c, L. A beam that loses its prop must return to the simple beam (superposition: the order of construction does not matter for the final elastic state of one and the same structure).",
+  "builder": "stagedJoin",
+  "params": {
+    "L": 20,
+    "c": 1,
+    "g": 50000,
+    "q": 20000,
+    "phi": 0,
+    "E": 30000000000.0
+  },
+  "checks": [
+    {
+      "label": "Moment in the joint when it is placed",
+      "quantity": "joint",
+      "tolerance": 0.001,
+      "abs": 0.001,
+      "unit": "N·m",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Moment at midspan before q",
+      "quantity": "mid",
+      "tex": "\\frac{gL^2}{8}",
+      "tolerance": 1e-09,
+      "unit": "N·m",
+      "expected": {
+        "formula": "g*L^2/8"
+      }
+    },
+    {
+      "label": "Moment in the joint under q",
+      "quantity": "service",
+      "tex": "-\\frac{q(L^3+c^3)}{4(2L+3c)}",
+      "tolerance": 1e-09,
+      "unit": "N·m",
+      "expected": {
+        "formula": "-q*(L^3+c^3)/(4*(2*L+3*c))"
+      }
+    },
+    {
+      "label": "Moment at midspan under g and q",
+      "quantity": "midService",
+      "tolerance": 1e-09,
+      "unit": "N·m",
+      "expected": {
+        "formula": "(g+q)*L^2/8-q*(L^3+c^3)/(8*(2*L+3*c))"
+      }
+    },
+    {
+      "label": "Prop taken away: moment at midspan",
+      "quantity": "last",
+      "tex": "\\frac{wL^2}{8}",
+      "tolerance": 1e-09,
+      "params": {
+        "L": 10,
+        "w": 20000,
+        "mode": 0
+      },
+      "builder": "stagedProp",
+      "unit": "N·m",
+      "expected": {
+        "formula": "w*L^2/8"
+      }
+    },
+    {
+      "label": "Prop taken away: deflection",
+      "quantity": "deflection",
+      "tex": "-\\frac{5wL^4}{384EI}",
+      "tolerance": 1e-09,
+      "params": {
+        "L": 10,
+        "w": 20000,
+        "mode": 0,
+        "E": 30000000000.0
+      },
+      "builder": "stagedProp",
+      "unit": "m",
+      "expected": {
+        "formula": "-5*w*L^4/(384*E*0.0054)"
+      }
+    },
+    {
+      "label": "Prop set under the loaded beam, then w again: force in the prop",
+      "quantity": "prop",
+      "tex": "\\frac{5}{8}wL",
+      "tolerance": 1e-09,
+      "params": {
+        "L": 10,
+        "w": 20000,
+        "mode": 1
+      },
+      "builder": "stagedProp",
+      "unit": "N",
+      "expected": {
+        "formula": "5*w*L/8"
+      }
+    },
+    {
+      "label": "Same: moment at midspan",
+      "quantity": "last",
+      "tex": "\\frac{wL^2}{8}-\\frac{wL^2}{32}",
+      "tolerance": 1e-09,
+      "params": {
+        "L": 10,
+        "w": 20000,
+        "mode": 1
+      },
+      "builder": "stagedProp",
+      "unit": "N·m",
+      "expected": {
+        "formula": "w*L^2/8-w*L^2/32"
+      }
+    }
+  ]
+}

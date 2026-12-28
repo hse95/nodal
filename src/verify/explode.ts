@@ -16,7 +16,7 @@ import { GB, BLUE, GREEN, RED, PURPLE, ORANGE } from '../examples';
 import { tidy } from '../ui/untangle';
 import { registry } from '../core/graph';
 import type { ProjectFile } from '../core/types';
-import type { BeamPart, ShellPart, SpringPart, MassPart, SupportPart, DiaphragmPart, LoadPart, Material, Section } from '../fe/model';
+import type { BeamPart, ShellPart, SpringPart, MassPart, SolidPart, SupportPart, DiaphragmPart, LoadPart, Material, Section } from '../fe/model';
 import { nodeXYZ } from '../fe/model';
 import { unitSystem } from '../fe/units';
 import { V3, v, sub, cross, unit, len } from '../geom/vec';
@@ -51,7 +51,13 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
 
   // ---- materials and sections, one component each
   const mats = new Map<Material, string>(), secs = new Map<Section, string>(), geometryKeys: string[] = [], propertyKeys: string[] = [], elementKeys: string[] = [];
-  const matKey = (m: Material) => { let k = mats.get(m); if (!k) { k = place('fe.material.custom', 2, { consts: { Name: m.name, E: m.E / u.stress.f, Nu: m.nu, G: m.G / u.stress.f, Density: m.rho / u.density.f, Strength: m.fy / u.stress.f, Alpha: m.alpha / u.alpha.f } }); mats.set(m, k); propertyKeys.push(k); } return k; };
+  const creepKey = (m: Material): string => {
+    const c = m.creep!;
+    if (c.t === 'rate') return place('fe.creep.rate', 2, { consts: { Creep: c.phi, Time: c.tau, Shrinkage: c.sh } });
+    if (c.t === 'ec2') return place('fe.creep.ec2', 2, { consts: { Humidity: c.RH, 'Notional Size': c.h0 / u.dim.f, Curing: c.ts, Cement: c.cls, 'Mean Strength': c.fcm / u.stress.f } });
+    return place('fe.creep.aci209', 2, { consts: { Humidity: c.RH, 'Notional Size': c.h0 / u.dim.f, Curing: c.ts, Slump: c.slump / u.dim.f, Fines: c.fine, Air: c.air, Cement: c.cement / u.density.f, 'Type III': c.type3, Steam: c.steam } });
+  };
+  const matKey = (m: Material) => { let k = mats.get(m); if (!k) { k = place('fe.material.custom', 2, { consts: { Name: m.name, E: m.E / u.stress.f, Nu: m.nu, G: m.G / u.stress.f, Density: m.rho / u.density.f, Strength: m.fy / u.stress.f, Alpha: m.alpha / u.alpha.f } }); if (m.creep) { const base = k; k = creepKey(m); g.w(base, k, 'Material'); propertyKeys.push(base); } mats.set(m, k); propertyKeys.push(k); } return k; };
   const secKey = (s: Section) => { let k = secs.get(s); if (!k) { k = place('fe.sec.generic', 2, { label: `Section: ${s.name}`, consts: { Name: s.name, A: s.A / u.area.f, Iy: s.Iy / u.inertia.f, Iz: s.Iz / u.inertia.f, J: s.J / u.inertia.f, Asy: s.Asy / u.area.f, Asz: s.Asz / u.area.f, ...(s.Zy ? { Zy: s.Zy / u.modulus.f } : {}), ...(s.Zz ? { Zz: s.Zz / u.modulus.f } : {}) } }); secs.set(s, k); propertyKeys.push(k); } return k; };
 
   // ---- line elements: one component per set of equal properties
@@ -89,6 +95,17 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
     const fk = panel(`Mesh faces (${faces.length})`, faces, 0); g.w(fk, mesh, 'Faces'); geometryKeys.push(fk);
     const el = place('fe.shell', 3, { consts: { Thickness: s.t / u.dim.f, Size: 0, ID: s.id, Triangles: false } });
     g.w(mesh, el, 'Geometry').w(matKey(s.mat), el, 'Material');
+    elementKeys.push(el); ends.push(el);
+  }
+
+  // ---- solids: the corner points of all elements in one list
+  const solids = parts.els.filter((e): e is SolidPart => e.kind === 'solid');
+  for (const list of runs(solids, s => JSON.stringify([idOf(s.mat), s.id, s.pts.length]))) {
+    const s = list[0], n = s.pts.length === 10 ? 4 : s.pts.length;
+    level(0, 1, 3);
+    const el = place('fe.solid', 3, { consts: { Corners: n, ID: s.id, Quadratic: s.pts.length === 10 } });
+    geometryKeys.push(points(el, 'Points', list.flatMap(e => e.pts.slice(0, n)), `Corners of ${list.length} solids`, 0));
+    g.w(matKey(s.mat), el, 'Material');
     elementKeys.push(el); ends.push(el);
   }
 
@@ -165,6 +182,7 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
       if (!dir) { const ns = shells.map(s => unit(cross(sub(s.pts[1], s.pts[0]), sub(s.pts[2], s.pts[0])))); if (!ns.length || ns.some(n => len(sub(n, ns[0])) > 1e-9)) throw new Error('This benchmark has a pressure normal to a curved shell, which this conversion does not write out.'); dir = ns[0]; }
       k = place('fe.load.area', 6, { consts: { Pressure: l.p / u.pressure.f, Direction: dir, Projected: l.projected, Case: l.lc, ...ids(l.ids) } });
     } else if (l.kind === 'mass') k = place('fe.masssource', 6, { consts: { ...(Object.keys(l.factors).length ? { Cases: Object.keys(l.factors), Factors: Object.values(l.factors) } : {}), 'Include Self': l.self, 'Shift X': l.shift?.[0] ?? 0, 'Shift Y': l.shift?.[1] ?? 0 } });
+    else if (l.kind === 'face') k = place('fe.solid.load', 6, { consts: { Point: { x: l.p.x / u.len.f, y: l.p.y / u.len.f, z: l.p.z / u.len.f }, Pressure: l.q / u.pressure.f, ...(l.dir ? { Direction: l.dir } : {}), Projected: l.projected, Angle: l.angle, Case: l.lc } });
     else k = place('fe.load.combo', 6, { consts: { Name: l.lc, Cases: Object.keys(l.factors), Factors: Object.values(l.factors) } });
     loadKeys.push(k); loads.push(k);
   }
@@ -187,10 +205,15 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
     : o.kind === 'spectrum' ? place('fe.spectrum', 8, { consts: { SDS: o.SDS ?? 1, SD1: o.SD1 ?? 0.6, TL: o.TL ?? 8, ...(o.table ? { Spectrum: o.table.map(row => row.join(', ')) } : {}), Direction: o.direction ?? 'x', Modes: o.modes ?? 12, Combination: o.combination ?? 'CQC', Damping: o.damping ?? 0.05, Scale: o.scale ?? 1, Consistent: o.consistentMass !== false } })
     : o.kind === 'history' ? place('fe.history', 8, { consts: { Record: (o.record ?? []).map(row => row.map(x => String(x)).join(', ')), Input: o.input ?? 'ground', Direction: o.direction ?? 'x', 'Time Step': o.dt ?? 0, Duration: o.duration ?? 0, Damping: o.damping ?? 0.05, 'Period A': o.periodA ?? 0, 'Period B': o.periodB ?? 0, ...(o.monitor ? { Monitor: (({ x, y, z }) => ({ x: x / u.len.f, y: y / u.len.f, z: z / u.len.f }))(nodeXYZ(built.model, o.monitor.node)), 'Monitor Direction': DOF[o.monitor.dof] } : {}), Frames: o.frames ?? 100, Consistent: o.consistentMass !== false } })
     : o.kind === 'pushover' ? place('fe.pushover', 8, { consts: { Gravity: o.gravity ?? '', Pattern: o.pattern ?? 'uniform', Direction: o.direction ?? 'x', Control: (({ x, y, z }) => ({ x: x / u.len.f, y: y / u.len.f, z: z / u.len.f }))(nodeXYZ(built.model, o.control ?? 0)), Target: (o.target ?? 0) / u.dim.f, 'Min Stiffness': o.minStiffness ?? 0, 'P-Delta': !!o.pDelta, 'Max Steps': o.maxSteps ?? 200 } })
+    : o.kind === 'staged' ? place('fe.staged', 8, { consts: { Creep: o.creep !== false, Shrinkage: o.shrinkage !== false, 'P-Delta': !!o.pDelta, Tangent: !!o.tangent, Snapshots: o.snapshots ?? 0, Steps: o.stepsPerDecade ?? 12 } })
     : place('fe.nonlinear', 8, { consts: { 'Load Set': set, Steps: o.steps ?? 5, 'Arc Length': !!o.arcLength, ...(o.monitor ? { Monitor: (({ x, y, z }) => ({ x: x / u.len.f, y: y / u.len.f, z: z / u.len.f }))(nodeXYZ(built.model, o.monitor.node)), Direction: DOF[o.monitor.dof] } : {}) } });
   g.w(model, analysis, 'Model');
+  const at = (p: number[][]) => p.map(q => ({ x: q[0] / u.len.f, y: q[1] / u.len.f, z: q[2] / u.len.f })), stageKeys = (o.kind === 'staged' ? o.stages ?? [] : []).map(s => {
+    const k = place('fe.stage', 7, { label: `Stage: ${s.name}`, consts: { Name: s.name, Days: s.days, Age: s.age, ...(s.add.length ? { Add: s.add } : {}), ...(s.remove.length ? { Remove: s.remove } : {}), ...(s.loads.length ? { Loads: s.loads.map(l => (l.factor === 1 ? l.name : `${l.factor} ${l.name}`)) } : {}), ...(s.unload.length ? { 'Loads Off': s.unload } : {}), ...(s.supAdd.length ? { 'Supports On': at(s.supAdd) } : {}), ...(s.supRemove.length ? { 'Supports Off': at(s.supRemove) } : {}) } });
+    g.w(k, analysis, 'Stages'); return k;
+  });
   const hasBeams = beams.length > 0, modes = o.kind === 'buckling' || o.kind === 'modal', frame = beams.some(b => b.type === 'beam');
-  const view = place('fe.view', 9, { state: { diagram: !hasBeams || modes ? 'none' : frame ? 'My' : 'N', contour: shells.length ? 'disp' : 'none', reactions: !modes, loads: !modes && !shells.length, values: !shells.length, animate: modes } });
+  const view = place('fe.view', 9, { state: { diagram: !hasBeams || modes ? 'none' : frame ? 'My' : 'N', contour: shells.length || solids.length ? 'disp' : 'none', reactions: !modes, loads: !modes && !shells.length && !solids.length, values: !shells.length && !solids.length, animate: modes } });
   g.w(analysis, view, 'Result');
   const index = BENCHMARKS.findIndex(b => b.id === def.id);
   const check = place('fe.benchmark.check', 9, { state: { index } });
@@ -202,7 +225,7 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
   if (propertyKeys.length) g.group('Material and section', propertyKeys, ORANGE);
   if (elementKeys.length) g.group('Elements', elementKeys, BLUE);
   if (supportKeys.length || loadKeys.length) g.group('Supports and loads', [...supportKeys, ...loadKeys], RED);
-  g.group('Model, analysis and check', [model, analysis, view, check, table], PURPLE);
+  g.group('Model, analysis and check', [model, ...stageKeys, analysis, view, check, table], PURPLE);
   tidy(g.p);
   return g.p;
 }

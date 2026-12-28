@@ -5,6 +5,7 @@
  */
 import { FEModel, FELoad, LoadPart, nodeCount } from './model';
 import { ModelError } from './system';
+import { growFace, outerFacesOf } from './solid';
 
 /**
  * A generated lateral load pattern carries a description (`pattern`). Two different ones in one load case would add up
@@ -35,8 +36,14 @@ export function addLoads(m: FEModel, parts: LoadPart[], tol = 1e-3): FEModel {
       if (d > tol && !l.snap) { warnings.push(`A point load at (${arr(l.p).map(x => +x.toFixed(3)).join(', ')}) does not touch any node and was ignored.`); continue; }
       loads.push({ lc, t: 'node', node, f: [...arr(l.f), ...arr(l.m)] });
     } else if (l.kind === 'gravity') loads.push({ lc, t: 'gravity', dir: arr(l.dir) });
+    else if (l.kind === 'face') {
+      const hit = growFace(m.nodes, outerFacesOf(m), arr(l.p), l.angle);
+      for (const f of hit) loads.push({ lc, t: 'face', el: f.el, face: f.face, p: l.q, dir: l.dir ? arr(l.dir) : null, projected: l.projected });
+      if (!hit.length) warnings.push('A solid face load found no solid elements to act on.');
+    } else if (l.kind === 'line' && l.at) throw new ModelError('Connect the loads of a Tendon to the Loads input of Assemble Model, not to Add Loads: they belong to the elements that the Tendon component puts out.');
     else {
       let n = 0;
+      if (l.kind === 'temp' && l.dT) (m.solids ?? []).forEach((s, el) => { if (match(l.ids, s.id)) { n++; loads.push({ lc, t: 'solidTemp', el, dT: l.dT }); } });
       if (l.kind === 'pressure') m.shells.forEach((s, el) => { if (match(l.ids, s.id)) { n++; loads.push({ lc, t: 'pressure', el, p: l.p, dir: l.dir ? arr(l.dir) : null, projected: l.projected }); } });
       else m.beams.forEach((b, el) => { if (match(l.ids, b.id)) { n++; loads.push(l.kind === 'line' ? { lc, t: 'line', el, w1: arr(l.w1), w2: arr(l.w2), sys: l.sys } : { lc, t: 'temp', el, dT: l.dT, gy: l.gy, gz: l.gz }); } });
       if (!n) warnings.push(l.kind === 'pressure' ? 'An area load found no shell elements to act on.' : `A ${l.kind === 'line' ? 'line' : 'temperature'} load found no elements to act on${l.ids?.length ? ` (IDs ${l.ids.join(', ')})` : ''}.`);

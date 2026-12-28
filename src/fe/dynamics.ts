@@ -102,7 +102,7 @@ export function solveSpectrum(model: FEModel, opt: AnalysisOptions, cancelled?: 
   for (let i = 0; i < modes.length; i++) for (let j = 0; j < modes.length; j++) V2 += (comb === 'SRSS' ? (i === j ? 1 : 0) : cqcRho(omegas[i], omegas[j], zeta)) * vs[i] * vs[j];
   const combined: CaseResult = {
     name: `${comb} combination (absolute values)`, u: combine(c => c.u), reactions: combine(c => c.reactions), beamQ: combine(c => c.beamQ), beamD: combine(c => c.beamD),
-    beamW: new Float64Array(6 * sys.nb), shellS: combine(c => c.shellS), springF: combine(c => c.springF),
+    beamW: new Float64Array(6 * sys.nb), shellS: combine(c => c.shellS), springF: combine(c => c.springF), ...(sys.nv ? { solidS: combine(c => c.solidS), solidN: combine(c => c.solidN) } : {}),
     equilibrium: { applied: [0, 0, 0], reactions: [0, 0, 0], error: 0, relError: 0, maxResidual: 0 }, active: null, iterations: 1,
   };
   const out = sys.finish('spectrum', [combined, ...modal], [], t0, `, ${comb} of ${modes.length} modes, base shear ${Math.sqrt(V2).toPrecision(4)} N`);

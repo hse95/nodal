@@ -14,7 +14,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { project, setSide, selection, setSelection, runTick, openTick, engine, ui, setUi, registry, portsOf, unwrap, download, toast, mutate, addNode, connect } from './store';
-import { SceneBuilder, Label, Legend, CONTOUR_NAMES } from './scene';
+import { SceneBuilder, Label, Legend, contourNames } from './scene';
 import { previewPlan, PREVIEW_TYPES, firstResult } from './preview';
 import { layouts } from './Canvas';
 import type { NodeData } from '../core/types';
@@ -322,7 +322,7 @@ export function Viewport(): JSX.Element {
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
       if (builder?.animated) {
-        if (builder.frameDeltas?.length) builder.setFrame(Math.floor(t / 50) % builder.frameDeltas.length);
+        if (builder.frameCount) builder.setFrame(Math.floor(t / builder.frameTime) % builder.frameCount);
         else builder.setFactor(builder.ramp ? Math.min(1, (t % 3600) / 3000) : Math.sin(t / 380));
         needsRender = true;
       }
@@ -494,11 +494,12 @@ function ResultBar(): JSX.Element {
     <Show when={active() && res()}>{r => <div class="v-toolbar v-results" role="toolbar" aria-label="Results">
       <Show when={views().length > 1}><select value={active()!.id} aria-label="Result view" data-tip="Result View|The component that these controls change." onChange={e => setSelection([e.currentTarget.value])}><For each={views()}>{n => <option value={n.id}>{n.label ?? 'Result View'}</option>}</For></select></Show>
       <Show when={r().kind === 'history'}><label class="v-step" title="Time history: 0 is the moment of the peak response, then the stored frames in time order"><span>Frame</span><input type="range" min="0" max={r().cases.length - 1} step="1" value={Math.min(active()!.state.caseIndex ?? 0, r().cases.length - 1)} aria-label="Time history frame" onInput={e => set('caseIndex', Number(e.currentTarget.value))} /><b>{r().cases[Math.min(active()!.state.caseIndex ?? 0, r().cases.length - 1)]?.name}</b></label></Show>
+      <Show when={r().kind === 'staged'}><label class="v-step" title="Construction stages: the structure, its loads and results at each stored moment"><span>Stage</span><input type="range" min="0" max={r().cases.length - 1} step="1" value={Math.min(active()!.state.caseIndex ?? 0, r().cases.length - 1)} aria-label="Construction stage" onInput={e => set('caseIndex', Number(e.currentTarget.value))} /><b>{r().cases[Math.min(active()!.state.caseIndex ?? 0, r().cases.length - 1)]?.name}</b></label></Show>
       <Show when={r().kind === 'pushover'}><label class="v-step" title="Pushover step: hinges up to this step are shown"><span>Step</span><input type="range" min="0" max={r().cases.length - 1} step="1" value={Math.min(active()!.state.caseIndex ?? 0, r().cases.length - 1)} aria-label="Pushover step" onInput={e => set('caseIndex', Number(e.currentTarget.value))} /><b>{Math.min(active()!.state.caseIndex ?? 0, r().cases.length - 1)}</b></label></Show>
-      <Show when={r().modes.length} fallback={<Show when={r().cases.length > 1 && r().kind !== 'pushover' && r().kind !== 'history'}><select value={active()!.state.caseIndex} aria-label="Load case" data-tip="Load case|The case or combination that is shown." onChange={e => set('caseIndex', Number(e.currentTarget.value))}><For each={r().cases}>{(c, i) => <option value={i()}>{c.name}</option>}</For></select></Show>}>
+      <Show when={r().modes.length} fallback={<Show when={r().cases.length > 1 && r().kind !== 'pushover' && r().kind !== 'history' && r().kind !== 'staged'}><select value={active()!.state.caseIndex} aria-label="Load case" data-tip="Load case|The case or combination that is shown." onChange={e => set('caseIndex', Number(e.currentTarget.value))}><For each={r().cases}>{(c, i) => <option value={i()}>{c.name}</option>}</For></select></Show>}>
         <select value={active()!.state.mode} aria-label="Mode" data-tip="Mode|The mode shape that is shown." onChange={e => set('mode', Number(e.currentTarget.value))}><For each={r().modes}>{(m, i) => <option value={i()}>{m.label}</option>}</For></select></Show>
       <Show when={r().model.beams.length && !r().modes.length}><select value={active()!.state.diagram} aria-label="Member diagram" data-tip="Diagram|The internal force drawn along the members." onChange={e => set('diagram', e.currentTarget.value)}><For each={DIAGRAMS}>{([k, name]) => <option value={k}>{name}</option>}</For></select></Show>
-      <Show when={r().model.shells.length}><select value={active()!.state.contour} aria-label="Shell contour" data-tip="Contour|The result colored on the shells." onChange={e => set('contour', e.currentTarget.value)}><option value="none">No contour</option><For each={Object.entries(CONTOUR_NAMES)}>{([k, name]) => <option value={k}>{name}</option>}</For></select></Show>
+      <Show when={r().model.shells.length || r().model.solids?.length}><select value={active()!.state.contour} aria-label="Shell contour" data-tip="Contour|The result colored on the shells and solids." onChange={e => set('contour', e.currentTarget.value)}><option value="none">No contour</option><For each={contourNames(r().model)}>{([k, name]) => <option value={k}>{name}</option>}</For></select></Show>
       <div class="togs"><Tog k="deformed" icon="deformed" label="Deformed" title="The deflected shape, exaggerated." /><Tog k="loads" icon="loads" label="Loads" title="The loads of this case." /><Tog k="reactions" icon="reactions" label="Reactions" title="The forces and moments at the supports." /><Tog k="values" icon="values" label="Values" title="Numbers next to diagrams, loads and reactions." /><Tog k="nodes" icon="nodes" label="Nodes" title="Node numbers, the same as in the result tables and the step-by-step view." /><Show when={r().model.beams.length}><Tog k="sections" icon="sections" label="Sections" title="Members with their cross-section shapes." /></Show><Tog k="animate" icon="play" label="Animate" title="Play the deformation." /></div>
     </div>}</Show>
   </>;

@@ -1,0 +1,49 @@
+{
+  "id": "B103",
+  "number": 103,
+  "group": "Solid elements",
+  "title": "Buckling of a column in solids",
+  "description": "A cantilever column 4 m high, 0.2 × 0.3 m, of hexahedra (one over the cross-section, 40 over the height) under a uniform pressure on its top. The two lowest load factors are compared with the Euler loads about both axes, reduced for shear deformation. The geometric stiffness of solids comes from their stresses.",
+  "source": "Euler load of a cantilever with the shear correction of Engesser (Timoshenko and Gere, Theory of Elastic Stability): P = PE/(1 + PE/(5/6 GA)).",
+  "builder": "solidColumn",
+  "params": {
+    "L": 4,
+    "b": 0.2,
+    "h": 0.3,
+    "E": 30000000000.0,
+    "P": 1000000.0,
+    "n": 40
+  },
+  "checks": [
+    {
+      "label": "First load factor, weak axis",
+      "quantity": "weak",
+      "tex": "\\frac{P_E}{P\\left(1+\\frac{P_E}{\\kappa GA}\\right)}",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "reference": "weak"
+      }
+    },
+    {
+      "label": "Second load factor, strong axis",
+      "quantity": "strong",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "reference": "strong"
+      }
+    }
+  ],
+  "convergence": {
+    "param": "n",
+    "values": [
+      5,
+      10,
+      20,
+      40
+    ],
+    "check": 0,
+    "label": "First load factor"
+  }
+}

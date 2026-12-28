@@ -17,6 +17,7 @@ import { FEModel, nodeXYZ, nodeCount } from './model';
 import { FESystem, FEResult, CaseResult, ModelError } from './system';
 import { shellGeometry, shellLocalK, shellTransform } from './shell';
 import { cqcRho } from './dynamics';
+import { solidOperator, solidX } from './solid';
 import { kinOf } from './post';
 import { congruence, matVec, Mat } from './beam';
 import { nodalMasses, planBox } from './mass';
@@ -109,6 +110,13 @@ export function cutForce(m: FEModel, c: CaseResult, inside: Uint8Array, o: { x: 
     // springF is the force on end b; the moment at end a follows from equilibrium of the element for links, which carry shear over their length.
     if (sg < 0 && i >= (m.springs ?? []).length) { const [a, b] = s.n, d = [0, 1, 2].map(k => m.nodes[3 * b + k] - m.nodes[3 * a + k]); g[3] += d[1] * g[2] - d[2] * g[1]; g[4] += d[2] * g[0] - d[0] * g[2]; g[5] += d[0] * g[1] - d[1] * g[0]; }
     put(s.n[sg > 0 ? 1 : 0], g);
+  });
+  // Solids: nodal forces K u of the elements that the cut passes through (three per node; without the effect of temperature).
+  (m.solids ?? []).forEach(s => {
+    const k = s.n.filter(n => inside[n]).length;
+    if (k === 0 || k === s.n.length) return;
+    const f = matVec(solidOperator(solidX(m, s), m.materials[s.mat]).K, s.n.flatMap(n => [c.u[6 * n], c.u[6 * n + 1], c.u[6 * n + 2]]));
+    s.n.forEach((n, a) => { if (inside[n]) put(n, [f[3 * a], f[3 * a + 1], f[3 * a + 2], 0, 0, 0]); });
   });
   return R;
 }

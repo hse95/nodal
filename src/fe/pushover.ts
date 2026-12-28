@@ -66,6 +66,7 @@ export function parseDirection(dir: string): { d: number; sg: number } {
 }
 
 export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
+  if (model.solids?.length) throw new ModelError('Pushover analysis does not support solid elements. Model the parts that yield with frame elements and plastic hinges.');
   const t0 = now(), warn = checkModel(model), base = new FESystem(model, cancelled);
   base.messages.push(...warn);
   const nn0 = nodeCount(model), nb = model.beams.length, ns = model.shells.length, nk0 = (model.springs ?? []).length;

@@ -1,0 +1,127 @@
+{
+  "id": "B97",
+  "number": 97,
+  "group": "Solid elements",
+  "title": "Patch test of the solid elements",
+  "description": "A unit cube of strongly distorted elements whose surface is moved so that all six strains are 0.001. Every element must then have the same stresses, 2000 and 400, and the inner nodes must follow the same linear field. Hexahedra: the seven-element patch of MacNeal and Harder. Wedges and tetrahedra: a 3 × 3 × 3 grid with displaced inner nodes, split into 54 wedges or 162 tetrahedra.",
+  "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20 (solid patch test: inner nodes, boundary displacements and stresses). The stresses follow from the Lamé constants.",
+  "builder": "solidPatch",
+  "params": {
+    "E": 1000000.0,
+    "nu": 0.25
+  },
+  "checks": [
+    {
+      "label": "Normal stress farthest from the exact one, hexahedra",
+      "quantity": "normal",
+      "tex": "3\\lambda\\varepsilon+2\\mu\\varepsilon",
+      "tolerance": 1e-09,
+      "unit": "Pa",
+      "expected": {
+        "formula": "3*E*nu/((1+nu)*(1-2*nu))*0.001+E/(1+nu)*0.001"
+      },
+      "note": "Round-off only: the exact field is in the element."
+    },
+    {
+      "label": "Shear stress farthest from the exact one, hexahedra",
+      "quantity": "shear",
+      "tex": "\\mu\\gamma",
+      "tolerance": 1e-09,
+      "unit": "Pa",
+      "expected": {
+        "formula": "E/(2*(1+nu))*0.001"
+      }
+    },
+    {
+      "label": "Largest error of the inner nodes, relative to the largest displacement",
+      "quantity": "displacement",
+      "tolerance": 1e-09,
+      "abs": 1e-09,
+      "unit": "",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Normal stress farthest from the exact one, wedges",
+      "quantity": "normal",
+      "tex": "3\\lambda\\varepsilon+2\\mu\\varepsilon",
+      "tolerance": 1e-09,
+      "params": {
+        "type": 6
+      },
+      "unit": "Pa",
+      "expected": {
+        "formula": "3*E*nu/((1+nu)*(1-2*nu))*0.001+E/(1+nu)*0.001"
+      },
+      "note": "Round-off only: the exact field is in the element."
+    },
+    {
+      "label": "Shear stress farthest from the exact one, wedges",
+      "quantity": "shear",
+      "tex": "\\mu\\gamma",
+      "tolerance": 1e-09,
+      "params": {
+        "type": 6
+      },
+      "unit": "Pa",
+      "expected": {
+        "formula": "E/(2*(1+nu))*0.001"
+      }
+    },
+    {
+      "label": "Normal stress farthest from the exact one, 10-node tetrahedra",
+      "quantity": "normal",
+      "tex": "3\\lambda\\varepsilon+2\\mu\\varepsilon",
+      "tolerance": 1e-09,
+      "params": {
+        "type": 10
+      },
+      "unit": "Pa",
+      "expected": {
+        "formula": "3*E*nu/((1+nu)*(1-2*nu))*0.001+E/(1+nu)*0.001"
+      },
+      "note": "Round-off only: the exact field is in the element."
+    },
+    {
+      "label": "Shear stress farthest from the exact one, 10-node tetrahedra",
+      "quantity": "shear",
+      "tex": "\\mu\\gamma",
+      "tolerance": 1e-09,
+      "params": {
+        "type": 10
+      },
+      "unit": "Pa",
+      "expected": {
+        "formula": "E/(2*(1+nu))*0.001"
+      }
+    },
+    {
+      "label": "Normal stress farthest from the exact one, 4-node tetrahedra",
+      "quantity": "normal",
+      "tex": "3\\lambda\\varepsilon+2\\mu\\varepsilon",
+      "tolerance": 1e-09,
+      "params": {
+        "type": 4
+      },
+      "unit": "Pa",
+      "expected": {
+        "formula": "3*E*nu/((1+nu)*(1-2*nu))*0.001+E/(1+nu)*0.001"
+      },
+      "note": "Round-off only: the exact field is in the element."
+    },
+    {
+      "label": "Shear stress farthest from the exact one, 4-node tetrahedra",
+      "quantity": "shear",
+      "tex": "\\mu\\gamma",
+      "tolerance": 1e-09,
+      "params": {
+        "type": 4
+      },
+      "unit": "Pa",
+      "expected": {
+        "formula": "E/(2*(1+nu))*0.001"
+      }
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import { FEModel, nodeXYZ, nodeCount, beamEnds, sectionModuli } from './model';
 import type { FEResult, CaseResult } from './system';
 import { beamKinematics, sectionForces, localDeflection, BeamKin } from './beam';
 import { surfaceStress, principal2D, vonMises2D, shellGeometry } from './shell';
+import { solidVolume, solidX } from './solid';
 import { V3, v, dist, add, mul } from '../geom/vec';
 
 export function nearestNode(m: FEModel, p: V3): number {
@@ -76,11 +77,12 @@ export function maxDisplacement(c: CaseResult): { value: number; node: number } 
   for (let n = 0; n < c.u.length / 6; n++) { const d = Math.hypot(c.u[6 * n], c.u[6 * n + 1], c.u[6 * n + 2]); if (d > value) { value = d; node = n; } }
   return { value, node };
 }
-/** Total structural mass [kg] from line and shell elements. */
+/** Total structural mass [kg] from line, shell and solid elements. */
 export function modelMass(m: FEModel): number {
   let mass = 0;
   m.beams.forEach((b, e) => { mass += m.materials[b.mat].rho * m.sections[b.sec].A * kinOf(m, e).L; });
   for (const s of m.shells) mass += m.materials[s.mat].rho * s.t * shellGeometry(s.n.map(i => nodeXYZ(m, i))).area;
+  for (const s of m.solids ?? []) mass += m.materials[s.mat].rho * solidVolume(solidX(m, s));
   return mass;
 }
 
