@@ -85,6 +85,16 @@ describe('large displacements', () => {
   });
 });
 
+describe('large displacements in time', () => {
+  it('a pendulum released from 60 degrees has the period of the complete elliptic integral', () => {
+    const L = 1, W = 1000 * g, bar = secRect(0.02, 0.02), m = buildModel([beam(v(), v(0, 0, -L), material('Rod', 200e9, 0.3, 0, 1e9, 0), bar, { type: 'truss' }), pointMass(v(0, 0, -L), 1000)], [support(v(), 'pinned'), support(v(0, 0, -L), 'uy')], [pointLoad(v(0, 0, -L), v(0, 0, -W), v(), 'W'), pointLoad(v(0, 0, -L), v(W * Math.tan(Math.PI / 3), 0, 0), v(), 'H')]);
+    // T = 4 K(k) √(L/g), k = sin(θ0/2); K = π/(2 AGM(1, √(1 − k²))).
+    let a = 1, b = Math.cos(Math.PI / 6); for (let i = 0; i < 8; i++) [a, b] = [(a + b) / 2, Math.sqrt(a * b)]; const T = 4 * Math.PI / (2 * a) * Math.sqrt(L / g);
+    const r = hist(m, { geometry: 'corot', gravity: 'W', input: 'H', record: [[0, 1], [0, 0], [2 * T, 0]], dt: T / 1000, damping: 0, alpha: -0.05, monitors: [1], maxIter: 40 }), u = r.nl!.nodes[0].u[0], t = r.nl!.t, i = u.findIndex(x => x <= 0);
+    expect(r.nl!.completed, r.nl!.stop).toBe(true); expect(u[0] / (L * Math.sin(Math.PI / 3))).toBeCloseTo(1, 1); expect((t[i - 1] + u[i - 1] / (u[i - 1] - u[i]) * (t[i] - t[i - 1])) / (T / 4)).toBeCloseTo(1, 2);
+  });
+});
+
 describe('equilibrium, energy and invariance', () => {
   const recs = [wave(0.5, 0.6, 4), wave(0.35, 0.45, 4)];
   it('the response does not depend on the direction of the building in plan (fibers, biaxial isolators, dampers, floors)', () => {
