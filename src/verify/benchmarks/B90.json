@@ -1,0 +1,95 @@
+{
+  "id": "B90",
+  "number": 90,
+  "group": "Moving loads",
+  "title": "Two spans: lane load placed where it adds to the effect",
+  "description": "A uniform load on any part of a girder with two equal spans. The support moment and the middle reaction need both spans loaded, the span moment and the outer reaction one span, and the uplift of the outer support the other span. The areas of the influence lines are integrated exactly.",
+  "source": "Beam tables: two equal spans, uniform load on both spans (M = −wL²/8, R = 5wL/4, V = 5wL/8) and on one span (M = 49wL²/512 at 7L/16, R = 7wL/16 and −wL/16); AISC Steel Construction Manual, Table 3-23.",
+  "builder": "mvLane",
+  "params": {
+    "L": 25,
+    "w": 9300
+  },
+  "checks": [
+    {
+      "label": "Moment over the middle support / wL²",
+      "quantity": "pier",
+      "tex": "-\\frac{1}{8}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "-1/8"
+      }
+    },
+    {
+      "label": "Largest span moment / wL²",
+      "quantity": "span",
+      "tex": "\\frac{49}{512}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "49/512"
+      }
+    },
+    {
+      "label": "Section of that moment / L",
+      "quantity": "spanAt",
+      "tex": "\\frac{7}{16}",
+      "tolerance": 1e-05,
+      "unit": "",
+      "expected": {
+        "formula": "7/16"
+      }
+    },
+    {
+      "label": "Largest shear / wL",
+      "quantity": "shear",
+      "tex": "\\frac{5}{8}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "5/8"
+      }
+    },
+    {
+      "label": "Middle reaction / wL",
+      "quantity": "middle",
+      "tex": "\\frac{5}{4}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "5/4"
+      }
+    },
+    {
+      "label": "Outer reaction / wL",
+      "quantity": "outer",
+      "tex": "\\frac{7}{16}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "7/16"
+      }
+    },
+    {
+      "label": "Uplift of the outer support / wL",
+      "quantity": "uplift",
+      "tex": "-\\frac{1}{16}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "-1/16"
+      }
+    },
+    {
+      "label": "Static support moment of the model / wL²",
+      "quantity": "static",
+      "tex": "-\\frac{1}{8}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "-1/8"
+      }
+    }
+  ]
+}

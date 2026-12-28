@@ -1,0 +1,193 @@
+{
+  "id": "B88",
+  "number": 88,
+  "group": "Moving loads",
+  "title": "HL-93 on simple spans against the Caltrans table",
+  "description": "Design truck or tandem with the design lane load on simple spans of 40, 100 and 200 ft, for one lane and without a multiple presence factor. The moments at midspan and the shears at the support are compared with the table printed in the Caltrans Bridge Design Memos, without and with the dynamic load allowance of 33 % on the axles.",
+  "source": "Caltrans, Bridge Design Memo 4.7, Maximum Moments and Shears for HL-93 and P15 Loads (October 2023), Table 4.7.2. The printed moments are those at midspan, for example 18 L − 280 + 0.64 L²/8 = 2320 kip ft for 100 ft.",
+  "builder": "mvTable",
+  "params": {
+    "L": 100,
+    "im": 0
+  },
+  "checks": [
+    {
+      "label": "40 ft: midspan moment",
+      "quantity": "moment",
+      "tolerance": 8.82e-05,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 578.0
+      },
+      "params": {
+        "L": 40,
+        "im": 0
+      },
+      "note": "Tolerance: half a unit in the last printed digit of the table."
+    },
+    {
+      "label": "40 ft: shear",
+      "quantity": "shear",
+      "tolerance": 0.00075,
+      "unit": "kip",
+      "expected": {
+        "value": 68.0
+      },
+      "params": {
+        "L": 40,
+        "im": 0
+      },
+      "note": "Tolerance: half a unit in the last printed digit of the table."
+    },
+    {
+      "label": "40 ft: midspan moment with IM",
+      "quantity": "moment",
+      "tolerance": 7.02e-05,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 726.5
+      },
+      "params": {
+        "L": 40,
+        "im": 1
+      },
+      "note": "Tolerance: half a unit in the last printed digit of the table."
+    },
+    {
+      "label": "40 ft: shear with IM",
+      "quantity": "shear",
+      "tolerance": 0.0005916,
+      "unit": "kip",
+      "expected": {
+        "value": 86.2
+      },
+      "params": {
+        "L": 40,
+        "im": 1
+      },
+      "note": "Tolerance: half a unit in the last printed digit of the table."
+    },
+    {
+      "label": "100 ft: midspan moment",
+      "quantity": "moment",
+      "tolerance": 2.2e-05,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 2320.0
+      },
+      "params": {
+        "L": 100,
+        "im": 0
+      },
+      "note": "Tolerance: half a unit in the last printed digit of the table."
+    },
+    {
+      "label": "100 ft: shear",
+      "quantity": "shear",
+      "tolerance": 0.0005242,
+      "unit": "kip",
+      "expected": {
+        "value": 97.3
+      },
+      "params": {
+        "L": 100,
+        "im": 0
+      },
+      "note": "Tolerance: half a unit in the last printed digit of the table."
+    },
+    {
+      "label": "100 ft: midspan moment with IM",
+      "quantity": "moment",
+      "tolerance": 1.81e-05,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 2821.6
+      },
+      "params": {
+        "L": 100,
+        "im": 1
+      },
+      "note": "Tolerance: half a unit in the last printed digit of the table."
+    },
+    {
+      "label": "100 ft: shear with IM",
+      "quantity": "shear",
+      "tolerance": 0.0004293,
+      "unit": "kip",
+      "expected": {
+        "value": 118.8
+      },
+      "params": {
+        "L": 100,
+        "im": 1
+      },
+      "note": "Tolerance: half a unit in the last printed digit of the table."
+    },
+    {
+      "label": "200 ft: midspan moment",
+      "quantity": "moment",
+      "tolerance": 7.8e-06,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 6520.0
+      },
+      "params": {
+        "L": 200,
+        "im": 0
+      },
+      "note": "Tolerance: half a unit in the last printed digit of the table."
+    },
+    {
+      "label": "200 ft: shear",
+      "quantity": "shear",
+      "tolerance": 0.0003846,
+      "unit": "kip",
+      "expected": {
+        "value": 132.6
+      },
+      "params": {
+        "L": 200,
+        "im": 0
+      },
+      "note": "Tolerance: half a unit in the last printed digit of the table."
+    },
+    {
+      "label": "200 ft: midspan moment with IM",
+      "quantity": "moment",
+      "tolerance": 6.7e-06,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 7615.6
+      },
+      "params": {
+        "L": 200,
+        "im": 1
+      },
+      "note": "Tolerance: half a unit in the last printed digit of the table."
+    },
+    {
+      "label": "200 ft: shear with IM",
+      "quantity": "shear",
+      "tolerance": 0.0003284,
+      "unit": "kip",
+      "expected": {
+        "value": 155.3
+      },
+      "params": {
+        "L": 200,
+        "im": 1
+      },
+      "note": "Tolerance: half a unit in the last printed digit of the table."
+    },
+    {
+      "label": "Static moment of the lane load, 100 ft",
+      "quantity": "lane",
+      "tex": "\\frac{wL^2}{8}",
+      "tolerance": 1e-09,
+      "unit": "kip·ft",
+      "expected": {
+        "formula": "0.64*L^2/8"
+      }
+    }
+  ]
+}

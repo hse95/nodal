@@ -1,0 +1,106 @@
+{
+  "id": "B87",
+  "number": 87,
+  "group": "Moving loads",
+  "title": "Simple span: absolute maximum moment under the AASHTO truck and tandem",
+  "description": "A simply supported girder of 100 ft under the AASHTO LRFD design truck (8, 32 and 32 kip at 14 ft) and the design tandem (25 and 25 kip at 4 ft), without dynamic load allowance and lane load. The largest moment in the whole beam is under the axle next to the resultant when midspan halves the distance between that axle and the resultant. The model carries the truck in this position, so its static moment must equal the envelope.",
+  "source": "Absolute maximum moment in a simple beam under a series of wheel loads (Hibbeler, Structural Analysis, chapter on influence lines); the formulas follow from it with the axle loads of AASHTO LRFD 3.6.1.2 and are derived in the builder.",
+  "builder": "mvSimple",
+  "params": {
+    "L": 100
+  },
+  "checks": [
+    {
+      "label": "Truck, absolute maximum moment",
+      "quantity": "truck",
+      "tex": "18L-280+\\frac{392}{L}",
+      "tolerance": 1e-09,
+      "unit": "kip·ft",
+      "expected": {
+        "formula": "18*L-280+392/L"
+      }
+    },
+    {
+      "label": "Truck, distance of that section from midspan",
+      "quantity": "truckAt",
+      "tex": "\\frac{7}{3}",
+      "tolerance": 1e-06,
+      "unit": "ft",
+      "expected": {
+        "formula": "7/3"
+      }
+    },
+    {
+      "label": "Tandem, absolute maximum moment",
+      "quantity": "tandem",
+      "tex": "12.5L-50+\\frac{50}{L}",
+      "tolerance": 1e-09,
+      "unit": "kip·ft",
+      "expected": {
+        "formula": "12.5*L-50+50/L"
+      }
+    },
+    {
+      "label": "Tandem, distance of that section from midspan",
+      "quantity": "tandemAt",
+      "tolerance": 1e-06,
+      "unit": "ft",
+      "expected": {
+        "formula": "1"
+      }
+    },
+    {
+      "label": "Truck, largest shear",
+      "quantity": "shear",
+      "tex": "72-\\frac{672}{L}",
+      "tolerance": 1e-09,
+      "unit": "kip",
+      "expected": {
+        "formula": "72-672/L"
+      }
+    },
+    {
+      "label": "Tandem, largest shear",
+      "quantity": "shearTandem",
+      "tex": "50-\\frac{100}{L}",
+      "tolerance": 1e-09,
+      "unit": "kip",
+      "expected": {
+        "formula": "50-100/L"
+      }
+    },
+    {
+      "label": "Truck, largest reaction",
+      "quantity": "reaction",
+      "tex": "72-\\frac{672}{L}",
+      "tolerance": 1e-09,
+      "unit": "kip",
+      "expected": {
+        "formula": "72-672/L"
+      }
+    },
+    {
+      "label": "Truck, span of 37 ft",
+      "quantity": "truck",
+      "tex": "18L-280+\\frac{392}{L}",
+      "tolerance": 1e-09,
+      "unit": "kip·ft",
+      "expected": {
+        "formula": "18*L-280+392/L"
+      },
+      "params": {
+        "L": 37
+      }
+    },
+    {
+      "label": "Static moment of the model under the middle axle",
+      "quantity": "static",
+      "tex": "18L-280+\\frac{392}{L}",
+      "tolerance": 1e-09,
+      "unit": "kip·ft",
+      "expected": {
+        "formula": "18*L-280+392/L"
+      }
+    }
+  ]
+}

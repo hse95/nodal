@@ -65,7 +65,7 @@ export interface InfluenceBand { base: V3[]; top: V3[]; y: number[]; at: V3; up:
 export const influenceBands = new WeakMap<object, InfluenceBand>();
 
 /** The members of the path in order, each with its direction of travel. */
-function chain(m: FEModel, els: number[]): { e: number; flip: boolean }[] {
+export function chain(m: FEModel, els: number[]): { e: number; flip: boolean }[] {
   const at = new Map<number, number[]>();
   for (const e of els) for (const n of m.beams[e].n) at.set(n, [...(at.get(n) ?? []), e]);
   const branch = [...at].find(([, l]) => l.length > 2);

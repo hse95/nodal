@@ -1,0 +1,109 @@
+{
+  "id": "B92",
+  "number": 92,
+  "group": "Prestressing",
+  "title": "Parabolic tendon: load balancing",
+  "description": "A simple beam with a parabolic tendon of sag a and constant force P. With the usual small-angle assumption the tendon lifts the beam with the uniform load w = 8Pa/L², so that a dead load of the same size leaves the beam straight under pure compression. With the exact geometry the anchor force has the components P cos θ and P sin θ with tan θ = 4a/L, and the moment at midspan is still −Pa.",
+  "source": "T. Y. Lin, Load-balancing method for design and analysis of prestressed concrete structures, ACI Journal 60 (1963); closed forms derived in the builder.",
+  "builder": "ptBalance",
+  "params": {
+    "L": 30,
+    "a": 0.75,
+    "P": 10000000,
+    "A": 5,
+    "I": 2,
+    "E": 30000000000.0
+  },
+  "checks": [
+    {
+      "label": "Balanced load",
+      "quantity": "load",
+      "tex": "\\frac{8Pa}{L^2}",
+      "tolerance": 1e-11,
+      "unit": "N/m",
+      "expected": {
+        "formula": "8*P*a/L^2"
+      }
+    },
+    {
+      "label": "Camber from the prestress alone",
+      "quantity": "camber",
+      "tex": "\\frac{5wL^4}{384EI}",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "formula": "5*8*P*a/L^2*L^4/(384*E*I)"
+      }
+    },
+    {
+      "label": "Deflection with the dead load / camber",
+      "quantity": "net",
+      "tolerance": 1e-09,
+      "abs": 1e-09,
+      "unit": "",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Midspan moment with the dead load / Pa",
+      "quantity": "moment",
+      "tolerance": 1e-09,
+      "abs": 1e-09,
+      "unit": "",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Axial force with the dead load",
+      "quantity": "axial",
+      "tex": "-P",
+      "tolerance": 1e-11,
+      "unit": "N",
+      "expected": {
+        "formula": "-P"
+      }
+    },
+    {
+      "label": "Midspan moment of the prestress",
+      "quantity": "midMoment",
+      "tex": "-Pa",
+      "tolerance": 1e-10,
+      "unit": "N·m",
+      "expected": {
+        "formula": "-P*a"
+      }
+    },
+    {
+      "label": "Exact geometry: moment at midspan",
+      "quantity": "exactMid",
+      "tex": "-Pa",
+      "tolerance": 1e-10,
+      "unit": "N·m",
+      "expected": {
+        "formula": "-P*a"
+      }
+    },
+    {
+      "label": "Exact geometry: axial force at the anchor",
+      "quantity": "exactEnd",
+      "tex": "-P\\cos\\theta",
+      "tolerance": 1e-10,
+      "unit": "N",
+      "expected": {
+        "formula": "-P/sqrt(1+(4*a/L)^2)"
+      }
+    },
+    {
+      "label": "Exact geometry: shear at the anchor",
+      "quantity": "exactShear",
+      "tex": "P\\sin\\theta",
+      "tolerance": 1e-10,
+      "unit": "N",
+      "expected": {
+        "formula": "P*(4*a/L)/sqrt(1+(4*a/L)^2)"
+      }
+    }
+  ]
+}

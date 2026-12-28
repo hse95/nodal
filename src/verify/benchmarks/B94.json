@@ -1,0 +1,107 @@
+{
+  "id": "B94",
+  "number": 94,
+  "group": "Prestressing",
+  "title": "Two-span girder: secondary moment, concordant tendon and linear transformation",
+  "description": "A parabolic tendon of sag a in each of two equal spans, at eccentricity b above the axis over the middle support. The total moment over the support is Pa whatever b is (linear transformation), the part of the tendon itself is Pb, and the secondary moment P(a − b) runs in straight lines to zero at the outer supports. For b = a the tendon is concordant. A straight tendon at eccentricity a below the axis gives the total +Pa/2 and the secondary moment +3Pa/2 over the support.",
+  "source": "T. Y. Lin and N. H. Burns, Design of Prestressed Concrete Structures (3rd ed., 1981), continuous beams: linear transformation and concordancy. Values derived with the balanced load 8Pa/L² and the force method.",
+  "builder": "ptTwoSpan",
+  "params": {
+    "L": 30,
+    "a": 0.9,
+    "b": 0.5,
+    "P": 8000000
+  },
+  "checks": [
+    {
+      "label": "Total moment over the support",
+      "quantity": "total",
+      "tex": "Pa",
+      "tolerance": 1e-09,
+      "unit": "N·m",
+      "expected": {
+        "formula": "P*a"
+      }
+    },
+    {
+      "label": "Primary moment over the support",
+      "quantity": "primary",
+      "tex": "Pb",
+      "tolerance": 1e-09,
+      "unit": "N·m",
+      "expected": {
+        "formula": "P*b"
+      }
+    },
+    {
+      "label": "Secondary moment over the support",
+      "quantity": "secondary",
+      "tex": "P(a-b)",
+      "tolerance": 1e-09,
+      "unit": "N·m",
+      "expected": {
+        "formula": "P*(a-b)"
+      }
+    },
+    {
+      "label": "Secondary moment, largest deviation from straight lines / Pa",
+      "quantity": "linear",
+      "tolerance": 1e-08,
+      "abs": 1e-08,
+      "unit": "",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Reaction of the middle support",
+      "quantity": "reaction",
+      "tex": "-\\frac{2P(a-b)}{L}",
+      "tolerance": 1e-08,
+      "unit": "N",
+      "expected": {
+        "formula": "-2*P*(a-b)/L"
+      }
+    },
+    {
+      "label": "Concordant tendon: largest secondary moment / Pa",
+      "quantity": "concordant",
+      "tolerance": 1e-08,
+      "abs": 1e-08,
+      "unit": "",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Tendon moved over the support: change of the total moment / Pa",
+      "quantity": "moved",
+      "tolerance": 1e-08,
+      "abs": 1e-08,
+      "unit": "",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Straight tendon: total moment over the support / Pa",
+      "quantity": "straight",
+      "tex": "\\frac{1}{2}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "1/2"
+      }
+    },
+    {
+      "label": "Straight tendon: secondary moment over the support / Pa",
+      "quantity": "straight2",
+      "tex": "\\frac{3}{2}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "3/2"
+      }
+    }
+  ]
+}
