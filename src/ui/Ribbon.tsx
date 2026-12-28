@@ -16,8 +16,18 @@ import { BENCHMARKS } from '../verify/load';
 import type { ComponentDef } from '../core/types';
 
 const TOOLS = new Set(['Form-Finding', 'Optimization', 'Script', 'Environment']);
-export const tabOf = (d: ComponentDef): string => (TOOLS.has(d.category) ? 'Tools' : d.category);
-export const COMPONENT_TABS = ['Params', 'Math', 'Lists', 'Trees', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Tools'];
+const DATA = new Set(['Lists', 'Trees']);
+/** Structural components are spread over four tabs in the order of the work: the model, its analysis, the results, and the design checks. */
+const STRUCTURE_TABS: [RegExp, string][] = [
+  [/^fe\.(check|design|column|rebar)/, 'Design'], [/^fe\.(view|res|capacity|story|nlplot|benchmark)/, 'Results'],
+  [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|spectrum|history|influence|sizing|nlstatic|nlhistory|moving|stage|staged|model)/, 'Analysis'],
+];
+export const tabOf = (d: ComponentDef): string => (TOOLS.has(d.category) ? 'Tools' : DATA.has(d.category) ? 'Data' : d.category === 'Structure' ? STRUCTURE_TABS.find(([re]) => re.test(d.id))?.[1] ?? 'Structure' : d.category);
+export const COMPONENT_TABS = ['Params', 'Math', 'Data', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Analysis', 'Results', 'Design', 'Tools'];
+/** The color of a tab: the four structural tabs share the color of the structural components. */
+const tabColor = (t: string): string => CATEGORY_COLORS[t] ?? (t === 'Data' ? CATEGORY_COLORS.Lists : ['Analysis', 'Results', 'Design'].includes(t) ? CATEGORY_COLORS.Structure : CATEGORY_COLORS.Script);
+/** Tabs that start a new family; a line is drawn before them. */
+const FAMILY = new Set(['Structure', 'Tools']);
 const EXTRA_TABS = ['Templates', 'Examples', 'Verification'];
 
 /** Which group of its tab a component is shown in (first match wins). */
@@ -31,7 +41,7 @@ const GROUP_RULES: [RegExp, string][] = [
   [/^srf\.(panel|diagrid|spacetruss)/, 'Panels and grids'], [/^srf\./, 'Surfaces'], [/^solid\./, 'Solids'],
   [/^mesh\.(union|difference|intersection)$/, 'Booleans'], [/^mesh\.(subdivide|smooth|weld)$/, 'Refine'], [/^mesh\./, 'Meshes'],
   [/^xform\.array/, 'Arrays'], [/^xform\.(twist|taper|bend)$/, 'Deform'], [/^xform\./, 'Move and shape'], [/^disp\./, 'Display'],
-  [/^fe\.(material|sec)/, 'Materials and sections'], [/^fe\.gen/, 'Generators'], [/^fe\.check/, 'Code checks'], [/^fe\.(beam|truss|cable|release|offset|shell|spring|mass|hinge)$/, 'Elements'], [/^fe\.support/, 'Supports'], [/^fe\.load/, 'Loads'],
+  [/^fe\.(material|sec)/, 'Materials and sections'], [/^fe\.fiber/, 'Fiber sections'], [/^fe\.link/, 'Links and devices'], [/^fe\.(vehicle|tendon)/, 'Bridges'], [/^fe\.gen/, 'Generators'], [/^fe\.check/, 'Code checks'], [/^fe\.(beam|truss|cable|release|offset|shell|spring|mass|hinge)$/, 'Elements'], [/^fe\.support/, 'Supports'], [/^fe\.load/, 'Loads'],
   [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|spectrum|history|influence|sizing)$/, 'Analysis'], [/^fe\.(view|res|capacity)/, 'Results'], [/^fe\.benchmark/, 'Verification'],
   [/^ff\./, 'Form-finding'], [/^env\./, 'Sun'], [/^opt\./, 'Optimization'], [/^(script|cluster)/, 'Script and clusters'],
 ];
@@ -40,7 +50,8 @@ export const groupOf = (id: string): string => GROUP_RULES.find(([re]) => re.tes
 /**
  * Names in the ribbon. When the window is wide enough every icon has its name next to it; with less room only the
  * components used most (listed here for the full Structure tab, else the first of each group) keep their names,
- * then only the ones every model needs, and last none. The full name is always in the tooltip.
+ * then only the ones every model needs, and last none. Resting the pointer on a group (or moving to it with the
+ * keyboard) opens it: all its components show their full names, and the other groups shrink to icons to make room.
  */
 type Names = 'all' | 'main' | 'few' | 'none';
 const MAIN: Record<string, string[]> = {
@@ -75,23 +86,79 @@ export function Ribbon(props: { onExample: (id: string) => void; onAllExamples: 
   });
   // Names are shown for as many components as fit: try the fullest form first and step down while the row overflows.
   let body: HTMLDivElement | undefined;
-  const [names, setNames] = createSignal<Names>('all');
-  const settle = () => { for (const n of ['all', 'main', 'few', 'none'] as Names[]) { setNames(n); if (!body || body.scrollWidth <= body.clientWidth + 1) return; } };
+  const [names, setNames] = createSignal<Names>('all'), [allNamed, setAllNamed] = createSignal<Set<string>>(new Set());
+  const settle = () => { setOpenGroup(null); shift(0); setAllNamed(new Set<string>());
+    const fits = () => !body || body.scrollWidth <= body.clientWidth + 1;
+    for (const n of ['all', 'main', 'few', 'none'] as Names[]) { setNames(n); if (fits()) break; }
+    // Room that is left names whole groups, the ones with the fewest missing names first.
+    if (names() !== 'all' && fits()) for (const [g] of [...groups()].sort((a, b) => a[1].length - b[1].length)) { const was = allNamed(); setAllNamed(new Set([...was, g])); if (!fits()) setAllNamed(was); }
+  };
+  // ---- the open group
+  const [openGroup, setOpenGroup] = createSignal<string | null>(null);
+  let row: HTMLDivElement | undefined, hoverTimer = 0, quietUntil = 0, pointer = { x: 0, y: 0 };
+  const shift = (x: number) => { if (row) row.style.marginLeft = x ? `${x}px` : ''; };
+  const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Open a group (null = close) so that the icon under the pointer stays where it is, and slide everything to its new place. */
+  const open = (g: string | null, anchor?: HTMLElement | null) => {
+    if (g === openGroup() || !body || !row || (names() === 'all' && g)) return;
+    const els = [...row.querySelectorAll<HTMLElement>('.rb-group')], before = els.map(e => e.getBoundingClientRect().left), icon = anchor?.dataset.id;
+    const at = icon ? anchor!.getBoundingClientRect().left : 0;
+    const wasNamed = new Set([...row.querySelectorAll<HTMLElement>('.rb-btn.named')].map(e => e.dataset.id));
+    setOpenGroup(g); shift(0);
+    if (g && icon) {
+      const now = row.querySelector<HTMLElement>(`.rb-btn[data-id="${icon}"]`);
+      if (now) {
+        // Move the row by scrolling as far as that goes, then by a margin (the other groups may pass the edge for as long as this one is open).
+        body.scrollLeft += now.getBoundingClientRect().left - at;
+        const rest = at - now.getBoundingClientRect().left;
+        if (Math.abs(rest) > 0.5) shift(rest);
+      }
+    }
+    quietUntil = performance.now() + 190;
+    if (calm()) return;
+    els.forEach((e, i) => { const dx = before[i] - e.getBoundingClientRect().left; if (Math.abs(dx) > 0.5) e.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 170, easing: 'cubic-bezier(.2,.7,.2,1)' }); });
+    row.querySelectorAll<HTMLElement>('.rb-btn.named').forEach(e => { if (!wasNamed.has(e.dataset.id)) e.querySelector('span')?.animate([{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' }); });
+  };
+  /** Names of the open group that lie outside the window slide in when the pointer comes near that edge. */
+  const reveal = () => {
+    const el = openGroup() && performance.now() > quietUntil ? row?.querySelector<HTMLElement>('.rb-group.open') : null;
+    if (!el || !body || !row) return;
+    const g = el.getBoundingClientRect(), b = body.getBoundingClientRect(), left = b.left + 4 - g.left, right = g.right - (b.right - 4);
+    const dx = left > 1 && pointer.x < b.left + 110 ? left : right > 1 && pointer.x > b.right - 110 ? -right : 0;
+    if (!dx) return;
+    shift((parseFloat(row.style.marginLeft) || 0) + dx); quietUntil = performance.now() + 220;
+    if (!calm()) row.animate([{ transform: `translateX(${-dx}px)` }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
+  };
+  /** The pointer is over a group: open it once it rests there for a moment. After a slide, look again at what is under the pointer. */
+  const over = (e: PointerEvent) => {
+    if (e.pointerType === 'touch') return;
+    pointer = { x: e.clientX, y: e.clientY };
+    reveal();
+    clearTimeout(hoverTimer);
+    const look = () => {
+      const el = document.elementFromPoint(pointer.x, pointer.y) as HTMLElement | null, g = el?.closest<HTMLElement>('.rb-group')?.dataset.group;
+      if (g && g !== openGroup()) open(g, el!.closest<HTMLElement>('.rb-btn'));
+    };
+    hoverTimer = window.setTimeout(look, Math.max(openGroup() ? 140 : 110, quietUntil - performance.now()));
+  };
+  const out = () => { clearTimeout(hoverTimer); hoverTimer = window.setTimeout(() => open(null), 260); };
+  onCleanup(() => clearTimeout(hoverTimer));
   createEffect(() => { tab(); void ui.textScale; void ui.ribbon; void q(); groups(); queueMicrotask(settle); });   // after this update, so that each step is drawn before it is measured
   onMount(() => { let w = 0; const ro = new ResizeObserver(e => { const now = Math.round(e[0].contentRect.width); if (now !== w) { w = now; settle(); } }); ro.observe(strip); onCleanup(() => ro.disconnect()); });
   let strip!: HTMLDivElement;
   const named = (g: string, defs: ComponentDef[]): Set<string> => {
-    const n = names();
-    if (n === 'all') return new Set(defs.map(d => d.id));
+    const n = names(), o = openGroup();
+    if (o) return new Set(o === g ? defs.map(d => d.id) : []);
+    if (n === 'all' || allNamed().has(g)) return new Set(defs.map(d => d.id));
     if (n === 'none' || (n === 'few' && !FEW.has(g))) return new Set();
     return new Set(MAIN[g] ?? defs.slice(0, 3).map(d => d.id));
   };
   const add = (d: ComponentDef) => { const c = canvasCenter(); addNode(d.id, c.x, c.y); };
-  const Btn = (p: { d: ComponentDef; wide?: boolean; name?: boolean }) => <button class="rb-btn" classList={{ wide: p.wide, named: p.name }} aria-label={p.d.name}
+  const Btn = (p: { d: ComponentDef; wide?: boolean; name?: boolean; full?: boolean }) => <button class="rb-btn" data-id={p.d.id} classList={{ wide: p.wide, named: p.name }} aria-label={p.d.name}
     onPointerEnter={e => hover(e, p.d.name, p.d.desc)} onPointerLeave={leave}
     onPointerDown={e => { leave(); dragToCanvas(e, p.d.name, (x, y) => addNode(p.d.id, x - 20, y - 12), () => add(p.d)); }}
     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); add(p.d); } }}>
-    <Icon id={p.d.id} nick={p.d.nick} color={CATEGORY_COLORS[p.d.category]} size={p.name ? 19 : 21} /><Show when={p.wide || p.name}><span>{p.wide ? p.d.name : shortName(p.d)}</span></Show></button>;
+    <Icon id={p.d.id} nick={p.d.nick} color={CATEGORY_COLORS[p.d.category]} size={p.name ? 19 : 21} /><Show when={p.wide || p.name}><span>{p.wide || p.full ? p.d.name : shortName(p.d)}</span></Show></button>;
   const found = createMemo(() => (q() ? searchComponents(q(), 24) : []));
   const foundTemplates = createMemo(() => { const f = q().toLowerCase(); return f ? TEMPLATES.filter(t => (t.title + ' ' + t.summary).toLowerCase().includes(f)) : []; });
   const scrollX = (e: WheelEvent) => { const el = e.currentTarget as HTMLElement; if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) { el.scrollLeft += e.deltaY; e.preventDefault(); } };
@@ -101,7 +168,7 @@ export function Ribbon(props: { onExample: (id: string) => void; onAllExamples: 
     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); insertTemplate(p.t); } }}><Thumb id={p.t.id} color="#d4504c" /><span>{p.t.title}</span></button>;
   return <div class="ribbon" classList={{ closed: !ui.ribbon }} aria-label="Components, templates and examples">
     <div class="rb-tabs" ref={strip}>
-      <div class="rb-strip" role="tablist"><For each={COMPONENT_TABS}>{t => <button role="tab" aria-selected={ui.ribbon && tab() === t && !q()} classList={{ on: ui.ribbon && tab() === t && !q() }} style={{ '--ic': CATEGORY_COLORS[t] ?? CATEGORY_COLORS.Script }} onClick={() => select(t)}>{t}</button>}</For>
+      <div class="rb-strip" role="tablist"><For each={COMPONENT_TABS}>{t => <><Show when={FAMILY.has(t)}><i class="rb-sep" /></Show><button role="tab" aria-selected={ui.ribbon && tab() === t && !q()} classList={{ on: ui.ribbon && tab() === t && !q() }} style={{ '--ic': tabColor(t) }} onClick={() => select(t)}>{t}</button></>}</For>
       <i class="rb-sep" />
       <For each={EXTRA_TABS}>{t => <button role="tab" class="extra" aria-selected={ui.ribbon && tab() === t && !q()} classList={{ on: ui.ribbon && tab() === t && !q() }} onClick={() => select(t)}>{t}</button>}</For></div>
       <span class="grow" />
@@ -110,13 +177,18 @@ export function Ribbon(props: { onExample: (id: string) => void; onAllExamples: 
       <button class="rb-toggle" data-tip={ui.ribbon ? 'Hide the ribbon' : 'Show the ribbon'} aria-label={ui.ribbon ? 'Hide the ribbon' : 'Show the ribbon'} aria-expanded={ui.ribbon} onClick={() => { const open = !ui.ribbon; setUi('ribbon', open); remember(open); }}><UiIcon name={ui.ribbon ? 'up' : 'down'} size={16} /></button>
     </div>
     <Show when={ui.ribbon}>
-      <div class="rb-body" ref={el => { body = el; }} onWheel={scrollX}>
+      <div class="rb-body" ref={el => { body = el; }} onWheel={scrollX} onPointerMove={over} onPointerLeave={out} onFocusOut={e => { if (!body?.contains(e.relatedTarget as Node)) out(); }}>
+       <div class="rb-line" ref={el => { row = el; }}>
         <Show when={!q()} fallback={<div class="rb-group"><div class="rb-row"><For each={found()}>{d => <Btn d={d} wide />}</For><For each={foundTemplates()}>{t => <TemplateCard t={t} />}</For>
           <Show when={!found().length && !foundTemplates().length}><span class="rb-none">Nothing matches “{q()}”.</span></Show></div><div class="rb-label">Search results: click to add, or drag onto the canvas</div></div>}>
           <Show when={COMPONENT_TABS.includes(tab())}>
-            <For each={groups()}>{([name, defs]) => { const set = createMemo(() => named(name, defs)), first = () => (MAIN[name] && names() !== 'all' ? MAIN[name].map(id => defs.find(d => d.id === id)!).filter(d => d && set().has(d.id)) : defs.filter(d => set().has(d.id))); return <div class="rb-group">
-              <div class="rb-sets"><Show when={set().size}><div class="rb-icons names"><For each={first()}>{d => <Btn d={d} name />}</For></div></Show><Show when={set().size < defs.length}><div class="rb-icons"><For each={defs.filter(d => !set().has(d.id))}>{d => <Btn d={d} />}</For></div></Show></div>
-              <div class="rb-label">{name}</div></div>; }}</For>
+            <For each={groups()}>{([name, defs]) => {
+              // One fixed order (the components used most first), so that no icon changes its row or neighbors when a group opens.
+              const main = (MAIN[name] ?? []).map(id => defs.find(d => d.id === id)!).filter(d => d), order = () => (names() === 'main' || names() === 'few' ? [...main, ...defs.filter(d => !main.includes(d))] : defs);
+              const set = createMemo(() => named(name, defs)), isOpen = () => openGroup() === name;
+              return <div class="rb-group" classList={{ open: isOpen(), shut: !!openGroup() && !isOpen() }} data-group={name} onFocusIn={e => { if ((e.target as HTMLElement).matches(':focus-visible')) open(name, e.target as HTMLElement); }}>
+                <div class="rb-icons"><For each={order()}>{d => <Btn d={d} name={set().has(d.id)} full={isOpen()} />}</For></div>
+                <div class="rb-label" title={name}>{name}</div></div>; }}</For>
             <Show when={tab() === 'Tools' && clusterLibrary().length}><div class="rb-group"><div class="rb-icons"><For each={clusterLibrary()}>{c => <button class="rb-btn" aria-label={c.name} onPointerEnter={e => hover(e, c.name, 'A cluster you saved.')} onPointerLeave={leave} onClick={() => { const p = canvasCenter(); insertCluster(c, p.x, p.y); }}><Icon id="cluster" color={CATEGORY_COLORS.Script} /></button>}</For></div><div class="rb-label">My clusters</div></div></Show>
           </Show>
           <Show when={tab() === 'Templates'}>
@@ -134,6 +206,7 @@ export function Ribbon(props: { onExample: (id: string) => void; onAllExamples: 
             <div class="rb-group"><div class="rb-chips"><For each={BENCHMARKS}>{b => <button class="rb-card small" aria-label={`${b.id} ${b.title}`} onPointerEnter={e => hover(e, `${b.id} ${b.title}`, b.description ?? '')} onPointerLeave={leave} onClick={() => { leave(); props.onBenchmark(b.id, benchAsComponents()); }}><Thumb id={'b:' + b.builder} color="#3fae6b" /><span><b>{b.id}</b> {b.title}</span></button>}</For></div><div class="rb-label">{BENCHMARKS.length} verification models with known answers</div></div>
           </Show>
         </Show>
+       </div>
       </div>
     </Show>
     <Show when={tip()}>{t => <div class="rb-tip" style={{ left: t().x + 'px', top: t().y + 'px' }}><b>{t().title}</b><span>{t().text}</span></div>}</Show>
