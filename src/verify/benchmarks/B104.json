@@ -1,0 +1,65 @@
+{
+  "id": "B104",
+  "number": 104,
+  "group": "Solid elements",
+  "title": "Temperature in a solid",
+  "description": "The distorted patch of seven hexahedra, warmed by 30 K: held in one direction, free, and held in all directions.",
+  "source": "Hooke’s law with a free thermal strain: σx = −EαΔT when held in one direction, −EαΔT/(1 − 2ν) when held in all.",
+  "builder": "solidThermal",
+  "params": {
+    "E": 30000000000.0,
+    "nu": 0.2,
+    "alpha": 1e-05,
+    "dT": 30,
+    "held": 1
+  },
+  "checks": [
+    {
+      "label": "Held along X: stress σx",
+      "quantity": "sx",
+      "tex": "-E\\alpha\\Delta T",
+      "tolerance": 1e-09,
+      "unit": "Pa",
+      "expected": {
+        "formula": "-E*alpha*dT"
+      },
+      "note": "Round-off only: the exact field is in the element."
+    },
+    {
+      "label": "Held along X: lateral expansion",
+      "quantity": "uy",
+      "tex": "(1+\\nu)\\alpha\\Delta T",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "formula": "(1+nu)*alpha*dT"
+      }
+    },
+    {
+      "label": "Free: expansion",
+      "quantity": "ux",
+      "tex": "\\alpha\\Delta T",
+      "tolerance": 1e-09,
+      "params": {
+        "held": 0
+      },
+      "unit": "m",
+      "expected": {
+        "formula": "alpha*dT"
+      }
+    },
+    {
+      "label": "Held in all directions: stress",
+      "quantity": "sx",
+      "tex": "-\\frac{E\\alpha\\Delta T}{1-2\\nu}",
+      "tolerance": 1e-09,
+      "params": {
+        "held": 3
+      },
+      "unit": "Pa",
+      "expected": {
+        "formula": "-E*alpha*dT/(1-2*nu)"
+      }
+    }
+  ]
+}

@@ -23,7 +23,7 @@ export const [solvingNode, setSolvingNode] = createSignal<string | null>(null);
 export const [dirty, setDirty] = createSignal(false);
 /** Increments whenever a project is opened (the views use it to zoom to fit once). */
 export const [openTick, setOpenTick] = createSignal(0);
-export interface Pick { kind: 'node' | 'beam' | 'shell'; index: number; nodeId: string }
+export interface Pick { kind: 'node' | 'beam' | 'shell' | 'solid'; index: number; nodeId: string }
 /** Available text sizes (View > Text size). */
 export const TEXT_SCALES: [number, string][] = [[0.9, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Larger'], [1.5, 'Largest']];
 function readTextScale(): number { const x = Number(localStorage.getItem('nodal.textScale')); return TEXT_SCALES.some(t => t[0] === x) ? x : 1; }

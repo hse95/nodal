@@ -1,0 +1,92 @@
+{
+  "id": "B106",
+  "number": 106,
+  "group": "Staged construction",
+  "title": "Shortening of a column built story by story",
+  "description": "Ten stories, each with a load P on its floor when it is built. When every new level is set at its drawn height, only later loads move it, and the largest displacement is at mid-height instead of at the top. When new levels follow the shortening below them, the result is that of a structure built at once. Also: a bar that is taken away hands its force to the bar beside it.",
+  "source": "Sum of the shortenings of elastic bars, derived in the builder: level i moves by i (n − i + 1) P h/(EA).",
+  "builder": "stagedStories",
+  "params": {
+    "n": 10,
+    "h": 3,
+    "P": 500000,
+    "E": 30000000000.0
+  },
+  "checks": [
+    {
+      "label": "Displacement at level 5",
+      "quantity": "half",
+      "tex": "-i(n-i+1)\\frac{Ph}{EA}",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "formula": "-(n-n/2+1)*(n/2)*P*h/(E*0.36)"
+      }
+    },
+    {
+      "label": "Displacement at the top",
+      "quantity": "top",
+      "tex": "-n\\frac{Ph}{EA}",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "formula": "-n*P*h/(E*0.36)"
+      }
+    },
+    {
+      "label": "Force in the lowest story",
+      "quantity": "base",
+      "tex": "nP",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "n*P"
+      }
+    },
+    {
+      "label": "Displacement at the top, new levels on the tangent",
+      "quantity": "top",
+      "tex": "-\\frac{n(n+1)}{2}\\frac{Ph}{EA}",
+      "tolerance": 1e-09,
+      "params": {
+        "tangent": 1
+      },
+      "unit": "m",
+      "expected": {
+        "formula": "-n*(n+1)/2*P*h/(E*0.36)"
+      }
+    },
+    {
+      "label": "Bar B beside bar A: force after the second load",
+      "quantity": "inB",
+      "tex": "-P_2\\frac{A_B}{A_A+A_B}",
+      "tolerance": 1e-09,
+      "params": {
+        "L": 3,
+        "P1": 100000.0,
+        "P2": 200000.0
+      },
+      "builder": "stagedRemove",
+      "unit": "N",
+      "expected": {
+        "formula": "-P2*0.06/(0.06+0.09)"
+      }
+    },
+    {
+      "label": "Force in bar B when bar A is taken away",
+      "quantity": "after",
+      "tex": "-(P_1+P_2)",
+      "tolerance": 1e-09,
+      "params": {
+        "L": 3,
+        "P1": 100000.0,
+        "P2": 200000.0
+      },
+      "builder": "stagedRemove",
+      "unit": "N",
+      "expected": {
+        "formula": "-(P1+P2)"
+      }
+    }
+  ]
+}

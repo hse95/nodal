@@ -1,0 +1,60 @@
+{
+  "id": "B99",
+  "number": 99,
+  "group": "Solid elements",
+  "title": "Pure bending with one element over the depth",
+  "description": "A block of 4 × 2 × 1 hexahedra under end moments, supported so that nothing is restrained. The exact displacements are quadratic, including the anticlastic curvature of the cross-section, and the incompatible modes contain them: one element over the depth gives the exact deflection and the exact stresses. A trilinear hexahedron without the modes would be far too stiff.",
+  "source": "S. P. Timoshenko and J. N. Goodier, Theory of Elasticity: pure bending of prismatical bars. Element: R. L. Taylor, P. J. Beresford and E. L. Wilson, A non-conforming element for stress analysis, International Journal for Numerical Methods in Engineering 10 (1976) 1211–1219.",
+  "builder": "solidBending",
+  "params": {
+    "L": 5,
+    "b": 0.5,
+    "h": 1,
+    "E": 30000000000.0,
+    "nu": 0.3,
+    "s0": 10000000.0
+  },
+  "checks": [
+    {
+      "label": "Deflection of the end",
+      "quantity": "tip",
+      "tex": "-\\frac{ML^2}{2EI}",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "formula": "-s0*L^2/(E*h)"
+      },
+      "note": "Round-off only: the exact field is in the element."
+    },
+    {
+      "label": "Stress in the top fiber",
+      "quantity": "top",
+      "tex": "\\frac{M}{W}",
+      "tolerance": 1e-09,
+      "unit": "Pa",
+      "expected": {
+        "formula": "s0"
+      }
+    },
+    {
+      "label": "Stress in the bottom fiber",
+      "quantity": "bottom",
+      "tex": "-\\frac{M}{W}",
+      "tolerance": 1e-09,
+      "unit": "Pa",
+      "expected": {
+        "formula": "-s0"
+      }
+    },
+    {
+      "label": "Largest other stress component, relative to σ₀",
+      "quantity": "other",
+      "tolerance": 1e-09,
+      "abs": 1e-09,
+      "unit": "",
+      "expected": {
+        "value": 0
+      }
+    }
+  ]
+}

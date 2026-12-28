@@ -12,7 +12,8 @@ import type { FEResult } from '../fe/system';
 import { nodeXYZ, sectionModuli } from '../fe/model';
 import * as post from '../fe/post';
 import { resultTable } from '../components/structure';
-import { CONTOUR_NAMES } from './scene';
+import { contourNames } from './scene';
+import { SOLID_NAMES, SOLID_QUANTITIES, SolidQuantity, solidElementValue, solidVolume, solidX } from '../fe/solid';
 import { toCSV, importFile } from '../io/formats';
 import { runOptimizer, stopOptimizer, optRunning, optStatus, reinstate } from './optimizer';
 import { sparkline } from './Canvas';
@@ -54,7 +55,7 @@ function PickPanel(): JSX.Element {
   const data = createMemo(() => { runTick(); const pk = ui.pick!; const r = firstResult(pk.nodeId); let model = r?.model ?? null; if (!model) for (const t of engine.outputs(pk.nodeId)) for (const it of t.allItems() as any[]) if (it?.k === 'model') model = it; const viewNode = project.graph.nodes.find(n => n.id === pk.nodeId); return { pk, r, model, ci: Math.min(viewNode?.state.caseIndex ?? 0, (r?.cases.length ?? 1) - 1) }; });
   const row = (k: string, val: string | number) => <tr><th>{k}</th><td>{typeof val === 'number' ? fmtNum(val, 5) : val}</td></tr>;
   return <div class="ins-sec">
-    <div class="ins-head"><h3>{data().pk.kind === 'node' ? 'Node' : data().pk.kind === 'beam' ? 'Line element' : 'Shell element'} {data().pk.index + 1}</h3><button class="link" onClick={() => setUi('pick', null)}>Close</button></div>
+    <div class="ins-head"><h3>{data().pk.kind === 'node' ? 'Node' : data().pk.kind === 'beam' ? 'Line element' : data().pk.kind === 'solid' ? 'Solid element' : 'Shell element'} {data().pk.index + 1}</h3><button class="link" onClick={() => setUi('pick', null)}>Close</button></div>
     <Show when={data().model} fallback={<p class="muted">The picked item is no longer in the model.</p>}>{m => {
       const cr = () => data().r?.cases[data().ci];
       return <Switch>
@@ -76,6 +77,10 @@ function PickPanel(): JSX.Element {
             <Show when={st()}><h4>Internal forces, case {cr()!.name}</h4><table class="grid"><thead><tr><th>x [{U.len.label}]</th><th>N</th><th>Vy</th><th>Vz</th><th>T</th><th>My</th><th>Mz</th></tr></thead><tbody>
               <For each={st()!.f}>{(f, i) => <tr><td>{fmtNum(st()!.x[i()] / U.len.f, 4)}</td><For each={f}>{(val, k) => <td>{fmtNum(val / (k() < 3 ? U.force.f : U.moment.f), 4)}</td>}</For></tr>}</For></tbody></table>
               <p class="muted">Forces in {U.force.label}, moments in {U.moment.label}. N is positive in tension; My is positive for sagging. The utilization is a simplified stress check, not a design-code verification.</p></Show></>; })()}</Match>
+        <Match when={data().pk.kind === 'solid' && m().solids?.[data().pk.index]}>{(() => { const i = data().pk.index, so = m().solids![i], U = u();
+          return <table class="kv"><tbody>{row('ID', so.id)}{row('Element', SOLID_NAMES[so.n.length])}{row('Material', m().materials[so.mat].name)}{row(`Volume [${U.len.label}³]`, solidVolume(solidX(m(), so)) / U.len.f ** 3)}
+            <Show when={cr()?.solidS}><tr class="sep"><th colSpan={2}>Case {cr()!.name}, mean stress of the element, global axes</th></tr>
+              <For each={['sxx', 'syy', 'szz', 'sxy', 'syz', 'szx', 's1', 's2', 's3', 'vonMises'] as SolidQuantity[]}>{q => row(`${SOLID_QUANTITIES[q]} [${U.stress.label}]`, solidElementValue(m(), cr()!, i, q) / U.stress.f)}</For></Show></tbody></table>; })()}</Match>
         <Match when={data().pk.kind === 'shell' && m().shells[data().pk.index]}>{(() => { const i = data().pk.index, sh = m().shells[i], U = u(); const val = (q: post.ShellQuantity, layer: 'top' | 'bottom' = 'top') => (cr() ? post.shellElementValue(m(), cr()!, i, q, layer) : 0);
           return <table class="kv"><tbody>{row('ID', sh.id)}{row('Element', sh.n.length === 4 ? 'Quadrilateral (MITC4 + enriched membrane)' : 'Triangle (DKT + constant strain)')}{row(`Thickness [${U.dim.label}]`, sh.t / U.dim.f)}{row('Material', m().materials[sh.mat].name)}
             <Show when={cr()}><tr class="sep"><th colSpan={2}>Case {cr()!.name}, element center, local axes</th></tr>
@@ -189,8 +194,8 @@ function StatePanel(props: { n: NodeData; setState: (k: string, v: any) => void;
         <label class="field small"><span>Scale (−1 = automatic)</span><input type="number" step="any" value={s().scale} onChange={e => props.setState('scale', Number(e.currentTarget.value))} /></label>
         <Show when={r().model.beams.length}><label class="field"><span>Member diagram</span><select value={s().diagram} onChange={e => props.setState('diagram', e.currentTarget.value)}><option value="none">None</option><option value="N">Axial force N</option><option value="Vy">Shear Vy</option><option value="Vz">Shear Vz</option><option value="T">Torsion T</option><option value="My">Bending moment My</option><option value="Mz">Bending moment Mz</option></select></label>
           <div class="row">{check('utilization', 'Color by utilization')}{check('sections', 'Section shapes')}{check('localAxes', 'Local axes')}</div></Show>
-        <Show when={r().model.shells.length}><label class="field"><span>Shell contour</span><select value={s().contour} onChange={e => props.setState('contour', e.currentTarget.value)}><option value="none">None</option><For each={Object.entries(CONTOUR_NAMES)}>{([k, name]) => <option value={k}>{name}</option>}</For></select></label>
-          <div class="row"><label class="field small"><span>Surface</span><select value={s().layer} onChange={e => props.setState('layer', e.currentTarget.value)}><option value="top">Top (+z)</option><option value="mid">Middle</option><option value="bottom">Bottom (−z)</option></select></label>{check('principal', 'Principal directions')}</div></Show>
+        <Show when={r().model.shells.length || r().model.solids?.length}><label class="field"><span>{r().model.shells.length ? 'Shell contour' : 'Contour'}</span><select value={s().contour} onChange={e => props.setState('contour', e.currentTarget.value)}><option value="none">None</option><For each={contourNames(r().model)}>{([k, name]) => <option value={k}>{name}</option>}</For></select></label></Show>
+        <Show when={r().model.shells.length}><div class="row"><label class="field small"><span>Surface</span><select value={s().layer} onChange={e => props.setState('layer', e.currentTarget.value)}><option value="top">Top (+z)</option><option value="mid">Middle</option><option value="bottom">Bottom (−z)</option></select></label>{check('principal', 'Principal directions')}</div></Show>
         <div class="row">{check('reactions', 'Reactions')}{check('loads', 'Loads')}{check('supports', 'Supports')}{check('values', 'Values')}{check('nodes', 'Node numbers')}</div>
       </>}</Show></div></Match>
   </Switch>;
@@ -206,9 +211,9 @@ function ResultTables(props: { id: string }): JSX.Element {
     <div class="ins-head"><h4>Result tables</h4><button class="link" onClick={() => setOpen(!open())}>{open() ? 'Hide' : 'Show'}</button></div>
     <p class="muted">{r().summary}</p>
     <For each={r().cases}>{c => <p class="muted eq">Equilibrium, {c.name}: applied ({c.equilibrium.applied.map(x => fmtNum(x / unitSystem(project.units).force.f, 4)).join(', ')}), reactions ({c.equilibrium.reactions.map(x => fmtNum(x / unitSystem(project.units).force.f, 4)).join(', ')}) {unitSystem(project.units).force.label}; error {c.equilibrium.relError.toExponential(1)}</p>}</For>
-    <p class="muted">{r().stats.nodes} nodes · {r().stats.lineElements + r().stats.shellElements} elements · {r().stats.freeDofs} equations · K {r().stats.nnzK} non-zeros · factor {r().stats.nnzL} · factorization {r().stats.tFactor.toFixed(0)} ms · total {r().stats.tTotal.toFixed(0)} ms</p>
+    <p class="muted">{r().stats.nodes} nodes · {r().stats.lineElements + r().stats.shellElements + (r().stats.solidElements ?? 0)} elements · {r().stats.freeDofs} equations · K {r().stats.nnzK} non-zeros · factor {r().stats.nnzL} · factorization {r().stats.tFactor.toFixed(0)} ms · total {r().stats.tTotal.toFixed(0)} ms</p>
     <Show when={open() && rows()}>{t => <>
-      <div class="row"><select value={table()} onChange={e => { setTable(Number(e.currentTarget.value)); setSort(null); }} aria-label="Table"><option value="0">Nodal displacements</option><option value="1">Reactions</option><option value="2">Member forces</option><option value="3">Shell results</option><Show when={(res()?.model.springs ?? []).length > 0}><option value="4">Spring forces</option></Show><Show when={res()?.kind === 'pushover'}><option value="5">Pushover steps</option><option value="6">Plastic hinges</option></Show></select>
+      <div class="row"><select value={table()} onChange={e => { setTable(Number(e.currentTarget.value)); setSort(null); }} aria-label="Table"><option value="0">Nodal displacements</option><option value="1">Reactions</option><option value="2">Member forces</option><option value="3">Shell results</option><Show when={res()?.model.solids?.length}><option value="20">Solid stresses</option></Show><Show when={res()?.kind === 'staged'}><option value="21">Construction stages</option></Show><Show when={(res()?.model.springs ?? []).length > 0}><option value="4">Spring forces</option></Show><Show when={res()?.kind === 'pushover'}><option value="5">Pushover steps</option><option value="6">Plastic hinges</option></Show></select>
         <input type="search" placeholder="Filter" value={filter()} onInput={e => setFilter(e.currentTarget.value)} aria-label="Filter rows" /><button onClick={() => download('nodal-results.csv', toCSV([t().head, ...t().body]), 'text/csv')}>CSV</button></div>
       <div class="table-wrap"><table class="grid"><thead><tr><For each={t().head}>{(h, i) => <th onClick={() => setSort(s => ({ col: i(), dir: s?.col === i() && s.dir === 1 ? -1 : 1 }))} title="Click to sort">{h}{sort()?.col === i() ? (sort()!.dir === 1 ? ' ▲' : ' ▼') : ''}</th>}</For></tr></thead>
         <tbody><For each={t().body.slice(0, 400)}>{row => <tr><For each={row}>{c => <td>{c}</td>}</For></tr>}</For></tbody></table></div>

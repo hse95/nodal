@@ -53,6 +53,11 @@ export interface StagedInfo {
 const MAX_HISTORY = 6e7;           // numbers kept for the creep history (about 480 MB)
 const matcher = (list: string[]) => { const ex = new Set(list.filter(x => !x.endsWith('*'))), pre = list.filter(x => x.endsWith('*')).map(x => x.slice(0, -1)); return (id: string) => ex.has(id) || pre.some(p => id.startsWith(p)); };
 
+/** "0.5 LL" stands for the case LL with a factor, unless a case has exactly that name. */
+function named(l: { name: string; factor: number }, m: FEModel): { name: string; factor: number } {
+  const known = (n: string) => m.cases.includes(n) || m.combos.some(c => c.name === n), q = /^([+-]?(?:\d+\.?\d*|\.\d+))\s*[*x×·]?\s*(\S.*)$/.exec(l.name);
+  return !known(l.name) && q && known(q[2]) ? { name: q[2], factor: l.factor * Number(q[1]) } : l;
+}
 /** Stage in which each element is placed and removed (−1 = never). */
 function schedule(ids: string[], stages: StageDef[], messages: string[]): { on: Int32Array; off: Int32Array } {
   const on = new Int32Array(ids.length).fill(-1), off = new Int32Array(ids.length).fill(-1);
@@ -156,7 +161,7 @@ export function solveStaged(model: FEModel, opt: AnalysisOptions, cancelled?: ()
       }
     }
     for (const l of stage.unload) { const i = model.cases.indexOf(l), c = model.combos.find(x => x.name === l); if (i >= 0) factors[i] = 0; else if (c) c.factors.forEach((f, j) => { if (f) factors[j] = 0; }); else throw new ModelError(`Stage "${stage.name}": there is no load case "${l}" to take off. Cases: ${model.cases.join(', ')}.`); }
-    for (const l of stage.loads) { const i = model.cases.indexOf(l.name), c = model.combos.find(x => x.name === l.name); if (i >= 0) factors[i] += l.factor; else if (c) c.factors.forEach((f, j) => { factors[j] += f * l.factor; }); else throw new ModelError(`Stage "${stage.name}": there is no load case or combination "${l.name}". Cases: ${model.cases.join(', ')}.`); }
+    for (const l0 of stage.loads) { const l = named(l0, model), i = model.cases.indexOf(l.name), c = model.combos.find(x => x.name === l.name); if (i >= 0) factors[i] += l.factor; else if (c) c.factors.forEach((f, j) => { factors[j] += f * l.factor; }); else throw new ModelError(`Stage "${stage.name}": there is no load case or combination "${l.name}". Cases: ${model.cases.join(', ')}.`); }
 
     // ---- the system of this stage
     const list = subset(act), sm = sub(act, supActive.map(i => ({ ...model.supports[i], disp: newSup.includes(i) ? model.supports[i].disp : null })), true);
@@ -336,4 +341,31 @@ export function solveStaged(model: FEModel, opt: AnalysisOptions, cancelled?: ()
     k: 'result', kind: 'staged', model, cases, modes: [], stats: { ...stats!, nodes: nn, lineElements: nb, shellElements: ns, tFactor, tTotal: now() - t0 }, messages: [...new Set([...model.warnings, ...messages])], notes, staged: info,
     summary: `staged result: ${stages.length} stage${stages.length === 1 ? '' : 's'}, ${cases.length} cases, day ${+day.toPrecision(5)}, equilibrium error ${worst.toExponential(1)}`,
   };
+}
+
+export interface StageView { result: FEResult; beams: number[]; shells: number[]; solids: number[] }
+/** One case of a staged result with only the parts that are in place, for drawing; the lists give the original element numbers. */
+export function stageView(r: FEResult, ci: number): StageView {
+  const m = r.model, c = r.cases[ci], q = r.staged!.cases[ci], pick = (f: Uint8Array) => Array.from(f.keys()).filter(i => f[i]);
+  const beams = pick(q.beams), shells = pick(q.shells), solids = pick(q.solids), nk = (m.springs ?? []).length, two = pick(q.springs);
+  const take = (a: Float64Array | undefined, list: number[], w: number) => { const o = new Float64Array(w * list.length); if (a) list.forEach((e, i) => o.set(a.subarray(w * e, w * e + w), w * i)); return o; };
+  const at = (l: number[]) => new Map(l.map((e, i) => [e, i])), mb = at(beams), ms = at(shells), mv = at(solids), k = (f: number[], x: number) => f.map(y => y * x);
+  const nodeOn = new Set([...beams.flatMap(e => m.beams[e].n as number[]), ...shells.flatMap(e => m.shells[e].n), ...solids.flatMap(e => m.solids![e].n), ...two.flatMap(e => (e < nk ? m.springs[e] : m.links![e - nk]).n as number[])]);
+  const loads = m.loads.flatMap((l): FELoad[] => {
+    const f = q.factors[l.lc]; if (!f) return [];
+    switch (l.t) {
+      case 'node': return nodeOn.has(l.node) ? [{ ...l, lc: 0, f: k(l.f, f) }] : [];
+      case 'gravity': return [{ ...l, lc: 0, dir: k(l.dir, f) }];
+      case 'line': { const e = mb.get(l.el); return e === undefined ? [] : [{ ...l, lc: 0, el: e, w1: k(l.w1, f), w2: k(l.w2, f) }]; }
+      case 'temp': { const e = mb.get(l.el); return e === undefined ? [] : [{ ...l, lc: 0, el: e, dT: l.dT * f, gy: l.gy * f, gz: l.gz * f }]; }
+      case 'solidTemp': { const e = mv.get(l.el); return e === undefined ? [] : [{ ...l, lc: 0, el: e, dT: l.dT * f }]; }
+      case 'pressure': { const e = ms.get(l.el); return e === undefined ? [] : [{ ...l, lc: 0, el: e, p: l.p * f }]; }
+      case 'face': { const e = mv.get(l.el); return e === undefined ? [] : [{ ...l, lc: 0, el: e, p: l.p * f }]; }
+    }
+  });
+  const model: FEModel = { ...m, beams: beams.map(e => m.beams[e]), shells: shells.map(e => m.shells[e]), springs: two.filter(e => e < nk).map(e => m.springs[e]), links: two.filter(e => e >= nk).map(e => m.links![e - nk]), solids: solids.map(e => m.solids![e]), supports: m.supports.filter((_, i) => q.supports[i]), loads, cases: [c.name], combos: [] };
+  const solidN = new Float64Array(6 * (solids.length ? solidSlots(model).count : 0));
+  if (solids.length) { const all = solidSlots(m), part = solidSlots(model); solids.forEach((e, i) => part.el[i].forEach((p, a) => { const o = 6 * all.el[e][a]; solidN.set(c.solidN!.subarray(o, o + 6), 6 * p); })); }
+  const one: CaseResult = { ...c, beamQ: take(c.beamQ, beams, 12), beamD: take(c.beamD, beams, 12), beamW: take(c.beamW, beams, 6), shellS: take(c.shellS, shells, 8), springF: take(c.springF, two, 6), ...(solids.length ? { solidS: take(c.solidS, solids, 6), solidN } : {}) };
+  return { result: { ...r, model, cases: [one], staged: undefined }, beams, shells, solids };
 }

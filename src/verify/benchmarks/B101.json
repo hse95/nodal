@@ -1,0 +1,67 @@
+{
+  "id": "B101",
+  "number": 101,
+  "group": "Solid elements",
+  "title": "Thick cylinder under inner pressure",
+  "description": "A quarter of a thick-walled cylinder in plane strain, with elements that grow with the radius. With Poisson’s ratio near 0.5 many solid elements lock and give displacements that are much too small; the incompatible modes prevent it here.",
+  "source": "Lamé’s solution (Timoshenko and Goodier, Theory of Elasticity). With ν = 0.4999 it gives 5.0623e-3, the value in Table 5 of R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20.",
+  "builder": "solidLame",
+  "params": {
+    "a": 3,
+    "b": 9,
+    "E": 1000,
+    "nu": 0.3,
+    "p": 1,
+    "nr": 14,
+    "nt": 16
+  },
+  "checks": [
+    {
+      "label": "Radial displacement of the inner face, ν = 0.3",
+      "quantity": "u",
+      "tex": "\\frac{(1+\\nu)ap\\left[(1-2\\nu)a^2+b^2\\right]}{E(b^2-a^2)}",
+      "tolerance": 0.003,
+      "unit": "m",
+      "expected": {
+        "formula": "(1+nu)*a*p*((1-2*nu)*a^2+b^2)/(E*(b^2-a^2))"
+      }
+    },
+    {
+      "label": "Radial displacement, ν = 0.4999 (nearly incompressible)",
+      "quantity": "u",
+      "tolerance": 0.005,
+      "params": {
+        "nu": 0.4999
+      },
+      "unit": "m",
+      "expected": {
+        "formula": "(1+nu)*a*p*((1-2*nu)*a^2+b^2)/(E*(b^2-a^2))"
+      }
+    },
+    {
+      "label": "Hoop stress at the inner face",
+      "quantity": "hoop",
+      "tex": "p\\,\\frac{b^2+a^2}{b^2-a^2}",
+      "tolerance": 0.02,
+      "unit": "Pa",
+      "expected": {
+        "formula": "p*(b^2+a^2)/(b^2-a^2)"
+      },
+      "note": "Stresses at a free surface are extrapolated from inside the elements; the error falls with refinement.",
+      "params": {
+        "nr": 28
+      }
+    }
+  ],
+  "convergence": {
+    "param": "nr",
+    "values": [
+      4,
+      8,
+      16,
+      32
+    ],
+    "check": 0,
+    "label": "Radial displacement"
+  }
+}

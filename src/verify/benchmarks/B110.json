@@ -1,0 +1,83 @@
+{
+  "id": "B110",
+  "number": 110,
+  "group": "Creep and shrinkage",
+  "title": "Relaxation and creep buckling",
+  "description": "A concrete member is shortened at age t₀ and held: its force relaxes. The reference is a separate solution of the integral equation of aging viscoelasticity with another integration rule, a fine grid and extrapolation. In a second model a slender column under 30 % of its Euler load bends slowly further, by a closed-form law.",
+  "source": "Integral equation of linear aging viscoelasticity, solved in the builder by the midpoint rule with 2400 steps and Richardson extrapolation (method of solution: Z. P. Bažant, Numerical determination of long-range stress history from strain history in concrete, Materials and Structures 5 (1972) 135–141). Creep buckling: derived in the builder for the rate-of-creep law and a sine-shaped load.",
+  "builder": "creepRelax",
+  "params": {
+    "law": 1,
+    "t0": 14,
+    "t": 3650,
+    "E": 30000000000.0
+  },
+  "checks": [
+    {
+      "label": "Force left after ten years, ACI 209R-92",
+      "quantity": "ratio",
+      "tex": "\\int J(t,t^{\\prime})\\,d\\sigma=\\varepsilon_0",
+      "tolerance": 0.0005,
+      "params": {
+        "k": 48
+      },
+      "unit": "",
+      "expected": {
+        "reference": "ratio"
+      },
+      "note": "48 time steps per decade; with 12 the difference is about 0.1 %."
+    },
+    {
+      "label": "Force left after 10,000 days, EN 1992-1-1",
+      "quantity": "ratio",
+      "tolerance": 0.001,
+      "params": {
+        "law": 2,
+        "t0": 28,
+        "t": 10000
+      },
+      "unit": "",
+      "expected": {
+        "reference": "ratio"
+      }
+    },
+    {
+      "label": "Creep buckling: deflection at the start",
+      "quantity": "start",
+      "tex": "\\frac{a_q}{1-\\beta}",
+      "tolerance": 0.001,
+      "params": {
+        "L": 6,
+        "beta": 0.3,
+        "q": 1000,
+        "E": 30000000000.0,
+        "phi": 2,
+        "days": 3650
+      },
+      "builder": "creepColumn",
+      "unit": "m",
+      "expected": {
+        "reference": "start"
+      }
+    },
+    {
+      "label": "Creep buckling: deflection after ten years",
+      "quantity": "end",
+      "tex": "\\left(a_0+\\frac{a_q}{\\beta}\\right)e^{\\frac{\\beta\\varphi}{1-\\beta}}-\\frac{a_q}{\\beta}",
+      "tolerance": 0.001,
+      "params": {
+        "L": 6,
+        "beta": 0.3,
+        "q": 1000,
+        "E": 30000000000.0,
+        "phi": 2,
+        "days": 3650
+      },
+      "builder": "creepColumn",
+      "unit": "m",
+      "expected": {
+        "reference": "end"
+      }
+    }
+  ]
+}
