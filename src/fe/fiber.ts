@@ -406,7 +406,7 @@ export class FiberElement {
    * the member loads (3 per point). Returns false when no equilibrium was found; the caller then cuts its step.
    */
   update(v: Float64Array, sp: Float64Array): boolean {
-    const tol = 1e-10, ok = (x: number) => x < 1e-7;
+    const tol = 1e-8, ok = (x: number) => x < 1e-7;
     this.q[5] = this.kt * v[5];
     for (let j = 0; j < 5; j++) this.v5[j] = v[j];
     let err = this.newton(this.v5, sp, 25, tol);

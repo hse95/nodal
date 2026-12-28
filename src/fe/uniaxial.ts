@@ -55,9 +55,12 @@ const menegotto: Trial<Mat<'menegotto'>> = (m, e, c, t, o) => {
   }
   t[o + EPS] = e; t[o + ER] = er; t[o + SR] = sr; t[o + E0] = e0; t[o + S0] = s0; t[o + EMIN] = emin; t[o + EMAX] = emax; t[o + RR] = R; t[o + DIR] = dir;
   if (dir === 0) { t[o + SIG] = m.E * e; t[o + TAN] = m.E; return; }
-  const x = (e - er) / (e0 - er), q = 1 + Math.pow(Math.abs(x), R), d = Math.pow(q, 1 / R);
-  t[o + SIG] = sr + (s0 - sr) * x * (m.b + (1 - m.b) / d);
-  t[o + TAN] = (s0 - sr) / (e0 - er) * (m.b + (1 - m.b) / (d * q));
+  const x = (e - er) / (e0 - er), l = R * Math.log(Math.abs(x)), E = (s0 - sr) / (e0 - er);
+  // |ε*|^R below 1e-17 changes nothing: the elastic part of the curve.
+  if (!(l > -39)) { t[o + SIG] = sr + E * (e - er); t[o + TAN] = E; return; }
+  const q = 1 + Math.exp(l), d = Math.exp(Math.log(q) / R);
+  t[o + SIG] = sr + E * (e - er) * (m.b + (1 - m.b) / d);
+  t[o + TAN] = E * (m.b + (1 - m.b) / (d * q));
 };
 
 /** Plastic strain left after unloading from the compression em (positive numbers), limited so that the line is not steeper than the initial modulus. */

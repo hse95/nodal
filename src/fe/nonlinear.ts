@@ -963,15 +963,18 @@ export function solveNLHistory(model: FEModel, opt: AnalysisOptions, cancelled?:
     for (let i = 0; i < n; i++) { if (dm[i] > 0) ac[i] += da[i]; out0[i] += t1[i]; Pc[i] = P1[i]; }
     prob.dirty = true;
   };
+  // Degrees of freedom whose own frequency is far above what the time step resolves.
+  const light = new Uint8Array(n), dxc = new Float64Array(n); let hc = dt; { const k = core.tangent(Keff).diagonal(), m = M.diagonal(); for (let i = 0; i < n; i++) if (!(m[i] > 0.25 * dt * dt * k[i])) light[i] = 1; prob.dirty = true; }
   let input = 0, dampW = 0; const w0 = { ...core.work }, st0 = core.stored();
   /** One time step (or part of one) from ta to tb; splits itself in two when Newton's method fails. */
   const advance = (ta: number, tb: number, depth: number): boolean => {
     const hn = tb - ta; if (Math.abs(hn - h) > 1e-12 * hn) { h = hn; b1 = 1 / (bet * h * h); b2 = 1 / (bet * h); prob.dirty = true; }
     external(tb, P1); core.dt = h; core.dvdx = gam / (bet * h); core.conv.increments++;
-    for (let i = 0; i < n; i++) core.x[i] = core.xc[i] + h * vc[i] + 0.5 * h * h * ac[i];
+    // First estimate: constant acceleration; without mass (or with a very stiff mode) the acceleration means nothing, so the last increment is repeated.
+    for (let i = 0; i < n; i++) core.x[i] = core.xc[i] + (light[i] ? dxc[i] * h / hc : h * vc[i] + 0.5 * h * h * ac[i]);
     if (nw.run(prob)) {
-      for (let i = 0; i < n; i++) { const dx = core.x[i] - core.xc[i]; input += 0.5 * (P1[i] + Pc[i]) * dx; dampW += 0.5 * (fd[i] + fdc[i]) * dx; }
-      core.commit(); vc.set(v); ac.set(a); fdc.set(fd); Pc.set(P1); for (let i = 0; i < n; i++) out0[i] = P1[i] - core.fint[i] - fd[i];
+      for (let i = 0; i < n; i++) { const dx = core.x[i] - core.xc[i]; dxc[i] = dx; input += 0.5 * (P1[i] + Pc[i]) * dx; dampW += 0.5 * (fd[i] + fdc[i]) * dx; }
+      hc = h; core.commit(); vc.set(v); ac.set(a); fdc.set(fd); Pc.set(P1); for (let i = 0; i < n; i++) out0[i] = P1[i] - core.fint[i] - fd[i];
       if (a1 > 0 && !initial && varying && (core.conv.factorizations !== kdAt || core.changed())) { core.tangent(Kd, true); kdAt = core.conv.factorizations; prob.stale = true; }
       return true;
     }
