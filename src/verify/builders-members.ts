@@ -58,7 +58,7 @@ const beamColumn: Builder = p => {
     quantities: {
       mid: r => at(r, L / 2) / (KIP * IN), quarter: r => at(r, L / 4) / (KIP * IN), third: r => at(r, 0.3 * L) / (KIP * IN), end: r => at(r, L) / (KIP * IN), defl: r => -r.cases[0].u[6 * nearestNode(r.model, v(L / 2, 0, 0)) + 2] / IN,
       // The largest moment that Steel Design finds along the member.
-      design: r => Math.abs(checkSteel(r, { method: 'LRFD', edition: '360-22', settings: [{ ...DEFAULT_SETTINGS, Lb: 0 }] }).rows[0].demand.Mx),
+      design: r => Math.max(...checkSteel(r, { method: 'LRFD', edition: '360-22', settings: [{ ...DEFAULT_SETTINGS, Lb: 0 }] }).rows.map(q => Math.abs(q.demand.Mx))),
     },
     reference: () => ({ mid: M(L / 2) / (KIP * IN), quarter: M(L / 4) / (KIP * IN), third: M(0.3 * L) / (KIP * IN), defl: 5 * w * L ** 4 / (384 * EI) * (12 * (2 / Math.cos(u) - u * u - 2) / (5 * u ** 4)) / IN }),
   };
@@ -94,7 +94,8 @@ const lightest: Builder = p => {
 /** Plane frame of two bays and two storeys, direct analysis and design of all members; compared with OpenSees and an AISC check in Python (scripts/crosscheck/opensees_direct_analysis.py). */
 const directFrame: Builder = p => {
   const m = material('Steel', 200e9, 0.3, 0, 345e6, 1.17e-5), c = sectionOf(findShape('W12x45')!), b = sectionOf(findShape('W16x36')!), n = Math.round(p.n), els = [0, 1, 2].flatMap(i => [0, 1].flatMap(k => beamChain(v(i * p.B, 0, k * p.H), v(i * p.B, 0, (k + 1) * p.H), n, m, c, { id: 'column' }))).concat([1, 2].flatMap(k => [0, 1].flatMap(i => beamChain(v(i * p.B, 0, k * p.H), v((i + 1) * p.B, 0, k * p.H), n, m, b, { id: 'beam' }))));
-  const seen = new Set<string>(), sups: SupportPart[] = []; for (const e of els) for (const q of [e.a, e.b]) { const k = `${q.x.toFixed(6)},${q.z.toFixed(6)}`; if (seen.has(k)) continue; seen.add(k); sups.push(support(q, q.z < 1e-9 ? 'fixed' : 'uy rx rz')); }
+  // Only the joints are held out of the plane: a support inside a member would divide it when the benchmark is rebuilt from single elements.
+  const sups: SupportPart[] = [0, 1, 2].flatMap(i => [0, 1, 2].map(k => support(v(i * p.B, 0, k * p.H), k === 0 ? 'fixed' : 'uy rx rz')));
   const run = (r: FEResult) => solveDirect(r.model, { method: 'LRFD', tau: true }), worst = (r: FEResult, id: string) => Math.max(...checkSteel(run(r), { method: 'LRFD', edition: '360-22', settings: [{ ...DEFAULT_SETTINGS, ids: ['beam'], braces: [0.25, 0.5, 0.75] }], stations: 16 }).rows.filter(q => q.id === id).map(q => q.ratio));
   const base = (i: number) => (r: FEResult) => { const d = run(r); return Math.abs(d.cases[0].reactions[6 * nearestNode(d.model, v(i * p.B, 0, 0)) + 4]) / 1e3; };
   return { model: mk(els, sups, [lineLoad(v(0, 0, -p.w), v(0, 0, -p.w), { ids: ['beam'], lc: 'A' }), pointLoad(v(0, 0, p.H), v(p.F, 0, 0), v(), 'A'), pointLoad(v(0, 0, 2 * p.H), v(p.F, 0, 0), v(), 'A'), combo('C', { A: 1 })]), options: { kind: 'static' }, quantities: { sway: r => { const d = run(r); return 1000 * d.cases[0].u[6 * nearestNode(d.model, v(0, 0, 2 * p.H))]; }, m0: base(0), m1: base(1), m2: base(2), column: r => worst(r, 'column'), beam: r => worst(r, 'beam'), members: r => checkSteel(run(r), { method: 'LRFD', edition: '360-22', settings: [] }).rows.length } };

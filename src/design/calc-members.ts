@@ -26,7 +26,7 @@ export function steelSheet(s: SteelShape, m: MemberData, dem: Demand, u: UnitSys
   const r = check(s, m, dem, { w: { step: (ref, title): Writer => { const q = { ref, title, lines: [] as string[] }; steps.push(q); return line => q.lines.push(line(f)); } } });
   const angle = s.kind === 'L', demand: string[] = [];
   if (dem.P) demand.push(`$P_r$ = ${f.F(Math.abs(dem.P))} (${dem.P < 0 ? 'compression' : 'tension'})`);
-  for (const [v, t, k] of [[dem.Mx, 'M_{rx}', 'M'], [dem.My, 'M_{ry}', 'M'], [dem.Vy, 'V_{ry}', 'F'], [dem.Vx, 'V_{rx}', 'F'], [dem.T, 'T_r', 'M']] as [number, string, 'M' | 'F'][]) if (Math.abs(v) > 1e-9) demand.push(`$${t}$ = ${f[k](Math.abs(v))}`);
+  for (const [v, t, k] of [[dem.Mx, 'M_{rx}', 'M'], [dem.My, 'M_{ry}', 'M'], [dem.Vy, 'V_{ry}', 'F'], [dem.Vx, 'V_{rx}', 'F'], [dem.T, 'T_r', 'M']] as [number, string, 'M' | 'F'][]) if (Math.abs(v) > 1e-5 * m.Fy * (k === 'M' ? s.Zx : s.A)) demand.push(`$${t}$ = ${f[k](Math.abs(v))}`);
   const lengths = [`$L_{cx}$ = ${f.L(m.Lcx)}`, `$L_{cy}$ = ${f.L(m.Lcy)}`, `$L_{cz}$ = ${f.L(m.Lcz ?? m.Lcy)}`, `$L_b$ = ${f.L(m.Lb)}`, `$C_b$ = ${n4(m.Cb ?? 1)}`].join(', ');
   const props = angle ? `$A_g$ = ${f.A(s.A)}, $r_x$ = ${f.d(s.rx)}, $r_y$ = ${f.d(s.ry)}, $r_z$ = ${f.d(s.rz!)}, $J$ = ${f.I(s.J)}` : `$A_g$ = ${f.A(s.A)}, $Z_x$ = ${f.Z(s.Zx)}, $S_x$ = ${f.Z(s.Sx)}, $Z_y$ = ${f.Z(s.Zy)}, $S_y$ = ${f.Z(s.Sy)}, $r_x$ = ${f.d(s.rx)}, $r_y$ = ${f.d(s.ry)}`;
   return {
