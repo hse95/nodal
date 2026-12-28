@@ -39,6 +39,8 @@ export interface CaseResult {
   /** 6 per two-node spring: force and moment carried, in the spring's axes (end b relative to end a: tension positive). */
   springF?: Float64Array;
   equilibrium: Equilibrium;
+  /** Second-order results: the axial force of each line element in its geometric stiffness. Section moments then include N times the deflection (post.ts). */
+  axial?: Float64Array;
   /** 0 where a tension-/compression-only member is slack in this case. */
   active: Uint8Array | null;
   iterations: number;
@@ -65,6 +67,10 @@ export interface FEResult {
   spectrum?: SpectrumInfo;
   /** Time history results: the response at the monitored node and the base shear at every time step. */
   history?: HistoryInfo;
+  /** Set by the direct analysis method (design/direct.ts). */
+  direct?: import('../design/direct').DirectInfo;
+  /** Demand over capacity of every line element from a design component, shown by the Result View instead of the simplified utilization. */
+  design?: { title: string; util: number[] };
   summary: string;
 }
 export class ModelError extends Error {}

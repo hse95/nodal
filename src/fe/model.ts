@@ -240,6 +240,8 @@ export interface FEBeam {
   ref: number[] | null; angle: number; rel: boolean[]; off: [number[], number[]] | null; pre: number; l0: number;
   /** Index of the geometry-level part this element came from (several elements share one when a member is subdivided). */
   part: number;
+  /** Position in a subdivided member: piece ci of cn (missing for a member that is one element). */
+  ci?: number; cn?: number;
   hinge?: HingeProps;
   fiber?: FiberSection;
 }
@@ -330,7 +332,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
     if (e.kind === 'solid') { solids.push({ id: e.id, n: e.pts.map(p => merger.find(p, true)), mat: indexOf(materials, e.mat), part }); return; }
     if (e.kind === 'beam') {
       const off = e.offA || e.offB ? [toArr(e.offA ?? v()), toArr(e.offB ?? v())] as [number[], number[]] : null;
-      beams.push({ id: e.id, n: [merger.find(e.a, true), merger.find(e.b, true)], type: e.type, mat: indexOf(materials, e.mat), sec: indexOf(sections, e.sec), shear: e.shear, ref: e.ref ? toArr(e.ref) : null, angle: e.angle, rel: [...e.rel], off, pre: e.pre, l0: e.l0 || 1, part, ...(e.hinge ? { hinge: { ...e.hinge } } : {}), ...(e.fiber ? { fiber: e.fiber } : {}) });
+      beams.push({ id: e.id, n: [merger.find(e.a, true), merger.find(e.b, true)], type: e.type, mat: indexOf(materials, e.mat), sec: indexOf(sections, e.sec), shear: e.shear, ref: e.ref ? toArr(e.ref) : null, angle: e.angle, rel: [...e.rel], off, pre: e.pre, l0: e.l0 || 1, part, ...(e.cn > 1 ? { ci: e.ci, cn: e.cn } : {}), ...(e.hinge ? { hinge: { ...e.hinge } } : {}), ...(e.fiber ? { fiber: e.fiber } : {}) });
     } else {
       shells.push({ id: e.id, n: e.pts.map(p => merger.find(p, true)), mat: indexOf(materials, e.mat), t: e.t, part });
     }

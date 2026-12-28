@@ -189,6 +189,7 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
       for (let i = 0; i < un.length; i++) { dn += (un[i] - u[i]) ** 2; nn += un[i] ** 2; }
       u = un;
       res = sys.recover(set.name, u, set.loads, { axial: N, iterations: it });
+      res.axial = N;
       if (Math.sqrt(dn) <= tol * Math.sqrt(nn) + 1e-300) { converged = true; break; }
     }
     if (!converged) sys.messages.push(`Load set "${set.name}": second-order iteration did not converge in ${maxIter} iterations.`);
