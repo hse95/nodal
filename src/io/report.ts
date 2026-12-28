@@ -11,7 +11,7 @@ import { unitSystem, UnitSystem } from '../fe/units';
 import { FEModel, FESupport, nodeXYZ, nodeCount, beamEnds, memberAxes } from '../fe/model';
 import type { FEResult, CaseResult } from '../fe/system';
 import * as post from '../fe/post';
-import { outerFacesOf, faceCorners } from '../fe/solid';
+import { outerFacesOf, faceCorners, solidElementValue, SolidQuantity } from '../fe/solid';
 import { resultTable } from '../components/structure';
 import { n4 } from '../design/calc';
 import { V3, v, add, mul, unit, len, dist } from '../geom/vec';
@@ -27,6 +27,7 @@ export interface ReportSource { project: ProjectFile; outputs: (id: string) => D
 export interface ReportItem { id: string; name: string; result: FEResult }
 
 const INK: RGB = [0.12, 0.14, 0.18], MUTED: RGB = [0.4, 0.43, 0.48], LINE: RGB = [0.25, 0.3, 0.38], POS: RGB = [0.16, 0.42, 0.78], NEG: RGB = [0.8, 0.25, 0.2], POSF: RGB = [0.8, 0.88, 0.97], NEGF: RGB = [0.98, 0.85, 0.83], GOOD: RGB = [0.1, 0.45, 0.2], BAD: RGB = [0.72, 0.15, 0.12], SHELL: RGB = [0.93, 0.94, 0.96];
+const SOLID_TEX: Partial<Record<SolidQuantity, string>> = { sxx: '$\\sigma_x$', syy: '$\\sigma_y$', szz: '$\\sigma_z$', sxy: '$\\tau_{xy}$', syz: '$\\tau_{yz}$', szx: '$\\tau_{zx}$', vonMises: 'von Mises stress' };
 const KIND: Record<FEResult['kind'], string> = { static: 'Linear static analysis', 'second-order': 'Second-order analysis', buckling: 'Linear buckling analysis', modal: 'Modal analysis', nonlinear: 'Nonlinear analysis (large displacements)', pushover: 'Pushover analysis', spectrum: 'Response spectrum analysis', history: 'Linear time history analysis', staged: 'Staged construction analysis' };
 const FORCES = ['N', 'Vy', 'Vz', 'T', 'My', 'Mz'], FORCE_TEX = ['$N$', '$V_y$', '$V_z$', '$T$', '$M_y$', '$M_z$'];
 const items = (t?: DataTree): any[] => (t ? t.allItems() : []);
@@ -325,6 +326,10 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
       h2('Shell forces and stresses'); p('Smallest and largest value at the element centers, over all cases, in the local axes of each element.');
       const Q: [post.ShellQuantity, string, number, string][] = [['Nx', '$N_x$', u.forcePerLen.f, u.forcePerLen.label], ['Ny', '$N_y$', u.forcePerLen.f, u.forcePerLen.label], ['Nxy', '$N_{xy}$', u.forcePerLen.f, u.forcePerLen.label], ['Mx', '$M_x$', u.momentPerLen.f, u.momentPerLen.label], ['My', '$M_y$', u.momentPerLen.f, u.momentPerLen.label], ['Mxy', '$M_{xy}$', u.momentPerLen.f, u.momentPerLen.label], ['vonMises', 'von Mises stress, top', u.stress.f, u.stress.label]];
       table(['Quantity', 'Smallest', 'Case', 'Largest', 'Case'], Q.map(([q, label, f, un]) => { let a = { x: Infinity, c: '' }, b = { x: -Infinity, c: '' }; for (const c of last) for (let s = 0; s < m.shells.length; s++) { const x = post.shellElementValue(m, c, s, q, 'top'); if (x < a.x) a = { x, c: c.name }; if (x > b.x) b = { x, c: c.name }; } return [`${label} [${un}]`, n4(a.x / f), a.c, n4(b.x / f), b.c]; }), [0.28, 0.14, 0.22, 0.14, 0.22], { size: 8, align: ['left', 'right', 'left', 'right', 'left'] });
+    }
+    if (m.solids?.length) {
+      h2('Stresses in the solids'); p('Smallest and largest mean stress of an element, over all cases, in global axes. Stresses at the surface can be higher.');
+      table(['Quantity', 'Smallest', 'Case', 'Largest', 'Case'], (['sxx', 'syy', 'szz', 'sxy', 'syz', 'szx', 'vonMises'] as SolidQuantity[]).map(q => { let a = { x: Infinity, c: '' }, b = { x: -Infinity, c: '' }; for (const c of last) if (c.solidS) for (let e = 0; e < m.solids!.length; e++) { const x = solidElementValue(m, c, e, q); if (x < a.x) a = { x, c: c.name }; if (x > b.x) b = { x, c: c.name }; } return [`${SOLID_TEX[q]} [${u.stress.label}]`, n4(a.x / u.stress.f), a.c, n4(b.x / u.stress.f), b.c]; }), [0.28, 0.14, 0.22, 0.14, 0.22], { size: 8, align: ['left', 'right', 'left', 'right', 'left'] });
     }
   }
   if (!all.length && !lines.length && !checks.length) { h1('Analysis'); p('There is no analysis result on the canvas, or none was chosen for this report.'); }
