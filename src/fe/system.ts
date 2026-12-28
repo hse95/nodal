@@ -131,11 +131,16 @@ export class FESystem {
       this.B.push(B); this.kl.push(kin.k); this.Ke.push(congruence(kin.k, B)); this.elNodes.push(b.n);
       if (b.type === 'cable' || b.type === 'tension' || b.type === 'compression') this.unilateral.push(i);
     });
+    // Shells of exactly the same shape, material and thickness share their matrices (a regular mesh then needs a small part of the memory and time).
+    const same = new Map<string, { Kl: Mat; T: Mat; Ke: Mat }>();
     model.shells.forEach((s) => {
       const g = shellGeometry(s.n.map(i => nodeXYZ(model, i)));
       this.sgeom.push(g);
-      const Kl = shellLocalK(g, model.materials[s.mat], s.t), B = this.foldAxes(shellTransform(g), s.n);
-      this.B.push(B); this.kl.push(Kl); this.Ke.push(congruence(Kl, B)); this.elNodes.push(s.n);
+      const key = [s.mat, s.t, ...g.R, ...g.x, ...g.y, ...g.z].join();
+      let q = same.get(key);
+      if (!q) { const Kl = shellLocalK(g, model.materials[s.mat], s.t), T = shellTransform(g); q = { Kl, T, Ke: congruence(Kl, T) }; if (same.size < 1000) same.set(key, q); }
+      const B = this.foldAxes(q.T, s.n);
+      this.B.push(B); this.kl.push(q.Kl); this.Ke.push(B === q.T ? q.Ke : congruence(q.Kl, B)); this.elNodes.push(s.n);
     });
     // Two-node springs: k = diag(stiffness) in the spring axes; B takes nodal DOFs to the spring axes.
     // Links use the same transformation, with a stiffness that keeps the shear forces and end moments in equilibrium.
