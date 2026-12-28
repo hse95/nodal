@@ -100,6 +100,12 @@ describe('story results', () => {
     close(st[1].drift, (uy(v(0, 0, 6)) + uy(v(4, 0, 6))) / 2 - (uy(v(0, 0, 3)) + uy(v(4, 0, 3))) / 2, 1e-9);
     close(st[1].driftMax, Math.max(...[0, 4].map(x => Math.abs(uy(v(x, 0, 6)) - uy(v(x, 0, 3))))), 1e-9);
   });
+  it('works for a braced building of pin-ended bars, where only the rigid floor holds some nodes sideways', () => {
+    const t = secRect(0.1, 0.1), P = [[0, 0], [6, 0], [6, 5], [0, 5]], bar = (a: V3, b: V3) => beam(a, b, steel, t, { type: 'truss' });
+    const m = buildModel([...P.map(([x, y]) => bar(v(x, y, 0), v(x, y, 4))), bar(v(0, 0, 0), v(6, 0, 4)), bar(v(0, 0, 0), v(0, 5, 4)), bar(v(0, 5, 0), v(6, 5, 4))], [...P.map(([x, y]) => support(v(x, y, 0), 'pinned')), diaphragm(4)], [...P.map(([x, y]) => pointLoad(v(x, y, 4), v(0, 0, -1e5), v(), 'D')), pointLoad(v(6, 5, 4), v(1e4, 2e4, 0), v(0, 0, 5e3), 'E'), massSource({ D: 1 })]);
+    const s = storyResults(runAnalysis(m, { kind: 'static' }), { dir: 1, set: 'E', gravity: 'D' }).rows[0]; close(s.V, 2e4); close(s.P, 4e5); close(s.M, 8e4, 1e-9);
+    const sp = runAnalysis(m, { kind: 'spectrum', SDS: 1, SD1: 0.6, direction: 'x', modes: 7 }); close(storyResults(sp, { dir: 0 }).rows[0].V, sp.spectrum!.baseShear, 1e-9);
+  });
   it('says what it cannot do', () => {
     const m = frame(); expect(() => storyResults(runAnalysis(m, { kind: 'modal' }), { dir: 0 })).toThrow(/need displacements/); expect(() => storyResults(runAnalysis(m, { kind: 'nonlinear', loadSet: 'W', steps: 1 }), { dir: 0 })).toThrow(/large-displacement/);
     expect(() => storyResults(runAnalysis(m, { kind: 'static' }), { dir: 0, set: 'Q' })).toThrow(/"Q" is not in the results/);
@@ -148,6 +154,10 @@ describe('nonlinear and second-order analyses with rigid floors', () => {
     const m = frame({ nx: 1, ny: 1, z: [3.5], loads: [pointLoad(v(0, 0, 3.5), v(), v(0, 0, 9e8), 'T')] }), r = runAnalysis(m, { kind: 'nonlinear', loadSet: 'T', steps: 5 }), c = r.cases[0], ids = [v(0, 0, 3.5), v(6, 0, 3.5), v(6, 5, 3.5)].map(p => nearestNode(m, p));
     const P = ids.map(n => [m.nodes[3 * n] + c.u[6 * n], m.nodes[3 * n + 1] + c.u[6 * n + 1]]); expect(Math.abs(c.u[6 * ids[0] + 5])).toBeGreaterThan(0.1);
     close(Math.hypot(P[0][0] - P[1][0], P[0][1] - P[1][1]), 6, 1e-12); close(Math.hypot(P[0][0] - P[2][0], P[0][1] - P[2][1]), Math.hypot(6, 5), 1e-12);
+  });
+  it('forces that press a floor together soften its rotation: exact amplification kt / (kt - F d)', () => {
+    const kt = 5e5, d = 6, F = 5e4, T = 100, arm = secRect(0.2, 0.2), m = buildModel([spring(v(0, 0, 0), v(0, 0, 1), [1e9, 1e9, 1e9, 1e9, 1e9, kt]), beam(v(0, 0, 1), v(d / 2, 0, 1), steel, arm), beam(v(0, 0, 1), v(-d / 2, 0, 1), steel, arm)], [support(v(0, 0, 0)), diaphragm(1)], [pointLoad(v(d / 2, 0, 1), v(-F, 0, 0)), pointLoad(v(-d / 2, 0, 1), v(F, 0, 0)), pointLoad(v(0, 0, 1), v(), v(0, 0, T))]);
+    const turn = (kind: any) => runAnalysis(m, { kind }).cases[0].u[6 * nearestNode(m, v(0, 0, 1)) + 5]; close(turn('static'), T / kt); close(turn('second-order'), T / (kt - F * d)); close(turn('nonlinear'), T / (kt - F * d), 1e-6);
   });
   it('refuses a floor that can turn about a support on it, and accepts one that cannot', () => {
     const f = (fix: string) => { const m = frame(), n = nearestNode(m, v(0, 0, 3.5)); m.supports.push({ node: n, fix: ['ux', 'uy', 'uz', 'rx', 'ry', 'rz'].map(d => fix.includes(d)), axes: null, disp: null, spring: null }); return m; };

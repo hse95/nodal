@@ -302,7 +302,7 @@ export class FESystem {
   loadMasses(): Float64Array {
     const out = new Float64Array(this.nn), src = this.model.massSource;
     if (!src || !src.factors.some(f => f !== 0)) return out;
-    const F = this.combine(this.buildLoads(false), src.factors).F;
+    const F = this.combine(this.buildLoads(false, false), src.factors).F;
     this.toGlobalAxes(F);
     let up = 0;
     for (let n = 0; n < this.nn; n++) { const m = -F[6 * n + 2] / this.model.g; if (m > 0) out[n] = m; else if (m < 0) up -= m; }
@@ -330,8 +330,8 @@ export class FESystem {
     return [rot(w1g), rot(w2g)];
   }
 
-  /** Load vector (solver axes) and member load records for each load case. */
-  buildLoads(includePretension: boolean): CaseLoads[] {
+  /** Load vector (solver axes) and member load records for each load case. With `strict` off, loads that nothing can carry are not an error (used where only the size of the loads matters). */
+  buildLoads(includePretension: boolean, strict = true): CaseLoads[] {
     const m = this.model, ndof = 6 * this.nn;
     const out: CaseLoads[] = m.cases.map(() => ({ F: new Float64Array(ndof), feq: new Float64Array(12 * this.nb), w: new Float64Array(6 * this.nb) }));
     const nodal = m.cases.map(() => new Float64Array(ndof));     // loads given in global axes
@@ -390,7 +390,7 @@ export class FESystem {
       }
       // A load on a direction that no element stiffens cannot be carried: report it instead of dropping it silently.
       let maxF = 0; for (let i = 0; i < ndof; i++) maxF = Math.max(maxF, Math.abs(c.F[i]));
-      for (let i = 0; i < ndof; i++) if (this.fixed[i] === 2 && Math.abs(c.F[i]) > 1e-9 * maxF) {
+      if (strict) for (let i = 0; i < ndof; i++) if (this.fixed[i] === 2 && Math.abs(c.F[i]) > 1e-9 * maxF) {
         const n = Math.floor(i / 6), p = nodeXYZ(m, n);
         throw new ModelError(`Load case "${m.cases[lc]}" loads node ${n} at (${+p.x.toFixed(3)}, ${+p.y.toFixed(3)}, ${+p.z.toFixed(3)}) in ${DOF_NAMES[i % 6]}, but no element provides stiffness in that direction. For example, a truss node cannot take a moment, and a planar truss cannot take out-of-plane load.`);
       }

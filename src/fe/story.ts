@@ -68,7 +68,7 @@ export function levelMasses(m: FEModel, L: Levels, mass = nodalMasses(m)): Level
 export function levelLoads(m: FEModel, L: Levels, name: string): number[] {
   const lc = m.cases.indexOf(name), c = m.combos.find(x => x.name === name);
   if (lc < 0 && !c) throw new ModelError(`There is no load case or combination named "${name}" for the gravity loads. Available: ${[...m.cases, ...m.combos.map(x => x.name)].join(', ')}.`);
-  const sys = new FESystem({ ...m, diaphragms: undefined }, () => false, true), loads = sys.buildLoads(false), F = lc >= 0 ? loads[lc].F : sys.combine(loads, c!.factors).F, out = L.z.map(() => 0);
+  const sys = new FESystem({ ...m, diaphragms: undefined }, () => false, true), loads = sys.buildLoads(false, false), F = lc >= 0 ? loads[lc].F : sys.combine(loads, c!.factors).F, out = L.z.map(() => 0);
   sys.toGlobalAxes(F);
   for (let n = 0; n < sys.nn; n++) if (F[6 * n + 2] !== 0) for (const [i, f] of levelShare(L, m.nodes[3 * n + 2])) out[i] -= f * F[6 * n + 2];
   return out;
