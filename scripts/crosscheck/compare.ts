@@ -15,6 +15,8 @@ export function compareCase(m: FEModel, c: CaseResult, o: OpsCase): Errors {
   const each = (a: ArrayLike<number>, f: (x: number, rot: boolean, i: number) => void) => { for (let i = 0; i < a.length; i++) f(a[i], i % 6 > 2, i); };
   each(c.u, (x, rot) => { if (rot) TH = Math.max(TH, Math.abs(x)); else U = Math.max(U, Math.abs(x)); });
   for (const a of [c.beamQ, c.reactions, c.springF ?? []]) each(a, (x, rot) => { if (rot) M = Math.max(M, Math.abs(x)); else F = Math.max(F, Math.abs(x)); });
+  // Forces below rounding error of stiffness x displacement count as zero (for example a settlement of a statically determinate structure).
+  for (const b of m.beams) F = Math.max(F, 1e-7 * U * m.materials[b.mat].E * m.sections[b.sec].A / Math.hypot(...[0, 1, 2].map(d => m.nodes[3 * b.n[1] + d] - m.nodes[3 * b.n[0] + d])));
   TH = Math.max(TH, U / size); U = Math.max(U, 1e-3 * TH * size); M = Math.max(M, 1e-2 * F * size); F = Math.max(F, 1e-2 * M / size);
   const e: Errors = { disp: 0, reactions: 0, members: 0, springs: 0, equilibrium: c.equilibrium.relError };
   const diff = (key: 'disp' | 'reactions' | 'members' | 'springs', a: number[], b: ArrayLike<number>, off: number, s: number, sr: number) => a.forEach((x, i) => { const q = Math.abs(x - b[off + i]) / ((i % 6 > 2 ? sr : s) || 1); if (!(q <= e[key])) e[key] = q; });

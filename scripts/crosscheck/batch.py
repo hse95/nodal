@@ -1,7 +1,7 @@
 """Runs a batch of OpenSeesPy scripts written by Nodal's exporter in one process.
 
 usage: batch.py models.jsonl results.jsonl
-Every input line is {"seed", "script", "extra"}; every output line has the results of the script's static() and modal(),
+Every input line is {"seed", "script"} and optionally "extra", {function of analyses.py: parameters}; every output line has the results of the script's static() and modal(),
 an error text if OpenSees failed, and the reciprocal condition number of the scaled stiffness matrix: a value near
 rounding error means that the structure is a mechanism, which a sparse solver may not notice.
 """
@@ -9,6 +9,8 @@ import json, os, sys, time
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 import openseespy.opensees as ops
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import analyses
 
 
 def fresh(task, *args):
@@ -51,9 +53,9 @@ def main():
                 exec(compile(job['script'], f"model-{job['seed']}.py", 'exec'), ns)
                 ns['fresh'] = fresh
                 if job.get('condition', True): out['rcond'], out['equations'] = fresh(rcond, ns)
-                out['cases'] = ns['static']()
+                if job.get('static', True): out['cases'] = ns['static']()
                 if job.get('modal', True): out['modes'] = ns['modal']()
-                if job.get('extra'): exec(job['extra'], ns); out['extra'] = fresh(ns['extra'])
+                for name, p in job.get('extra', {}).items(): out[name] = fresh(getattr(analyses, name), ns, p)
             except Exception as e: out['error'] = f'{type(e).__name__}: {e}'
             g.write(json.dumps(out) + '\n')
     print(f'{time.time() - t0:.1f} s in OpenSees', file=sys.stderr)

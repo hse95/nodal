@@ -119,7 +119,8 @@ function solveUnilateral(sys: FESystem, name: string, base: CaseLoads, maxIter =
   for (it = 1; it <= maxIter; it++) {
     const loads = addPretension(sys, base, scale);
     const f = sys.factor(sys.assembleK(scale), 'With the slack members removed, the structure');
-    const u = sys.expand(f.solve(sys.rhs(loads.F)));
+    // The movement of a support reaches the structure only through members that are not slack.
+    const u = sys.expand(f.solve(sys.rhs(loads.F, e => (e < sys.nb && scale[e] !== 1 ? sys.Ke[e].map(r => r.map(x => x * scale[e])) : sys.Ke[e]))));
     last = { u, loads };
     let changed = false;
     for (const e of sys.unilateral) {
@@ -181,18 +182,21 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
   const loads = sys.buildLoads(true), K = sys.assembleK(), f0 = sys.factor(K);
   const tol = opt.tol ?? 1e-8, maxIter = opt.maxIter ?? 50;
   const cases: CaseResult[] = [];
+  const moved = sys.presc.some(x => x !== 0);
   for (const set of loadSets(sys, loads, opt.loadSet)) {
-    const b = sys.rhs(set.loads.F);
+    let b = sys.rhs(set.loads.F);
     let u = sys.expand(f0.solve(b));
     let res = sys.recover(set.name, u, set.loads), it = 0, converged = false;
     for (it = 1; it <= maxIter; it++) {
-      const N = axialOf(res, sys.nb);
-      const Kt = K.axpy(1, sys.assembleKg(N, res.shellS));
+      const N = axialOf(res, sys.nb), shellS = res.shellS;
+      const Kt = K.axpy(1, sys.assembleKg(N, shellS));
       const f = sys.factorRaw(Kt);
       if (f.zeroPivots.length || f.negativePivots > 0) {
         f.dispose?.();
         throw new ModelError(`Load set "${set.name}" is at or above the elastic buckling load of the structure, so a second-order equilibrium state does not exist. Run a buckling analysis to see the critical load factor.`);
       }
+      // Moved supports also act through the geometric stiffness: −(K + Kg) of the supported columns times the movement.
+      if (moved) b = sys.rhs(set.loads.F, e => { const G = sys.elementKg(e, N, shellS); return G ? sys.Ke[e].map((r, i) => r.map((x, j) => x + G[i][j])) : sys.Ke[e]; });
       const un = sys.expand(f.solve(b));
       f.dispose?.();
       let dn = 0, nn = 0;
@@ -215,10 +219,10 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
  * solves the projected problem exactly (Bathe, "Finite Element Procedures",
  * section 11.6). Returned eigenvalues are the smallest positive ones.
  */
-export function subspaceIteration(K: SymCSC, fK: Factor, B: SymCSC, p: number, cancelled?: () => boolean): { values: number[]; vectors: Float64Array[]; iterations: number } {
+export function subspaceIteration(K: SymCSC, fK: Factor, B: SymCSC, p: number, cancelled?: () => boolean, opt: { block?: number; maxIter?: number } = {}): { values: number[]; vectors: Float64Array[]; iterations: number; converged: boolean } {
   const n = K.n;
-  if (n === 0) return { values: [], vectors: [], iterations: 0 };
-  let q = Math.min(n, Math.max(2 * p, p + 8));
+  if (n === 0) return { values: [], vectors: [], iterations: 0, converged: true };
+  let q = Math.min(n, opt.block ?? Math.max(2 * p, p + 8)), converged = false;
   // Start block: B * ones, unit vectors on the largest B/K diagonal ratios, then pseudo-random fill.
   let seed = 12345;
   const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff - 0.5; };
@@ -226,7 +230,7 @@ export function subspaceIteration(K: SymCSC, fK: Factor, B: SymCSC, p: number, c
   for (let j = 0; j < q; j++) { const x = new Float64Array(n); for (let i = 0; i < n; i++) x[i] = j === 0 ? 1 : rnd(); X.push(x); }
   let prev: number[] = [], values: number[] = [], it = 0;
   const dotv = (a: Float64Array, b: Float64Array) => { let s = 0; for (let i = 0; i < n; i++) s += a[i] * b[i]; return s; };
-  for (it = 1; it <= 80; it++) {
+  for (it = 1; it <= (opt.maxIter ?? 80); it++) {
     if (cancelled?.()) throw new Error('Analysis cancelled');
     // Inverse iteration step and orthonormalization (modified Gram–Schmidt, twice for stability).
     const Q: Float64Array[] = [];
@@ -238,7 +242,7 @@ export function subspaceIteration(K: SymCSC, fK: Factor, B: SymCSC, p: number, c
       if (nrm > 1e-10 * n0 && nrm > 0) { for (let i = 0; i < n; i++) y[i] /= nrm; Q.push(y); }
     }
     q = Q.length;
-    if (q === 0) return { values: [], vectors: [], iterations: it };
+    if (q === 0) return { values: [], vectors: [], iterations: it, converged: true };
     const KQ = Q.map(x => K.mul(x)), BQ = Q.map(x => B.mul(x));
     const Kr = Q.map(a => KQ.map(kb => dotv(a, kb))), Br = Q.map(a => BQ.map(bb => dotv(a, bb)));
     for (let i = 0; i < q; i++) for (let j = i + 1; j < q; j++) { Kr[i][j] = Kr[j][i] = (Kr[i][j] + Kr[j][i]) / 2; Br[i][j] = Br[j][i] = (Br[i][j] + Br[j][i]) / 2; }
@@ -268,10 +272,10 @@ export function subspaceIteration(K: SymCSC, fK: Factor, B: SymCSC, p: number, c
     let done = prev.length >= m;
     for (let i = 0; i < m && done; i++) if (!(Math.abs(values[i] - prev[i]) <= 1e-10 * Math.abs(values[i]))) done = false;
     prev = values.slice();
-    if (done) break;
+    if (done) { converged = true; break; }
   }
   const keep = values.map((val, i) => ({ val, i })).filter(o => Number.isFinite(o.val)).slice(0, p);
-  return { values: keep.map(o => o.val), vectors: keep.map(o => X[o.i]), iterations: it };
+  return { values: keep.map(o => o.val), vectors: keep.map(o => X[o.i]), iterations: it, converged };
 }
 
 /** Scale a mode so that its largest translation is 1 and return it in global axes. */
@@ -299,7 +303,23 @@ export function solveBuckling(model: FEModel, opt: AnalysisOptions, cancelled?: 
   if (!any) throw new ModelError(`Load set "${set.name}" produces no axial or membrane forces, so there is nothing to buckle.`);
   const B = K.like(); for (let i = 0; i < B.val.length; i++) B.val[i] = -Kg.val[i];
   const ts = now();
-  const eig = subspaceIteration(K, f, B, opt.modes ?? 6, cancelled);
+  // Members in tension give negative eigenvalues, which slow the iteration down and can hide a mode. The result is therefore
+  // checked: K + s Kg has as many negative pivots as there are buckling factors below s (Sylvester's law of inertia).
+  // If modes are missing or not settled, the block of vectors is made larger.
+  const want = Math.min(opt.modes ?? 6, K.n);
+  let eig = subspaceIteration(K, f, B, want, cancelled), block = Math.max(2 * want, want + 8), sure = false;
+  for (;;) {
+    const v = eig.values, s = v.length ? v[v.length - 1] * (1 - 1e-6) : 0;
+    if (eig.converged && (v.length === want || block >= K.n)) {
+      const fs = v.length ? sys.factorRaw(K.axpy(s, Kg)) : null, below = fs ? fs.negativePivots : 0;
+      fs?.dispose?.();
+      sure = below === v.filter(x => x < s).length;
+    }
+    if (sure || block >= K.n) break;
+    block = Math.min(K.n, 2 * block);
+    eig = subspaceIteration(K, f, B, want, cancelled, { block, maxIter: 200 });
+  }
+  if (!sure && eig.values.length) sys.messages.push('The higher buckling modes did not settle completely; the first one is reliable, but some of the others may be inaccurate or missing.');
   sys.stats.tSolve = now() - ts;
   if (!eig.values.length) throw new ModelError(`Load set "${set.name}" only puts the structure in tension: no positive buckling load factor exists.`);
   const modes: ModeResult[] = eig.values.map((val, i) => ({ value: val, shape: modeShape(sys, eig.vectors[i]), label: `Mode ${i + 1}: load factor ${val.toPrecision(6)}` }));

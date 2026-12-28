@@ -53,6 +53,35 @@ function influence(sys: FESystem, d: number): Float64Array {
   }
   return r;
 }
+/**
+ * Force −p on the equations for a unit acceleration of the ground in direction d: p = M_ff r + M_fs r_s, where the second part
+ * is the mass that a consistent mass matrix puts between the free and the supported nodes (Chopra, "Dynamics of
+ * Structures", section 9.7: effective force −(m iota + m_g) a_g). It is zero for a lumped mass matrix. The products are
+ * formed on the same model without supports and floors, where every node can move.
+ */
+function groundInertia(sys: FESystem, d: number, consistent: boolean): Float64Array {
+  if (!consistent) return sys.assembleM(false).mul(influence(sys, d));
+  const m = sys.model, free = new FESystem({ ...m, supports: [], diaphragms: undefined, loads: [], massSource: { factors: [], self: m.massSource?.self !== false } }, sys.cancelled);
+  const p = free.expand(free.assembleM(true).mul(influence(free, d)));
+  sys.loadMasses().forEach((q, n) => { p[6 * n + d] += q; });
+  sys.toSolverAxes(p);
+  return sys.gather(p);
+}
+/** Mass that can follow the ground motion: p^T M^-1 p, the sum of the effective masses of all modes (conjugate gradients). */
+function participatingMass(M: SymCSC, p: Float64Array): number {
+  const n = p.length, diag = new Float64Array(n), x = new Float64Array(n), r = Float64Array.from(p);
+  for (let j = 0; j < n; j++) for (let k = M.colPtr[j]; k < M.colPtr[j + 1]; k++) if (M.rowIdx[k] === j) diag[j] += M.val[k];
+  const pre = (a: Float64Array) => a.map((q, i) => (diag[i] > 0 ? q / diag[i] : 0));
+  let z = pre(r), q = Float64Array.from(z), rz = dot(r, z);
+  const stop = 1e-26 * rz;
+  for (let it = 0; it < 2000 && rz > stop; it++) {
+    const Mq = M.mul(q), a = rz / dot(q, Mq);
+    for (let i = 0; i < n; i++) { x[i] += a * q[i]; r[i] -= a * Mq[i]; }
+    z = pre(r); const next = dot(r, z), b = next / rz; rz = next;
+    for (let i = 0; i < n; i++) q[i] = z[i] + b * q[i];
+  }
+  return dot(p, x);
+}
 const dot = (a: Float64Array, b: Float64Array) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
 const zeroLoads = (sys: FESystem): CaseLoads => ({ F: new Float64Array(6 * sys.nn), feq: new Float64Array(12 * sys.nb), w: new Float64Array(6 * sys.nb) });
 const hasMass = (M: SymCSC) => { for (let i = 0; i < M.val.length; i++) if (M.val[i] !== 0) return true; return false; };
@@ -72,7 +101,7 @@ export function solveSpectrum(model: FEModel, opt: AnalysisOptions, cancelled?: 
   }
   const K = sys.assembleK(), f = sys.factor(K), M = sys.assembleM(opt.consistentMass !== false);
   if (!hasMass(M)) throw new ModelError('The model has no mass: give the materials a density or add Point Masses.');
-  const r = influence(sys, d), Mr = M.mul(r), totalMass = dot(r, Mr);
+  const Mr = groundInertia(sys, d, opt.consistentMass !== false), totalMass = participatingMass(M, Mr);
   if (!(totalMass > 0)) throw new ModelError(`No free mass moves in the ${AX[d]} direction.`);
   const p = Math.min(Math.max(1, Math.round(opt.modes ?? 12)), sys.neq);
   const ts = now(), eig = subspaceIteration(K, f, M, p, cancelled);
@@ -81,7 +110,7 @@ export function solveSpectrum(model: FEModel, opt: AnalysisOptions, cancelled?: 
   const zero = zeroLoads(sys), modal: CaseResult[] = [], modes: SpectrumMode[] = [], omegas: number[] = [];
   let cum = 0;
   eig.values.forEach((lam, i) => {
-    const phi = eig.vectors[i], Mphi = M.mul(phi), m = dot(phi, Mphi), L = sg * dot(Mphi, r), gamma = L / m, mEff = L * L / m;
+    const phi = eig.vectors[i], Mphi = M.mul(phi), m = dot(phi, Mphi), L = sg * dot(phi, Mr), gamma = L / m, mEff = L * L / m;
     const w = Math.sqrt(lam), T = 2 * Math.PI / w, Sa = spec(T) * scale, A = Sa * g;
     cum += mEff / totalMass;
     modes.push({ T, gamma, mEff, ratio: mEff / totalMass, cumRatio: cum, Sa, baseShear: mEff * A });
@@ -135,7 +164,7 @@ export function solveHistory(model: FEModel, opt: AnalysisOptions, cancelled?: (
   // Load shape: −M r g (ground acceleration in g) or the free-DOF loads of a load set.
   let P: Float64Array, Lc: CaseLoads | null = null;
   const r = influence(sys, d);
-  if (ground) { const Mr = M.mul(r); P = Float64Array.from(Mr, x => -sg * x * model.g); }
+  if (ground) { const Mr = groundInertia(sys, d, opt.consistentMass !== false); P = Float64Array.from(Mr, x => -sg * x * model.g); }
   else {
     const name = opt.input!.trim(), loads = sys.buildLoads(false), lc = model.cases.indexOf(name), c = model.combos.find(x => x.name === name);
     if (lc < 0 && !c) throw new ModelError(`Input must be "ground" or the name of a load case or combination; "${name}" is neither. Cases: ${model.cases.join(', ') || 'none'}.`);

@@ -251,17 +251,19 @@ export class FESystem {
   }
   /** Geometric stiffness for given member axial forces (tension positive) and shell membrane forces. */
   assembleKg(axial: ArrayLike<number>, shellN?: ArrayLike<number>): SymCSC {
-    return this.assemble(e => {
-      if (e < this.nb) {
-        if (axial[e] === 0) return null;
-        const b = this.model.beams[e], kin = this.kin[e];
-        return congruence(localGeometric(axial[e], this.model.sections[b.sec], kin.L, kin.axialOnly), this.B[e]);
-      }
-      if (!shellN || e >= this.nb + this.ns) return null;
-      const s = e - this.nb, Nm = [shellN[8 * s], shellN[8 * s + 1], shellN[8 * s + 2]];
-      if (Nm[0] === 0 && Nm[1] === 0 && Nm[2] === 0) return null;
-      return this.rotateShellGlobal(shellGeometric(this.sgeom[s], Nm), this.model.shells[s].n);
-    });
+    return this.assemble(e => this.elementKg(e, axial, shellN));
+  }
+  /** Geometric stiffness of one element in solver DOFs (null when it carries no axial or membrane force). */
+  elementKg(e: number, axial: ArrayLike<number>, shellN?: ArrayLike<number>): Mat | null {
+    if (e < this.nb) {
+      if (axial[e] === 0) return null;
+      const b = this.model.beams[e], kin = this.kin[e];
+      return congruence(localGeometric(axial[e], this.model.sections[b.sec], kin.L, kin.axialOnly), this.B[e]);
+    }
+    if (!shellN || e >= this.nb + this.ns) return null;
+    const s = e - this.nb, Nm = [shellN[8 * s], shellN[8 * s + 1], shellN[8 * s + 2]];
+    if (Nm[0] === 0 && Nm[1] === 0 && Nm[2] === 0) return null;
+    return this.rotateShellGlobal(shellGeometric(this.sgeom[s], Nm), this.model.shells[s].n);
   }
   assembleM(consistent: boolean): SymCSC {
     const own = this.model.massSource?.self !== false;
@@ -455,6 +457,7 @@ export class FESystem {
     const m = this.model, ndof = 6 * this.nn;
     const beamQ = new Float64Array(12 * this.nb), beamD = new Float64Array(12 * this.nb), shellS = new Float64Array(8 * this.ns);
     const r = new Float64Array(ndof);        // internal minus external, solver axes
+    let kd = 0;                              // largest stiffness x displacement: forces far below it are rounding error
     for (let e = 0; e < this.nb; e++) {
       const kin = this.kin[e], dofs = this.elementDofs(e), de = dofs.map(i => uS[i]);
       const feq = Array.from(loads.feq.subarray(12 * e, 12 * e + 12));
@@ -467,6 +470,7 @@ export class FESystem {
         for (let i = 0; i < 12; i++) q[i] += kg[i];
       }
       beamQ.set(q, 12 * e); beamD.set(dl, 12 * e);
+      for (const i of [0, 1, 2, 6, 7, 8]) kd = Math.max(kd, Math.abs(kin.k[i][i] * dl[i]));
       // Element contribution to nodal equilibrium: B^T q for unreleased DOFs (released ones carry q = 0 by construction).
       const f = tMatVec(this.B[e], q);
       for (let i = 0; i < 12; i++) r[dofs[i]] += f[i];
@@ -513,7 +517,7 @@ export class FESystem {
     const applied = [0, 0, 0], react = [0, 0, 0];
     for (let n = 0; n < this.nn; n++) for (let d = 0; d < 3; d++) { applied[d] += F[6 * n + d]; react[d] += reactions[6 * n + d]; }
     const error = Math.hypot(applied[0] + react[0], applied[1] + react[1], applied[2] + react[2]);
-    const ref = Math.max(Math.hypot(...applied), Math.hypot(...react), maxF, 1e-300);
+    const ref = Math.max(Math.hypot(...applied), Math.hypot(...react), maxF, 1e-9 * kd, 1e-300);
     let active: Uint8Array | null = null;
     if (opt.scale) { active = new Uint8Array(this.nb).fill(1); for (const e of this.unilateral) active[e] = opt.scale[e] === 1 ? 1 : 0; }
     return { name, u, reactions, beamQ, beamD, beamW: Float64Array.from(loads.w), shellS, springF, equilibrium: { applied, reactions: react, error, relError: error / ref, maxResidual: maxRes }, active, iterations: opt.iterations ?? 1 };
