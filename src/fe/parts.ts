@@ -103,10 +103,26 @@ export function diaphragm(level: number, o: { name?: string; outline?: V3[] | nu
   const name = o.name ?? `Floor ${+level.toFixed(3)}`;
   return { k: 'support', kind: 'diaphragm', name, level, outline: o.outline?.length ? o.outline.map(p => [p.x, p.y]) : null, tol: o.tol ?? 1e-3, summary: `Rigid diaphragm "${name}" at Z = ${+level.toFixed(3)} m` };
 }
-/** Solid element from 8 (hexahedron) or 4 (tetrahedron) corners. */
-export function solid(pts: V3[], mat: Material, id = 'V'): SolidPart { return { k: 'element', kind: 'solid', id, pts, mat, summary: `${pts.length === 8 ? 'Hexahedron' : 'Tetrahedron'} "${id}", ${mat.name}` }; }
+/** Solid element from 8 (hexahedron), 6 (wedge), 4 or 10 (tetrahedron) points. */
+export function solid(pts: V3[], mat: Material, id = 'V'): SolidPart { return { k: 'element', kind: 'solid', id, pts, mat, summary: `${pts.length === 8 ? 'Hexahedron' : pts.length === 6 ? 'Wedge' : 'Tetrahedron'} "${id}", ${mat.name}` }; }
 /** Nonlinear link from a to b; `laws` are for the six directions in link axes (x from a to b). */
 export function link(a: V3, b: V3, laws: (LinkLaw | null)[], o: { id?: string; ref?: V3 | null; angle?: number } = {}): LinkPart {
   const L = [0, 1, 2, 3, 4, 5].map(i => laws[i] ?? null);
   return { k: 'element', kind: 'link', id: o.id ?? 'Link', a, b, laws: L, ref: o.ref ?? null, angle: o.angle ?? 0, summary: `Link "${o.id ?? 'Link'}": ${L.map((l, i) => (l ? `${DOF_KEYS[i]} ${l.t}` : '')).filter(x => x).join(', ') || 'no stiffness'}` };
+}
+/** Midside nodes added to the 4 corners of a tetrahedron, in the order 12, 23, 31, 14, 24, 34. */
+export function quadraticTet(p: V3[]): V3[] { return [...p, ...[[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]].map(([i, j]) => lerp(p[i], p[j], 0.5))]; }
+/** Structured hexahedra between 8 corners (bottom face around, then the top face), n[0] x n[1] x n[2] elements; trilinear in between. */
+export function solidBox(c: V3[], n: number[], mat: Material, id = 'V'): SolidPart[] {
+  const [nx, ny, nz] = n, at = (i: number, j: number, k: number): V3 => {
+    const r = i / nx, s = j / ny, t = k / nz, w = [(1 - r) * (1 - s) * (1 - t), r * (1 - s) * (1 - t), r * s * (1 - t), (1 - r) * s * (1 - t), (1 - r) * (1 - s) * t, r * (1 - s) * t, r * s * t, (1 - r) * s * t];
+    let x = 0, y = 0, z = 0; w.forEach((q, a) => { x += q * c[a].x; y += q * c[a].y; z += q * c[a].z; });
+    return v(x, y, z);
+  }, out: SolidPart[] = [];
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) out.push(solid([at(i, j, k), at(i + 1, j, k), at(i + 1, j + 1, k), at(i, j + 1, k), at(i, j, k + 1), at(i + 1, j, k + 1), at(i + 1, j + 1, k + 1), at(i, j + 1, k + 1)], mat, id));
+  return out;
+}
+/** Pressure on the outer face of the solids at point p, and on the faces that continue it (edges turning by less than `angle` degrees). */
+export function facePressure(p: V3, q: number, o: { dir?: V3 | null; projected?: boolean; angle?: number; lc?: string } = {}): LoadPart {
+  return { k: 'load', kind: 'face', p, q, angle: o.angle ?? 30, dir: o.dir ?? null, projected: !!o.projected, lc: o.lc ?? 'LC1', summary: `Pressure ${q} Pa on the solid face at (${+p.x.toFixed(3)}, ${+p.y.toFixed(3)}, ${+p.z.toFixed(3)}) in ${o.lc ?? 'LC1'}` };
 }

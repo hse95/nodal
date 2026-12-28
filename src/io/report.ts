@@ -11,6 +11,7 @@ import { unitSystem, UnitSystem } from '../fe/units';
 import { FEModel, FESupport, nodeXYZ, nodeCount, beamEnds, memberAxes } from '../fe/model';
 import type { FEResult, CaseResult } from '../fe/system';
 import * as post from '../fe/post';
+import { outerFacesOf, faceCorners } from '../fe/solid';
 import { resultTable } from '../components/structure';
 import { n4 } from '../design/calc';
 import { V3, v, add, mul, unit, len, dist } from '../geom/vec';
@@ -67,6 +68,7 @@ function viewOf(m: FEModel, x: number, w: number, hMax: number, pad: number): (y
 function structure(pdf: Pdf, m: FEModel, V: View, o: { labels?: boolean; faint?: boolean; supports?: Map<number, string> } = {}): void {
   const many = m.beams.length + m.shells.length > 1500;
   for (const s of m.shells) pdf.path([...s.n, s.n[0]].map(n => V.p(nodeXYZ(m, n))), { fill: SHELL, stroke: [0.72, 0.75, 0.8], w: many ? 0.15 : 0.35 });
+  if (m.solids?.length) for (const s of outerFacesOf(m)) { const c = faceCorners(s.n); pdf.path([...c, c[0]].map(n => V.p(nodeXYZ(m, n))), { fill: SHELL, stroke: [0.72, 0.75, 0.8], w: 0.2 }); }
   for (const b of m.beams) { const [a, c] = beamEnds(m, b); pdf.path([V.p(a), V.p(c)], { stroke: o.faint ? [0.5, 0.54, 0.6] : LINE, w: o.faint ? 0.7 : b.type === 'beam' ? 1.5 : 1, dash: b.type === 'cable' ? [3, 2] : undefined }); }
   for (const s of m.springs ?? []) pdf.path([V.p(nodeXYZ(m, s.n[0])), V.p(nodeXYZ(m, s.n[1]))], { stroke: LINE, w: 0.8, dash: [1.5, 1.5] });
   if (nodeCount(m) <= 60 && !o.faint) for (let i = 0; i < nodeCount(m); i++) pdf.circle(...V.p(nodeXYZ(m, i)), 1.2, { fill: LINE });
@@ -154,6 +156,7 @@ function deflected(pdf: Pdf, m: FEModel, c: CaseResult, V: View): number {
   const raw = Math.min(26, V.h * 0.3) / V.k / max, e = 10 ** Math.floor(Math.log10(raw)), scale = [5, 2, 1].map(x => x * e).find(x => x <= raw) ?? e;
   const at = (n: number) => add(nodeXYZ(m, n), mul(v(c.u[6 * n], c.u[6 * n + 1], c.u[6 * n + 2]), scale));
   for (const s of m.shells) pdf.path([...s.n, s.n[0]].map(n => V.p(at(n))), { stroke: POS, w: 0.35 });
+  if (m.solids?.length) for (const s of outerFacesOf(m)) { const q = faceCorners(s.n); pdf.path([...q, q[0]].map(n => V.p(at(n))), { stroke: POS, w: 0.25 }); }
   m.beams.forEach((_b, i) => pdf.path(Array.from({ length: 11 }, (_, j) => V.p(post.memberDeflected(m, c, i, j / 10, scale))), { stroke: POS, w: 1.2 }));
   return scale;
 }
@@ -219,7 +222,7 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
   models.forEach(({ m, names, labels }, mi) => {
     const T = models.length > 1 ? `Model ${mi + 1} (${names.join(', ')})` : 'Model';
     h1(T);
-    p(`${plural(nodeCount(m), 'node')}${m.beams.length ? `, ${plural(m.beams.length, 'line element')}` : ''}${m.shells.length ? `, ${plural(m.shells.length, 'shell element')}` : ''}${(m.springs ?? []).length ? `, ${plural(m.springs.length, 'spring')}` : ''}${(m.masses ?? []).length ? `, ${plural(m.masses.length, 'point mass').replace('masss', 'masses')}` : ''}, ${plural(labels.size, 'support')}. Structural mass ${n4(post.modelMass(m) / u.mass.f)} ${u.mass.label}.`);
+    p(`${plural(nodeCount(m), 'node')}${m.beams.length ? `, ${plural(m.beams.length, 'line element')}` : ''}${m.shells.length ? `, ${plural(m.shells.length, 'shell element')}` : ''}${m.solids?.length ? `, ${plural(m.solids.length, 'solid element')}` : ''}${(m.springs ?? []).length ? `, ${plural(m.springs.length, 'spring')}` : ''}${(m.masses ?? []).length ? `, ${plural(m.masses.length, 'point mass').replace('masss', 'masses')}` : ''}, ${plural(labels.size, 'support')}. Structural mass ${n4(post.modelMass(m) / u.mass.f)} ${u.mass.label}.`);
     draw(m, 230, 26, V => { structure(pdf, m, V, { labels: true, supports: labels.size <= 40 ? labels : undefined }); return `${T}: ${V.plane}. ${[m.beams.length ? 'Blue names are member IDs' : '', labels.size && labels.size <= 40 ? 'S1, S2… are supports' : ''].filter(Boolean).join(', ')}`.trim().replace(/[^.]$/, '$&.'); });
     if (m.beams.length) {
       const g = new Map<string, { id: string; type: string; sec: string; mat: string; n: number; L: number }>();
@@ -229,7 +232,7 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
       table(['Section', `$A$ [${u.area.label}]`, `$I_y$ [${u.inertia.label}]`, `$I_z$ [${u.inertia.label}]`, `$J$ [${u.inertia.label}]`], used.map(i => { const s = m.sections[i]; return [s.name, n4(s.A / u.area.f), n4(s.Iy / u.inertia.f), n4(s.Iz / u.inertia.f), n4(s.J / u.inertia.f)]; }), [0.32, 0.17, 0.17, 0.17, 0.17], { align: right(5) });
     }
     if (m.shells.length) { const g = new Map<string, { id: string; t: number; mat: string; n: number }>(); m.shells.forEach(s => { const key = [s.id, s.t, s.mat].join('|'), x = g.get(key) ?? { id: s.id, t: s.t, mat: m.materials[s.mat].name, n: 0 }; x.n++; g.set(key, x); }); h2('Shells'); table(['ID', `Thickness [${u.dim.label}]`, 'Material', 'Elements'], [...g.values()].slice(0, 60).map(x => [x.id, D(x.t), x.mat, String(x.n)]), [0.25, 0.25, 0.3, 0.2], { align: ['left', 'right', 'left', 'right'] }); }
-    h2('Materials'); const mats = [...new Set([...m.beams.map(b => b.mat), ...m.shells.map(s => s.mat)])];
+    h2('Materials'); const mats = [...new Set([...m.beams.map(b => b.mat), ...m.shells.map(s => s.mat), ...(m.solids ?? []).map(s => s.mat)])];
     table(['Material', `$E$ [${u.stress.label}]`, '$\\nu$', `Density [${u.density.label}]`, `Strength [${u.stress.label}]`], mats.map(i => { const x = m.materials[i]; return [x.name, n4(x.E / u.stress.f), n4(x.nu), n4(x.rho / u.density.f), n4(x.fy / u.stress.f)]; }), [0.32, 0.17, 0.13, 0.19, 0.19], { align: right(5) });
     const vis = m.supports.filter(s => shown(m, s));
     if (vis.length) {
@@ -258,6 +261,8 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
           else if (l.t === 'line') { const same = l.w1.every((x, i) => Math.abs(x - l.w2[i]) < 1e-9 * (Math.abs(x) + 1)); put(`Line load ${vecOf(l.w1, u.lineLoad.f)}${same ? '' : ` to ${vecOf(l.w2, u.lineLoad.f)}`} ${u.lineLoad.label}${l.sys === 'local' ? ', member axes' : l.sys === 'projected' ? ', per projected length' : ''}`, m.beams[l.el].id); }
           else if (l.t === 'gravity') put(`Self-weight, ${vecOf(l.dir, 1)} g`, 'all elements');
           else if (l.t === 'temp') put(`Temperature ${n4(l.dT / u.temp.f)} ${u.temp.label}${l.gy || l.gz ? `, gradients ${n4(l.gy / u.tempGrad.f)}, ${n4(l.gz / u.tempGrad.f)} ${u.tempGrad.label}` : ''}`, m.beams[l.el].id);
+          else if (l.t === 'solidTemp') put(`Temperature ${n4(l.dT / u.temp.f)} ${u.temp.label}`, m.solids![l.el].id);
+          else if (l.t === 'face') put(`Pressure ${n4(l.p / u.pressure.f)} ${u.pressure.label}${l.dir ? ` along ${vecOf(l.dir, 1)}` : ' onto the surface'}${l.projected ? ', per projected area' : ''}`, `faces of ${m.solids![l.el].id}`);
           else put(`Area load ${n4(l.p / u.pressure.f)} ${u.pressure.label}${l.dir ? ` along ${vecOf(l.dir, 1)}` : ' normal to the surface'}${l.projected ? ', per projected area' : ''}`, m.shells[l.el].id);
         }
         const list = [...g.values()]; list.slice(0, 40).forEach((x, i) => rows.push([i ? '' : c.name, x.text, x.at.length > 6 ? `${x.at.slice(0, 5).join('; ')}; … (${x.n} in all)` : x.at.join('; ')])); if (list.length > 40) rows.push(['', `… and ${list.length - 40} more different loads`, '']);

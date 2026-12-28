@@ -16,6 +16,7 @@
  *   Iy is the second moment of area for bending about y (deflection along z),
  *   so for a beam under gravity Iy is the strong-axis value.
  */
+import { orientSolid, outerFaces, growFace } from './solid';
 import { V3, v, sub, unit, cross, dot, len, mul, add, xPoint, xRotate, Plane } from '../geom/vec';
 
 export interface Material {
@@ -195,7 +196,7 @@ export interface ShellPart { k: 'element'; kind: 'shell'; id: string; pts: V3[];
 export interface SpringPart { k: 'element'; kind: 'spring'; id: string; a: V3; b: V3; stiff: number[]; local: boolean; summary: string }
 /** Point mass at a node: translational mass and rotational inertia about global X, Y, Z. Mass only: it adds no weight to gravity loads. */
 export interface MassPart { k: 'element'; kind: 'mass'; p: V3; m: number; I: number[]; summary: string }
-/** Solid element: 8 corners (hexahedron: bottom face counter-clockwise seen from above, then the top face) or 4 corners (tetrahedron). */
+/** Solid element: 8 corners (hexahedron: bottom face counter-clockwise seen from above, then the top face), 6 (wedge: bottom triangle, then the top one), 4 (tetrahedron) or 10 (tetrahedron with midside nodes 12, 23, 31, 14, 24, 34). */
 export interface SolidPart { k: 'element'; kind: 'solid'; id: string; pts: V3[]; mat: Material; summary: string }
 /**
  * Two-node nonlinear link in its own axes (x from a to b; y and z as for a member with `ref` and `angle`; for coincident
@@ -230,6 +231,8 @@ export type LoadPart = { k: 'load'; lc: string; summary: string } & (
   | { kind: 'gravity'; dir: V3 }                 // multiples of g, e.g. (0,0,-1)
   | { kind: 'temp'; ids: string[] | null; dT: number; gy: number; gz: number }
   | { kind: 'pressure'; ids: string[] | null; p: number; dir: V3 | null; projected: boolean }
+  /** Pressure on the outer face of the solids nearest to p, and on all faces reached from it over edges that turn by less than `angle` degrees. Positive pushes into the solid, or along `dir` if given. */
+  | { kind: 'face'; p: V3; angle: number; q: number; dir: V3 | null; projected: boolean }
   /** Mass source: masses equal to the vertical loads of these cases times a factor over g, added to the element and point masses (`self`: false leaves the element masses out). */
   | { kind: 'mass'; factors: Record<string, number>; self: boolean }
   | { kind: 'combo'; factors: Record<string, number> });
@@ -257,6 +260,9 @@ export type FELoad = { lc: number } & (
   | { t: 'line'; el: number; w1: number[]; w2: number[]; sys: 'global' | 'local' | 'projected' }
   | { t: 'gravity'; dir: number[] }
   | { t: 'temp'; el: number; dT: number; gy: number; gz: number }
+  /** Temperature change of a solid, and pressure on a face of a solid (see solidFaces). */
+  | { t: 'solidTemp'; el: number; dT: number }
+  | { t: 'face'; el: number; face: number; p: number; dir: number[] | null; projected: boolean }
   | { t: 'pressure'; el: number; p: number; dir: number[] | null; projected: boolean });
 export interface FEModel {
   k: 'model';
@@ -313,6 +319,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
     return i;
   };
   const beams: FEBeam[] = [], shells: FEShell[] = [], springs: FESpring[] = [], masses: FEMass[] = [], solids: FESolid[] = [], links: FELink[] = [];
+  let turned = 0, skewed = 0;
   elements.forEach((e, part) => {
     if (e.kind === 'mass') return;                 // after all elements, so that its node exists
     if (e.kind === 'spring') {
@@ -327,7 +334,12 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
       links.push({ id: e.id, n, laws: e.laws.map(l => (l ? { ...l } : null)), axes: memberAxes(e.a, e.b, e.ref ? toArr(e.ref) : null, e.angle), part });
       return;
     }
-    if (e.kind === 'solid') { solids.push({ id: e.id, n: e.pts.map(p => merger.find(p, true)), mat: indexOf(materials, e.mat), part }); return; }
+    if (e.kind === 'solid') {
+      const o = orientSolid(e.pts.map(toArr), e.id), pts = o.order ? o.order.map(i => e.pts[i]) : e.pts;
+      if (o.order) turned++; if (o.corner) skewed++;
+      solids.push({ id: e.id, n: pts.map(p => merger.find(p, true)), mat: indexOf(materials, e.mat), part });
+      return;
+    }
     if (e.kind === 'beam') {
       const off = e.offA || e.offB ? [toArr(e.offA ?? v()), toArr(e.offB ?? v())] as [number[], number[]] : null;
       beams.push({ id: e.id, n: [merger.find(e.a, true), merger.find(e.b, true)], type: e.type, mat: indexOf(materials, e.mat), sec: indexOf(sections, e.sec), shear: e.shear, ref: e.ref ? toArr(e.ref) : null, angle: e.angle, rel: [...e.rel], off, pre: e.pre, l0: e.l0 || 1, part, ...(e.hinge ? { hinge: { ...e.hinge } } : {}), ...(e.fiber ? { fiber: e.fiber } : {}) });
@@ -335,6 +347,8 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
       shells.push({ id: e.id, n: e.pts.map(p => merger.find(p, true)), mat: indexOf(materials, e.mat), t: e.t, part });
     }
   });
+  if (turned) warnings.push(`${turned} solid element${turned === 1 ? ' had its' : 's had their'} corners in the mirrored order; ${turned === 1 ? 'it was' : 'they were'} turned around.`);
+  if (skewed) warnings.push(`${skewed} solid element${skewed === 1 ? ' has a corner' : 's have corners'} with an angle of 180° or more. Stresses there are unreliable: use a better mesh.`);
   for (const e of elements) {
     if (e.kind !== 'mass') continue;
     const node = merger.find(e.p, false);
@@ -369,6 +383,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
   const cases: string[] = [];
   const caseIndex = (name: string) => { let i = cases.indexOf(name); if (i < 0) { i = cases.length; cases.push(name); } return i; };
   const fl: FELoad[] = [];
+  let outer: ReturnType<typeof outerFaces> | null = null;
   const match = (ids: string[] | null, id: string) => ids === null || ids.length === 0 || ids.includes(id);
   for (const l of loads) {
     if (l.kind === 'combo' || l.kind === 'mass') continue;
@@ -392,7 +407,13 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
         break;
       }
       case 'gravity': fl.push({ lc, t: 'gravity', dir: toArr(l.dir) }); break;
-      case 'temp': beams.forEach((b, el) => { if (match(l.ids, b.id)) fl.push({ lc, t: 'temp', el, dT: l.dT, gy: l.gy, gz: l.gz }); }); break;
+      case 'temp': beams.forEach((b, el) => { if (match(l.ids, b.id)) fl.push({ lc, t: 'temp', el, dT: l.dT, gy: l.gy, gz: l.gz }); }); if (l.dT) solids.forEach((s, el) => { if (match(l.ids, s.id)) fl.push({ lc, t: 'solidTemp', el, dT: l.dT }); }); break;
+      case 'face': {
+        const hit = growFace(merger.coords, (outer ??= outerFaces(solids)), toArr(l.p), l.angle);
+        for (const f of hit) fl.push({ lc, t: 'face', el: f.el, face: f.face, p: l.q, dir: l.dir ? toArr(l.dir) : null, projected: l.projected });
+        if (!hit.length) warnings.push('A solid face load found no solid elements to act on.');
+        break;
+      }
       case 'pressure': {
         let n = 0;
         shells.forEach((s, el) => { if (match(l.ids, s.id)) { n++; fl.push({ lc, t: 'pressure', el, p: l.p, dir: l.dir ? toArr(l.dir) : null, projected: l.projected }); } });

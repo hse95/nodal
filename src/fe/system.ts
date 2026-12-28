@@ -18,10 +18,11 @@ import { factorize, solverKernel } from './factor';
 import { chooseOrdering } from './ordering';
 import { initialStiffness, linkLength, linkStiffness } from './links';
 import { diaphragmTerms, heldReactions, ConstraintError, DiaphragmData, Term } from './constraints';
+import { SolidOp, SolidShapeError, solidOperator, solidGaussStress, solidNodeStress, solidGeometric, solidMass, solidSlots, solidX, solidFaces, faceVectors } from './solid';
 import { v, len, V3 } from '../geom/vec';
 
 export interface SolveStats {
-  nodes: number; lineElements: number; shellElements: number; dofs: number; freeDofs: number; inactiveDofs: number;
+  nodes: number; lineElements: number; shellElements: number; solidElements?: number; dofs: number; freeDofs: number; inactiveDofs: number;
   nnzK: number; nnzL: number; ordering: string;
   /** Kernel that did the last factorization ('WebAssembly', 'TypeScript (supernodal)' or the reference). */
   kernel: string;
@@ -38,6 +39,10 @@ export interface CaseResult {
   shellS: Float64Array;     // 8 per shell: Nx, Ny, Nxy, Mx, My, Mxy, Qx, Qy (local, center)
   /** 6 per two-node spring: force and moment carried, in the spring's axes (end b relative to end a: tension positive). */
   springF?: Float64Array;
+  /** 6 per solid: mean stress xx, yy, zz, xy, yz, zx (global axes). */
+  solidS?: Float64Array;
+  /** 6 per place of solidSlots(model): stresses at the nodes, averaged over the solids of one material that meet there. */
+  solidN?: Float64Array;
   equilibrium: Equilibrium;
   /** 0 where a tension-/compression-only member is slack in this case. */
   active: Uint8Array | null;
@@ -72,12 +77,16 @@ export class ModelError extends Error {}
 const DOF_NAMES = ['translation in X', 'translation in Y', 'translation in Z', 'rotation about X', 'rotation about Y', 'rotation about Z'];
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
-export interface CaseLoads { F: Float64Array; feq: Float64Array; w: Float64Array }
+/** `sT` holds the temperature change of each solid element (only when there is one). */
+export interface CaseLoads { F: Float64Array; feq: Float64Array; w: Float64Array; sT?: Float64Array }
 
 export class FESystem {
   readonly nn: number; readonly nb: number; readonly ns: number;
   /** Two-node springs, then links (with their elastic stiffness): element indices nb + ns ... nb + ns + nk - 1. */
   readonly nk: number;
+  /** Solids come last: element indices n3 ... n3 + nv - 1. They have three DOFs per node (translations only). */
+  readonly nv: number; readonly n3: number;
+  private readonly solidOps: (SolidOp | null)[] = [];
   readonly kin: BeamKin[] = [];
   readonly sgeom: ShellGeom[] = [];
   /** local <- solver-DOF transformation per element (beams first, then shells). */
@@ -112,6 +121,7 @@ export class FESystem {
   constructor(readonly model: FEModel, readonly cancelled: () => boolean = () => false, keepBarTranslations = false) {
     const t0 = now();
     this.nn = nodeCount(model); this.nb = model.beams.length; this.ns = model.shells.length; this.nk = (model.springs ?? []).length + (model.links ?? []).length;
+    this.nv = (model.solids ?? []).length; this.n3 = this.nb + this.ns + this.nk;
     const ndof = 6 * this.nn;
     this.fixed = new Uint8Array(ndof); this.presc = new Float64Array(ndof); this.spring = new Float64Array(ndof);
     for (const s of model.supports) {
@@ -150,9 +160,10 @@ export class FESystem {
       const B = this.foldAxes(Bs, sp.n);
       this.B.push(B); this.kl.push(kl); this.Ke.push(congruence(kl, B)); this.elNodes.push(sp.n);
     }
+    if (this.nv) this.addSolids();
     // Switch off DOFs without stiffness.
     const diag = new Float64Array(ndof);
-    this.Ke.forEach((K, e) => { const nd = this.elNodes[e]; nd.forEach((n, a) => { for (let d = 0; d < 6; d++) diag[6 * n + d] += Math.abs(K[6 * a + d][6 * a + d]); }); });
+    this.Ke.forEach((K, e) => { this.elementDofs(e).forEach((i, a) => { diag[i] += Math.abs(K[a][a]); }); });
     for (let i = 0; i < ndof; i++) diag[i] += this.spring[i];
     for (const [i, ts] of this.terms) for (const t of ts) diag[t.d] += t.c * t.c * diag[i];
     let maxDiag = 0; for (let i = 0; i < ndof; i++) maxDiag = Math.max(maxDiag, diag[i]);
@@ -178,7 +189,7 @@ export class FESystem {
     for (let k = 0; k < this.nn; k++) { const n = perm[k]; for (let d = 0; d < 6; d++) if (!this.fixed[6 * n + d]) this.eq[6 * n + d] = this.neq++; }
     this.pattern = buildPattern(this.neq, this.elNodes.map((_, e) => this.reducedEqs(this.elementDofs(e)).eqs));
     this.stats = {
-      nodes: this.nn, lineElements: this.nb, shellElements: this.ns, dofs: ndof, freeDofs: this.neq, inactiveDofs: inactive,
+      nodes: this.nn, lineElements: this.nb, shellElements: this.ns, ...(this.nv ? { solidElements: this.nv } : {}), dofs: ndof, freeDofs: this.neq, inactiveDofs: inactive,
       nnzK: this.pattern.nnz, nnzL: 0, ordering, kernel: '', tAssemble: now() - t0, tFactor: 0, tSolve: 0, tTotal: 0,
     };
   }
@@ -197,7 +208,38 @@ export class FESystem {
     });
     return out;
   }
-  elementDofs(e: number): number[] { const out: number[] = []; for (const n of this.elNodes[e]) for (let d = 0; d < 6; d++) out.push(6 * n + d); return out; }
+  /** Element matrices of the solids. Elements of the same shape, size and material (structured meshes) share one set. */
+  private addSolids(): void {
+    const m = this.model, shared = new Map<string, SolidOp>();
+    for (const s of m.solids!) {
+      const X = solidX(m, s), rel = X.flatMap(p => p.map((x, i) => x - X[0][i])), size = Math.max(...rel.map(Math.abs)) || 1;
+      const key = `${s.mat}|${size.toPrecision(11)}|${rel.map(x => Math.round(x / size * 1e12)).join()}`;
+      let op = shared.get(key);
+      if (!op) {
+        try { op = solidOperator(X, m.materials[s.mat]); } catch (e) { if (e instanceof SolidShapeError) throw new ModelError(e.message); throw e; }
+        // Every distinct set is about 20 kB; beyond this number only the stiffness is kept and the rest is made again when it is needed.
+        if (shared.size < 3000) shared.set(key, op);
+      }
+      this.solidOps.push(shared.has(key) ? op : null);
+      const T = this.solidAxes(s.n);
+      this.B.push([]); this.kl.push(op.K); this.Ke.push(T ? congruence(op.K, T) : op.K); this.elNodes.push(s.n);
+    }
+  }
+  private solidOp(i: number): SolidOp { const s = this.model.solids![i]; return this.solidOps[i] ?? solidOperator(solidX(this.model, s), this.model.materials[s.mat]); }
+  /** Turns translations in the axes of rotated supports into global ones (null when no node of the element has them). */
+  private solidAxes(nodes: number[]): Mat | null {
+    if (!nodes.some(n => this.nodeAxes.has(n))) return null;
+    const T = zeros(3 * nodes.length);
+    nodes.forEach((n, a) => { const Q = this.nodeAxes.get(n) ?? [1, 0, 0, 0, 1, 0, 0, 0, 1]; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) T[3 * a + i][3 * a + j] = Q[3 * j + i]; });
+    return T;
+  }
+  /** Global translations of the nodes of a solid from a vector in solver axes. */
+  private solidDisp(i: number, uS: Float64Array): number[] {
+    const n = this.model.solids![i].n, u = n.flatMap(k => [uS[6 * k], uS[6 * k + 1], uS[6 * k + 2]]), T = this.solidAxes(n);
+    return T ? matVec(T, u) : u;
+  }
+  private freeStrain(i: number, loads?: CaseLoads): number { return loads?.sT ? loads.sT[i] * this.model.materials[this.model.solids![i].mat].alpha : 0; }
+  elementDofs(e: number): number[] { const out: number[] = [], nd = e < this.n3 ? 6 : 3; for (const n of this.elNodes[e]) for (let d = 0; d < nd; d++) out.push(6 * n + d); return out; }
   elementEqs(e: number): Int32Array { return Int32Array.from(this.elementDofs(e), i => this.eq[i]); }
   /** Equations that a set of DOFs contributes to, and the coefficients of each DOF on them (constraints folded in). */
   private reducedEqs(dofs: number[]): { eqs: Int32Array; T: { k: number; c: number }[][] | null } {
@@ -249,9 +291,16 @@ export class FESystem {
     }
     return K;
   }
-  /** Geometric stiffness for given member axial forces (tension positive) and shell membrane forces. */
-  assembleKg(axial: ArrayLike<number>, shellN?: ArrayLike<number>): SymCSC {
+  /** Geometric stiffness for given member axial forces (tension positive), shell membrane forces, and the stresses of the solids at a state (displacements in solver axes and loads). */
+  assembleKg(axial: ArrayLike<number>, shellN?: ArrayLike<number>, solids?: { uS: Float64Array; loads: CaseLoads }): SymCSC {
     return this.assemble(e => {
+      if (e >= this.n3) {
+        if (!solids) return null;
+        const i = e - this.n3, s = this.model.solids![i], gp = solidGaussStress(this.solidOp(i), this.solidDisp(i, solids.uS), this.freeStrain(i, solids.loads));
+        if (gp.every(x => x === 0)) return null;
+        const K = solidGeometric(solidX(this.model, s), gp), T = this.solidAxes(s.n);
+        return T ? congruence(K, T) : K;
+      }
       if (e < this.nb) {
         if (axial[e] === 0) return null;
         const b = this.model.beams[e], kin = this.kin[e];
@@ -271,6 +320,7 @@ export class FESystem {
         const b = this.model.beams[e], kin = this.kin[e];
         return congruence(localMass(this.model.materials[b.mat], this.model.sections[b.sec], kin.L, consistent, kin.axialOnly), this.B[e]);
       }
+      if (e >= this.n3) { const s = this.model.solids![e - this.n3], Ms = solidMass(this.solidOp(e - this.n3), this.model.materials[s.mat].rho, consistent), T = this.solidAxes(s.n); return T ? congruence(Ms, T) : Ms; }
       if (e >= this.nb + this.ns) return null;       // springs have no mass
       const s = this.model.shells[e - this.nb];
       return this.rotateShellGlobal(shellMass(this.sgeom[e - this.nb], this.model.materials[s.mat], s.t, consistent), s.n);
@@ -343,6 +393,10 @@ export class FESystem {
             const q = m.materials[s.mat].rho * s.t * m.g, areas = shellNodalAreas(this.sgeom[i]);
             s.n.forEach((n, a) => { for (let d = 0; d < 3; d++) nodal[l.lc][6 * n + d] += q * areas[a] * l.dir[d]; });
           });
+          (m.solids ?? []).forEach((s, i) => {
+            const q = m.materials[s.mat].rho * m.g, op = this.solidOp(i);
+            s.n.forEach((n, a) => { for (let d = 0; d < 3; d++) nodal[l.lc][6 * n + d] += q * op.body[a] * l.dir[d]; });
+          });
           break;
         }
         case 'temp': {
@@ -354,6 +408,21 @@ export class FESystem {
             const my = mat.E * sec.Iy * mat.alpha * l.gz, mz = mat.E * sec.Iz * mat.alpha * l.gy;
             c.feq[o + 4] -= my; c.feq[o + 10] += my; c.feq[o + 5] += mz; c.feq[o + 11] -= mz;
           }
+          break;
+        }
+        case 'solidTemp': {
+          const s = m.solids![l.el], f = m.materials[s.mat].alpha * l.dT, op = this.solidOp(l.el);
+          s.n.forEach((n, a) => { for (let d = 0; d < 3; d++) nodal[l.lc][6 * n + d] += op.thermal[3 * a + d] * f; });
+          (c.sT ??= new Float64Array(this.nv))[l.el] += l.dT;
+          break;
+        }
+        case 'face': {
+          const nodes = solidFaces(m.solids![l.el].n)[l.face], fv = faceVectors(nodes.map(i => [m.nodes[3 * i], m.nodes[3 * i + 1], m.nodes[3 * i + 2]]));
+          const dl = l.dir ? Math.hypot(...l.dir) || 1 : 1;
+          nodes.forEach((n, a) => {
+            const A = l.projected && l.dir ? Math.abs(fv.vec[a][0] * l.dir[0] + fv.vec[a][1] * l.dir[1] + fv.vec[a][2] * l.dir[2]) / dl : fv.area[a];
+            for (let d = 0; d < 3; d++) nodal[l.lc][6 * n + d] += l.dir ? l.p * A * l.dir[d] / dl : -l.p * fv.vec[a][d];
+          });
           break;
         }
         case 'pressure': {
@@ -398,6 +467,7 @@ export class FESystem {
   combine(loads: CaseLoads[], factors: number[]): CaseLoads {
     const c: CaseLoads = { F: new Float64Array(loads[0].F.length), feq: new Float64Array(loads[0].feq.length), w: new Float64Array(loads[0].w.length) };
     factors.forEach((f, i) => { if (f === 0) return; for (const key of ['F', 'feq', 'w'] as const) { const src = loads[i][key], dst = c[key]; for (let j = 0; j < src.length; j++) dst[j] += f * src[j]; } });
+    factors.forEach((f, i) => { const t = loads[i].sT; if (f !== 0 && t) { const d = (c.sT ??= new Float64Array(t.length)); for (let j = 0; j < t.length; j++) d[j] += f * t[j]; } });
     return c;
   }
 
@@ -485,6 +555,18 @@ export class FESystem {
       for (let i = 0; i < 12; i++) r[dofs[i]] += f[i];
       for (let d = 0; d < 6; d++) springF[6 * k + d] = q[6 + d];       // force on end b = stiffness x (b - a)
     }
+    const slots = this.nv ? solidSlots(m) : null, solidS = new Float64Array(6 * this.nv), solidN = new Float64Array(6 * (slots?.count ?? 0));
+    if (slots) {
+      const count = new Uint16Array(slots.count);
+      m.solids!.forEach((s, i) => {
+        const e = this.n3 + i, dofs = this.elementDofs(e), f = matVec(this.Ke[e], dofs.map(k => uS[k]));
+        for (let k = 0; k < dofs.length; k++) r[dofs[k]] += f[k];
+        const st = solidNodeStress(s.n.length, solidGaussStress(this.solidOp(i), this.solidDisp(i, uS), this.freeStrain(i, loads)));
+        solidS.set(st.mean, 6 * i);
+        slots.el[i].forEach((q, a) => { count[q]++; for (let c = 0; c < 6; c++) solidN[6 * q + c] += st.nodes[6 * a + c]; });
+      });
+      for (let q = 0; q < slots.count; q++) for (let c = 0; c < 6; c++) solidN[6 * q + c] /= count[q];
+    }
     // External loads applied directly at nodes = F minus the member-load part already inside q.
     const direct = Float64Array.from(loads.F);
     for (let e = 0; e < this.nb; e++) {
@@ -513,10 +595,12 @@ export class FESystem {
     const applied = [0, 0, 0], react = [0, 0, 0];
     for (let n = 0; n < this.nn; n++) for (let d = 0; d < 3; d++) { applied[d] += F[6 * n + d]; react[d] += reactions[6 * n + d]; }
     const error = Math.hypot(applied[0] + react[0], applied[1] + react[1], applied[2] + react[2]);
+    // Relative to the largest single reaction too: imposed displacements can give large reactions with a zero sum.
+    for (let i = 0; i < ndof; i++) if (i % 6 < 3) maxF = Math.max(maxF, Math.abs(reactions[i]));
     const ref = Math.max(Math.hypot(...applied), Math.hypot(...react), maxF, 1e-300);
     let active: Uint8Array | null = null;
     if (opt.scale) { active = new Uint8Array(this.nb).fill(1); for (const e of this.unilateral) active[e] = opt.scale[e] === 1 ? 1 : 0; }
-    return { name, u, reactions, beamQ, beamD, beamW: Float64Array.from(loads.w), shellS, springF, equilibrium: { applied, reactions: react, error, relError: error / ref, maxResidual: maxRes }, active, iterations: opt.iterations ?? 1 };
+    return { name, u, reactions, beamQ, beamD, beamW: Float64Array.from(loads.w), shellS, springF, ...(slots ? { solidS, solidN } : {}), equilibrium: { applied, reactions: react, error, relError: error / ref, maxResidual: maxRes }, active, iterations: opt.iterations ?? 1 };
   }
 
   finish(kind: FEResult['kind'], cases: CaseResult[], modes: ModeResult[], t0: number, extra = ''): FEResult {
@@ -535,7 +619,7 @@ export type { FEBeam, V3 };
 
 /** Linear combination of solved cases (valid for linear analyses only). */
 export function superpose(name: string, cases: CaseResult[], factors: number[]): CaseResult {
-  const mix = (key: 'u' | 'reactions' | 'beamQ' | 'beamD' | 'beamW' | 'shellS' | 'springF') => {
+  const mix = (key: 'u' | 'reactions' | 'beamQ' | 'beamD' | 'beamW' | 'shellS' | 'springF' | 'solidS' | 'solidN') => {
     const out = new Float64Array(cases[0][key]?.length ?? 0);
     factors.forEach((f, i) => { if (f !== 0) { const src = cases[i][key]; if (src) for (let j = 0; j < src.length; j++) out[j] += f * src[j]; } });
     return out;
@@ -548,6 +632,8 @@ export function superpose(name: string, cases: CaseResult[], factors: number[]):
     maxResidual += Math.abs(f) * q.maxResidual;
   });
   error = Math.hypot(applied[0] + reactions[0], applied[1] + reactions[1], applied[2] + reactions[2]);
-  const ref = Math.max(Math.hypot(...applied), Math.hypot(...reactions), 1e-300);
-  return { name, u: mix('u'), reactions: mix('reactions'), beamQ: mix('beamQ'), beamD: mix('beamD'), beamW: mix('beamW'), shellS: mix('shellS'), springF: mix('springF'), equilibrium: { applied, reactions, error, relError: error / ref, maxResidual }, active: null, iterations: 1 };
+  const R = mix('reactions');
+  let ref = Math.max(Math.hypot(...applied), Math.hypot(...reactions), 1e-300);
+  for (let i = 0; i < R.length; i++) if (i % 6 < 3) ref = Math.max(ref, Math.abs(R[i]));
+  return { name, u: mix('u'), reactions: R, beamQ: mix('beamQ'), beamD: mix('beamD'), beamW: mix('beamW'), shellS: mix('shellS'), springF: mix('springF'), ...(cases[0].solidS ? { solidS: mix('solidS'), solidN: mix('solidN') } : {}), equilibrium: { applied, reactions, error, relError: error / ref, maxResidual }, active: null, iterations: 1 };
 }
