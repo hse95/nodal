@@ -12,9 +12,13 @@ import { CorotElement, corotForces, corotTangent, localK7, expSO3, mm } from './
 import { matVec, endForces } from './beam';
 import { solvePushover } from './pushover';
 import { solveSpectrum, solveHistory } from './dynamics';
+import { solveNLStatic, solveNLHistory } from './nonlinear';
+import type { NLOptions } from './nonlinear';
 
 export interface AnalysisOptions {
-  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history';
+  kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history' | 'nl-static' | 'nl-history';
+  /** Nonlinear static ('nl-static') and nonlinear time history ('nl-history') analysis with fiber sections and links: see nonlinear.ts. */
+  nl?: NLOptions;
   /** Load case or combination used by second-order, buckling and nonlinear runs ('' = every combination, or every case when there are none). */
   loadSet?: string;
   modes?: number;
@@ -593,6 +597,8 @@ export function runAnalysis(model: FEModel, opt: AnalysisOptions, cancelled?: ()
     case 'pushover': return solvePushover(model, opt, cancelled);
     case 'spectrum': return solveSpectrum(model, opt, cancelled);
     case 'history': return solveHistory(model, opt, cancelled);
+    case 'nl-static': return solveNLStatic(model, opt, cancelled);
+    case 'nl-history': return solveNLHistory(model, opt, cancelled);
   }
 }
 export { ModelError };

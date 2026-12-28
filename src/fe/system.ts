@@ -16,7 +16,7 @@ import { ShellGeom, shellGeometry, shellLocalK, shellTransform, shellNodalAreas,
 import { SymCSC, buildPattern, Factor } from './sparse';
 import { factorize, solverKernel } from './factor';
 import { chooseOrdering } from './ordering';
-import { initialStiffness, linkLength, linkStiffness } from './links';
+import { initialStiffness, linkLength, linkPattern, linkStiffness } from './links';
 import { diaphragmTerms, heldReactions, ConstraintError, DiaphragmData, Term } from './constraints';
 import { v, len, V3 } from '../geom/vec';
 
@@ -46,6 +46,7 @@ export interface CaseResult {
 export interface ModeResult { value: number; shape: Float64Array; label: string }
 import type { PushoverInfo } from './pushover';
 import type { SpectrumInfo, HistoryInfo } from './dynamics';
+import type { NLInfo } from './nonlinear';
 export interface FEResult {
   k: 'result';
   kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history';
@@ -65,6 +66,8 @@ export interface FEResult {
   spectrum?: SpectrumInfo;
   /** Time history results: the response at the monitored node and the base shear at every time step. */
   history?: HistoryInfo;
+  /** Nonlinear static and nonlinear time history results: loops of links and sections, energies, convergence (see nonlinear.ts). */
+  nl?: NLInfo;
   summary: string;
 }
 export class ModelError extends Error {}
@@ -72,6 +75,8 @@ export class ModelError extends Error {}
 const DOF_NAMES = ['translation in X', 'translation in Y', 'translation in Z', 'rotation about X', 'rotation about Y', 'rotation about Z'];
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
+/** End forces of an element with its own (nonlinear) state: local values for the results, and the nodal forces in solver axes (member loads not included). */
+export interface ElementState { q: number[]; f: ArrayLike<number> }
 export interface CaseLoads { F: Float64Array; feq: Float64Array; w: Float64Array }
 
 export class FESystem {
@@ -108,8 +113,9 @@ export class FESystem {
   /**
    * @param keepBarTranslations nonlinear analyses keep the translations of truss/cable nodes active even when the
    *        linear stiffness in that direction is zero, because geometric stiffness appears once the bars carry force.
+   * @param keepLinkDofs keeps every direction in which a link has a law (gaps, hooks and dampers have no elastic stiffness).
    */
-  constructor(readonly model: FEModel, readonly cancelled: () => boolean = () => false, keepBarTranslations = false) {
+  constructor(readonly model: FEModel, readonly cancelled: () => boolean = () => false, keepBarTranslations = false, keepLinkDofs = false) {
     const t0 = now();
     this.nn = nodeCount(model); this.nb = model.beams.length; this.ns = model.shells.length; this.nk = (model.springs ?? []).length + (model.links ?? []).length;
     const ndof = 6 * this.nn;
@@ -159,6 +165,10 @@ export class FESystem {
     let inactive = 0;
     const barNode = new Uint8Array(this.nn);
     if (keepBarTranslations) for (const b of model.beams) if (b.type !== 'beam') { barNode[b.n[0]] = 1; barNode[b.n[1]] = 1; }
+    if (keepLinkDofs) (model.links ?? []).forEach((l, k) => {
+      const e = this.nb + this.ns + (model.springs ?? []).length + k, P = congruence(linkPattern(l, linkLength(model, l)), this.B[e]);
+      this.elementDofs(e).forEach((i, a) => { if (P[a][a] > 1e-12) { diag[i] = Math.max(diag[i], maxDiag || 1); for (const t of this.terms.get(i) ?? []) diag[t.d] = Math.max(diag[t.d], maxDiag || 1); } });
+    });
     for (let i = 0; i < ndof; i++) {
       if (this.fixed[i] || diag[i] > 1e-14 * maxDiag) continue;
       if (i % 6 < 3 && barNode[Math.floor(i / 6)]) continue;
@@ -200,7 +210,7 @@ export class FESystem {
   elementDofs(e: number): number[] { const out: number[] = []; for (const n of this.elNodes[e]) for (let d = 0; d < 6; d++) out.push(6 * n + d); return out; }
   elementEqs(e: number): Int32Array { return Int32Array.from(this.elementDofs(e), i => this.eq[i]); }
   /** Equations that a set of DOFs contributes to, and the coefficients of each DOF on them (constraints folded in). */
-  private reducedEqs(dofs: number[]): { eqs: Int32Array; T: { k: number; c: number }[][] | null } {
+  reducedEqs(dofs: number[]): { eqs: Int32Array; T: { k: number; c: number }[][] | null } {
     if (!this.terms.size || !dofs.some(i => this.terms.has(i))) return { eqs: Int32Array.from(dofs, i => this.eq[i]), T: null };
     const eqs: number[] = [], at = new Map<number, number>();
     const pos = (q: number) => { let k = at.get(q); if (k === undefined) { k = eqs.length; eqs.push(q); at.set(q, k); } return k; };
@@ -451,7 +461,7 @@ export class FESystem {
    * displacement vector (solver axes). `kgLocal` adds the geometric stiffness
    * to the member end forces in second-order analyses.
    */
-  recover(name: string, uS: Float64Array, loads: CaseLoads, opt: { scale?: Float64Array; axial?: ArrayLike<number>; iterations?: number } = {}): CaseResult {
+  recover(name: string, uS: Float64Array, loads: CaseLoads, opt: { scale?: Float64Array; axial?: ArrayLike<number>; iterations?: number; nl?: (e: number) => ElementState | null } = {}): CaseResult {
     const m = this.model, ndof = 6 * this.nn;
     const beamQ = new Float64Array(12 * this.nb), beamD = new Float64Array(12 * this.nb), shellS = new Float64Array(8 * this.ns);
     const r = new Float64Array(ndof);        // internal minus external, solver axes
@@ -466,9 +476,11 @@ export class FESystem {
         const kg = matVec(localGeometric(opt.axial[e], m.sections[m.beams[e].sec], kin.L, kin.axialOnly), dl);
         for (let i = 0; i < 12; i++) q[i] += kg[i];
       }
+      const own = opt.nl?.(e);
+      if (own) q = own.q;
       beamQ.set(q, 12 * e); beamD.set(dl, 12 * e);
       // Element contribution to nodal equilibrium: B^T q for unreleased DOFs (released ones carry q = 0 by construction).
-      const f = tMatVec(this.B[e], q);
+      const f = own ? own.f : tMatVec(this.B[e], q);
       for (let i = 0; i < 12; i++) r[dofs[i]] += f[i];
     }
     for (let s = 0; s < this.ns; s++) {
@@ -481,7 +493,7 @@ export class FESystem {
     const springF = new Float64Array(6 * this.nk);
     for (let k = 0; k < this.nk; k++) {
       const e = this.nb + this.ns + k, dofs = this.elementDofs(e), de = dofs.map(i => uS[i]);
-      const dl = matVec(this.B[e], de), q = matVec(this.kl[e], dl), f = tMatVec(this.B[e], q);
+      const own = opt.nl?.(e), dl = matVec(this.B[e], de), q = own ? own.q : matVec(this.kl[e], dl), f = own ? own.f : tMatVec(this.B[e], q);
       for (let i = 0; i < 12; i++) r[dofs[i]] += f[i];
       for (let d = 0; d < 6; d++) springF[6 * k + d] = q[6 + d];       // force on end b = stiffness x (b - a)
     }
