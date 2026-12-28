@@ -46,7 +46,7 @@ export function diaphragmTerms(m: FEModel): { terms: Map<number, Term[]>; data: 
     const sc = [1, 1, size || 1], A = held.map(h => h.row.map((x, j) => x / sc[j])), pivots: number[] = [];
     let r = 0;
     for (const col of [2, 0, 1]) {                     // eliminate the rotation first: it is what most supports restrain
-      let best = -1, bv = 1e-9;
+      let best = -1, bv = 1e-6;                       // supports out of line by less than a millionth of the floor count as in line
       for (let i = r; i < A.length; i++) if (Math.abs(A[i][col]) > bv) { bv = Math.abs(A[i][col]); best = i; }
       if (best < 0) continue;
       [A[r], A[best]] = [A[best], A[r]];
@@ -92,7 +92,7 @@ export function heldReactions(dg: DiaphragmData, r: ArrayLike<number>): { dof: n
   // Solve G y = b on the space reached by the supports (symmetric elimination with full pivoting, rank-revealing).
   const y = [0, 0, 0], idx = [0, 1, 2], M = G.map((row, i) => [...row, b[i]]), piv: [number, number][] = [], used = new Set<number>();
   for (let step = 0; step < 3; step++) {
-    let pi = -1, pv = 1e-10;
+    let pi = -1, pv = 2.5e-13;
     for (const i of idx) if (!used.has(i) && Math.abs(M[i][i]) > pv) { pv = Math.abs(M[i][i]); pi = i; }
     if (pi < 0) break;
     used.add(pi); piv.push([pi, pi]);

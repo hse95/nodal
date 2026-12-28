@@ -39,3 +39,18 @@ describe('packages together: tendons and construction stages', () => {
     expect(runAnalysis(m, { kind: 'staged', stages } as any).cases.length).toBeGreaterThan(0);
   });
 });
+
+describe('packages together: second-order analysis of solids', () => {
+  it('the base moment of a solid column includes P times its deflection (and H times its shortening)', () => {
+    const els: any[] = [], a = 0.2, nz = 20, L = 4, h = L / nz;
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) for (let k = 0; k < nz; k++) { const q = (dx: number, dy: number, dz: number) => v((i + dx) * a / 2, (j + dy) * a / 2, (k + dz) * h); els.push(solid([q(0, 0, 0), q(1, 0, 0), q(1, 1, 0), q(0, 1, 0), q(0, 0, 1), q(1, 0, 1), q(1, 1, 1), q(0, 1, 1)], mat, 'col')); }
+    const sup = [0, 1, 2].flatMap(i => [0, 1, 2].map(j => support(v(i * a / 2, j * a / 2, 0), 'ux uy uz')));
+    const H = 100, P = 200e3, m = buildModel(els, sup, [pointLoad(v(a / 2, a / 2, L), v(H, 0, -P))]);
+    const r = runAnalysis(m, { kind: 'second-order' }).cases[0];
+    let Mb = 0, V = 0, top = -1; for (let n = 0; n < m.nodes.length / 3; n++) { V += r.reactions[6 * n]; Mb += -(m.nodes[3 * n] - a / 2) * r.reactions[6 * n + 2]; if (m.nodes[3 * n] === a / 2 && m.nodes[3 * n + 1] === a / 2 && Math.abs(m.nodes[3 * n + 2] - L) < 1e-9) top = n; }
+    const d = r.u[6 * top], EI = 30e9 * a ** 4 / 12, k = Math.sqrt(P / EI), exact = H / P * (Math.tan(k * L) / k - L);
+    expect(V).toBeCloseTo(-H, 5);
+    expect(Math.abs(d / exact - 1)).toBeLessThan(0.01);
+    expect(Math.abs(Math.abs(Mb) / (H * (L + r.u[6 * top + 2]) + P * d) - 1)).toBeLessThan(1e-5);
+  });
+});

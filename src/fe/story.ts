@@ -15,7 +15,7 @@
  */
 import { FEModel, nodeXYZ, nodeCount } from './model';
 import { FESystem, FEResult, CaseResult, ModelError } from './system';
-import { shellGeometry, shellLocalK, shellTransform } from './shell';
+import { shellGeometry, shellGeometric, shellLocalK, shellTransform } from './shell';
 import { cqcRho } from './dynamics';
 import { solidOperator, solidX } from './solid';
 import { kinOf } from './post';
@@ -78,10 +78,10 @@ export function levelLoads(m: FEModel, L: Levels, name: string): number[] {
 // ---- forces between the parts of a structure ---------------------------------------------------------------
 const shellK = new WeakMap<FEModel, Map<number, Mat>>();
 /**
- * Force and moment that the members crossing from the nodes `inside` to the other nodes put on those nodes: the internal
+ * Force and moment (in the undeformed position) that the members crossing from the nodes `inside` to the other nodes put on those nodes: the internal
  * forces at the inside ends, with moments about (x, y, z). Equal to the resultant of everything that acts on the inside part.
  */
-export function cutForce(m: FEModel, c: CaseResult, inside: Uint8Array, o: { x: number; y: number; z: number }): number[] {
+export function cutForce(m: FEModel, c: CaseResult, inside: Uint8Array, o: { x: number; y: number; z: number }, secondOrder = false): number[] {
   const R = [0, 0, 0, 0, 0, 0];
   const put = (n: number, f: number[]) => {
     const x = m.nodes[3 * n] - o.x, y = m.nodes[3 * n + 1] - o.y, z = m.nodes[3 * n + 2] - o.z;
@@ -100,7 +100,9 @@ export function cutForce(m: FEModel, c: CaseResult, inside: Uint8Array, o: { x: 
     if (k === 0 || k === s.n.length) return;
     let cache = shellK.get(m); if (!cache) shellK.set(m, cache = new Map());
     let K = cache.get(i); if (!K) { const g = shellGeometry(s.n.map(n => nodeXYZ(m, n))); cache.set(i, K = congruence(shellLocalK(g, m.materials[s.mat], s.t), shellTransform(g))); }
-    const f = matVec(K, s.n.flatMap(n => Array.from(c.u.subarray(6 * n, 6 * n + 6))));
+    const ue = s.n.flatMap(n => Array.from(c.u.subarray(6 * n, 6 * n + 6))), f = matVec(K, ue);
+    // In a second-order result the membrane forces act on the displaced shell.
+    if (secondOrder) matVec(shellGeometric(shellGeometry(s.n.map(n => nodeXYZ(m, n))), Array.from(c.shellS.subarray(8 * i, 8 * i + 3))), ue).forEach((x, j) => { f[j] += x; });
     s.n.forEach((n, a) => { if (inside[n]) put(n, f.slice(6 * a, 6 * a + 6)); });
   });
   [...(m.springs ?? []), ...(m.links ?? [])].forEach((s, i) => {
@@ -173,6 +175,8 @@ export function storyResults(r: FEResult, opt: StoryOptions): StoryResult {
   if (!(Cd > 0) || !(Ie > 0) || !(beta > 0)) throw new ModelError('Cd, Ie and beta must be positive.');
   if ((m.solids ?? []).length) notes.push('Solid elements are not counted in the story shears and moments.');
   const L = storyLevels(m, opt.levels, opt.base), mass = nodalMasses(m), lev = levelMasses(m, L, mass), nl = lev.length, base = nodesAt(m, L.base, L.tol), at = (i: number) => (i < 0 ? base : lev[i].nodes);
+  const shared = lev.filter(l => (m.diaphragms ?? []).filter(g => l.nodes.includes(g.master)).length > 1).map(l => l.name);
+  if (shared.length) notes.push(`${shared.join(', ')}: several separate rigid floors at one level are taken together as one story. Shear, stiffness and θ are sums over them, and the drift at the center of mass is an average; a weak part can be hidden. Check the largest drift of any point, and use one model per building part for θ.`);
   // Nodes of level i that stand straight above a node of the level below.
   const below = lev.map((l, i) => l.nodes.map(n => at(i - 1).find(k => Math.hypot(m.nodes[3 * k] - m.nodes[3 * n], m.nodes[3 * k + 1] - m.nodes[3 * n + 1]) <= 10 * L.tol) ?? -1));
   if (below.some(b => b.every(n => n < 0))) notes.push('In some stories no node stands straight above a node of the level below; there the drift of a point is taken against the rigid motion of the level below.');
@@ -186,7 +190,7 @@ export function storyResults(r: FEResult, opt: StoryOptions): StoryResult {
   const raw = (c: CaseResult): number[][] => {
     const mo: Motion[] = [base.length ? planeMotion(m, c.u, base, base.map(() => 1)) : { at: () => [0, 0] }, ...lev.map(l => planeMotion(m, c.u, l.nodes, wts(l.nodes)))];
     return lev.map((l, i) => {
-      const u = mo[i + 1].at(l.x, l.y)[d], ub = mo[i].at(l.x, l.y)[d], o = { x: l.x, y: l.y, z: i ? L.z[i - 1] : L.base }, F = cutForce(m, c, inside[i], o);
+      const u = mo[i + 1].at(l.x, l.y)[d], ub = mo[i].at(l.x, l.y)[d], o = { x: l.x, y: l.y, z: i ? L.z[i - 1] : L.base }, F = cutForce(m, c, inside[i], o, r.kind === 'second-order');
       // Supports above the cut that hold nodes vertically or against tilting take part of the overturning moment of the loads: put it back.
       for (const s of m.supports) if (inside[i][s.node]) { const R = c.reactions.subarray(6 * s.node, 6 * s.node + 6); F[3] -= R[3] + (m.nodes[3 * s.node + 1] - o.y) * R[2]; F[4] -= R[4] - (m.nodes[3 * s.node] - o.x) * R[2]; }
       const nodes = l.nodes.map(n => c.u[6 * n + d]), some = below[i].some(n => n >= 0);
