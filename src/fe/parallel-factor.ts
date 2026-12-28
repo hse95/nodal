@@ -7,14 +7,14 @@
  *    only their last update matrix goes on.
  *  - Near the top there are fewer fronts than workers, and they hold much of the work: about half of it for a plate
  *    or shell and most of it for a solid. There every front is divided into block columns of NB columns, dealt out in
- *    turn to the workers whose subtrees lie below it. The owner of block column k factors it and sends it to the
- *    others, and everybody subtracts it from the block columns they own. The owner of block column k + 1 brings that
- *    one up to date first and sends it on before the rest, so that the others do not wait (look-ahead).
+ *    turn to a group of workers. The owner of block column k factors it and sends it to the
+ *    others, and everybody subtracts it from the block columns they own, always working on the leftmost one that can be
+ *    brought further, because the others will wait for it first (look-ahead).
  *
  * This is the scheme of the distributed-memory multifrontal codes: P. R. Amestoy, I. S. Duff, J.-Y. L'Excellent and
  * J. Koster, "A fully asynchronous multifrontal solver using distributed dynamic scheduling", SIAM J. Matrix Anal. Appl.
- * 23(1), 2001; proportional mapping: A. Pothen and C. Sun, "A mapping algorithm for parallel sparse Cholesky factorization",
- * SIAM J. Sci. Comput. 14(5), 1993.
+ * 23(1), 2001; subtrees: A. Geist and E. Ng, "Task scheduling for
+ * parallel sparse Cholesky factorization", Int. J. Parallel Program. 18(4), 1989.
  *
  * Every entry receives the same operations in the same order as on one core (see kernel.c), so the factor, the pivots,
  * the zero pivots and the inertia are the same to the last bit for any number of workers.
@@ -51,6 +51,8 @@ export interface Plan {
   ratio: number; seconds: number;
 }
 
+/** Operations between two looks at the messages (about 0.3 ms). */
+const SLICE = 4e6;
 const LEAF_RATE = 9e9, TOP_RATE = 12e9, LATENCY = 2e-4, COPY_RATE = 2.5e9;            // flop/s, seconds per block column, bytes/s
 /** Predicted seconds of a factorization on one core. */
 export const serialSeconds = (F: Fronts): number => { let t = 0; for (let s = 0; s < F.nf; s++) t += F.flops[s] / (F.c[s] + F.m[s] > 300 ? TOP_RATE : LEAF_RATE); return t + F.nf * 2e-6; };
@@ -76,27 +78,34 @@ function makePlan(F: Fronts, p: number): Plan {
   // Deal the subtrees out in the order of work, so that neighbors in the tree go to the same or the next worker.
   const isRoot = new Uint8Array(nf); let leafTotal = 0;
   for (const s of open) { isRoot[s] = 1; leafTotal += tree[s]; }
-  const owner = new Int32Array(nf).fill(-1), load = new Float64Array(p), lo = new Int32Array(nf).fill(p), hi = new Int32Array(nf).fill(-1);
+  const owner = new Int32Array(nf).fill(-1), time = new Float64Array(p);
   let done = 0;
-  for (let q = 0; q < nf; q++) {
-    const s = F.seq[q];
-    if (isRoot[s]) { const w = Math.min(p - 1, Math.floor((done + tree[s] / 2) / leafTotal * p)); owner[s] = w; load[w] += tree[s]; done += tree[s]; lo[s] = hi[s] = w; }
-    if (F.parent[s] >= 0 && (isRoot[s] || isTop[s])) { const h = F.parent[s]; lo[h] = Math.min(lo[h], lo[s]); hi[h] = Math.max(hi[h], hi[s]); }
-    if (isTop[s] && hi[s] < 0) { lo[s] = 0; hi[s] = p - 1; if (F.parent[s] >= 0) { const h = F.parent[s]; lo[h] = 0; hi[h] = p - 1; } }     // a large front without children
-  }
+  for (let q = 0; q < nf; q++) { const s = F.seq[q]; if (isRoot[s]) { const w = Math.min(p - 1, Math.floor((done + tree[s] / 2) / leafTotal * p)); owner[s] = w; time[w] += tree[s]; done += tree[s]; } }
   for (let q = nf - 1; q >= 0; q--) { const s = F.seq[q]; if (owner[s] < 0 && !isTop[s]) owner[s] = owner[F.parent[s]]; }
-  // Groups of the top fronts, and the predicted finishing time of every worker.
-  const time = Float64Array.from(load), group = new Map<number, number[]>(), first = new Float64Array(nf);
-  for (let q = 0; q < nf; q++) {
-    const s = F.seq[q]; if (!isTop[s]) continue;
-    const all = Array.from({ length: hi[s] - lo[s] + 1 }, (_, i) => lo[s] + i).sort((a, b) => time[a] - time[b] || a - b);
-    const g = all.slice(0, Math.max(1, Math.min(all.length, Math.floor(cost[s] / 1.5e-3)))).sort((a, b) => a - b);
-    let ready = 0; for (const w of g) ready = Math.max(ready, time[w]);
-    for (let k = F.kid0[s]; k < F.kid0[s + 1]; k++) ready = Math.max(ready, first[F.kids[k]]);
-    const blocks = Math.ceil(F.c[s] / NB), nr = F.c[s] + F.m[s];
-    const t = g.length === 1 ? cost[s] : cost[s] / g.length * 1.05 + blocks * LATENCY + 8 * trapezoid(F.c[s], nr) * (g.length - 1) / g.length / COPY_RATE;
-    for (const w of g) time[w] = ready + t;
-    first[s] = ready + t; group.set(s, g);
+  // The top fronts, one after the other: next comes the one with the most work between it and the root, and it goes to as many
+  // of the workers that are free first as let it end soonest. All workers do their fronts in this one order, so none can
+  // wait for a front that comes later.
+  const leaf = Float64Array.from(time), path = new Float64Array(nf), left = new Int32Array(nf), first = new Float64Array(nf), group = new Map<number, number[]>(), order: number[] = [], ready: number[] = [];
+  for (let q = nf - 1; q >= 0; q--) { const s = F.seq[q]; if (isTop[s]) path[s] = cost[s] + (F.parent[s] >= 0 ? path[F.parent[s]] : 0); }
+  for (let s = 0; s < nf; s++) if (isTop[s]) { let k = 0; for (let i = F.kid0[s]; i < F.kid0[s + 1]; i++) if (isTop[F.kids[i]]) k++; left[s] = k; if (!k) ready.push(s); }
+  while (ready.length) {
+    let bi = 0; for (let i = 1; i < ready.length; i++) if (path[ready[i]] > path[ready[bi]]) bi = i;
+    const s = ready.splice(bi, 1)[0], nr = F.c[s] + F.m[s], blocks = Math.ceil(F.c[s] / NB), bytes = 8 * trapezoid(F.c[s], nr);
+    let from = 0; const near = new Set<number>();
+    for (let k = F.kid0[s]; k < F.kid0[s + 1]; k++) { const h = F.kids[k]; from = Math.max(from, isTop[h] ? first[h] : leaf[owner[h]]); for (const w of isTop[h] ? group.get(h)! : [owner[h]]) near.add(w); }
+    // Free first; among equals the workers that already hold part of the children.
+    const free = Array.from({ length: p }, (_, w) => w).sort((a, b) => Math.max(time[a], from) - Math.max(time[b], from) || Number(near.has(b)) - Number(near.has(a)) || a - b);
+    // The block columns are factored one after the other, each after its last update, however many workers there are.
+    const chain = blocks * 3 * NB * NB * nr / TOP_RATE;
+    let best = Infinity, g = 1;
+    for (let n = 1; n <= Math.min(p, Math.ceil(F.c[s] / NB) + Math.ceil(F.m[s] / NB)); n++) {
+      const t = Math.max(from, time[free[n - 1]]) + (n === 1 ? cost[s] : Math.max(cost[s] / n * 1.05, chain) + blocks * LATENCY + (bytes * (n - 1) + 8 * F.m[s] * F.m[s]) / n / COPY_RATE);
+      if (t < best * 0.97) { best = t; g = n; }
+    }
+    const who = free.slice(0, g).sort((a, b) => a - b);
+    for (const w of who) time[w] = best;
+    first[s] = best; group.set(s, who); order.push(s);
+    const h = F.parent[s]; if (h >= 0 && --left[h] === 0) ready.push(h);
   }
   let end = 0; for (const t of time) end = Math.max(end, t);
   const seconds = end + 8 * F.stored * (p - 1) / p / COPY_RATE + 2e-3;
@@ -121,8 +130,7 @@ function makePlan(F: Fronts, p: number): Plan {
     const apos = new Int32Array(a0[n]), rel = new Int32Array(rel0[n]), from: number[] = [], topPos: number[] = [], topCount: number[] = [], diagCols: number[] = [], diagSrc: number[] = [], top: TopFront[] = [];
     const asrc = new Int32Array(a0[n]);
     mine.forEach((s, i) => { apos.set(F.apos.subarray(F.a0[s], F.a0[s + 1]), a0[i]); asrc.set(F.asrc.subarray(F.a0[s], F.a0[s + 1]), a0[i]); rel.set(F.rel.subarray(F.rel0[s], F.rel0[s + 1]), rel0[i]); for (let j = 0; j < F.c[s]; j++) { diagCols.push(F.col[s] + j); diagSrc.push(F.dsrc[F.col[s] + j]); } });
-    for (let q = 0; q < nf; q++) {
-      const s = F.seq[q]; if (!isTop[s]) continue;
+    for (const s of order) {
       const g = group.get(s)!;
       const kin: TopFront['kids'] = [];
       for (let k = F.kid0[s]; k < F.kid0[s + 1]; k++) { const h = F.kids[k]; kin.push({ h, m: F.m[h], rel: F.rel.slice(F.rel0[h], F.rel0[h + 1]) }); }
@@ -148,7 +156,11 @@ function makePlan(F: Fronts, p: number): Plan {
 
 // ---- one worker's share ------------------------------------------------------------------------------------
 /** Sending to and receiving from the other workers. Keys are strings; data are arrays of doubles. */
-export interface Mail { send(to: number, key: string, data: Float64Array): void; receive(key: string): Promise<Float64Array> }
+export interface Mail {
+  send(to: number, key: string, data: Float64Array): void; receive(key: string): Promise<Float64Array>;
+  /** What has arrived under this key, if anything; and a pause in which messages can arrive. */
+  poll(key: string): Float64Array | undefined; breathe(): Promise<void>;
+}
 export interface ShareResult { zeroPivots: number[]; negativePivots: number }
 /** What a worker does with finished pivot blocks and pivots. The first worker keeps them; the others send them to it. */
 interface Keep {
@@ -167,7 +179,7 @@ export async function runShare(k: Exports, piece: Piece, base: number, vals: Flo
   let off = align(base); const at: Record<string, number> = {}, take = (name: string, bytes: number) => { at[name] = off; off = align(off + bytes); };
   for (const a of ['c', 'm', 'col', 'x', 'cb', 'a0', 'kid0', 'kids', 'rel0', 'rel', 'apos'] as const) take(a, 4 * piece[a].length);
   let maxKid = 0, maxBlocks = 1; for (const t of piece.top) { maxBlocks = Math.max(maxBlocks, Math.ceil(t.c / NB) + Math.ceil(t.m / NB)); for (const q of t.kids) maxKid = Math.max(maxKid, q.m); }
-  take('seq', 4 * nf); take('zp', 4 * Math.max(1, n)); take('counts', 8); take('D', 8 * n); take('diag0', 8 * n); take('relTop', 4 * maxKid); take('at', 4 * maxBlocks); take('one', 8 * NB);
+  take('seq', 4 * nf); take('zp', 4 * Math.max(1, n)); take('counts', 8); take('D', 8 * n); take('diag0', 8 * n); take('relTop', 4 * maxKid); take('at', 4 * maxBlocks);
   take('vals', 8 * piece.apos.length); if (!into) take('X', 8 * piece.stored);
   take('CB', 8 * piece.work);
   ensureMemory(k, off);
@@ -237,33 +249,47 @@ export async function runShare(k: Exports, piece: Piece, base: number, vals: Flo
       }
     }
     // Elimination, block column by block column.
-    /** The others who still have blocks after K. */
-    const after = (K: number) => t.group.filter((w, i) => w !== me && i + t.group.length * Math.floor((nb - 1 - i) / t.group.length) > K);
-    const factorBlock = (K: number) => {
-      const j0 = t.col + K * NB, w = width(K);
-      k.factor_block(addr.get(K)!, nr - K * NB, w, at.D + 8 * j0, at.diag0 + 8 * j0, j0, tol, at.zp, at.counts);
-      const d = F8(at.D + 8 * j0, w); D.set(d, j0);
-      const others = after(K);
-      if (others.length) { const msg = new Float64Array(w + len(K)); msg.set(d); msg.set(F8(addr.get(K)!, len(K)), w); others.forEach((o, i) => mail.send(o, `p${s}.${K}`, i === others.length - 1 ? msg : msg.slice())); }
+    /** The others who still have blocks after K, the owner of the next one first: it is the one that everybody waits for. */
+    const after = (K: number) => t.group.filter((w, i) => w !== me && i + t.group.length * Math.floor((nb - 1 - i) / t.group.length) > K).sort((x, y) => Number(y === owner(t, K + 1)) - Number(x === owner(t, K + 1)));
+    const applied = new Map(own.map(J => [J, 0])), panels = new Map<number, { L: number; Dk: number; room: number; users: number }>(), last = Math.min(np, own[own.length - 1] ?? 0);
+    /** Release a factored block column when no block here needs it any more. */
+    const used = (K: number) => {
+      const q = panels.get(K)!;
+      if (q.users > 0) return;
+      if (q.room) free(q.L, len(K)); else if (!placed.has(K)) { keep.block(s, K, F8(q.L, len(K)).slice()); free(q.L, len(K)); }
+      if (q.room) free(q.Dk, NB);
+      panels.delete(K);
     };
+    const users = (K: number) => own.filter(J => J > K).length;
+    const factorBlock = (K: number) => {
+      const j0 = t.col + K * NB, w = width(K), L = addr.get(K)!;
+      k.factor_block(L, nr - K * NB, w, at.D + 8 * j0, at.diag0 + 8 * j0, j0, tol, at.zp, at.counts);
+      const d = F8(at.D + 8 * j0, w); D.set(d, j0);
+      for (const o of after(K)) { const msg = new Float64Array(w + len(K)); msg.set(F8(at.D + 8 * j0, w)); msg.set(F8(L, len(K)), w); mail.send(o, `p${s}.${K}`, msg); }
+      panels.set(K, { L, Dk: at.D + 8 * j0, room: 0, users: users(K) }); used(K);
+    };
+    const accept = (K: number, data: Float64Array) => {
+      const w = width(K), L = alloc(len(K)), Dk = alloc(NB);
+      F8(L, len(K)).set(data.subarray(w)); F8(Dk, w).set(data.subarray(0, w));
+      panels.set(K, { L, Dk, room: 1, users: users(K) });
+    };
+    // Always the leftmost block that can be worked on: it is needed soonest. In between, arrived messages are taken in.
+    let got = 0, work = 0;
     if (owner(t, 0) === me) factorBlock(0);
-    for (let K = 0; K < np; K++) {
-      const mineK = owner(t, K) === me, w = width(K);
-      let L: number, Dk: number, tmp = 0;
-      if (mineK) { L = addr.get(K)!; Dk = at.D + 8 * (t.col + K * NB); }
-      else {
-        if (!own.some(J => J > K)) break;                                       // nothing left to do here
-        const data = await mail.receive(`p${s}.${K}`);
-        tmp = alloc(data.length); F8(tmp, data.length).set(data);
-        // D first, then the block column; both on 16 bytes.
-        Dk = at.one; F8(Dk, w).set(data.subarray(0, w)); L = tmp; F8(L, data.length - w).set(data.subarray(w));
+    for (;;) {
+      for (; got < last; got++) if (owner(t, got) === me) { if (applied.get(got) !== Infinity && !(got === 0)) break; } else if (!panels.has(got)) { const d = mail.poll(`p${s}.${got}`); if (!d) break; accept(got, d); }
+      const J = own.find(j => applied.get(j)! < Math.min(j, np, got));
+      if (J === undefined) {
+        if (got >= last) break;
+        accept(got, await mail.receive(`p${s}.${got}`)); work = 0;
+        continue;
       }
-      const update = (J: number) => k.update_block(addr.get(J)!, nr - row0(J), width(J), L + 8 * (row0(J) - K * NB) * w, w, Dk);
-      const next = K + 1 < np && owner(t, K + 1) === me;
-      if (next) { update(K + 1); factorBlock(K + 1); }
-      for (const J of own) if (J > K && !(next && J === K + 1)) update(J);
-      if (tmp) free(tmp, w + len(K));
-      if (mineK && !placed.has(K)) { keep.block(s, K, F8(L, len(K)).slice()); free(L, len(K)); }
+      const K = applied.get(J)!, q = panels.get(K)!, w = width(K);
+      k.update_block(addr.get(J)!, nr - row0(J), width(J), q.L + 8 * (row0(J) - K * NB) * w, w, q.Dk);
+      applied.set(J, K + 1); q.users--; used(K);
+      if (J < np && K + 1 === J) { factorBlock(J); applied.set(J, Infinity); }
+      work += 2 * (nr - row0(J)) * width(J) * w;
+      if (work > SLICE) { work = 0; await mail.breathe(); }
     }
     if (t.parent >= 0) { const parent = tops.get(t.parent)!; for (const J of own) if (J >= np) handOn(s, m, J - np, addr.get(J)!, true, parent); }
   }

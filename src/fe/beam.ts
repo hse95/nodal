@@ -38,11 +38,12 @@ export function matMul(A: Mat, B: Mat): Mat {
   return C;
 }
 export const transpose = (A: Mat): Mat => A[0].map((_, j) => A.map(r => r[j]));
+const clear = (M: Mat): Mat => { for (const r of M) r.fill(0); return M; };
 let KB = new Float64Array(24 * 24);
-/** B^T K B */
-export function congruence(K: Mat, B: Mat): Mat {
+/** B^T K B. With `into` (a square matrix that nobody else keeps) the result is written there instead of in a new matrix. */
+export function congruence(K: Mat, B: Mat, into?: Mat): Mat {
   // The same sums in the same order as matMul(transpose(B), matMul(K, B)), without the two matrices in between.
-  const n = B[0].length, k = B.length, out = zeros(n, n);
+  const n = B[0].length, k = B.length, out = into ? clear(into) : zeros(n, n);
   if (KB.length < k * n) KB = new Float64Array(k * n);
   KB.fill(0, 0, k * n);
   for (let i = 0; i < k; i++) { const Ki = K[i], o = i * n; for (let l = 0; l < k; l++) { const a = Ki[l]; if (a !== 0) { const Bl = B[l]; for (let j = 0; j < n; j++) KB[o + j] += a * Bl[j]; } } }
@@ -98,8 +99,8 @@ export function localStiffness(m: Material, s: Section, L: number, shear: boolea
   return sym(k);
 }
 /** Geometric stiffness for axial force N (tension positive). */
-export function localGeometric(N: number, s: Section, L: number, axialOnly: boolean): Mat {
-  const k = zeros(12);
+export function localGeometric(N: number, s: Section, L: number, axialOnly: boolean, into?: Mat): Mat {
+  const k = into ? clear(into) : zeros(12);
   if (axialOnly) {
     // String stiffness of a pin-ended bar.
     const c = N / L;

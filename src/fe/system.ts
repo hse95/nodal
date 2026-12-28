@@ -205,7 +205,9 @@ export class FESystem {
     });
     return out;
   }
-  elementDofs(e: number): number[] { const out: number[] = []; for (const n of this.elNodes[e]) for (let d = 0; d < 6; d++) out.push(6 * n + d); return out; }
+  private dofLists: number[][] = [];
+  /** Solver DOFs of an element (the list is kept: do not change it). */
+  elementDofs(e: number): number[] { return this.dofLists[e] ??= this.elNodes[e].flatMap(n => [6 * n, 6 * n + 1, 6 * n + 2, 6 * n + 3, 6 * n + 4, 6 * n + 5]); }
   elementEqs(e: number): Int32Array { return Int32Array.from(this.elementDofs(e), i => this.eq[i]); }
   /** Equations that a set of DOFs contributes to, and the coefficients of each DOF on them (constraints folded in). */
   private reducedEqs(dofs: number[]): { eqs: Int32Array; T: { k: number; c: number }[][] | null } {
@@ -239,12 +241,42 @@ export class FESystem {
   /** Assemble sum of element matrices in solver DOFs; `get` may return null to skip an element. */
   assemble(get: (e: number) => Mat | null): SymCSC {
     const K = this.pattern.like();
+    // The first assembly looks every entry up; from the second on the places are remembered (elements with constrained DOFs excepted).
+    const places = this.places ??= (this.assembled ? this.findPlaces() : null);
+    this.assembled = true;
     for (let e = 0; e < this.elNodes.length; e++) {
       const M = get(e);
-      if (M) this.addTo(K, this.elementDofs(e), M);
+      if (!M) continue;
+      const at = places?.[e];
+      if (!at) { this.addTo(K, this.elementDofs(e), M); continue; }
+      const val = K.val, n = M.length;
+      for (let a = 0, q = 0; a < n; a++) { const row = M[a]; for (let b = a; b < n; b++, q++) { const p = at[q]; if (p >= 0 && row[b] !== 0) val[p] += row[b]; } }
     }
     return K;
   }
+  private assembled = false;
+  private places: (Int32Array | null)[] | null = null;
+  /** For every element, the places in the values of the global matrix of its upper triangle by rows (−1 where an equation is missing). */
+  private findPlaces(): (Int32Array | null)[] {
+    const { colPtr, rowIdx } = this.pattern;
+    return this.elNodes.map((_, e) => {
+      const dofs = this.elementDofs(e), n = dofs.length;
+      if (this.terms.size && dofs.some(i => this.terms.has(i))) return null;
+      const out = new Int32Array(n * (n + 1) / 2);
+      for (let a = 0, q = 0; a < n; a++) for (let b = a; b < n; b++, q++) {
+        let i = this.eq[dofs[a]], j = this.eq[dofs[b]];
+        if (i < 0 || j < 0) { out[q] = -1; continue; }
+        if (i > j) { const t = i; i = j; j = t; }
+        let lo = colPtr[j], hi = colPtr[j + 1] - 1;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (rowIdx[mid] < i) lo = mid + 1; else hi = mid; }
+        if (rowIdx[lo] !== i) return null;                        // not in the pattern: addTo says so
+        out[q] = lo;
+      }
+      return out;
+    });
+  }
+  /** Element matrices that are only read before the next one is made. */
+  private readonly tmpA = zeros(12); private readonly tmpB = zeros(12);
   /** Elastic stiffness with supports springs; `scale` reduces the stiffness of slack unilateral members. */
   assembleK(scale?: Float64Array): SymCSC {
     const K = this.assemble(e => {
@@ -263,7 +295,7 @@ export class FESystem {
       if (e < this.nb) {
         if (axial[e] === 0) return null;
         const b = this.model.beams[e], kin = this.kin[e];
-        return congruence(localGeometric(axial[e], this.model.sections[b.sec], kin.L, kin.axialOnly), this.B[e]);
+        return congruence(localGeometric(axial[e], this.model.sections[b.sec], kin.L, kin.axialOnly, this.tmpA), this.B[e], this.tmpB);
       }
       if (!shellN || e >= this.nb + this.ns) return null;
       const s = e - this.nb, Nm = [shellN[8 * s], shellN[8 * s + 1], shellN[8 * s + 2]];
@@ -476,18 +508,19 @@ export class FESystem {
     const m = this.model, ndof = 6 * this.nn;
     const beamQ = new Float64Array(12 * this.nb), beamD = new Float64Array(12 * this.nb), shellS = new Float64Array(8 * this.ns);
     const r = new Float64Array(ndof);        // internal minus external, solver axes
+    const de12 = new Array<number>(12).fill(0.5), feq = new Array<number>(12).fill(0.5);          // filled again for every element
     for (let e = 0; e < this.nb; e++) {
-      const kin = this.kin[e], dofs = this.elementDofs(e), de = dofs.map(i => uS[i]);
-      const feq = Array.from(loads.feq.subarray(12 * e, 12 * e + 12));
+      const kin = this.kin[e], dofs = this.elementDofs(e), de = de12;
+      for (let i = 0; i < 12; i++) { de[i] = uS[dofs[i]]; feq[i] = loads.feq[12 * e + i]; }
       const dl = localDisplacements(kin, de, feq, this.B[e]);        // B with the axes of rotated supports folded in, like `de`
       let q = endForces(kin, dl, feq);
       const sc = opt.scale ? opt.scale[e] : 1;
       if (sc !== 1) q = q.map((x, i) => (x + feq[i]) * sc - feq[i]);
       if (opt.axial && opt.axial[e] !== 0) {
-        const kg = matVec(localGeometric(opt.axial[e], m.sections[m.beams[e].sec], kin.L, kin.axialOnly), dl);
+        const kg = matVec(localGeometric(opt.axial[e], m.sections[m.beams[e].sec], kin.L, kin.axialOnly, this.tmpA), dl);
         for (let i = 0; i < 12; i++) q[i] += kg[i];
       }
-      beamQ.set(q, 12 * e); beamD.set(dl, 12 * e);
+      for (let i = 0; i < 12; i++) { beamQ[12 * e + i] = q[i]; beamD[12 * e + i] = dl[i]; }
       // Element contribution to nodal equilibrium: B^T q for unreleased DOFs (released ones carry q = 0 by construction).
       const f = tMatVec(this.B[e], q);
       for (let i = 0; i < 12; i++) r[dofs[i]] += f[i];
@@ -509,7 +542,9 @@ export class FESystem {
     // External loads applied directly at nodes = F minus the member-load part already inside q.
     const direct = Float64Array.from(loads.F);
     for (let e = 0; e < this.nb; e++) {
-      const f = tMatVec(this.B[e], loads.feq.subarray(12 * e, 12 * e + 12)), dofs = this.elementDofs(e);
+      let any = false; for (let i = 0; i < 12; i++) { feq[i] = loads.feq[12 * e + i]; if (feq[i] !== 0) any = true; }
+      if (!any) continue;
+      const f = tMatVec(this.B[e], feq), dofs = this.elementDofs(e);
       for (let i = 0; i < 12; i++) direct[dofs[i]] -= f[i];
     }
     for (let i = 0; i < ndof; i++) r[i] -= direct[i];

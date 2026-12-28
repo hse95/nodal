@@ -40,6 +40,7 @@ const wrapPort = (p: MessagePort): Port => ({ post: (m, t) => p.postMessage(m, t
 class Mailbox {
   private box = new Map<string, Float64Array>(); private waiting = new Map<string, (d: Float64Array) => void>();
   put(key: string, d: Float64Array): void { const w = this.waiting.get(key); if (w) { this.waiting.delete(key); w(d); } else this.box.set(key, d); }
+  poll(key: string): Float64Array | undefined { const d = this.box.get(key); if (d) this.box.delete(key); return d; }
   take(key: string): Promise<Float64Array> { const d = this.box.get(key); if (d) { this.box.delete(key); return Promise.resolve(d); } return new Promise(r => { this.waiting.set(key, r); }); }
 }
 
@@ -47,8 +48,9 @@ class Mailbox {
 const breathe = (): Promise<void> => new Promise(r => {
   const im = (globalThis as { setImmediate?: (f: () => void) => void }).setImmediate;
   if (im) { im(r); return; }
-  const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0);
+  bell ??= new MessageChannel(); bell.port1.onmessage = () => r(); bell.port2.postMessage(0);
 });
+let bell: MessageChannel | null = null;
 const ms = () => performance.now();
 
 export class HelperFailure extends Error {}
@@ -92,7 +94,7 @@ export class Team {
     const run = ++this.runs, box = new Mailbox();
     let over = false;
     this.listeners.set(run, (from, msg) => { if (msg.op === 'mail') box.put(msg.key, msg.data); else on(from, msg as FactorMessage); });
-    const mail: Mail = { send: (to, key, data) => this.helpers[to - 1]?.port.post({ op: 'mail', run, key, data } satisfies ToHelper, [data.buffer]), receive: async key => { const d = await box.take(key); if (over) throw new HelperFailure('stopped'); return d; } };
+    const mail: Mail = { send: (to, key, data) => this.helpers[to - 1]?.port.post({ op: 'mail', run, key, data } satisfies ToHelper, [data.buffer]), receive: async key => { const d = await box.take(key); if (over) throw new HelperFailure('stopped'); return d; }, poll: key => box.poll(key), breathe: async () => { await breathe(); if (over) throw new HelperFailure('stopped'); } };
     return {
       mail, guard: <T>(q: Promise<T>) => this.guard(q),
       begin: (w: number, plan: Plan, n: number, vals: Float64Array, diag: Float64Array, tol: number) => {
@@ -218,7 +220,7 @@ export function helperMain(owner: Port): (msg: ToHelper) => void {
     const post = (m: FactorMessage | { op: 'mail'; key: string; data: Float64Array }, data: Float64Array) => owner.post({ run, ...m } as FromHelper, [data.buffer]);
     const mail: Mail = {
       send: (to, key, data) => { if (to === 0) post({ op: 'mail', key, data }, data); else peers.get(to)!.post({ op: 'mail', run, key, data } satisfies ToHelper, [data.buffer]); },
-      receive: key => inbox.take(key),
+      receive: key => inbox.take(key), poll: key => inbox.poll(key), breathe,
     };
     const r = await runShare(k, piece, (k.__heap_base.value as number) || 65536, msg.vals, msg.diag, msg.tol, mail, { place: () => 0, block: (s, J, data) => post({ op: 'block', s, J, data }, data) }, D, null, data => post({ op: 'x', data }, data));
     const mine = Float64Array.from(piece.diagCols, c => D[c]);
