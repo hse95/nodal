@@ -107,6 +107,11 @@ export function makeTendon(members: BeamPart[], o: TendonOptions): Tendon {
     const kin = beamKinematics(m, m.beams[e]), [a, b] = beamEnds(m, m.beams[e]), R = kin.R, x = mul(v(R[0], R[1], R[2]), flip ? -1 : 1), z = v(R[6], R[7], R[8]);
     legs.push({ e, flip, s0: total, L: kin.L, f: { o: flip ? b : a, x, y: cross(z, x), z } }); total += kin.L;
   }
+  // The eccentricity is measured along local z: carried around the bend between two members, it must stay on the same side.
+  for (let i = 1; i < legs.length; i++) {
+    const { x: x0, z: z0 } = legs[i - 1].f, { o: joint, x: x1, z: z1 } = legs[i].f, c = 1 + dot(x0, x1);
+    if (c > 1e-9 && dot(sub(z0, mul(add(x0, x1), dot(z0, x1) / c)), z1) < 0) throw new ModelError(`The local z axes of the two members that meet at ${p3(joint)} point to opposite sides, so the tendon would change sides there. Draw both members in the same direction, or set the same reference vector and orientation angle.`);
+  }
   const straight = legs.every(l => dot(l.f.x, legs[0].f.x) > 1 - 1e-10 && len(sub(sub(l.f.o, legs[0].f.o), mul(legs[0].f.x, l.s0))) < 1e-6 * total);
 
   // ---- profile
@@ -215,7 +220,7 @@ export function makeTendon(members: BeamPart[], o: TendonOptions): Tendon {
       const at = solve((i, t) => { const a = cA(i, t), b = cB(i, t); return a * Math.exp(phiAt(i, t)) - b * Math.exp(end - phiAt(i, t)); });
       if (!at || !(cA(...at) > 0) || !(cB(...at) > 0)) throw lost();
       zone[0] = lAt(...at); zone[1] = Lt - zone[0]; const a = cA(...at), b = cB(...at);
-      for (let i = 0; i < n; i++) P1[i] = lt[i] <= zone[0] ? a * Math.exp(phi[i]) : b * Math.exp(end - phi[i]);
+      for (let i = 0; i < n; i++) P1[i] = Math.min(a * Math.exp(phi[i]), b * Math.exp(end - phi[i]));     // the smaller one, so that at a kink each side gets its own value
     }
     if ((zone[0] === Lt && !fromB) || (zone[1] === Lt && !fromA)) messages.push('The anchorage slip reaches the far end of the tendon: the force is reduced over its whole length.');
   }
@@ -240,14 +245,14 @@ export function makeTendon(members: BeamPart[], o: TendonOptions): Tendon {
     const R = sub(G[i1], G[i0]), M = sub(cross(sub(pts[i1].T, A), G[i1]), cross(sub(pts[i0].T, A), G[i0])), lin = (F: number, m1: number) => { const q = 2 * F / Le, t = 6 * m1 / (Le * Le); return [2 * q - t, t - q]; };
     const px = dot(R, x) / Le, [y0, y1] = lin(dot(R, y), dot(M, z)), [z0, z1] = lin(dot(R, z), -dot(M, y)), Mx = dot(M, x);
     const w0 = v(px, y0, z0), w1 = v(px, y1, z1), scale = P[i0] / Le;
-    if (Math.max(len(w0), len(w1)) > 1e-13 * scale) loads.push({ ...lineLoad(w0, w1, { ids: [el.id], sys: 'local', lc }), at: [A, B] } as LoadPart);
+    if (Math.max(len(w0), len(w1)) > 1e-13 * scale) loads.push({ ...lineLoad(w0, w1, { ids: [el.id], sys: 'local', lc }), at: [A, B], tendon: true } as LoadPart);
     if (Math.abs(Mx) > 1e-13 * P[i0] * Le) { onNode(el.a, O, mul(x, Mx / 2)); onNode(el.b, O, mul(x, Mx / 2)); }
     // Forces in the section from the tendon alone, on the +x face of the element.
     const force = (i: number): number[] => { const s = flip ? 1 : -1, F = mul(G[i], s), q = mul(cross(sub(pts[i].T, add(f.o, mul(f.x, pts[i].s - bit.leg.s0))), G[i]), s); return [dot(F, x), dot(F, y), dot(F, z), dot(q, x), -dot(q, y), dot(q, z)]; };
     primary.push({ a: flip ? B : A, b: flip ? A : B, s: [bit.a, bit.b], t: own.map(i => (pts[i].s - bit.a) / (bit.b - bit.a)), f: own.map(force) });
   });
   const big = Math.max(...P);
-  for (const q of nodal.values()) if (len(q.F) > 1e-12 * big || len(q.M) > 1e-12 * big * total) loads.push({ ...pointLoad(q.p, q.F, q.M, lc) });
+  for (const q of nodal.values()) if (len(q.F) > 1e-12 * big || len(q.M) > 1e-12 * big * total) loads.push({ ...pointLoad(q.p, q.F, q.M, lc), tendon: true });
   // A hinge at an anchor would keep the anchor moment out of the member.
   for (const [bit, i, atS] of [[run[0], 0, true], [run[run.length - 1], n - 1, false]] as [Bit, number, boolean][]) {
     const startEnd = atS !== bit.leg.flip, rel = bit.el.rel.slice(startEnd ? 0 : 6, startEnd ? 6 : 12), e = Math.hypot(pts[i].z, pts[i].y);

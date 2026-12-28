@@ -224,7 +224,8 @@ export interface SupportPart {
   spring: number[] | null;        // spring stiffness per DOF [N/m, N*m/rad]
   summary: string;
 }
-export type LoadPart = { k: 'load'; lc: string; summary: string } & (
+/** `tendon`: equivalent load of a tendon inside a member; analyses with geometric stiffness do not take it. */
+export type LoadPart = { k: 'load'; lc: string; summary: string; tendon?: true } & (
   | { kind: 'point'; p: V3; f: V3; m: V3; snap?: boolean }
   /** `at`: only elements that lie between these two points take the load, each its own part of the variation from w1 to w2 (loads of a tendon). */
   | { kind: 'line'; ids: string[] | null; w1: V3; w2: V3; sys: 'global' | 'local' | 'projected'; at?: [V3, V3] }
@@ -253,7 +254,7 @@ export interface FELink { id: string; n: [number, number]; laws: (LinkLaw | null
 export interface FEDiaphragm { name: string; level: number; master: number; slaves: number[] }
 export interface FEMass { node: number; m: number; I: number[] }
 export interface FESupport { node: number; fix: boolean[]; axes: number[] | null; disp: number[] | null; spring: number[] | null }
-export type FELoad = { lc: number } & (
+export type FELoad = { lc: number; tendon?: true } & (
   | { t: 'node'; node: number; f: number[] }
   | { t: 'line'; el: number; w1: number[]; w2: number[]; sys: 'global' | 'local' | 'projected' }
   | { t: 'gravity'; dir: number[] }
@@ -386,7 +387,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
   };
   for (const l of loads) {
     if (l.kind === 'combo' || l.kind === 'mass') continue;
-    const lc = caseIndex(l.lc || 'LC1');
+    const lc = caseIndex(l.lc || 'LC1'), before = fl.length;
     switch (l.kind) {
       case 'point': {
         let node = merger.find(l.p, false);
@@ -415,6 +416,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
         break;
       }
     }
+    if (l.tendon) for (let i = before; i < fl.length; i++) fl[i].tendon = true;
   }
   if (lost) warnings.push(`${lost} tendon load${lost === 1 ? '' : 's'} found no matching elements, so the prestress is not complete. Connect the Elements output of the Tendon component to Assemble Model (instead of the elements that went into it).`);
   if (cases.length === 0) cases.push('LC1');
