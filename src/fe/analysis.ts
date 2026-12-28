@@ -97,8 +97,13 @@ function loadSets(sys: FESystem, loads: CaseLoads[], name?: string): { name: str
 function addPretension(sys: FESystem, c: CaseLoads, scale?: Float64Array): CaseLoads {
   const out: CaseLoads = { F: Float64Array.from(c.F), feq: Float64Array.from(c.feq), w: c.w };
   sys.model.beams.forEach((_b, e) => {
-    const pre = sys.effPre(e);
-    if (pre === 0 || (scale && scale[e] !== 1)) return;
+    let pre = sys.effPre(e);
+    if (scale && scale[e] !== 1) {
+      // A slack member has neither pretension nor the restraint force of a temperature change; its line loads still act on the nodes.
+      const o = 12 * e, w = c.w;
+      pre = (c.feq[o + 6] - c.feq[o] - sys.kin[e].L * (w[6 * e + 3] - w[6 * e]) / 6) / 2;
+    }
+    if (pre === 0) return;
     const f = new Array<number>(12).fill(0); f[0] = pre; f[6] = -pre;
     out.feq[12 * e] += pre; out.feq[12 * e + 6] -= pre;
     const B = sys.B[e], dofs = sys.elementDofs(e);
@@ -142,7 +147,12 @@ export function solveStatic(model: FEModel, cancelled?: () => boolean): FEResult
     const f = sys.factor(sys.assembleK());
     const ts = now();
     cases = loads.map((c, i) => sys.recover(model.cases[i], sys.expand(f.solve(sys.rhs(c.F))), c));
-    for (const cb of model.combos) cases.push(superpose(cb.name, cases.slice(0, model.cases.length), cb.factors));
+    // Support movements belong to the supports, not to a load case: they act in full, once, in every case and combination. Adding up
+    // the cases would multiply them by the sum of the factors, so combinations are then solved on their own.
+    const moved = sys.presc.some(x => x !== 0);
+    for (const cb of model.combos) {
+      if (moved) { const c = sys.combine(loads, cb.factors); cases.push(sys.recover(cb.name, sys.expand(f.solve(sys.rhs(c.F))), c)); } else cases.push(superpose(cb.name, cases.slice(0, model.cases.length), cb.factors));
+    }
     sys.stats.tSolve = now() - ts;
   } else {
     // Unilateral members make the problem nonlinear, so superposition is not valid: each set is solved on its own.
