@@ -56,10 +56,11 @@ export function columnSheet(s: ColumnSection, d: ColumnDemand, sh: ColumnShearDe
   steps.push({ ref: '10.6.1, 22.4.2', title: 'Longitudinal steel and largest axial strength', lines: [
     `$\\rho_g = A_{st}/A_g$ = ${f.A(lim.Ast)} / ${f.A(Ag)} = ${(100 * lim.Ast / Ag).toFixed(2)} % (1 % to 8 % required)`,
     `$P_o = 0.85f_c'(A_g - A_{st}) + f_yA_{st}$ = ${f.F(lim.Po)}  (22.4.2.2); $\\phi P_{n,max}$ = ${phiC.toFixed(2)} × ${k.toFixed(2)} × ${f.F(lim.Po)} = ${f.F(lim.phiPmax)}  (Table 22.4.2.1)`] });
-  if (d.slender) for (const [ax, q, M0, Mc, h] of [['y', d.slender.y, d.My0 ?? d.Muy, d.Muy, s.h], ['z', d.slender.z, d.Mz0 ?? d.Muz, d.Muz, circ ? s.h : s.b]] as ['y' | 'z', Slender, number, number, number][]) {
+  if (d.slender) for (const [ax, q, M0, Mc, h] of (circ ? [['y', d.slender.y, Math.hypot(d.My0 ?? d.Muy, d.Mz0 ?? d.Muz), Math.hypot(d.Muy, d.Muz), s.h]] : [['y', d.slender.y, d.My0 ?? d.Muy, d.Muy, s.h], ['z', d.slender.z, d.Mz0 ?? d.Muz, d.Muz, s.b]]) as ['y' | 'z', Slender, number, number, number][]) {
+    const about = circ ? 'any axis (resultant moment)' : ax;
     const lines = [`$kl_u/r$ = ${n4(q.klr)} with $r$ = ${f.d(q.r)}; limit $34 + 12(M_1/M_2) \\le 40$ = ${n4(q.limit)}  (6.2.5.1): ${q.slender ? 'slenderness counts' : 'slenderness may be neglected'}`];
-    if (q.slender) { const { Ig, Ise } = inertias(s, ax); lines.push(`$(EI)_{eff} = (0.2E_cI_g + E_sI_{se})/(1 + \\beta_{dns})$ with $E_c$ = ${f.s(EcOf(s.fc))}, $I_g$ = ${f.I(Ig)}, $I_{se}$ = ${f.I(Ise)}  (6.6.4.4.4b); $P_c = \\pi^2(EI)_{eff}/(kl_u)^2$ = ${f.F(q.Pc)}  (6.6.4.4.2)`, `$C_m$ = ${n4(q.Cm)}; $\\delta = C_m/(1 - P_u/0.75P_c) \\ge 1$ = ${Number.isFinite(q.delta) ? n4(q.delta) : 'unstable'}  (6.6.4.5.2); $M_{2,min} = P_u(0.6 + 0.03h)$ (in.) = ${f.M(q.M2min)} with $h$ = ${f.d(h)}  (6.6.4.5.4)`, `Moment about ${ax}: ${f.M(Math.abs(M0))} from the analysis, ${f.M(Math.abs(Mc))} for design`); }
-    steps.push({ ref: '6.6.4', title: `Slenderness, bending about ${ax} (nonsway)`, lines });
+    if (q.slender) { const { Ig, Ise } = inertias(s, ax); lines.push(`$(EI)_{eff} = (0.2E_cI_g + E_sI_{se})/(1 + \\beta_{dns})$ with $E_c$ = ${f.s(EcOf(s.fc))}, $I_g$ = ${f.I(Ig)}, $I_{se}$ = ${f.I(Ise)}  (6.6.4.4.4b); $P_c = \\pi^2(EI)_{eff}/(kl_u)^2$ = ${f.F(q.Pc)}  (6.6.4.4.2)`, `$C_m$ = ${n4(q.Cm)}; $\\delta = C_m/(1 - P_u/0.75P_c) \\ge 1$ = ${Number.isFinite(q.delta) ? n4(q.delta) : 'unstable'}  (6.6.4.5.2); $M_{2,min} = P_u(0.6 + 0.03h)$ (in.) = ${f.M(q.M2min)} with $h$ = ${f.d(h)}  (6.6.4.5.4)`, `Moment about ${about}: ${f.M(Math.abs(M0))} from the analysis, ${f.M(Math.abs(Mc))} for design`); }
+    steps.push({ ref: '6.6.4', title: `Slenderness, bending about ${about} (nonsway)`, lines });
   }
   const Mu = Math.hypot(d.Muy, d.Muz), strain: string[] = [];
   if (Mu > 0) {

@@ -105,7 +105,7 @@ const concrete = (fcPsi: number) => material('Concrete', 57000 * Math.sqrt(fcPsi
 /** A cantilever column with compression P and moments My and Mz at the free end: constant forces, so the demand is known exactly. Bars in inches. */
 const rcColumn: Builder = p => {
   const L = (p.L ?? 5) * FT, round = !!p.round, sec: Section = round ? secCircle(p.h * IN) : secRect(p.b * IN, p.h * IN), top = v(0, 0, L), x = memberAxesOfColumn;
-  const rebar: Rebar = { kind: 'column', ids: null, b: 0, h: 0, fc: 0, fy: p.fy * KSI, ny: p.ny, nz: p.nz ?? 2, bar: p.Ab * IN ** 2, cover: p.cover * IN, spiral: !!p.spiral, Avy: 0, Avz: 0, s: 1, fyt: 0, magnify: !!p.magnify, k: p.k ?? 1, lu: (p.lu ?? 0) * IN, betaDns: p.bd ?? 0.6 };
+  const rebar: Rebar = { kind: 'column', ids: null, b: 0, h: 0, fc: 0, fy: p.fy * KSI, ny: p.ny, nz: p.nz ?? 2, bar: p.Ab * IN ** 2, cover: p.cover * IN, spiral: !!p.spiral, Avy: 0, Avz: 0, s: 1, fyt: 0, magnify: !!p.magnify, kf: p.k ?? 1, lu: (p.lu ?? 0) * IN, betaDns: p.bd ?? 0.6 };
   const row = (r: FEResult) => concreteDesign(r, { rebar: [rebar] }).rows[0] as ColumnRow, M = x((p.My ?? 0) * KFT, (p.Mz ?? 0) * KFT), Mb = p.bottom === undefined ? null : p.bottom;
   // Pinned at both ends with moments there when `bottom` (ratio of the end moments) is given, else fixed at the base.
   const loads = Mb === null ? [pointLoad(top, v(0, 0, -p.P * KIP), M)] : [pointLoad(top, v(0, 0, -p.P * KIP), M), pointLoad(v(), v(), v(-M.x * Mb, -M.y * Mb, 0))];

@@ -12,7 +12,7 @@ import { BeamCheck, BeamInput, checkBeam } from './concrete';
 import { axialLimits, Capacity, capacity, checkSection, ColumnSection, columnShear, grossArea, magnify, rectBars, ringBars, ShearCheck, Slender, strengthSurface, beta1Of } from './column';
 
 export interface BeamRebar { kind: 'beam'; ids: string[] | null; /** Section size [m], 0 = from the section of the model. */ b: number; h: number; /** Pa; fc 0 = the strength of the material. */ fc: number; fy: number; /** Steel areas at the bottom (−z) and top (+z) [m²] and the distance of their centers from the faces [m]. */ bottom: number; top: number; cover: number; Av: number; s: number; fyt: number }
-export interface ColumnRebar { kind: 'column'; ids: string[] | null; b: number; h: number; fc: number; fy: number; /** Bars along each face parallel to y and to z (corners counted in both), or the number of bars of a round column. */ ny: number; nz: number; bar: number; cover: number; spiral: boolean; /** Tie legs across the shear along y and along z [m²], spacing [m]. */ Avy: number; Avz: number; s: number; fyt: number; /** Magnify the moments of a linear analysis as for a nonsway frame (6.6.4). */ magnify: boolean; k: number; lu: number; betaDns: number }
+export interface ColumnRebar { kind: 'column'; ids: string[] | null; b: number; h: number; fc: number; fy: number; /** Bars along each face parallel to y and to z (corners counted in both), or the number of bars of a round column. */ ny: number; nz: number; bar: number; cover: number; spiral: boolean; /** Tie legs across the shear along y and along z [m²], spacing [m]. */ Avy: number; Avz: number; s: number; fyt: number; /** Magnify the moments of a linear analysis as for a nonsway frame (6.6.4). */ magnify: boolean; kf: number; lu: number; betaDns: number }
 export type Rebar = BeamRebar | ColumnRebar;
 export interface ConcreteOptions { rebar: Rebar[]; stations?: number }
 
@@ -81,15 +81,19 @@ function columnRow(m: FEModel, p: PhysicalMember, r: ColumnRebar, cases: CaseRes
   cases.forEach((c, i) => {
     const list = sts[i], a = list[0].f, z = list[list.length - 1].f, Pu = Math.max(...list.map(t => -t.f[0])) / LB;
     // End moments, single curvature negative (6.6.4.5.3): end moments of the same sign in the member axes bend it in single curvature.
-    const slender = (k: 4 | 5): Slender => { const A = a[k] / LBIN, B = z[k] / LBIN, big = Math.abs(A) >= Math.abs(B) ? A : B, small = big === A ? B : A, peak = Math.max(...list.map(t => Math.abs(t.f[k]))) / LBIN, inner = peak > Math.abs(big) * 1.001 + 1e-9; return magnify(s, k === 4 ? 'y' : 'z', { lu, k: r.k, Pu, M1: -small, M2: inner ? peak : big, transverse: inner, betaDns: r.betaDns }); };
+    // A round column has no axes of its own: its moments are taken in the direction of the largest one, and magnified as a vector.
+    const round = s.shape === 'circle', far = list.reduce((q, t) => (Math.hypot(t.f[4], t.f[5]) > Math.hypot(q.f[4], q.f[5]) ? t : q), list[0]).f, len = Math.hypot(far[4], far[5]) || 1, value = (f: number[], k: 4 | 5) => (round ? (f[4] * far[4] + f[5] * far[5]) / len : f[k]) / LBIN;
+    const slender = (k: 4 | 5): Slender => { const A = value(a, k), B = value(z, k), big = Math.abs(A) >= Math.abs(B) ? A : B, small = big === A ? B : A, peak = Math.max(...list.map(t => Math.abs(value(t.f, k)))), inner = peak > Math.abs(big) * 1.001 + 1e-9; return magnify(s, k === 4 ? 'y' : 'z', { lu, k: r.kf, Pu, M1: -small, M2: inner ? peak : big, transverse: inner, betaDns: r.betaDns }); };
     const sl = linear ? { y: slender(4), z: slender(5) } : null; if (sl && !r.magnify && (sl.y.slender || sl.z.slender)) ignored = Math.max(ignored, sl.y.slender ? sl.y.klr : 0, sl.z.slender ? sl.z.klr : 0);
     const use = !!sl && r.magnify, dy = use ? sl.y.delta : 1, dz = use ? sl.z.delta : 1;
     for (const t of list) {
-      const P = -t.f[0] / LB, My0 = t.f[4] / LBIN, Mz0 = t.f[5] / LBIN, put = (My: number, Mz: number) => { const q: Try = { c: i, x: t.x, P, My, Mz, My0, Mz0, sl: use ? sl : null, e: est!(P, My, Mz) }; if (!Number.isFinite(My) || !Number.isFinite(Mz)) unstable ??= q; else tries.push(q); };
+      const P = -t.f[0] / LB, My0 = t.f[4] / LBIN, Mz0 = t.f[5] / LBIN, put = (My: number, Mz: number) => { const ok = Number.isFinite(My) && Number.isFinite(Mz), q: Try = { c: i, x: t.x, P, My, Mz, My0, Mz0, sl: use ? sl : null, e: ok ? est!(P, My, Mz) : Infinity }; if (ok) tries.push(q); else unstable ??= q; };
       put(dy * My0, dz * Mz0);
       // The smallest moment of 6.6.4.5.4 is applied about each axis separately.
-      if (use && sl.y.slender) put((My0 < 0 ? -1 : 1) * dy * Math.max(Math.abs(My0), sl.y.M2min), dz * Mz0);
-      if (use && sl.z.slender) put(dy * My0, (Mz0 < 0 ? -1 : 1) * dz * Math.max(Math.abs(Mz0), sl.z.M2min));
+      if (use && round) { if (sl.y.slender) { const M = Math.hypot(My0, Mz0), up = sl.y.delta * Math.max(M, sl.y.M2min); put(M > 0 ? up * My0 / M : up, M > 0 ? up * Mz0 / M : 0); } } else {
+        if (use && sl.y.slender) put((My0 < 0 ? -1 : 1) * dy * Math.max(Math.abs(My0), sl.y.M2min), dz * Mz0);
+        if (use && sl.z.slender) put(dy * My0, (Mz0 < 0 ? -1 : 1) * dz * Math.max(Math.abs(Mz0), sl.z.M2min));
+      }
       const Vy = Math.abs(t.f[1]) / LB, Vz = Math.abs(t.f[2]) / LB;
       if (shear && Vy === 0 && Vz === 0) continue;
       const y = columnShear(s, 'y', { Vu: Vy, Nu: P, Av: r.Avy / IN2, s: spacing, fyt }), zz = columnShear(s, 'z', { Vu: Vz, Nu: P, Av: r.Avz / IN2, s: spacing, fyt });
@@ -99,6 +103,7 @@ function columnRow(m: FEModel, p: PhysicalMember, r: ColumnRebar, cases: CaseRes
     }
   });
   // Exact strength for the stations that can govern by the quick estimate.
+  if (!tries.length) { const q: Try = unstable!; tries.push({ ...q, My: q.My0, Mz: q.Mz0, e: 1 }); }
   const top = Math.max(...tries.map(t => t.e)), near = tries.filter(t => t.e >= 0.95 * top).sort((a, b) => b.e - a.e).slice(0, 12); let best = near[0], cap: Capacity = capacity(s, best.P, best.My, best.Mz);
   for (const t of near.slice(1)) { const q = capacity(s, t.P, t.My, t.Mz); if (q.ratio > cap.ratio) { cap = q; best = t; } }
   let ratioPM = cap.ratio, ok = true; const fail = (t: string) => { ok = false; notes.push(t); }, S = shear!;
