@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test, expect, Page } from '@playwright/test';
 
 function watch(page: Page): string[] {
@@ -176,7 +176,7 @@ test('the ribbon has every component under its tab, can be searched and can be h
     total += n;
   }
   // Every component of the generated reference, less the Cluster itself (made from a selection).
-  expect(total).toBe(readFileSync('docs/component-reference.md', 'utf8').split('\n').filter(l => l.startsWith('### ')).length - 1);
+  expect(total).toBe(Number(/^(\d+) components/m.exec(readFileSync('docs/component-reference.md', 'utf8'))![1]));
   // Hovering explains a component.
   await tab('Structure').click();
   await page.locator('.rb-btn[aria-label="Beam"]').hover();
