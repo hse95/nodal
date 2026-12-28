@@ -1,0 +1,20 @@
+import { describe, it, expect } from 'vitest';
+import { findShape, shapeNames, sectionOf, angleGeometry, shapeOf, SteelShape } from '../src/design/shapes';
+
+const S = (n: string): SteelShape => { const s = findShape(n); if (!s) throw new Error(`no shape ${n}`); return s; };
+const all = (k: any[]) => shapeNames(k).map(S);
+describe('x', () => {
+  it('debug', () => {
+    const worst: Record<string, [number, string]> = {}; const rec = (k: string, r: number, n: string) => { const e = Math.abs(r - 1); if (!worst[k] || e > worst[k][0]) worst[k] = [e, n]; };
+    for (const s of all(['C'])) { const h = s.d - 2 * s.tf, A = 2 * s.bf * s.tf + h * s.tw; rec('C A', A / s.A, s.name); rec('C Ix', (s.bf * s.d ** 3 - (s.bf - s.tw) * h ** 3) / 12 / s.Ix, s.name); rec('C rx', Math.sqrt(s.Ix / s.A) / s.rx, s.name); rec('C ry', Math.sqrt(s.Iy / s.A) / s.ry, s.name); rec('C Sx', 2 * s.Ix / s.d / s.Sx, s.name); rec('C Sy', s.Iy / (s.bf - s.x!) / s.Sy, s.name); rec('C rts', Math.sqrt(Math.sqrt(s.Iy * s.Cw) / s.Sx) / s.rts!, s.name); rec('C ho', (s.d - s.tf) / s.ho!, s.name); }
+    for (const s of all(['I'])) { const h = s.d - 2 * s.tf, A = 2 * s.bf * s.tf + h * s.tw; rec('I A', A / s.A, s.name); rec('I Iy', (2 * s.tf * s.bf ** 3) / 12 / s.Iy, s.name); rec('I Cw', s.Iy * s.ho! ** 2 / 4 / s.Cw, s.name); rec('I rts', Math.sqrt(Math.sqrt(s.Iy * s.Cw) / s.Sx) / s.rts!, s.name); }
+    for (const s of all(['T'])) { const A = s.bf * s.tf + (s.d - s.tf) * s.tw, y = (s.bf * s.tf ** 2 / 2 + (s.d - s.tf) * s.tw * (s.d + s.tf) / 2) / A; rec('T A', A / s.A, s.name); rec('T y', y / s.y!, s.name); rec('T Sx', s.Ix / (s.d - s.y!) / s.Sx, s.name); rec('T rx', Math.sqrt(s.Ix / s.A) / s.rx, s.name); const yo = s.y! - s.tf / 2, ro = Math.sqrt(yo * yo + (s.Ix + s.Iy) / s.A); rec('T ro', ro / s.ro!, s.name); rec('T H', (1 - yo * yo / ro / ro) / s.H!, s.name); rec('T Sy', 2 * s.Iy / s.bf / s.Sy, s.name); }
+    for (const s of all(['L'])) { const t = s.tf, A = t * (s.d + s.bf - t); rec('L A', A / s.A, s.name); rec('L Iz', s.A * s.rz! ** 2 / s.Iz!, s.name); rec('L Ix', s.A * s.rx ** 2 / s.Ix, s.name); const g = angleGeometry(s); rec('L Sx', s.Ix / (s.d - s.y!) / s.Sx, s.name);
+      const e = sectionOf(s); const o = e.shape!.outer; let Iyz = 0; const x = s.x!, y = s.y!; const bx = [[0, t, 0, s.d], [t, s.bf, 0, t]]; let Ix = 0, Iy = 0, Ar = 0, Yc = 0, Zc = 0; for (const [a, b, c, d] of bx) { const q = (b - a) * (d - c); Ar += q; Yc += q * (a + b) / 2; Zc += q * (c + d) / 2; } Yc /= Ar; Zc /= Ar; for (const [a, b, c, d] of bx) { const q = (b - a) * (d - c), yy = (a + b) / 2 - Yc, zz = (c + d) / 2 - Zc; Ix += q * (zz * zz + (d - c) ** 2 / 12); Iy += q * (yy * yy + (b - a) ** 2 / 12); Iyz += q * yy * zz; } const th = 0.5 * Math.atan2(-2 * Iyz, Ix - Iy); rec('L tan', Math.tan(th) / s.tanA!, s.name); const Imin = (Ix + Iy) / 2 - Math.hypot((Ix - Iy) / 2, Iyz); rec('L Iz geo', Imin / s.Iz!, s.name); rec('L ro', Math.sqrt((x - t / 2) ** 2 + (y - t / 2) ** 2 + (s.Ix + s.Iy) / s.A) / s.ro!, s.name); void o; void g; }
+    for (const s of all(['CHS'])) { const di = s.d - 2 * s.tf; rec('O A', Math.PI / 4 * (s.d ** 2 - di ** 2) / s.A, s.name); rec('O I', Math.PI / 64 * (s.d ** 4 - di ** 4) / s.Ix, s.name); rec('O Z', (s.d ** 3 - di ** 3) / 6 / s.Zx, s.name); rec('O S', 2 * s.Ix / s.d / s.Sx, s.name); }
+    for (const s of all(['RHS'])) { rec('H Sx', 2 * s.Ix / s.d / s.Sx, s.name); rec('H Sy', 2 * s.Iy / s.bf / s.Sy, s.name); }
+    console.log(Object.entries(worst).map(([k, v]) => `${k} ${v[0].toFixed(4)} ${v[1]}`).join('\n'));
+    for (const n of ['L8x6x1', 'L8x4x1', 'L7x4x3/4', 'L6x4x1/2', 'L6x3-1/2x1/2', 'L5x3-1/2x1/2', 'L5x3x1/2', 'L4x3-1/2x1/2', 'L4x3x1/2', 'L3-1/2x3x3/8', 'L3-1/2x2-1/2x3/8', 'L3x2-1/2x3/8', 'L3x2x3/8', 'L2-1/2x2x1/4', 'L2-1/2x1-1/2x1/4', 'L8x4x7/16']) console.log(n, angleGeometry(S(n)).betaW.toFixed(3));
+    const q = angleGeometry(S('L4x4x1/4')); console.log(q, S('2L4x3-1/2x3/8x3/4LLBB'), S('2L5x3x1/4x3/4'), S('2L5x3x1/4SLBB'), shapeOf(sectionOf(S('W12x26')))!.name);
+  });
+});
