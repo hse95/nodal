@@ -332,7 +332,6 @@ export class FESystem {
     }
     return K;
   }
-  /** Geometric stiffness for given member axial forces (tension positive), shell membrane forces, and the stresses of the solids at a state (displacements in solver axes and loads). */
   /** Geometric stiffness of a solid in solver DOFs from the stresses of a given state (null when it is free of stress). */
   private solidKg(i: number, at: { uS: Float64Array; loads: CaseLoads }): Mat | null {
     const s = this.model.solids![i], gp = solidGaussStress(this.solidOp(i), this.solidDisp(i, at.uS), this.freeStrain(i, at.loads));
@@ -340,6 +339,7 @@ export class FESystem {
     const K = solidGeometric(solidX(this.model, s), gp), T = this.solidAxes(s.n);
     return T ? congruence(K, T) : K;
   }
+  /** Geometric stiffness for given member axial forces (tension positive), shell membrane forces, and the stresses of the solids at a state (displacements in solver axes and loads). */
   assembleKg(axial: ArrayLike<number>, shellN?: ArrayLike<number>, solids?: { uS: Float64Array; loads: CaseLoads }): SymCSC {
     return this.assemble(e => {
       if (e >= this.n3) {
@@ -571,7 +571,8 @@ export class FESystem {
   /**
    * Recover element forces, reactions and the equilibrium check for a solved
    * displacement vector (solver axes). `kgLocal` adds the geometric stiffness
-   * to the member end forces in second-order analyses.
+   * to the member end forces in second-order analyses; `shellN` and `solids` give the state for that of
+   * the shells and solids, whose part goes into the reactions.
    */
   recover(name: string, uS: Float64Array, loads: CaseLoads, opt: { scale?: Float64Array; axial?: ArrayLike<number>; shellN?: ArrayLike<number>; solids?: { uS: Float64Array; loads: CaseLoads }; iterations?: number; nl?: (e: number) => ElementState | null } = {}): CaseResult {
     const m = this.model, ndof = 6 * this.nn;
