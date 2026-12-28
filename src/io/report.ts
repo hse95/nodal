@@ -50,7 +50,11 @@ export function reportItems(s: ReportSource): ReportItem[] {
 const CALCULATIONS = new Set(['fe.load.seismic', 'fe.load.wind', 'fe.story']);
 interface Named<T> { node: NodeData; name: string; value: T }
 export function reportChecks(s: ReportSource): Named<TableValue & { calc: CalcSheet }>[] {
-  return s.project.graph.nodes.filter(n => (n.type.startsWith('fe.check.') || CALCULATIONS.has(n.type)) && n.enabled !== false).flatMap(node => s.outputs(node.id).flatMap(items).filter(t => t?.k === 'table' && t.calc).map((value, i, all) => ({ node, name: (node.label || registry.get(node.type)!.name) + (all.length > 1 ? ` ${i + 1}` : ''), value })));
+  return s.project.graph.nodes.filter(n => (/^fe\.(check|design)\./.test(n.type) || CALCULATIONS.has(n.type)) && n.enabled !== false).flatMap(node => s.outputs(node.id).flatMap(items).filter(t => t?.k === 'table' && t.calc).map((value, i, all) => ({ node, name: (node.label || registry.get(node.type)!.name) + (node.type.startsWith('fe.design.') ? `: ${value.title}` : all.length > 1 ? ` ${i + 1}` : ''), value })));
+}
+/** Tables of all members from the design components. */
+export function reportDesigns(s: ReportSource): Named<TableValue>[] {
+  return s.project.graph.nodes.filter(n => n.type.startsWith('fe.design.') && n.enabled !== false).flatMap(node => s.outputs(node.id).flatMap(items).filter(t => t?.k === 'table' && t.design).map(value => ({ node, name: node.label || registry.get(node.type)!.name, value })));
 }
 interface Influence { s: number[]; y: number[]; info: string[]; title: string }
 export function reportInfluence(s: ReportSource): Named<Influence>[] {
@@ -342,6 +346,14 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
 
   // ---- influence lines
   if (lines.length) { h1('Influence lines'); for (const l of lines) { pdf.room(190); p(l.value.title.replace(/\b([VTMRu])([xyz])\b/, '$$$1_$2$$'), { size: 10, bold: true, gap: 4 }); chart(pdf, l.value.s, l.value.y, `Position of the load along the path [${u.len.label}]`, /, in (.+)$/.exec(l.value.title)?.[1] ?? 'per unit load'); caption(`${l.name}. ${l.value.info[2] ?? ''}. The load is 1 ${u.force.label}.`); } }
+
+  // ---- design of all members
+  for (const { name, value: t } of reportDesigns(src)) {
+    h1(name); p(t.title ?? ''); const last = t.head.length - 1;
+    table(t.head, t.rows.slice(0, 400), t.widths ?? t.head.map(() => 1), { size: 8, mark: r => (r[last] === 'OK' ? GOOD : BAD) });
+    if (t.rows.length > 400) p(`The 400 members with the largest ratios are printed, of ${t.rows.length}.`);
+    if (t.foot) p(t.foot, { size: 8.5, color: MUTED });
+  }
 
   // ---- code checks
   const loadCalcs = checks.filter(c => c.value.calc.result !== undefined), ratios = checks.filter(c => c.value.calc.result === undefined);

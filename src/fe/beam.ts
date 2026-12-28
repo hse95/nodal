@@ -84,7 +84,7 @@ export function localStiffness(m: Material, s: Section, L: number, shear: boolea
   return sym(k);
 }
 /** Geometric stiffness for axial force N (tension positive). */
-export function localGeometric(N: number, s: Section, L: number, axialOnly: boolean): Mat {
+export function localGeometric(N: number, s: Section, L: number, axialOnly: boolean, twist = true): Mat {
   const k = zeros(12);
   if (axialOnly) {
     // String stiffness of a pin-ended bar.
@@ -100,6 +100,7 @@ export function localGeometric(N: number, s: Section, L: number, axialOnly: bool
   k[4][4] = 4 * L * L * c; k[4][8] = 3 * L * c; k[4][10] = -L * L * c;
   k[8][8] = 36 * c; k[8][10] = 3 * L * c; k[10][10] = 4 * L * L * c;
   // Twist term N*(Iy+Iz)/A/L (uniform torsion of a doubly symmetric section under axial force).
+  if (!twist) return sym(k);
   const t = N * (s.Iy + s.Iz) / (s.A * L);
   k[3][3] = t; k[9][9] = t; k[3][9] = -t;
   return sym(k);

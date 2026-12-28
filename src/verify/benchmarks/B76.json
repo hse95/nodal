@@ -1,0 +1,146 @@
+{
+  "id": "B76",
+  "number": 76,
+  "group": "Member design",
+  "title": "Steel members in shear and HSS in torsion (AISC examples)",
+  "description": "Available shear strengths of a W-shape web, a channel web, an angle leg, rectangular and round HSS and flanges (Sections G2.1, G3 to G6), and torsional strengths of HSS (Section H3.1), for members of a solved model. The round HSS uses the member length for the distance from the largest to zero shear, which is on the safe side.",
+  "source": "AISC, Companion to the Steel Construction Manual, Volume 1: Design Examples, v15.1 (free download, aisc.org), Examples G.1B, G.2B, G.3 to G.7, H.5A and H.5B.",
+  "builder": "steelMember",
+  "params": {
+    "s": 24,
+    "L": 10,
+    "Fy": 50,
+    "w": 1,
+    "seg": 0,
+    "n": 2
+  },
+  "checks": [
+    {
+      "label": "G.1B W24x62, web: LRFD (φ = 1.00)",
+      "quantity": "Vcy",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 306
+      },
+      "note": "The published values are rounded to three figures at every step of the example, so the tolerance is 1 %."
+    },
+    {
+      "label": "G.1B: ASD (Ω = 1.50)",
+      "quantity": "Vcy",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 204
+      },
+      "params": {
+        "asd": 1
+      }
+    },
+    {
+      "label": "G.2B C15x33.9, web, Fy = 36 ksi: LRFD",
+      "quantity": "Vcy",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 117
+      },
+      "params": {
+        "s": 11,
+        "Fy": 36
+      }
+    },
+    {
+      "label": "G.3 L5x3x1/4, long leg, Fy = 36 ksi: LRFD",
+      "quantity": "Vcy",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 24.3
+      },
+      "params": {
+        "s": 26,
+        "Fy": 36,
+        "w": 0.05
+      }
+    },
+    {
+      "label": "G.4 HSS6x4x3/8: LRFD",
+      "quantity": "Vcy",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 93.6
+      },
+      "params": {
+        "s": 27
+      }
+    },
+    {
+      "label": "G.5 HSS16.000x0.375, 16 ft, Fy = 46 ksi: LRFD",
+      "quantity": "Vcy",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 213
+      },
+      "params": {
+        "s": 28,
+        "L": 16,
+        "Fy": 46
+      }
+    },
+    {
+      "label": "G.6 W21x48, flanges: LRFD",
+      "quantity": "Vcx",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 189
+      },
+      "params": {
+        "s": 19
+      }
+    },
+    {
+      "label": "G.7 C9x20, flanges, Fy = 36 ksi: LRFD",
+      "quantity": "Vcx",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 42.6
+      },
+      "params": {
+        "s": 25,
+        "Fy": 36
+      }
+    },
+    {
+      "label": "H.5A HSS6x4x1/4 in torsion: LRFD",
+      "quantity": "Tc",
+      "tolerance": 0.01,
+      "unit": "kip·in",
+      "expected": {
+        "value": 273
+      },
+      "params": {
+        "s": 21
+      }
+    },
+    {
+      "label": "H.5B HSS5.000x0.250 in torsion, Fy = 46 ksi: LRFD",
+      "quantity": "Tc",
+      "tolerance": 0.01,
+      "unit": "kip·in",
+      "expected": {
+        "value": 197
+      },
+      "params": {
+        "s": 29,
+        "L": 14,
+        "Fy": 46,
+        "w": 0.1
+      }
+    }
+  ]
+}

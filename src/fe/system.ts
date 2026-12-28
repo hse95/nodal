@@ -47,6 +47,8 @@ export interface CaseResult {
   /** 6 per place of solidSlots(model): stresses at the nodes, averaged over the solids of one material that meet there. */
   solidN?: Float64Array;
   equilibrium: Equilibrium;
+  /** Second-order results: the axial force of each line element in its geometric stiffness. Section moments then include N times the deflection (post.ts). */
+  axial?: Float64Array;
   /** 0 where a tension-/compression-only member is slack in this case. */
   active: Uint8Array | null;
   iterations: number;
@@ -76,6 +78,10 @@ export interface FEResult {
   history?: HistoryInfo;
   /** Staged construction: the stages, and what is in place in every case. */
   staged?: StagedInfo;
+  /** Set by the direct analysis method (design/direct.ts). */
+  direct?: import('../design/direct').DirectInfo;
+  /** Demand over capacity of every line element from a design component, shown by the Result View instead of the simplified utilization. */
+  design?: { title: string; util: number[] };
   summary: string;
 }
 export class ModelError extends Error {}
@@ -119,6 +125,8 @@ export class FESystem {
   /** Factorizations made for this analysis; released when it finishes. */
   private live: Factor[] = [];
   readonly unilateral: number[] = [];
+  /** False leaves the twist term out of the geometric stiffness (torsional buckling is then a matter of the member checks). */
+  twist = true;
 
   /**
    * @param keepBarTranslations nonlinear analyses keep the translations of truss/cable nodes active even when the
@@ -311,7 +319,7 @@ export class FESystem {
       if (e < this.nb) {
         if (axial[e] === 0) return null;
         const b = this.model.beams[e], kin = this.kin[e];
-        return congruence(localGeometric(axial[e], this.model.sections[b.sec], kin.L, kin.axialOnly), this.B[e]);
+        return congruence(localGeometric(axial[e], this.model.sections[b.sec], kin.L, kin.axialOnly, this.twist), this.B[e]);
       }
       if (!shellN || e >= this.nb + this.ns) return null;
       const s = e - this.nb, Nm = [shellN[8 * s], shellN[8 * s + 1], shellN[8 * s + 2]];
@@ -547,7 +555,7 @@ export class FESystem {
       const sc = opt.scale ? opt.scale[e] : 1;
       if (sc !== 1) q = q.map((x, i) => (x + feq[i]) * sc - feq[i]);
       if (opt.axial && opt.axial[e] !== 0) {
-        const kg = matVec(localGeometric(opt.axial[e], m.sections[m.beams[e].sec], kin.L, kin.axialOnly), dl);
+        const kg = matVec(localGeometric(opt.axial[e], m.sections[m.beams[e].sec], kin.L, kin.axialOnly, this.twist), dl);
         for (let i = 0; i < 12; i++) q[i] += kg[i];
       }
       beamQ.set(q, 12 * e); beamD.set(dl, 12 * e);

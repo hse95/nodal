@@ -33,8 +33,15 @@ export function kinOf(m: FEModel, e: number): BeamKin {
 }
 /** [N, Vy, Vz, T, My, Mz] at distance x along element e. */
 export function memberForces(m: FEModel, c: CaseResult, e: number, x: number): number[] {
-  const L = kinOf(m, e).L;
-  return sectionForces(c.beamQ.subarray(12 * e, 12 * e + 12), Array.from(c.beamW.subarray(6 * e, 6 * e + 3)), Array.from(c.beamW.subarray(6 * e + 3, 6 * e + 6)), L, x);
+  const kin = kinOf(m, e), L = kin.L, w1 = Array.from(c.beamW.subarray(6 * e, 6 * e + 3)), w2 = Array.from(c.beamW.subarray(6 * e + 3, 6 * e + 6));
+  const f = sectionForces(c.beamQ.subarray(12 * e, 12 * e + 12), w1, w2, L, x);
+  // Second order: the end forces are in equilibrium on the deflected element, so the moment at x also has N times the deflection since the start.
+  const N = c.axial?.[e] ?? 0;
+  if (N !== 0 && m.beams[e].type === 'beam') {
+    const b = m.beams[e], d = Array.from(c.beamD.subarray(12 * e, 12 * e + 12)), at = (xi: number) => localDeflection(kin, d, w1, w2, m.materials[b.mat], m.sections[b.sec], xi), a = at(0), q = at(x / L);
+    f[4] += N * (q[2] - a[2]); f[5] += N * (q[1] - a[1]);
+  }
+  return f;
 }
 /** Forces at n+1 equally spaced stations. */
 export function memberStations(m: FEModel, c: CaseResult, e: number, n = 10): { x: number[]; f: number[][] } {

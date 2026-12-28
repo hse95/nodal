@@ -1,0 +1,81 @@
+{
+  "id": "B82",
+  "number": 82,
+  "group": "Member design",
+  "title": "Concrete columns under biaxial bending",
+  "description": "Published points of the biaxial strength surface, found there for a given inclined neutral axis, are applied as loads: a 16 x 16 in. column with eight No. 8 bars (neutral axis turned 30 degrees) and a round column of 16 in. with six No. 6 bars. The search for the exact neutral axis must return a ratio of 1.",
+  "source": "StructurePoint, Biaxial Bending Interaction Diagrams for Square Reinforced Concrete Column Design, and for Spiral Reinforced Circular Concrete Column Design (ACI 318-19), structurepoint.org.",
+  "builder": "rcColumn",
+  "params": {
+    "b": 16,
+    "h": 16,
+    "ny": 3,
+    "nz": 3,
+    "Ab": 0.79,
+    "cover": 2.4,
+    "fc": 4000,
+    "fy": 60,
+    "P": 315.6,
+    "My": 128.12,
+    "Mz": 62.12
+  },
+  "checks": [
+    {
+      "label": "Square column, φPn = 315.60 kips",
+      "quantity": "ratio",
+      "tolerance": 0.001,
+      "unit": "",
+      "expected": {
+        "value": 1
+      }
+    },
+    {
+      "label": "The same with the axes exchanged",
+      "quantity": "ratio",
+      "tolerance": 0.001,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "params": {
+        "My": 62.12,
+        "Mz": 128.12
+      }
+    },
+    {
+      "label": "The same with both moments reversed",
+      "quantity": "ratio",
+      "tolerance": 0.001,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "params": {
+        "My": -128.12,
+        "Mz": -62.12
+      }
+    },
+    {
+      "label": "Round column, φPn = 352.64 kips",
+      "quantity": "ratio",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "params": {
+        "b": 0,
+        "h": 16,
+        "round": 1,
+        "ny": 6,
+        "Ab": 0.44,
+        "cover": 2.75,
+        "fc": 5000,
+        "spiral": 1,
+        "P": 352.64,
+        "My": 70.13,
+        "Mz": 83.15
+      }
+    }
+  ]
+}

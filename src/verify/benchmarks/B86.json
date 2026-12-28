@@ -1,0 +1,82 @@
+{
+  "id": "B86",
+  "number": 86,
+  "group": "Member design",
+  "title": "Direct analysis and design of a plane frame: comparison with OpenSees",
+  "description": "A steel frame of two bays (8 m) and two storeys (4 m), W12x45 columns and W16x36 beams, with 44 kN/m on the beams and 30 kN at each floor. The second-order analysis with 0.8 of the stiffness is compared with OpenSees (P-Delta transformation, 16 elements per member), and the largest ratios of the columns and beams with an AISC check of the OpenSees forces that is written in Python and shares no code with Nodal.",
+  "source": "OpenSees (openseespy 3.8) and the check in scripts/crosscheck/opensees_direct_analysis.py; stored numbers, not run in the test suite.",
+  "builder": "directFrame",
+  "params": {
+    "B": 8,
+    "H": 4,
+    "w": 44000,
+    "F": 30000,
+    "n": 8
+  },
+  "checks": [
+    {
+      "label": "Roof sway",
+      "quantity": "sway",
+      "tolerance": 0.001,
+      "unit": "mm",
+      "expected": {
+        "value": 16.668721242795343
+      },
+      "note": "The two programs use different geometric stiffness (consistent here, P-Delta chords in OpenSees), so the results agree to a small fraction of a percent, not to round-off."
+    },
+    {
+      "label": "Base moment, left column",
+      "quantity": "m0",
+      "tolerance": 0.002,
+      "unit": "kN·m",
+      "expected": {
+        "value": 13.988921992019394
+      }
+    },
+    {
+      "label": "Base moment, middle column",
+      "quantity": "m1",
+      "tolerance": 0.001,
+      "unit": "kN·m",
+      "expected": {
+        "value": 55.667144764971546
+      }
+    },
+    {
+      "label": "Base moment, right column",
+      "quantity": "m2",
+      "tolerance": 0.001,
+      "unit": "kN·m",
+      "expected": {
+        "value": 85.44667076124077
+      }
+    },
+    {
+      "label": "Largest ratio of the columns",
+      "quantity": "column",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 0.6105271736842498
+      }
+    },
+    {
+      "label": "Largest ratio of the beams",
+      "quantity": "beam",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 0.9192490010421374
+      }
+    },
+    {
+      "label": "Members found (each divided into eight elements)",
+      "quantity": "members",
+      "tolerance": 1e-12,
+      "unit": "",
+      "expected": {
+        "value": 10
+      }
+    }
+  ]
+}

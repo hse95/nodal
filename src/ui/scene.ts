@@ -272,7 +272,7 @@ export class SceneBuilder {
       case 'styled': this.draw(g.g, hi, g.color, nodeId); return;
       case 'tag': this.label(g.p, g.text, 'tag', g.size, 4); this.track(g.p); return;
       case 'model': this.model(g as FEModel, { supports: true, loads: true, sections: true, caseIndex: 0, values: true, localAxes: false } as ViewOptions, hi, nodeId); return;
-      case 'result': this.result(g as FEResult, { caseIndex: 0, scale: -1, deformed: true, undeformed: true, diagram: 'none', contour: (g as FEResult).model.shells.length || (g as FEResult).model.solids?.length ? 'disp' : 'none', layer: 'top', reactions: true, loads: false, supports: true, utilization: false, mode: 0, animate: false, values: true, sections: false, localAxes: false, principal: false }, nodeId); return;
+      case 'result': this.result(g as FEResult, { caseIndex: 0, scale: -1, deformed: true, undeformed: true, diagram: 'none', contour: (g as FEResult).model.shells.length || (g as FEResult).model.solids?.length ? 'disp' : 'none', layer: 'top', reactions: true, loads: false, supports: true, utilization: !!(g as FEResult).design, mode: 0, animate: false, values: true, sections: false, localAxes: false, principal: false }, nodeId); return;
       case 'feview': this.result(g.result, g.opts, nodeId); return;
       case 'element': this.element(g, col); return;
       case 'support': if (g.kind === 'diaphragm') { if (g.outline) this.floor((g.outline as number[][]).map(q => mul(v(q[0], q[1], g.level), 1 / this.u.len.f))); return; } else { const p = mul(g.p, 1 / this.u.len.f); this.track(p); this.annotate(() => this.supportSymbol(p, g.fix, !!g.spring, v(0, 0, 1), this.size * 0.03, false)); return; }
@@ -667,7 +667,7 @@ export class SceneBuilder {
 
     this.springsAndMasses(m);
     // Line elements: sampled deflected curves.
-    const nSeg = 8, util = o.utilization && cr ? m.beams.map((_, e) => post.memberUtilization(m, cr, e).util) : null;
+    const nSeg = 8, util = o.utilization && cr ? r.design?.util ?? m.beams.map((_, e) => post.memberUtilization(m, cr, e).util) : null;
     if (m.beams.length) {
       const base: number[] = [], delta: number[] = [], colors: number[] = [], ids: number[] = [], straight: number[] = [], straightColors: number[] = [];
       const col = new THREE.Color();
@@ -707,7 +707,7 @@ export class SceneBuilder {
           this.frameNames = frames.map(fc => fc.name);
         }
       }
-      if (util) this.legend = { title: 'Utilization (stress-based, simplified)', min: 0, max: 1, unit: '' };
+      if (util) this.legend = { title: r.design?.title ?? 'Utilization (stress-based, simplified)', min: 0, max: 1, unit: '' };
     }
     if (r.pushover && cr) this.hingeMarks(m, r, Math.min(Math.max(0, o.caseIndex), r.cases.length - 1), cr, scale);
     // Solids and shells: deformed surface, optionally colored by a result quantity, on one scale when both have it.

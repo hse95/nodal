@@ -1,0 +1,69 @@
+{
+  "id": "B84",
+  "number": 84,
+  "group": "Member design",
+  "title": "Concrete beam: steel area, bending and shear",
+  "description": "A simply supported beam of 12 x 20 in. (d = 17.5 in., f′c = 4000 psi, fy = 60 ksi) with a factored uniform load. The steel area that Concrete Design asks for, the ratios for the given steel and the stirrup area are compared with the equations of ACI 318-19 written out in the formulas.",
+  "source": "ACI 318-19, Sections 22.2, 21.2.2, 9.6.1.2 and 22.5, worked by hand (closed forms).",
+  "builder": "rcBeam",
+  "params": {
+    "L": 20,
+    "w": 4,
+    "b": 12,
+    "h": 20,
+    "d": 17.5,
+    "fc": 4000,
+    "fy": 60,
+    "As": 3,
+    "Av": 0.22,
+    "sp": 8
+  },
+  "checks": [
+    {
+      "label": "Steel area needed in bending",
+      "quantity": "need",
+      "tex": "\\frac{0.85f_c'b}{f_y}\\left(d-\\sqrt{d^2-\\frac{2M_u}{0.9(0.85f_c'b)}}\\right)",
+      "tolerance": 1e-09,
+      "unit": "in²",
+      "expected": {
+        "formula": "(0.85*fc*b)/(fy*1000)*(d-sqrt(d^2-2*(w*L^2/8*12000)/(0.9*(0.85*fc*b))))"
+      }
+    },
+    {
+      "label": "Minimum steel (9.6.1.2)",
+      "quantity": "asmin",
+      "tolerance": 1e-09,
+      "unit": "in²",
+      "expected": {
+        "formula": "200/(fy*1000)*b*d"
+      }
+    },
+    {
+      "label": "Bending ratio with 3.00 in² (tension-controlled)",
+      "quantity": "flexure",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "(w*L^2/8*12000)/(0.9*As*fy*1000*(d-As*fy*1000/(0.85*fc*b)/2))"
+      }
+    },
+    {
+      "label": "Shear ratio with No. 3 stirrups at 8 in.",
+      "quantity": "shear",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "(w*L/2*1000)/(0.75*(2*sqrt(fc)*b*d+Av*fy*1000*d/sp))"
+      }
+    },
+    {
+      "label": "Stirrup area needed per length",
+      "quantity": "avs",
+      "tolerance": 1e-09,
+      "unit": "in²/in",
+      "expected": {
+        "formula": "((w*L/2*1000)/0.75-2*sqrt(fc)*b*d)/(fy*1000*d)"
+      }
+    }
+  ]
+}
