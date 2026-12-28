@@ -70,6 +70,7 @@ def loads(d, name, pattern, series):
     lc = m['cases'].index(name)
     for l in m['loads']:
         if l['lc'] == lc and l['t'] == 'node': ops.load(l['node'] + 1, *map(float, l['f']))
+        if l['lc'] == lc and l['t'] == 'line': ops.eleLoad('-ele', l['el'] + 1, '-type', '-beamUniform', float(l['w1'][1]), float(l['w1'][2]), float(l['w1'][0]))   # horizontal members along X only
 
 
 def gravity(d):

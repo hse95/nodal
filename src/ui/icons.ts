@@ -355,6 +355,13 @@ const THUMBS: Record<string, string> = {
   'evolve-beam': 'p M6 5v22h38|a M8 8c6 13 18 16 34 16|C 30 21.5 2',
   'influence': 'l 3 22 45 22|a M3 22C8 8 12 6 14 6C17 6 20 16 24 22C30 29 38 28 45 22|p M3 22l-2 4h4zM24 22l-2 4h4zM45 22l-2 4h4z|p M33 6v10M30.6 13l2.4 3.4 2.4-3.4',
   'steel-beam': 'p M6 8h36M6 11h36M6 21h36M6 24h36M6 8v16M42 8v16|a M17 16l5 5 9-11',
+  'damper-frame': 'p M4 30V5h15v25M4 17.5h15M1 30h21M27 30V5h15v25M27 17.5h15M24 30h21|a M27 30l15-12.5M27 17.5L42 5|C 34.5 23.7 1.9|C 34.5 11.2 1.9',
+  'b:nlBar': 'p M8 4v24h34|a M8 28L16 9c1-2 3-3 8-3.4h14L31 26c-1 1.5-4 2-8 2',
+  'b:nlPureBending': 'p M8 4v24h34|a M8 28L17 12c2-3.5 6-4 24-4',
+  'b:nlCantilever': 'p M6 6v20M6 12h36v7H6z|F M6 12h12l-12 3zM6 19h12l-12-3z|a M42 3v9M39.5 9l2.5 3 2.5-3',
+  'b:nlLoop': 'l 4 16 44 16|l 24 3 24 29|a M8 27L14 13C16 8 22 7 40 5L34 19C32 24 26 25 8 27z',
+  'b:nlPendulum': 'p M8 27h32|a M8 10c8 10 24 10 32 0|C 30 15 3',
+  'b:nlDamper': 'p M4 16h12M24 16h20|a M30 10H16v12h14M24 11.5v9',
   'seismic-frame': 'p M8 30V4h14v26M8 21h14M8 12.5h14M8 4h14M5 30h20|a M28 16c2-8 3-8 5 0s3 6 5 0 2-3 4 0|C 8 4 1.4',
   'pushover-frame': 'p M8 29V17h14v12M8 17V5h14v12M5 29h20|a M28 26h14M28 26c2-8 5-11 8-12s4 0 6 0|C 8 27 1.6|C 22 17 1.6',
   // benchmark types (by builder)
