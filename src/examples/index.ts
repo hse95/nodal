@@ -54,10 +54,10 @@ function quickFrame() {
   g.n('vw', 'vec.vector', 2, 7.7); g.w('w', 'vw', 'X'); g.n('lw', 'fe.load.line', 3, 6.7, { consts: { IDs: 'column', Case: 'Floors and wind' }, label: 'Wind' }); g.w('vw', 'lw', 'Load');
   g.n('model', 'fe.assemble', 4, 1.6); g.w('col', 'model', 'Elements').w('beam', 'model', 'Elements').w('sup', 'model', 'Supports').w('lq', 'model', 'Loads').w('lw', 'model', 'Loads');
   g.n('static', 'fe.static', 5, 0.4); g.w('model', 'static', 'Model'); g.n('view', 'fe.view', 6, 0, { state: { diagram: 'My', values: false, reactions: false }, label: 'Moments' }); g.w('static', 'view', 'Result');
-  g.n('react', 'fe.res.react', 6, 1.4); g.w('static', 'react', 'Result'); g.n('sum', 'param.panel', 7, 1.4, { label: 'Sum of the reactions [kN]', w: 200, h: 46 }); g.w('react', 'sum', 'Data', 'Sum');
+  g.n('react', 'fe.res.react', 6, 1.4); g.w('static', 'react', 'Result'); g.n('xyz', 'vec.devector', 7, 1.4, { label: 'Sum of the reactions' }); g.w('react', 'xyz', 'Vector', 'Sum'); g.n('sum', 'param.panel', 8, 1.4, { label: 'Vertical [kN]', w: 130, h: 46 }); g.w('xyz', 'sum', 'Data', 'Z');
   g.n('mass', 'fe.masssource', 3, 8.8, { consts: { Cases: ['Floors and wind'], Factors: [1] }, label: 'Mass: elements and floor load' }); g.w('mass', 'model', 'Loads');
   g.n('modal', 'fe.modal', 5, 4.4, { consts: { Modes: 3 } }); g.w('model', 'modal', 'Model'); g.n('sway', 'fe.view', 6, 4.4, { state: { animate: true, loads: false, undeformed: true }, label: 'Sway', preview: false }); g.w('modal', 'sway', 'Result');
-  g.group('Building', ['ns', 'h', 'grid', 'sc', 'sb', 'col', 'beam'], GREEN); g.group('Supports and loads', ['q', 'w', 'neg', 'vq', 'vw', 'sup', 'lq', 'lw', 'mass'], RED); g.group('Analysis and results', ['model', 'static', 'view', 'react', 'sum', 'modal', 'sway'], PURPLE);
+  g.group('Building', ['ns', 'h', 'grid', 'sc', 'sb', 'col', 'beam'], GREEN); g.group('Supports and loads', ['q', 'w', 'neg', 'vq', 'vw', 'sup', 'lq', 'lw', 'mass'], RED); g.group('Analysis and results', ['model', 'static', 'view', 'react', 'xyz', 'sum', 'modal', 'sway'], PURPLE);
   // Three floors with 2 × 12 + 3 × 5 m of beams each, and six columns of 10.5 m in the wind.
   return { project: g.p, expected: [g.exp('Vertical reactions = floor load × length of the beams', 'react', 3, 'first', 20 * 3 * 39, 1e-9, 'kN', 'z'), g.exp('Horizontal reactions = −wind × length of the columns', 'react', 3, 'first', -2 * 6 * 10.5, 1e-9, 'kN', 'x')] };
 }

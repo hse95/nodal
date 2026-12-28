@@ -151,17 +151,18 @@ export function Canvas(): JSX.Element {
   const [menu, setMenu] = createSignal<null | { x: number; y: number; node: string | null; wire?: string; wx: number; wy: number }>(null);
   const [spaceDown, setSpaceDown] = createSignal(false);
 
-  const fit = (readable = false) => {
-    const ns = project.graph.nodes;
+  /** Fit the graph, or only some components (`ids`) with free space below them (`below`, in pixels). */
+  const fit = (readable = false, ids?: string[], below = 0) => {
+    const ns = ids?.length ? project.graph.nodes.filter(n => ids.includes(n.id)) : project.graph.nodes;
     if (!ns.length || !root) return;
     const L = layouts(), x0 = Math.min(...ns.map(n => n.x)), y0 = Math.min(...ns.map(n => n.y)), x1 = Math.max(...ns.map(n => n.x + (L.get(n.id)?.w ?? 150))), y1 = Math.max(...ns.map(n => n.y + (L.get(n.id)?.h ?? 60)));
-    const r = root.getBoundingClientRect(), exact = Math.min((r.width - 80) / Math.max(1, x1 - x0), (r.height - 80) / Math.max(1, y1 - y0));
+    const r = root.getBoundingClientRect(), exact = Math.min((r.width - 80) / Math.max(1, x1 - x0), (r.height - 80 - below) / Math.max(1, y1 - y0));
     // Never zoom out so far that labels become unreadable: large graphs start at their top-left corner instead.
     // (A project opens at no less than 70 % so that its text can be read; press F to see all of it.)
     const z = Math.min(1.1 * ui.textScale, Math.max(readable ? (phone() ? 0.85 : 0.7) * ui.textScale : 0.12, exact)), fits = exact >= z - 1e-9;
-    setUi({ zoom: z, panX: fits ? (r.width - (x1 - x0) * z) / 2 - x0 * z : 30 - x0 * z, panY: fits ? (r.height - (y1 - y0) * z) / 2 - y0 * z : 46 - y0 * z });
+    setUi({ zoom: z, panX: fits ? (r.width - (x1 - x0) * z) / 2 - x0 * z : 30 - x0 * z, panY: fits ? (r.height - below - (y1 - y0) * z) / 2 - y0 * z : 46 - y0 * z });
   };
-  const onFit = (e: Event) => fit(!(e as CustomEvent).detail?.all);
+  const onFit = (e: Event) => { const d = (e as CustomEvent).detail; fit(!d?.all, d?.ids, d?.below); };
   window.addEventListener('nodal:fit', onFit);
   onCleanup(() => window.removeEventListener('nodal:fit', onFit));
 

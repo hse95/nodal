@@ -12,7 +12,7 @@ import { influenceBands, InfluenceBand } from '../fe/influence';
 import * as cv from '../geom/curve';
 import * as sf from '../geom/surface';
 import * as ms from '../geom/mesh';
-import { FEModel, SolidPart, LinkLaw, buildModel, nodeXYZ, nodeCount, beamEnds, memberAxes } from '../fe/model';
+import { FEModel, SolidPart, BeamPart, LinkLaw, buildModel, nodeXYZ, nodeCount, beamEnds, memberAxes } from '../fe/model';
 import { floorOutlines } from '../fe/mass';
 import { gaussLobatto } from '../fe/fiber';
 import type { FEResult, CaseResult } from '../fe/system';
@@ -28,6 +28,8 @@ export interface Label { p: THREE.Vector3; text: string; cls: string; size?: num
 export interface Legend { title: string; min: number; max: number; unit: string }
 export interface ViewOptions { caseIndex: number; scale: number; deformed: boolean; undeformed: boolean; diagram: string; contour: string; layer: 'top' | 'mid' | 'bottom'; reactions: boolean; loads: boolean; supports: boolean; utilization: boolean; mode: number; animate: boolean; values: boolean; sections: boolean; localAxes: boolean; principal: boolean; nodes?: boolean }
 /** Vertex buffers that move with the animation factor: position = base + factor * delta. */
+/** Nodal offsets of the drawn shape (model units, scaled), and of every frame when a time history is played. */
+interface Mover { U: (n: number) => V3; frames: ((n: number) => V3)[] | null }
 interface Morph { array: Float32Array; touch: () => void; base: Float32Array; delta: Float32Array }
 
 const C = { ink: 0x2b3440, beam: 0x2f3b4a, truss: 0x2f6fd6, cable: 0x8a5a2b, shell: 0xb9c2cc, solid: 0xbfc4c9, support: 0x2a9d8f, load: 0xd9730d, react: 0x7b2cbf, hi: 0x19c37d, pos: 0x2f6fd6, neg: 0xd1495b, ghost: 0x9aa4b1, spring: 0x0e7c86, mass: 0x5b3e96 };
@@ -137,9 +139,12 @@ export class SceneBuilder {
   /** Time history frames: deflected-line offsets for each stored frame, played by the animation. */
   frameDeltas: Float32Array[] | null = null;
   private frameMorph: Morph | null = null;
+  /** Solid members and devices that move with the structure: `at(k)` gives the offsets of their vertices in frame k. */
+  private frameParts: { mo: Morph; at: (k: number) => Float32Array }[] = [];
+  private frameTotal = 0;
   frameNames: string[] = [];
   /** Show frame k of a time history (positions = base + frame offsets). */
-  setFrame(k: number): void { if (this.stageGroups.length) { this.stageGroups.forEach((g, i) => { g.visible = i === k; }); return; } const mo = this.frameMorph, fr = this.frameDeltas?.[k]; if (!mo || !fr) return; const a = mo.array; for (let i = 0; i < a.length; i++) a[i] = mo.base[i] + fr[i]; mo.touch(); }
+  setFrame(k: number): void { if (this.stageGroups.length) { this.stageGroups.forEach((g, i) => { g.visible = i === k; }); return; } for (const q of this.frameParts) { const d = q.at(k), a = q.mo.array; for (let i = 0; i < a.length; i++) a[i] = q.mo.base[i] + d[i]; q.mo.touch(); } const mo = this.frameMorph, fr = this.frameDeltas?.[k]; if (!mo || !fr) return; const a = mo.array; for (let i = 0; i < a.length; i++) a[i] = mo.base[i] + fr[i]; mo.touch(); }
   /** Hinge markers of a pushover step, shown during the ramp once the deformation passes the step where each formed. */
   private hingeObjs: { obj: THREE.Object3D; at: number }[] = [];
   /** Objects that can be clicked, with the element index per primitive. */
@@ -153,9 +158,10 @@ export class SceneBuilder {
   private heads = new Batch(); private glyphs = new Batch();
   private shafts = new Map<number, number[]>();
   /** Solid elements that are not in a model yet: drawn together, so that only their outer surface shows. */
-  private looseSolids: SolidPart[] = []; private looseHi = false;
+  private looseSolids: SolidPart[] = []; private looseHi = false; private looseBeams: BeamPart[] = [];
   /** Call once after the last draw: builds the batched symbols. */
   finish(): void {
+    if (this.looseBeams.length) { const list = this.looseBeams; this.looseBeams = []; if (list.length <= 1500) this.sectionSolids(buildModel(list, [], []), this.looseHi, ''); this.skin = false; }
     if (this.looseSolids.length) { const list = this.looseSolids; this.looseSolids = []; try { this.solids(buildModel(list, [], []), '', { hi: this.looseHi }); } catch (e) { this.info.push((e as Error).message); } }
     for (const [color, seg] of this.shafts) { const g = new LineSegmentsGeometry(); g.setPositions(seg); this.group.add(new LineSegments2(g, new LineMaterial({ color, linewidth: 1.7 }))); }
     this.shafts.clear();
@@ -313,7 +319,7 @@ export class SceneBuilder {
   }
   private element(e: any, col: number | string): void {
     const f = 1 / this.u.len.f;
-    if (e.kind === 'beam') this.polyline([mul(e.a, f), mul(e.b, f)], e.type === 'beam' ? col : e.type === 'cable' ? C.cable : C.truss);
+    if (e.kind === 'beam') { if (e.type !== 'cable') { this.looseBeams.push(e); if (col === C.hi) this.looseHi = true; } this.polyline([mul(e.a, f), mul(e.b, f)], e.type === 'beam' ? col : e.type === 'cable' ? C.cable : C.truss); }
     else if (e.kind === 'spring') { const a = mul(e.a, f), b = mul(e.b, f); this.track(a); this.track(b); this.lines(zigzag(a, b), C.spring); }
     else if (e.kind === 'link') { const a = mul(e.a, f), b = mul(e.b, f); this.track(a); this.track(b); this.links([[a, b, e.laws]]); }
     else if (e.kind === 'mass') { const p = mul(e.p, f); this.track(p); this.points([p], C.mass, 13); }
@@ -373,26 +379,39 @@ export class SceneBuilder {
     }
     if (sk) this.info.push(`${info.gravitySteps > 1 && step < info.gravitySteps ? 'Gravity stage' : `Step ${step} of ${r.cases.length - 1}`} · base shear ${fmtNum(sk.baseShear / this.u.force.f, 4)} ${this.u.force.label} · control displacement ${fmtNum(sk.disp / this.u.dim.f, 4)} ${this.u.dim.label} · ${shown.length} hinge${shown.length === 1 ? '' : 's'}${step === r.cases.length - 1 ? ` · ${info.stop}` : ''}`);
   }
+  /** Register a mesh or line set whose vertices move with the structure: `disp(i, U)` is the offset of vertex i for nodal offsets U. */
+  private follow(o: THREE.Mesh | THREE.LineSegments, base: number[], move: Mover, disp: (i: number, U: (n: number) => V3) => V3, main?: Float32Array): void {
+    const attr = o.geometry.getAttribute('position') as THREE.BufferAttribute, n = base.length / 3;
+    const offsets = (U: (n: number) => V3) => { const d = new Float32Array(3 * n); for (let i = 0; i < n; i++) { const q = disp(i, U); d[3 * i] = q.x; d[3 * i + 1] = q.y; d[3 * i + 2] = q.z; } return d; };
+    const mo: Morph = { array: attr.array as Float32Array, touch: () => { attr.needsUpdate = true; }, base: Float32Array.from(base), delta: main ?? offsets(move.U) };
+    o.frustumCulled = false; this.morphs.push(mo);
+    if (move.frames) { const cache = new Map<number, Float32Array>(); this.frameTotal = move.frames.length; this.frameParts.push({ mo, at: k => { let d = cache.get(k); if (!d) { d = offsets(move.frames![k]); if (cache.size * d.length < 4e7) cache.set(k, d); } return d; } }); }
+  }
   /** Links: dampers as a cylinder with its rod, isolators as a stack of plates, sliders as a puck between two plates, the others as line symbols. */
-  private links(list: [V3, V3, (LinkLaw | null)[]][]): void {
-    const b = new Batch(), seg: number[] = [], body = 0x2f8f9d, rod = 0xb9c4cc, plate = 0x4a5560;
-    for (const [p, q, laws] of list) {
+  private links(list: [V3, V3, (LinkLaw | null)[]][], ends?: [number, number][], move?: Mover): void {
+    const b = new Batch(), at0: number[] = [], seg: number[] = [], body = 0x2f8f9d, rod = 0xb9c4cc, plate = 0x4a5560;
+    list.forEach(([p, q, laws], li) => {
       const d = sub(q, p), L = len(d), has = (...k: string[]) => laws.some(l => l && k.includes(l.t));
-      if (!(L > 0)) continue;
-      if (!has('damper', 'boucwen', 'friction')) { seg.push(...linkSymbol(p, q, laws)); continue; }
+      if (!(L > 0)) return;
+      if (!has('damper', 'boucwen', 'friction')) { seg.push(...linkSymbol(p, q, laws)); return; }
       const t = mul(d, 1 / L), u = unit(cross(t, Math.abs(t.z) < 0.9 ? v(0, 0, 1) : v(1, 0, 0))), w = cross(t, u), at = (x: number) => add(p, mul(d, x)), cyl = (x0: number, x1: number, rad: number, color: number) => b.color(color).cylinder(at(x0), at(x1), mul(u, rad), mul(w, rad), 20);
       if (has('damper')) { const R = Math.min(0.022 * L, 0.03 * this.size); cyl(0, 0.36, 0.38 * R, rod); cyl(0.36, 0.62, R, body); cyl(0.35, 0.375, 1.15 * R, plate); cyl(0.605, 0.63, 1.15 * R, plate); cyl(0.62, 1, 0.38 * R, rod); }
       else if (has('friction')) { cyl(0, 0.35, 1.1 * L, plate); cyl(0.35, 0.65, 0.45 * L, body); cyl(0.65, 1, 1.1 * L, plate); }
       else { for (let k = 0; k < 9; k++) cyl(k / 9, (k + 1) / 9, k === 0 || k === 8 ? 0.95 * L : k % 2 ? 0.8 * L : 0.76 * L, k === 0 || k === 8 ? plate : k % 2 ? body : 0x26343c); }
+      while (at0.length < b.pos.length / 3) at0.push(li);
+    });
+    if (!b.empty) {
+      const o = b.build({ metalness: 0.25, roughness: 0.5 }); this.group.add(o);
+      // Every vertex follows the straight line between the two moved ends.
+      if (move && ends) this.follow(o, b.pos, move, (i, U) => { const li = at0[i], [p, q] = list[li], [n1, n2] = ends[li], d = sub(q, p), x = ((b.pos[3 * i] - p.x) * d.x + (b.pos[3 * i + 1] - p.y) * d.y + (b.pos[3 * i + 2] - p.z) * d.z) / dot(d, d); return add(mul(U(n1), 1 - x), mul(U(n2), x)); });
     }
-    if (!b.empty) this.group.add(b.build({ metalness: 0.25, roughness: 0.5 }));
     if (seg.length) this.fat(seg, { color: C.spring, width: 2 });
   }
   /** Two-node springs as zigzag lines, links as symbols, point masses as large dots, and small dots at the integration points of fiber elements, at their undeformed positions. */
-  private springsAndMasses(m: FEModel): void {
+  private springsAndMasses(m: FEModel, move?: Mover): void {
     const seg: number[] = [];
     for (const k of m.springs ?? []) seg.push(...zigzag(this.P(m, k.n[0]), this.P(m, k.n[1])));
-    if (m.links?.length) this.links(m.links.map(l => [this.P(m, l.n[0]), this.P(m, l.n[1]), l.laws]));
+    if (m.links?.length) this.links(m.links.map(l => [this.P(m, l.n[0]), this.P(m, l.n[1]), l.laws]), m.links.map(l => l.n), move);
     if (seg.length) this.lines(seg, C.spring);
     const ip = m.beams.filter(b => b.fiber); if (ip.length && ip.length <= 1000) this.points(ip.flatMap(b => { const [p, q] = beamEnds(m, b), f = 1 / this.u.len.f; return gaussLobatto(b.fiber!.nip).x.map(x => mul(add(p, mul(sub(q, p), x)), f)); }), C.spring, 4);
     if (m.masses?.length) this.points(m.masses.map(q => this.P(m, q.node)), C.mass, 13);
@@ -424,6 +443,34 @@ export class SceneBuilder {
     const [a, c] = beamEnds(m, b), R = memberAxes(a, c, b.ref, b.angle), dy = dir.x * R[3] + dir.y * R[4] + dir.z * R[5], dz = dir.x * R[6] + dir.y * R[7] + dir.z * R[8];
     let r = 0; for (const q of shape.outer) r = Math.max(r, q[0] * dy + q[1] * dz);
     return r;
+  }
+  /** Members as solids that follow the deflected shape: every member is cut into short pieces along its length. */
+  private movingSolids(m: FEModel, nodeId: string, move: Mover, seg: number, main: (e: number, i: number) => V3, colors?: (number | string)[]): void {
+    const f = 1 / this.u.len.f, batches = new Map<string, { batch: Batch; look: Look; at: number[] }>(), edges: number[] = [], eAt: number[] = [];
+    m.beams.forEach((b, e) => {
+      const shape = m.sections[b.sec].shape; if (!shape?.outer || b.type === 'cable') return;
+      const [a, c] = beamEnds(m, b), R = memberAxes(a, c, b.ref, b.angle), y = v(R[3], R[4], R[5]), z = v(R[6], R[7], R[8]), look = materialLook(m.materials[b.mat]);
+      let entry = batches.get(look.kind); if (!entry) { entry = { batch: new Batch(), look, at: [] }; batches.set(look.kind, entry); }
+      const { batch, at } = entry; batch.color(colors ? colors[e] : look.color);
+      for (const ring of [shape.outer, ...(shape.inner ? [shape.inner] : [])]) {
+        const n = ring.length, id: number[][] = [], P = (i: number, k: number) => { const t = i / seg, o = add(mul(y, ring[k][0]), mul(z, ring[k][1])); return mul(add(add(mul(a, 1 - t), mul(c, t)), o), f); };
+        for (let i = 0; i <= seg; i++) id.push(ring.map((_, k) => { at.push(e * (seg + 1) + i); return batch.vert(P(i, k)); }));
+        for (let k = 0; k < n; k++) {
+          const j = (k + 1) % n, h = (k + n - 1) % n, ax = ring[k][0] - ring[h][0], ay = ring[k][1] - ring[h][1], bx = ring[j][0] - ring[k][0], by = ring[j][1] - ring[k][1], sharp = Math.abs(ax * by - ay * bx) > 0.5 * Math.hypot(ax, ay) * Math.hypot(bx, by);
+          for (let i = 0; i < seg; i++) { batch.quad(id[i][k], id[i][j], id[i + 1][j], id[i + 1][k], e); if (sharp) for (const q of [i, i + 1]) { const p = P(q, k); edges.push(p.x, p.y, p.z); eAt.push(e * (seg + 1) + q); } }
+        }
+      }
+    });
+    // The current shape uses the deflected curve of the member; the frames of a record are straight between the nodes.
+    const straight = (at: number[]) => (i: number, U: (n: number) => V3) => { const e = Math.floor(at[i] / (seg + 1)), t = (at[i] % (seg + 1)) / seg, n = m.beams[e].n; return add(mul(U(n[0]), 1 - t), mul(U(n[1]), t)); };
+    const curve = (at: number[]) => { const d = new Float32Array(3 * at.length); at.forEach((q, i) => { const w = main(Math.floor(q / (seg + 1)), q % (seg + 1)); d[3 * i] = w.x; d[3 * i + 1] = w.y; d[3 * i + 2] = w.z; }); return d; };
+    for (const { batch, look, at } of batches.values()) {
+      if (batch.empty) continue;
+      const o = batch.build(colors ? { metalness: 0.05, roughness: 0.7 } : { metalness: look.metalness, roughness: look.roughness });
+      o.userData.shaded = true; o.userData.solid = true; o.userData.pick = { kind: 'beam', tri: batch.owner, nodeId }; this.pickables.push(o); this.group.add(o);
+      this.follow(o, batch.pos, move, straight(at), curve(at));
+    }
+    if (edges.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(edges, 3)); const o = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: this.dark ? 0x0d1116 : 0x2b3440, transparent: true, opacity: 0.45 })); this.group.add(o); this.follow(o, edges, move, straight(eAt), curve(eAt)); }
   }
   private sectionSolids(m: FEModel, hi: boolean, nodeId: string, colors?: (number | string)[]): void {
     if (!this.solid || !m.beams.length || m.beams.length > 4000) return;
@@ -637,7 +684,7 @@ export class SceneBuilder {
   /** Staged construction: groups with the structure at each moment, shown one after the other by the animation. */
   private stageGroups: THREE.Group[] = [];
   /** Number of frames of the animation, and how long each one is shown (ms). */
-  get frameCount(): number { return this.stageGroups.length || (this.frameDeltas?.length ?? 0); }
+  get frameCount(): number { return this.stageGroups.length || this.frameTotal || (this.frameDeltas?.length ?? 0); }
   get frameTime(): number { return this.stageGroups.length ? 1100 : 50; }
   /** A staged construction result: only the parts in place at the chosen moment, at one displacement scale for all moments. */
   private staged(r: FEResult, o: ViewOptions, nodeId: string): void {
@@ -695,7 +742,10 @@ export class SceneBuilder {
       this.lines(seg, C.ghost, 0.35);
     }
 
-    this.springsAndMasses(m);
+    // While an animation plays, members with sections and devices move as solids instead of a dashed line.
+    const nodal = (u: ArrayLike<number>) => (n: number): V3 => mul(v(u[6 * n], u[6 * n + 1], u[6 * n + 2]), scale * f);
+    const move: Mover | undefined = this.animated && !nl && !this.ramp && o.sections && this.solid && m.beams.length + (m.links?.length ?? 0) <= 1200 ? { U: nodal(U), frames: frames ? frames.map(c => nodal(c.u)) : null } : undefined;
+    this.springsAndMasses(m, move);
     // Line elements: sampled deflected curves.
     const nSeg = 8, util = o.utilization && cr ? r.design?.util ?? m.beams.map((_, e) => post.memberUtilization(m, cr, e).util) : null;
     if (m.beams.length) {
@@ -720,11 +770,14 @@ export class SceneBuilder {
       });
       const pos = new Float32Array(base.length);
       for (let i = 0; i < pos.length; i++) pos[i] = base[i] + delta[i];
-      const members = this.fat(straight, { colors: straightColors, width: 2.8 });
+      const members = move ? this.fat(straight, { color: C.ghost, width: 1.1, opacity: 0.6 }) : this.fat(straight, { colors: straightColors, width: 2.8 });
       members.userData.pick = { kind: 'beam', ids: m.beams.map((_, e) => e), nodeId }; this.pickables.push(members);
       this.skin = false;
-      if (o.sections) this.sectionSolids(m, false, nodeId, util || cr?.active ? m.beams.map((b, e) => (cr?.active && !cr.active[e] ? 0xb8bec7 : util ? rampColor(Math.min(1, util[e])) : materialColor(m.materials[b.mat]))) : undefined);
-      if (scale > 0) {
+      const curve: V3[][] = move ? m.beams.map((_, e) => Array.from({ length: nSeg + 1 }, (_, i) => { const k = 3 * (e * 2 * nSeg + (i === 0 ? 0 : 2 * i - 1)); return v(delta[k], delta[k + 1], delta[k + 2]); })) : [];
+      if (move) this.movingSolids(m, nodeId, move, nSeg, (e, i) => curve[e][i], util || cr?.active ? m.beams.map((b, e) => (cr?.active && !cr.active[e] ? 0xb8bec7 : util ? rampColor(Math.min(1, util[e])) : materialColor(m.materials[b.mat]))) : undefined);
+      else if (o.sections) this.sectionSolids(m, false, nodeId, util || cr?.active ? m.beams.map((b, e) => (cr?.active && !cr.active[e] ? 0xb8bec7 : util ? rampColor(Math.min(1, util[e])) : materialColor(m.materials[b.mat]))) : undefined);
+      if (frames) this.frameNames = frames.map(fc => fc.name);
+      if (scale > 0 && !move) {
         const o3 = this.fat(Array.from(pos), { color: this.dark ? 0x9fc0ff : 0x1d4ed8, width: 1.9, dash: size * 0.011, overlay: true });
         o3.frustumCulled = false;
         o3.userData.pick = { kind: 'beam', ids, nodeId }; this.pickables.push(o3);

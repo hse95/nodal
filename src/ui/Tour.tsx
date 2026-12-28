@@ -21,14 +21,14 @@ const STEPS: Step[] = [
   { title: 'Geometry from sliders', text: 'Frame Grid makes the lines of a building from a few numbers. Components are joined by wires, and data flows from left to right.', tip: 'Drag the Stories slider and watch the building grow.', keys: ['ns', 'h', 'grid'], spot: '[data-node="ex_ns"]' },
   { title: 'Columns and beams', text: 'A Beam component and a cross-section turn lines into steel members. All components are in the ribbon at the top: click one, or drag it onto the canvas.', tip: 'Rest the pointer on a column of the ribbon. It opens and shows the full names.', keys: ['sc', 'sb', 'col', 'beam'], spot: '.rb-body' },
   { title: 'Supports and loads', text: 'The columns are fixed at the ground. The floors carry a load on the beams, and the wind pushes on the columns.', tip: 'Drag the Floor load or the Wind slider.', keys: ['sup', 'q', 'neg', 'vq', 'lq', 'w', 'vw', 'lw'], spot: '[data-node="ex_q"]' },
-  { title: 'Solve and see the forces', text: 'Assemble Model joins everything, Linear Static solves it in your browser, and Result View draws the bending moments. The panel adds up the reactions: they balance the loads.', tip: 'Change the diagram in the bar above the 3D view, or click a member to read its forces.', keys: ['model', 'static', 'view', 'react', 'sum'], spot: '.v-results' },
+  { title: 'Solve and see the forces', text: 'Assemble Model joins everything, Linear Static solves it in your browser, and Result View draws the bending moments. The panel adds up the vertical reactions: they balance the floor load.', tip: 'Change the diagram in the bar above the 3D view, or click a member to read its forces.', keys: ['model', 'static', 'view', 'react', 'xyz', 'sum'], spot: '.v-results' },
   { title: 'Watch it move', text: 'Modal Analysis finds how the building likes to sway. This is its first mode, much enlarged, with its period in the notes.', tip: 'Press the play button to stop or start the motion, and add stories: a taller building sways more slowly.', keys: ['mat', 'modal', 'sway'], spot: '.v-results button[aria-label="Animate"]' },
   { title: 'Let the assistant build one', text: '', keys: [], spot: '.side' },
   { title: 'For harder and more reliable work: Claude', text: 'Gemini Nano is small. It handles simple 2D beams, trusses and frames, and it can misread a request. Claude builds almost anything in Nodal, reads sketches and photos better, and checks its own model. It needs an API key from Anthropic, and Anthropic bills you for what you use.', keys: [], spot: '.as-settings' },
   { title: 'That is the tour', text: 'Open a finished model to see what else Nodal does, or start with your own. The tour is always in the Help menu.', keys: [] },
 ];
 const AI = 6, KEY = 7, LAST = STEPS.length - 1;
-const ASK = 'Two-story frame, two bays of 6 m, 3.5 m stories, 20 kN/m on the beams.';
+const ASK = 'Two-bay, two-story frame, 6 m bays, 3.5 m stories, 20 kN/m on the beams.';
 const NEXT = [['five-story', 'Five-story building in an earthquake'], ['damper-frame', 'Frame with dampers'], ['hl93-girder', 'Bridge under a truck'], ['corbel-solid', 'Solid concrete corbel']];
 
 /** The example with only the parts of the steps so far. */
@@ -57,9 +57,11 @@ export function Tour(p: { open: (id: string) => void }): JSX.Element {
       if (to > from) setFresh(STEPS[to].keys.map((k, i) => `.node[data-node="ex_${k}"]{animation:tour-pop .4s ${(0.15 + i * 0.11).toFixed(2)}s both cubic-bezier(.2,1.3,.4,1)}`).join('')); else setFresh('');
       // The first step moves its own slider once, so that it is clear what a slider does.
       if (to === 1 && to > from && !matchMedia('(prefers-reduced-motion: reduce)').matches) [1, 2, 3].forEach((n, i) => timers.push(window.setTimeout(() => { if (ui.tour === 1) mutate(q => { const x = q.graph.nodes.find(z => z.id === 'ex_ns'); if (x) x.state.value = n; }); }, 700 + 520 * i)));
+      // Show the components of this step, above the card.
+      timers.push(window.setTimeout(() => window.dispatchEvent(new CustomEvent('nodal:fit', { detail: { all: true, ids: STEPS[to].keys.map(k => 'ex_' + k), below: 250 } })), 60));
       if (from >= AI) setSide('inspector');
     }
-    if (to === AI) { setSide('assistant'); askAssistant({ engine: 'nano', settings: false }); void checkNano(); if (!busy()) setDraft(ASK); }
+    if (to === AI) { if (from < AI) openProject({ ...emptyProject('Built by the assistant') }); setSide('assistant'); askAssistant({ engine: 'nano', settings: false }); void checkNano(); if (!busy()) setDraft(ASK); }
     if (to === KEY) { setSide('assistant'); askAssistant({ engine: 'claude', settings: true }); }
   };
   // Follow the highlighted part of the window: it may move, open or appear a little later.
@@ -74,7 +76,7 @@ export function Tour(p: { open: (id: string) => void }): JSX.Element {
   return <>
     <Show when={fresh()}><style>{fresh()}</style></Show>
     <Show when={rect()}>{r => <div class="tour-spot" style={{ left: r().x - 5 + 'px', top: r().y - 5 + 'px', width: r().w + 10 + 'px', height: r().h + 10 + 'px' }} aria-hidden="true" />}</Show>
-    <div class="tour" classList={{ beside: step() === AI || step() === KEY }} role="dialog" aria-label="Tour">
+    <div class="tour" role="dialog" aria-label="Tour">
       <div class="tour-dots" aria-label={`Step ${step() + 1} of ${STEPS.length}`}><For each={STEPS}>{(_, i) => <i classList={{ on: i() === step(), done: i() < step() }} />}</For></div>
       <h3>{s().title}</h3>
       <Show when={s().text}><p>{s().text}</p></Show>
@@ -84,7 +86,7 @@ export function Tour(p: { open: (id: string) => void }): JSX.Element {
         <Show when={nanoState() === 'downloading'}><p>Chrome is downloading it: {Math.round(nanoProgress() * 100)}%. You can go on with the tour in the meantime.</p></Show>
         <Show when={nanoState() === 'unsupported' || nanoState() === 'unavailable' || nanoState() === 'error'}><p>This browser does not have it. It needs a recent desktop Chrome and a computer with enough memory. You can still see the example.</p></Show>
         <p class="tour-ask">“{ASK}”</p>
-        <Show when={!built()} fallback={<p class="tour-tip"><b>Your frame is on the canvas.</b> The table in the panel shows what was read and what was assumed. Type a change below it, such as “make it three stories”.</p>}>
+        <Show when={!built()} fallback={<p class="tour-tip"><b>Your frame is on the canvas.</b> The table in the panel shows what was read and what was assumed. Type a change below it, such as “three stories”.</p>}>
           <button class="primary" disabled={busy() || nanoState() === 'checking'} onClick={ask}>{busy() ? 'Building…' : nano() ? 'Send this to Gemini Nano' : 'Show the example without AI'}</button>
           <Show when={!nano() && nanoState() !== 'checking'}><p class="muted">Simple rules in Nodal read this sentence, not an AI model.</p></Show>
         </Show>
