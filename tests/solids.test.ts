@@ -191,6 +191,12 @@ describe('solid elements: whole models', () => {
     const r = runAnalysis(buildModel(els, clamp(els), [facePressure(v(6, 0.05, 0.1), 50, { dir: v(0, 0, 1) })]), { kind: 'static' }), k = u3(r, v(6, 0, 0))[2] / 0.1081;
     expect(k).toBeGreaterThan(0.02); expect(k).toBeLessThan(0.2);
   });
+  it('thousands of elements that are all different (their matrices are not all kept) still balance', () => {
+    const els = grid(40, 10, 9, 0.02), r = runAnalysis(buildModel(els, clamp(els), [gravityLoad(), tempLoad(10)], 1e-7), { kind: 'static' });
+    expect(r.model.solids!.length).toBe(3600); close(r.cases[0].equilibrium.reactions[2], 4 * 2500 * 9.80665, 1e-9); expect(r.cases[0].equilibrium.maxResidual).toBeLessThan(1e-2);
+    // Free to expand along its length, the end moves by about αΔT L.
+    close(u3(r, v(4, 0.5, 5 / 9))[0], 1e-5 * 10 * 4, 0.05);
+  });
   it('results are plain data', () => { const els = solidBox(box(1, 1, 1), [1, 1, 1], M), r = runAnalysis(buildModel(els, clamp(els), [tempLoad(10)]), { kind: 'static' }); expect(structuredClone(r).cases[0].solidN).toEqual(r.cases[0].solidN); });
 });
 

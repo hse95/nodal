@@ -75,7 +75,7 @@ The notional size $h_0 = 2A/u$ is taken from the outline of the section, includi
 - Simo, J. C., Rifai, M. S. (1990). A class of mixed assumed strain methods and the method of incompatible modes. *International Journal for Numerical Methods in Engineering* 29, 1595–1638.
 - Taylor, R. L., Beresford, P. J., Wilson, E. L. (1976). A non-conforming element for stress analysis. *International Journal for Numerical Methods in Engineering* 10, 1211–1219.
 
-Opened while this was written: ACI 209.2R-08 (Appendices A.1 and C.1), MacNeal and Harder (1985), Freyermuth (1969), and the SOFiSTiK example DCE-EN18. EN 1992-1-1 itself could not be opened; its formulas were checked through every intermediate value of DCE-EN18, which covers cement class N, fcm above 35 MPa and h₀ = 500 mm only. The other references are cited from memory for the method and carry no number used here.
+Opened while this was written: ACI 209.2R-08 (Appendices A.1 and C.1), MacNeal and Harder (1985), Freyermuth (1969), and the SOFiSTiK example DCE-EN18. EN 1992-1-1 itself could not be opened; its formulas were checked through every intermediate value of DCE-EN18, which covers cement class N, fcm above 35 MPa and h₀ = 500 mm only. The other papers were not opened; they are cited for the method, and no number here comes from them. Title, year and journal of the six journal papers were checked in OpenAlex.
 
 ## User guide
 

@@ -31,7 +31,7 @@ const GROUP_RULES: [RegExp, string][] = [
   [/^srf\.(panel|diagrid|spacetruss)/, 'Panels and grids'], [/^srf\./, 'Surfaces'], [/^solid\./, 'Solids'],
   [/^mesh\.(union|difference|intersection)$/, 'Booleans'], [/^mesh\.(subdivide|smooth|weld)$/, 'Refine'], [/^mesh\./, 'Meshes'],
   [/^xform\.array/, 'Arrays'], [/^xform\.(twist|taper|bend)$/, 'Deform'], [/^xform\./, 'Move and shape'], [/^disp\./, 'Display'],
-  [/^fe\.(material|sec)/, 'Materials and sections'], [/^fe\.gen/, 'Generators'], [/^fe\.check/, 'Code checks'], [/^fe\.(beam|truss|cable|release|offset|shell|spring|mass|hinge)$/, 'Elements'], [/^fe\.support/, 'Supports'], [/^fe\.load/, 'Loads'],
+  [/^fe\.(material|sec)/, 'Materials and sections'], [/^fe\.gen/, 'Generators'], [/^fe\.check/, 'Code checks'], [/^fe\.(beam|truss|cable|release|offset|shell|spring|mass|hinge)$/, 'Elements'], [/^fe\.solid/, 'Solid elements'], [/^fe\.(creep|stage)/, 'Construction stages'], [/^fe\.support/, 'Supports'], [/^fe\.load/, 'Loads'],
   [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|spectrum|history|influence|sizing)$/, 'Analysis'], [/^fe\.(view|res|capacity)/, 'Results'], [/^fe\.benchmark/, 'Verification'],
   [/^ff\./, 'Form-finding'], [/^env\./, 'Sun'], [/^opt\./, 'Optimization'], [/^(script|cluster)/, 'Script and clusters'],
 ];
@@ -45,7 +45,7 @@ export const groupOf = (id: string): string => GROUP_RULES.find(([re]) => re.tes
 type Names = 'all' | 'main' | 'few' | 'none';
 const MAIN: Record<string, string[]> = {
   'Materials and sections': ['fe.material', 'fe.sec.i', 'fe.sec.tube'], Elements: ['fe.beam', 'fe.truss', 'fe.shell'], Supports: ['fe.support', 'fe.support.spring', 'fe.support.disp'],
-  Loads: ['fe.load.point', 'fe.load.line', 'fe.load.gravity'], Analysis: ['fe.assemble', 'fe.static', 'fe.modal'], Results: ['fe.view', 'fe.res.forces', 'fe.res.react'], Generators: [], 'Code checks': [], Verification: [],
+  Loads: ['fe.load.point', 'fe.load.line', 'fe.load.gravity'], Analysis: ['fe.assemble', 'fe.static', 'fe.modal'], Results: ['fe.view', 'fe.res.forces', 'fe.res.react'], Generators: [], 'Solid elements': ['fe.solid.box'], 'Construction stages': ['fe.staged'], 'Code checks': [], Verification: [],
   Input: ['param.slider', 'param.panel', 'param.toggle'],
 };
 const FEW = new Set(['Elements', 'Supports', 'Loads', 'Analysis', 'Input', 'Create', 'Points and vectors', 'Arithmetic', 'Lists', 'Surfaces', 'Meshes']);
