@@ -333,7 +333,7 @@ In the Realistic display the model is lit by a neutral studio environment as wel
 
 ## Design aids: shapes, load combinations and code checks
 
-These components are in the Structure tab (*Materials and sections*, *Loads*) and the Design tab (*Code checks*).
+These components are in the Structure tab (*Materials and sections*), the Loads tab (*Loads by code*) and the Design tab (*Code checks*).
 
 - **AISC Shape** gives a wide-flange (W) or rectangular HSS section by name: `W12x26`, the metric name `W310x38.7` (or `W310x39`), or `HSS8x4x1/4`. The tabulated properties of the AISC Shapes Database v15.0 are used.
 - **ASCE 7 Combinations** writes out the basic load combinations of ASCE 7-22 or 7-16, for strength design or allowable stress design, for the load cases you name (D, L, Lr, S, R, W, E). Wind and earthquake are taken in both directions. Special combinations (flood, ice, overstrength, self-straining) are not generated, and E stands for the whole seismic effect.

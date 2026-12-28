@@ -315,9 +315,8 @@ export class SceneBuilder {
     const f = 1 / this.u.len.f;
     if (e.kind === 'beam') this.polyline([mul(e.a, f), mul(e.b, f)], e.type === 'beam' ? col : e.type === 'cable' ? C.cable : C.truss);
     else if (e.kind === 'spring') { const a = mul(e.a, f), b = mul(e.b, f); this.track(a); this.track(b); this.lines(zigzag(a, b), C.spring); }
-    else if (e.kind === 'link') { const a = mul(e.a, f), b = mul(e.b, f); this.track(a); this.track(b); this.lines(linkSymbol(a, b, e.laws), C.spring); }
+    else if (e.kind === 'link') { const a = mul(e.a, f), b = mul(e.b, f); this.track(a); this.track(b); this.links([[a, b, e.laws]]); }
     else if (e.kind === 'mass') { const p = mul(e.p, f); this.track(p); this.points([p], C.mass, 13); }
-    else if (e.kind === 'link') { const a = mul(e.a, f), b = mul(e.b, f); this.track(a); this.track(b); this.lines(zigzag(a, b), C.spring); }
     else if (e.kind === 'solid') { this.looseSolids.push(e); if (col === C.hi) this.looseHi = true; for (const p of e.pts) this.track(mul(p, f)); }
     else this.mesh(ms.meshFromPointsFaces(e.pts.map((p: V3) => mul(p, f)), [e.pts.map((_: V3, i: number) => i)]), C.shell, { opacity: 0.9 });
   }
@@ -374,11 +373,26 @@ export class SceneBuilder {
     }
     if (sk) this.info.push(`${info.gravitySteps > 1 && step < info.gravitySteps ? 'Gravity stage' : `Step ${step} of ${r.cases.length - 1}`} · base shear ${fmtNum(sk.baseShear / this.u.force.f, 4)} ${this.u.force.label} · control displacement ${fmtNum(sk.disp / this.u.dim.f, 4)} ${this.u.dim.label} · ${shown.length} hinge${shown.length === 1 ? '' : 's'}${step === r.cases.length - 1 ? ` · ${info.stop}` : ''}`);
   }
+  /** Links: dampers as a cylinder with its rod, isolators as a stack of plates, sliders as a puck between two plates, the others as line symbols. */
+  private links(list: [V3, V3, (LinkLaw | null)[]][]): void {
+    const b = new Batch(), seg: number[] = [], body = 0x2f8f9d, rod = 0xb9c4cc, plate = 0x4a5560;
+    for (const [p, q, laws] of list) {
+      const d = sub(q, p), L = len(d), has = (...k: string[]) => laws.some(l => l && k.includes(l.t));
+      if (!(L > 0)) continue;
+      if (!has('damper', 'boucwen', 'friction')) { seg.push(...linkSymbol(p, q, laws)); continue; }
+      const t = mul(d, 1 / L), u = unit(cross(t, Math.abs(t.z) < 0.9 ? v(0, 0, 1) : v(1, 0, 0))), w = cross(t, u), at = (x: number) => add(p, mul(d, x)), cyl = (x0: number, x1: number, rad: number, color: number) => b.color(color).cylinder(at(x0), at(x1), mul(u, rad), mul(w, rad), 20);
+      if (has('damper')) { const R = Math.min(0.022 * L, 0.03 * this.size); cyl(0, 0.36, 0.38 * R, rod); cyl(0.36, 0.62, R, body); cyl(0.35, 0.375, 1.15 * R, plate); cyl(0.605, 0.63, 1.15 * R, plate); cyl(0.62, 1, 0.38 * R, rod); }
+      else if (has('friction')) { cyl(0, 0.35, 1.1 * L, plate); cyl(0.35, 0.65, 0.45 * L, body); cyl(0.65, 1, 1.1 * L, plate); }
+      else { for (let k = 0; k < 9; k++) cyl(k / 9, (k + 1) / 9, k === 0 || k === 8 ? 0.95 * L : k % 2 ? 0.8 * L : 0.76 * L, k === 0 || k === 8 ? plate : k % 2 ? body : 0x26343c); }
+    }
+    if (!b.empty) this.group.add(b.build({ metalness: 0.25, roughness: 0.5 }));
+    if (seg.length) this.fat(seg, { color: C.spring, width: 2 });
+  }
   /** Two-node springs as zigzag lines, links as symbols, point masses as large dots, and small dots at the integration points of fiber elements, at their undeformed positions. */
   private springsAndMasses(m: FEModel): void {
     const seg: number[] = [];
     for (const k of m.springs ?? []) seg.push(...zigzag(this.P(m, k.n[0]), this.P(m, k.n[1])));
-    for (const l of m.links ?? []) seg.push(...linkSymbol(this.P(m, l.n[0]), this.P(m, l.n[1]), l.laws));
+    if (m.links?.length) this.links(m.links.map(l => [this.P(m, l.n[0]), this.P(m, l.n[1]), l.laws]));
     if (seg.length) this.lines(seg, C.spring);
     const ip = m.beams.filter(b => b.fiber); if (ip.length && ip.length <= 1000) this.points(ip.flatMap(b => { const [p, q] = beamEnds(m, b), f = 1 / this.u.len.f; return gaussLobatto(b.fiber!.nip).x.map(x => mul(add(p, mul(sub(q, p), x)), f)); }), C.spring, 4);
     if (m.masses?.length) this.points(m.masses.map(q => this.P(m, q.node)), C.mass, 13);

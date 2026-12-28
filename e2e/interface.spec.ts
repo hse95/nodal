@@ -33,7 +33,7 @@ test('the ribbon shows names where they fit, without cutting one off, and never 
   const tabs = page.locator('.rb-tabs button[role="tab"]');
   for (const w of [1440, 1280]) {
     await page.setViewportSize({ width: w, height: 800 });
-    for (const t of ['Params', 'Math', 'Data', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Analysis', 'Results', 'Design', 'Tools']) {
+    for (const t of ['Params', 'Math', 'Data', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Loads', 'Analysis', 'Results', 'Design', 'Tools']) {
       await tabs.filter({ hasText: new RegExp('^' + t + '$') }).click(); await page.waitForTimeout(80);
       const r = await page.evaluate(() => { const b = document.querySelector<HTMLElement>('.rb-body')!; return { over: b.scrollWidth - b.clientWidth, named: b.querySelectorAll('.rb-btn.named').length, cut: [...b.querySelectorAll<HTMLElement>('.rb-btn.named')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent), rows: new Set([...b.querySelectorAll('.rb-btn')].map(e => Math.round(e.getBoundingClientRect().top))).size }; });
       expect(r.over, `${t} at ${w} px`).toBeLessThanOrEqual(1); expect(r.cut, t).toEqual([]); expect(r.rows, t).toBeLessThanOrEqual(3);

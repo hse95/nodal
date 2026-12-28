@@ -327,7 +327,7 @@ function steelFrame() {
   g.n('combos', 'fe.load.asce7', 3, 19.6, { consts: { D: 'D', L: 'L', W: 'W' } });
   g.n('notional', 'fe.load.notional', 4, 13); for (const k of ['sw', 'lD', 'lQ', 'lW', 'combos']) g.w(k, 'notional', 'Loads');
   g.n('model', 'fe.assemble', 5, 4); for (const k of ['col', 'bx', 'by']) g.w(k, 'model', 'Elements'); g.w('sup', 'model', 'Supports').w('notional', 'model', 'Loads');
-  g.n('dam', 'fe.direct', 6, 4); g.w('model', 'dam', 'Model');
+  g.n('dam', 'fe.direct', 6, 4, { preview: false }); g.w('model', 'dam', 'Model');
   g.n('set', 'fe.design.member', 6, 7, { consts: { IDs: 'beam', Braces: [0.25, 0.5, 0.75] }, label: 'Beams braced at quarter points' });
   g.n('design', 'fe.design.steel', 7, 4); g.w('dam', 'design', 'Result').w('set', 'design', 'Settings');
   g.n('view', 'fe.view', 8, 0, { state: { utilization: true, diagram: 'none', values: false, loads: false, reactions: false, caseIndex: 4 } }); g.w('design', 'view', 'Result', 'Result');
@@ -354,7 +354,7 @@ function damperFrame() {
   for (const m of ['m1', 'm2']) g.w('fib', m, 'Elements').w('ms', m, 'Elements').w('base', m, 'Supports').w('plane', m, 'Supports').w('dead', m, 'Loads'); g.w('dmp', 'm2', 'Elements');
   g.n('gm', 'fe.nlmotion', 4, 10, { consts: { Duration: 12, Seed: 3 } }); g.w('pga', 'gm', 'PGA');
   const consts = { Gravity: 'D', Damping: 0.02, Monitor: P(0, 2) };
-  g.n('h1', 'fe.nlhistory', 5, 0, { consts, label: 'Bare frame' }); g.n('h2', 'fe.nlhistory', 5, 7, { consts, label: 'With dampers' }); g.w('m1', 'h1', 'Model').w('m2', 'h2', 'Model').w('gm', 'h1', 'Ground X').w('gm', 'h2', 'Ground X');
+  g.n('h1', 'fe.nlhistory', 5, 0, { consts, label: 'Bare frame', preview: false }); g.n('h2', 'fe.nlhistory', 5, 7, { consts, label: 'With dampers' }); g.w('m1', 'h1', 'Model').w('m2', 'h2', 'Model').w('gm', 'h1', 'Ground X').w('gm', 'h2', 'Ground X');
   g.n('p1', 'disp.plot', 6, 0, { label: 'Bare frame: roof displacement [mm]' }); g.w('h1', 'p1', 'X', 'Time').w('h1', 'p1', 'Y', 'Displacement'); g.n('p2', 'disp.plot', 6, 3.5, { label: 'With dampers: roof displacement [mm]' }); g.w('h2', 'p2', 'X', 'Time').w('h2', 'p2', 'Y', 'Displacement');
   g.n('loop', 'fe.nlplot', 6, 7, { label: 'Damper force against deformation' }); g.w('h2', 'loop', 'Result'); g.n('sec', 'fe.nlplot', 6, 11, { consts: { What: 'section' }, label: 'Bare frame: moment against curvature' }); g.w('h1', 'sec', 'Result');
   g.n('view', 'fe.view', 7, 0, { state: { diagram: 'none', values: false } }); g.w('h2', 'view', 'Result');

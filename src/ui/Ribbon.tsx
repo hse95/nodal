@@ -17,15 +17,16 @@ import type { ComponentDef } from '../core/types';
 
 const TOOLS = new Set(['Form-Finding', 'Optimization', 'Script', 'Environment']);
 const DATA = new Set(['Lists', 'Trees']);
-/** Structural components are spread over four tabs in the order of the work: the model, its analysis, the results, and the design checks. */
+/** Structural components are spread over five tabs in the order of the work: the model, its loads, the analysis, the results, and the design checks. */
 const STRUCTURE_TABS: [RegExp, string][] = [
+  [/^fe\.(load|masssource|addloads|vehicle|tendon$)/, 'Loads'],
   [/^fe\.(check|design|rebar)/, 'Design'], [/^fe\.(view|res|capacity|story|nlplot|benchmark|tendon\.)/, 'Results'],
   [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|spectrum|history|influence|sizing|nlstatic|nlhistory|nlmotion|moving|stage|staged|direct|modifiers)/, 'Analysis'],
 ];
 export const tabOf = (d: ComponentDef): string => (TOOLS.has(d.category) ? 'Tools' : DATA.has(d.category) ? 'Data' : d.category === 'Structure' ? STRUCTURE_TABS.find(([re]) => re.test(d.id))?.[1] ?? 'Structure' : d.category);
-export const COMPONENT_TABS = ['Params', 'Math', 'Data', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Analysis', 'Results', 'Design', 'Tools'];
-/** The color of a tab: the four structural tabs share the color of the structural components. */
-const tabColor = (t: string): string => CATEGORY_COLORS[t] ?? (t === 'Data' ? CATEGORY_COLORS.Lists : ['Analysis', 'Results', 'Design'].includes(t) ? CATEGORY_COLORS.Structure : CATEGORY_COLORS.Script);
+export const COMPONENT_TABS = ['Params', 'Math', 'Data', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Loads', 'Analysis', 'Results', 'Design', 'Tools'];
+/** The color of a tab: the five structural tabs share the color of the structural components. */
+const tabColor = (t: string): string => CATEGORY_COLORS[t] ?? (t === 'Data' ? CATEGORY_COLORS.Lists : ['Loads', 'Analysis', 'Results', 'Design'].includes(t) ? CATEGORY_COLORS.Structure : CATEGORY_COLORS.Script);
 /** Tabs that start a new family; a line is drawn before them. */
 const FAMILY = new Set(['Structure', 'Tools']);
 const EXTRA_TABS = ['Templates', 'Examples', 'Verification'];
