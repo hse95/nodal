@@ -3,6 +3,7 @@ import { beamEnds, memberAxes, FEModel, FELoad } from '../../src/fe/model';
 /** What the geometric stiffness of both programs has in common: members without shear deformation and releases, no bars, uniform loads. */
 export function frameOnly(m0: FEModel): FEModel {
   const m = structuredClone(m0);
+  m.combos = m.combos.filter(c => c.factors.some(f => f !== 0));
   m.beams.forEach(b => { b.type = 'beam'; b.shear = false; b.rel = b.rel.map(() => false); b.pre = 0; b.l0 = 1; });
   m.loads = m.loads.filter(l => l.t !== 'temp');             // the export applies temperature as nodal loads, which the element of OpenSees does not count in its axial force
   // OpenSees takes the axial force at one end for the geometric stiffness, Nodal the mean: line loads get no component along the member.

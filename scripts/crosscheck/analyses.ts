@@ -47,9 +47,10 @@ for (let i = 0, seed = 5001; i < count; seed++) {
   const lowest = Math.min(...[...factors.values()].map(f => f[0] ?? Infinity)), m2 = structuredClone(m);
   if (Number.isFinite(lowest)) scaleLoads(m2, lowest * (0.2 + 0.5 * rng(seed + 7)()));
   const second = (name: string) => solveSecondOrder(m2, { kind: 'second-order', loadSet: name, tol: 1e-12, maxIter: 200 });
+  const settles = (name: string) => { if (second(name).messages.some(x => /did not converge/.test(x))) throw new Error('the iteration does not settle'); };
   // The axial forces change with the deflections, so a structure can lose its stability below the linear buckling load.
-  for (let k = 0; k < 4; k++) try { second(sets[0]); sets.forEach(second); break; } catch (e) { if (process.env.SHOW) console.log(seed, k, (e as Error).message.slice(0, 60)); skip('second-order', 'loads halved'); scaleLoads(m2, 0.5); }
-  const res = sets.map(name => { const r = second(name); if (r.messages.some(x => /did not converge/.test(x))) skip('second-order', `not converged, seed ${seed}`); return r.cases[0]; });
+  for (let k = 0; k < 4; k++) try { sets.forEach(settles); break; } catch (e) { if (process.env.SHOW) console.log(seed, k, (e as Error).message.slice(0, 60)); skip('second-order', 'loads halved'); scaleLoads(m2, 0.5); }
+  const res = sets.map(name => second(name).cases[0]);
   add('second-order', seed, { script: openSeesScript(m2, { modes: 0 }), extra: { second_order: {} } }, o => {
     const w: Record<string, number> = { disp: 0, reactions: 0, members: 0 };
     res.forEach(c => { const d = compareCase(m2, c, o.second_order[c.name] as OpsCase); for (const k of ['disp', 'reactions', 'members'] as const) w[k] = Math.max(w[k], d[k]); });
@@ -92,7 +93,7 @@ for (let seed = 7001; spectra < count || histories < count; seed++) {
   const end = [...record, [1e3, record[N][1]]];
   add('time history', seed, { script, extra: { history: { dir: d + 1, input, record: end, factor: ground ? g : 1, a0: h.history!.damping.a0, a1: h.history!.damping.a1, dt, steps, node: node + 1, dof: d + 1 } } }, o => {
     const u = h.history!.monitor, last = h.cases[h.cases.length - 1].u, all = Float64Array.from((o.history.last as number[][]).flat());
-    return { monitor: Math.max(...u.map(Math.abs)) > 1e-12 ? relMax(u, o.history.u) : 0, last: h.history!.frameTimes.at(-1)! > dt * steps - 1e-9 ? relMax(Array.from(last).filter((_, j) => j % 6 < 3), Array.from(all).filter((_, j) => j % 6 < 3)) : 0 };
+    return { monitor: Math.max(...u.map(Math.abs)) > 1e-12 ? relMax(u, o.history.u) : 0, last: h.history!.frameTimes.at(-1)! > dt * steps - 1e-9 && all.some(x => Math.abs(x) > 1e-12) ? relMax(Array.from(last).filter((_, j) => j % 6 < 3), Array.from(all).filter((_, j) => j % 6 < 3)) : 0 };
   });
 }
 

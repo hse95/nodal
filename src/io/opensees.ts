@@ -68,7 +68,9 @@ export function openSeesProblems(m: FEModel): string[] {
 export function openSeesScript(m: FEModel, o: OpenSeesOptions = {}): string {
   const problems = openSeesProblems(m);
   if (problems.length) throw new ExportError(`This model cannot be exported to OpenSees: ${problems.join('; ')}.`);
-  const sys = new FESystem(m), nn = nodeCount(m), modes = Math.max(0, Math.round(o.modes ?? 6)), consistent = o.consistentMass !== false;
+  const sys = new FESystem(m);
+  sys.buildLoads(false);                                   // stops with a message if a load acts where no element is stiff: fixing that direction would hide it
+  const nn = nodeCount(m), modes = Math.max(0, Math.round(o.modes ?? 6)), consistent = o.consistentMass !== false;
   const unilateral = sys.unilateral.length > 0, ownMass = m.massSource?.self !== false;
   const L: string[] = [];                                  // body of build()
   const put = (s = '', deep = 0) => L.push(s ? '    '.repeat(1 + deep) + s : '');

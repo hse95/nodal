@@ -8,6 +8,7 @@ import type { OpsResult } from './compare';
 
 export interface Job { seed: number; script: string; static?: boolean; modal?: boolean; condition?: boolean; extra?: Record<string, unknown> }
 export function runBatch(jobs: Job[], python = process.env.OPENSEES_PYTHON ?? 'python3'): Map<number, OpsResult> {
+  if (!jobs.length) return new Map();
   const dir = mkdtempSync(join(tmpdir(), 'nodal-crosscheck-')), here = dirname(fileURLToPath(import.meta.url));
   writeFileSync(join(dir, 'in.jsonl'), jobs.map(j => JSON.stringify(j)).join('\n') + '\n');
   const p = spawnSync(python, [join(here, 'batch.py'), join(dir, 'in.jsonl'), join(dir, 'out.jsonl')], { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 30 }), log = p.stderr?.toString() ?? '';
