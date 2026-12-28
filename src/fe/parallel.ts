@@ -33,11 +33,17 @@
 import type { SymCSC, Factor, FactorOptions } from './sparse';
 import { factorize } from './factor';
 
+/** Cores used so far by the analysis that runs in this worker, for the statistics, and a note if a helper failed. */
+export const coreUse = { most: 1, note: '' };
+
 export interface FactorStep { step: 'factor'; A: SymCSC; opt: FactorOptions }
-export interface PartsStep { step: 'parts'; kind: string; common: unknown; items: unknown[]; here: (item: any, index: number) => unknown; each?: number }
+export interface PartsStep { step: 'parts'; kind: string; common: unknown; items: unknown[]; here: (item: any, index: number) => unknown; each?: number; bytes?: number }
 export type Step = FactorStep | PartsStep;
 /** An analysis that can hand out steps; it returns T. */
 export type Steps<T> = Generator<Step, T, any>;
+
+/** Solve for several right-hand sides, together where the kernel can. */
+export const solveAll = (f: Factor, bs: Float64Array[]): Float64Array[] => (f.solveMany ? f.solveMany(bs) : bs.map(b => f.solve(b)));
 
 /** Factor a matrix, on several cores when it is large. */
 export function* factorStep(A: SymCSC, opt: FactorOptions = {}): Steps<Factor> { return yield { step: 'factor', A, opt }; }
@@ -57,11 +63,12 @@ export function preparePart(kind: string, common: unknown): (item: unknown, inde
 }
 /**
  * Do independent items and return their results in the order of the items. `here` does one item in the calling worker,
- * with what it has already prepared; helpers prepare from `common`. `each`: expected milliseconds per item, if known.
+ * with what it has already prepared; helpers prepare from `common`. `each`: expected milliseconds per item, if known;
+ * `bytes`: memory that a helper needs, if it is large (it limits the number of helpers).
  */
-export function* runParts<C, I, R>(kind: PartKind<C, I, R>, common: C, items: I[], here: (item: I, index: number) => R, each?: number): Steps<R[]> {
+export function* runParts<C, I, R>(kind: PartKind<C, I, R>, common: C, items: I[], here: (item: I, index: number) => R, est: { each?: number; bytes?: number } = {}): Steps<R[]> {
   if (items.length < 2) return items.map(here);
-  return (yield { step: 'parts', kind, common, items, here, each }) as R[];
+  return (yield { step: 'parts', kind, common, items, here, ...est }) as R[];
 }
 
 /** Run an analysis on this thread only. */

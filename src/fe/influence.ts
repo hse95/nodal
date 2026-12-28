@@ -15,6 +15,7 @@
  */
 import { FEModel, FEBeam, nodeXYZ, nodeCount, beamEnds } from './model';
 import { FESystem, ModelError } from './system';
+import { runSerial, Steps } from './parallel';
 import { checkModel } from './analysis';
 import { beamKinematics, sectionForces } from './beam';
 import { V3, v, add, sub, mul, dot, cross, dist, unit, len } from '../geom/vec';
@@ -88,7 +89,8 @@ function chain(m: FEModel, els: number[]): { e: number; flip: boolean }[] {
   return out;
 }
 
-export function influenceLine(model: FEModel, opt: InfluenceOptions, cancelled?: () => boolean): InfluenceResult {
+export const influenceLine = (model: FEModel, opt: InfluenceOptions, cancelled?: () => boolean): InfluenceResult => runSerial(influenceSteps(model, opt, cancelled));
+export function* influenceSteps(model: FEModel, opt: InfluenceOptions, cancelled?: () => boolean): Steps<InfluenceResult> {
   const messages = checkModel(model), resp = parseResponse(opt.response), ids = (opt.ids ?? []).map(x => x.trim()).filter(Boolean);
   const dir = opt.dir ?? v(0, 0, -1);
   if (!(len(dir) > 0)) throw new ModelError('The load direction must not be zero');
@@ -182,7 +184,7 @@ export function influenceLine(model: FEModel, opt: InfluenceOptions, cancelled?:
     }
   }
   const b = sys.gather(a);
-  const f = sys.factor(sys.assembleK()), x = f.solve(b), y = new Float64Array(6 * sys.nn);
+  const f = yield* sys.factorP(sys.assembleK()), x = f.solve(b), y = new Float64Array(6 * sys.nn);
   f.dispose?.();
   for (let i = 0; i < y.length; i++) y[i] = (sys.eq[i] >= 0 ? x[sys.eq[i]] : 0) + direct[i];
   for (const [i, ts] of sys.terms) for (const t of ts) if (sys.eq[t.d] >= 0) y[i] += t.c * x[sys.eq[t.d]];

@@ -11,7 +11,9 @@ import { dist, V3 } from '../geom/vec';
 import { CorotElement, corotForces, corotTangent, localK7, expSO3, mm } from './corot';
 import { matVec, endForces } from './beam';
 import { solvePushover } from './pushover';
-import { solveSpectrum, solveHistory } from './dynamics';
+import { solveSpectrumSteps, solveHistorySteps } from './dynamics';
+import { runSerial, runParts, definePart, solveAll, Steps } from './parallel';
+import { fronts } from './fronts';
 
 export interface AnalysisOptions {
   kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history';
@@ -115,6 +117,7 @@ function solveUnilateral(sys: FESystem, name: string, base: CaseLoads, maxIter =
     const loads = addPretension(sys, base, scale);
     const f = sys.factor(sys.assembleK(scale), 'With the slack members removed, the structure');
     const u = sys.expand(f.solve(sys.rhs(loads.F)));
+    f.dispose?.();
     last = { u, loads };
     let changed = false;
     for (const e of sys.unilateral) {
@@ -132,22 +135,42 @@ function solveUnilateral(sys: FESystem, name: string, base: CaseLoads, maxIter =
   return sys.recover(name, last!.u, last!.loads, { scale, iterations: Math.min(it, maxIter) });
 }
 
-export function solveStatic(model: FEModel, cancelled?: () => boolean): FEResult {
+/** What one part of an analysis (a load set) returns: its result, and the warnings made on the way. */
+interface SetResult { c: CaseResult; messages: string[]; path?: number[][] }
+/** Run one load set and take its warnings out of the system's list, so that they can be added in the order of the sets wherever they were made. */
+function oneSet(sys: FESystem, run: () => CaseResult): SetResult { const n = sys.messages.length, c = run(); return { c, messages: sys.messages.splice(n) }; }
+const gatherSets = (sys: FESystem, rs: SetResult[]): CaseResult[] => rs.map(r => { sys.messages.push(...r.messages); return r.c; });
+/** Rough memory of a system and one factor in a helper. */
+const helperBytes = (sys: FESystem, K: SymCSC): number => 1e7 + 6000 * sys.nb + 17000 * sys.ns + 40 * K.nnz + 10 * fronts(K).stored;
+/** Load sets are dealt out to helpers unless each helper would need more memory than this; then each matrix is factored on several cores instead. */
+const SHARE_SETS = 3e8;
+
+function staticSets(sys: FESystem, loads: CaseLoads[]): { name: string; loads: CaseLoads }[] {
+  const m = sys.model;
+  return [...m.cases.map((n, i) => ({ name: n, loads: loads[i] })), ...m.combos.map(c => ({ name: c.name, loads: sys.combine(loads, c.factors) }))];
+}
+const UNILATERAL_SET = definePart('unilateral-set', ({ model }: { model: FEModel }) => {
+  const sys = new FESystem(model), sets = staticSets(sys, sys.buildLoads(false));
+  return (i: number) => oneSet(sys, () => solveUnilateral(sys, sets[i].name, sets[i].loads));
+});
+
+export const solveStatic = (model: FEModel, cancelled?: () => boolean): FEResult => runSerial(solveStaticSteps(model, cancelled));
+export function* solveStaticSteps(model: FEModel, cancelled?: () => boolean): Steps<FEResult> {
   const t0 = now(), warn = checkModel(model);
   const sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
   const loads = sys.buildLoads(false);
   let cases: CaseResult[];
   if (sys.unilateral.length === 0) {
-    const f = sys.factor(sys.assembleK());
+    const f = yield* sys.factorP(sys.assembleK());
     const ts = now();
-    cases = loads.map((c, i) => sys.recover(model.cases[i], sys.expand(f.solve(sys.rhs(c.F))), c));
+    cases = solveAll(f, loads.map(c => sys.rhs(c.F))).map((x, i) => sys.recover(model.cases[i], sys.expand(x), loads[i]));
     for (const cb of model.combos) cases.push(superpose(cb.name, cases.slice(0, model.cases.length), cb.factors));
     sys.stats.tSolve = now() - ts;
   } else {
     // Unilateral members make the problem nonlinear, so superposition is not valid: each set is solved on its own.
-    const sets = [...model.cases.map((n, i) => ({ name: n, loads: loads[i] })), ...model.combos.map(c => ({ name: c.name, loads: sys.combine(loads, c.factors) }))];
-    cases = sets.map(s => solveUnilateral(sys, s.name, s.loads));
+    const sets = staticSets(sys, loads);
+    cases = gatherSets(sys, yield* runParts(UNILATERAL_SET, { model }, sets.map((_, i) => i), i => oneSet(sys, () => solveUnilateral(sys, sets[i].name, sets[i].loads)), { bytes: helperBytes(sys, sys.pattern) }));
     sys.notes.push('The model contains tension-only, compression-only or cable members: every load case and combination was solved separately (no superposition).');
   }
   if (sys.stats.inactiveDofs) sys.notes.push(`${sys.stats.inactiveDofs} degrees of freedom without any stiffness (e.g. rotations at pure truss nodes) were switched off automatically.`);
@@ -163,22 +186,36 @@ export function solveStatic(model: FEModel, cancelled?: () => boolean): FEResult
  * functions it captures both sway (P-Delta) and member-curvature (P-delta)
  * effects; the latter improves with more elements per member.
  */
-export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
+const SECOND_ORDER_SET = definePart('second-order-set', ({ model, opt }: { model: FEModel; opt: AnalysisOptions }) => {
+  const sys = new FESystem(model), K = sys.assembleK(), sets = loadSets(sys, sys.buildLoads(true), opt.loadSet);
+  return ({ i, x0 }: { i: number; x0: Float64Array }) => oneSet(sys, () => runSerial(secondOrderSet(sys, K, x0, sets[i], opt)));
+});
+export const solveSecondOrder = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveSecondOrderSteps(model, opt, cancelled));
+export function* solveSecondOrderSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
   const t0 = now(), warn = checkModel(model);
   const sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
   if (sys.unilateral.length) sys.messages.push('Tension/compression-only members are treated as ordinary two-way truss members in second-order analysis.');
-  const loads = sys.buildLoads(true), K = sys.assembleK(), f0 = sys.factor(K);
+  const loads = sys.buildLoads(true), K = sys.assembleK(), f0 = yield* sys.factorP(K), sets = loadSets(sys, loads, opt.loadSet);
+  // Linear solutions, the start of every iteration.
+  const items = solveAll(f0, sets.map(s => sys.rhs(s.loads.F))).map((x0, i) => ({ i, x0 }));
+  f0.dispose?.();
+  let cases: CaseResult[] = [];
+  if (sets.length > 1 && helperBytes(sys, K) < SHARE_SETS) cases = gatherSets(sys, yield* runParts(SECOND_ORDER_SET, { model, opt }, items, ({ i, x0 }) => oneSet(sys, () => runSerial(secondOrderSet(sys, K, x0, sets[i], opt))), { bytes: helperBytes(sys, K) }));
+  else for (const { i, x0 } of items) cases.push(yield* secondOrderSet(sys, K, x0, sets[i], opt));
+  return sys.finish('second-order', cases, [], t0);
+}
+/** The iteration for one load set. */
+function* secondOrderSet(sys: FESystem, K: SymCSC, x0: Float64Array, set: { name: string; loads: CaseLoads }, opt: AnalysisOptions): Steps<CaseResult> {
   const tol = opt.tol ?? 1e-8, maxIter = opt.maxIter ?? 50;
-  const cases: CaseResult[] = [];
-  for (const set of loadSets(sys, loads, opt.loadSet)) {
+  {
     const b = sys.rhs(set.loads.F);
-    let u = sys.expand(f0.solve(b));
+    let u = sys.expand(x0);
     let res = sys.recover(set.name, u, set.loads), it = 0, converged = false;
     for (it = 1; it <= maxIter; it++) {
       const N = axialOf(res, sys.nb);
       const Kt = K.axpy(1, sys.assembleKg(N, res.shellS));
-      const f = sys.factorRaw(Kt);
+      const f = yield* sys.factorRawP(Kt);
       if (f.zeroPivots.length || f.negativePivots > 0) {
         f.dispose?.();
         throw new ModelError(`Load set "${set.name}" is at or above the elastic buckling load of the structure, so a second-order equilibrium state does not exist. Run a buckling analysis to see the critical load factor.`);
@@ -192,9 +229,8 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
       if (Math.sqrt(dn) <= tol * Math.sqrt(nn) + 1e-300) { converged = true; break; }
     }
     if (!converged) sys.messages.push(`Load set "${set.name}": second-order iteration did not converge in ${maxIter} iterations.`);
-    cases.push(res);
+    return res;
   }
-  return sys.finish('second-order', cases, [], t0);
 }
 
 // ---- eigenvalue problems ---------------------------------------------------------------
@@ -220,8 +256,7 @@ export function subspaceIteration(K: SymCSC, fK: Factor, B: SymCSC, p: number, c
     if (cancelled?.()) throw new Error('Analysis cancelled');
     // Inverse iteration step and orthonormalization (modified Gram–Schmidt, twice for stability).
     const Q: Float64Array[] = [];
-    for (const x of X) {
-      const y = fK.solve(B.mul(x));
+    for (const y of solveAll(fK, X.map(x => B.mul(x)))) {
       const n0 = Math.sqrt(dotv(y, y));
       for (let pass = 0; pass < 2; pass++) for (const qv of Q) { const c = dotv(qv, y); for (let i = 0; i < n; i++) y[i] -= c * qv[i]; }
       const nrm = Math.sqrt(dotv(y, y));
@@ -277,11 +312,12 @@ function modeShape(sys: FESystem, x: Float64Array): Float64Array {
 }
 
 /** Linear buckling: (K + lambda Kg(N_ref)) phi = 0 with N_ref from a linear static solution of the reference load set. */
-export function solveBuckling(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
+export const solveBuckling = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveBucklingSteps(model, opt, cancelled));
+export function* solveBucklingSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
   const t0 = now(), warn = checkModel(model);
   const sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
-  const loads = sys.buildLoads(true), K = sys.assembleK(), f = sys.factor(K);
+  const loads = sys.buildLoads(true), K = sys.assembleK(), f = yield* sys.factorP(K);
   const set = loadSets(sys, loads, opt.loadSet)[0];
   const ref = sys.recover(set.name, sys.expand(f.solve(sys.rhs(set.loads.F))), set.loads);
   const Kg = sys.assembleKg(axialOf(ref, sys.nb), ref.shellS);
@@ -298,11 +334,12 @@ export function solveBuckling(model: FEModel, opt: AnalysisOptions, cancelled?: 
 }
 
 /** Natural frequencies and mode shapes: K phi = omega^2 M phi. */
-export function solveModal(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
+export const solveModal = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveModalSteps(model, opt, cancelled));
+export function* solveModalSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
   const t0 = now(), warn = checkModel(model);
   const sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
-  const K = sys.assembleK(), f = sys.factor(K), M = sys.assembleM(opt.consistentMass !== false);
+  const K = sys.assembleK(), f = yield* sys.factorP(K), M = sys.assembleM(opt.consistentMass !== false);
   let any = false; for (let i = 0; i < M.val.length; i++) if (M.val[i] !== 0) { any = true; break; }
   if (!any) throw new ModelError('The model has no mass. Give the materials a density greater than zero.');
   const ts = now();
@@ -334,8 +371,17 @@ export function solveModal(model: FEModel, opt: AnalysisOptions, cancelled?: () 
  * safeguarded energy minimization for cable nets.
  */
 interface NLState { u: Float64Array; R: Float64Array }
-export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
-  const t0 = now(), warn = checkModel(model);
+const NONLINEAR_SET = definePart('nonlinear-set', ({ model, opt }: { model: FEModel; opt: AnalysisOptions }) => { const s = nonlinearSetUp(model, opt); return (i: number) => s.solveSet(i); });
+export const solveNonlinear = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveNonlinearSteps(model, opt, cancelled));
+export function* solveNonlinearSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
+  const t0 = now(), { sys, count, start, solveSet } = nonlinearSetUp(model, opt, cancelled);
+  const rs = yield* runParts(NONLINEAR_SET, { model, opt }, Array.from({ length: count }, (_, i) => i), solveSet, { bytes: helperBytes(sys, sys.pattern) });
+  const out = sys.finish('nonlinear', gatherSets(sys, rs), [], t0);
+  out.path = [start, ...rs.flatMap(r => r.path ?? [])];
+  return out;
+}
+function nonlinearSetUp(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): { sys: FESystem; count: number; start: number[]; solveSet: (i: number) => SetResult } {
+  const warn = checkModel(model);
   const sys = new FESystem(model, cancelled, true);
   sys.messages.push(...warn);
   const bars: number[] = [], corot: number[] = [], linearFrames: number[] = [];
@@ -431,12 +477,11 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
 
   const freeOf = (full: Float64Array) => { const b = new Float64Array(neq); for (let i = 0; i < ndof; i++) if (sys.eq[i] >= 0) b[sys.eq[i]] = full[i]; return b; };
   const norm = (a: Float64Array) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * a[i]; return Math.sqrt(s); };
-  const cases: CaseResult[] = [];
   const mon = opt.monitor && opt.monitor.node >= 0 && opt.monitor.node < nn ? 6 * opt.monitor.node + opt.monitor.dof : -1;
-  const path: number[][] = [mon >= 0 ? [0, 0, 0] : [0, 0]];
+  let path: number[][] = [];
   const record = (lam: number, uu: Float64Array) => path.push(mon >= 0 ? [lam, norm(freeOf(uu)), uu[mon]] : [lam, norm(freeOf(uu))]);
 
-  for (const set of loadSets(sys, loads, opt.loadSet)) {
+  const solveOne = (set: { name: string; loads: CaseLoads }): CaseResult => {
     const Fext = set.loads.F, Ff = freeOf(Fext), fn = Math.max(norm(Ff), 1e-12);
     let state: NLState = { u: new Float64Array(ndof), R: identity() };
     let totalIt = 0, lambda = 0;
@@ -575,24 +620,25 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
     for (let i = 0; i < ndof; i++) fLevel = Math.max(fLevel, (Math.abs(fin.fint[i]) + Math.abs(scaled.F[i])) / (i % 6 < 3 ? 1 : size));
     res.equilibrium = { applied, reactions: react, error: err, relError: err / Math.max(fLevel, 1e-300), maxResidual: 0 };
     res.iterations = totalIt;
-    cases.push(res);
-  }
-  const out = sys.finish('nonlinear', cases, [], t0);
-  out.path = path;
-  return out;
+    return res;
+  };
+  const sets = loadSets(sys, loads, opt.loadSet);
+  return { sys, count: sets.length, start: mon >= 0 ? [0, 0, 0] : [0, 0], solveSet: i => { path = []; const r = oneSet(sys, () => solveOne(sets[i])); return { ...r, path }; } };
 }
 function dotN(a: Float64Array, b: Float64Array): number { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
 
-export function runAnalysis(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
+export const runAnalysis = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(analysisSteps(model, opt, cancelled));
+/** The analysis as steps, some of which may be done on several cores (parallel.ts). */
+export function* analysisSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
   switch (opt.kind) {
-    case 'static': return solveStatic(model, cancelled);
-    case 'second-order': return solveSecondOrder(model, opt, cancelled);
-    case 'buckling': return solveBuckling(model, opt, cancelled);
-    case 'modal': return solveModal(model, opt, cancelled);
-    case 'nonlinear': return solveNonlinear(model, opt, cancelled);
+    case 'static': return yield* solveStaticSteps(model, cancelled);
+    case 'second-order': return yield* solveSecondOrderSteps(model, opt, cancelled);
+    case 'buckling': return yield* solveBucklingSteps(model, opt, cancelled);
+    case 'modal': return yield* solveModalSteps(model, opt, cancelled);
+    case 'nonlinear': return yield* solveNonlinearSteps(model, opt, cancelled);
     case 'pushover': return solvePushover(model, opt, cancelled);
-    case 'spectrum': return solveSpectrum(model, opt, cancelled);
-    case 'history': return solveHistory(model, opt, cancelled);
+    case 'spectrum': return yield* solveSpectrumSteps(model, opt, cancelled);
+    case 'history': return yield* solveHistorySteps(model, opt, cancelled);
   }
 }
 export { ModelError };

@@ -1,11 +1,16 @@
 /**
  * Runs the evolutionary optimizer against the live graph: each candidate sets
  * the chosen sliders, waits for the graph to solve, and reads the fitness that
- * arrives at the optimizer component.
+ * arrives at the optimizer component. With more than one core, the designs of one generation are evaluated at the
+ * same time on copies of the graph, and the screen shows the best design after each generation. The result is the
+ * same as with one core.
  */
 import { createSignal } from 'solid-js';
+import { unwrap } from 'solid-js/store';
 import { project, mutate, pushUndo, settled, engine, toast } from './store';
 import { optimize, Gene, Evaluated } from '../core/optimize';
+import { evaluateCopies } from '../core/copies';
+import { coreCount } from './workers';
 
 export const [optRunning, setOptRunning] = createSignal<string | null>(null);
 export const [optStatus, setOptStatus] = createSignal('');
@@ -30,6 +35,8 @@ export async function runOptimizer(nodeId: string): Promise<void> {
   const genes: Gene[] = ids.map(id => { const s = project.graph.nodes.find(n => n.id === id)!.state; return { min: s.min, max: s.max, integer: !!s.integer }; });
   stop = false; setOptRunning(nodeId); pushUndo();
   let evals = 0;
+  const cores = coreCount();
+  const copies = cores > 1 ? evaluateCopies(JSON.stringify(unwrap(project)), nodeId, ids, cores, () => stop, () => { evals++; }) : undefined;
   try {
     const res = await optimize(genes, async (x) => {
       setSliders(ids, x);
@@ -38,9 +45,10 @@ export async function runOptimizer(nodeId: string): Promise<void> {
       const f = engine.outputs(nodeId)[0]?.first();
       return typeof f === 'number' ? f : NaN;
     }, { population: node.state.population, generations: node.state.generations, maximize: node.state.maximize, localSearch: node.state.localSearch, seed: node.state.seed }, (p) => {
+      if (copies) setSliders(ids, p.best.x);
       setOptStatus(`${p.phase}: generation ${p.generation}, best ${p.best.f.toPrecision(6)}, ${evals} designs evaluated`);
-      mutate(pr => { const n = pr.graph.nodes.find(q => q.id === nodeId); if (n) n.state.history = p.history; }, { undo: false, run: false });
-    }, () => stop);
+      mutate(pr => { const n = pr.graph.nodes.find(q => q.id === nodeId); if (n) n.state.history = p.history; }, { undo: false, run: !!copies });
+    }, () => stop, copies);
     setSliders(ids, res.best.x);
     mutate(p => { const n = p.graph.nodes.find(q => q.id === nodeId); if (n) { n.state.history = res.history; n.state.top = res.top.slice(0, 12); } }, { undo: false });
     setOptStatus(`${res.stopped ? 'Stopped' : 'Finished'}: best ${res.best.f.toPrecision(6)} after ${res.evaluations} designs. The sliders are set to the best design.`);

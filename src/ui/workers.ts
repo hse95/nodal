@@ -1,42 +1,83 @@
 /**
- * Browser-side runners: the solver worker (with cancellation by termination)
+ * Browser-side runners: the solver workers (with cancellation by termination)
  * and the sandbox worker for the Script component.
+ *
+ * Analyses that do not depend on each other run at the same time, each in its own solver worker, up to the number of
+ * cores in use. Cores that are free then can be leased by a running analysis for its large steps (fe/team.ts).
  */
 import { setFERunner, FEJob, FEJobResult } from '../fe/client';
 import { setScriptRunner, SCRIPT_PRELUDE } from '../components/structure';
 import FEWorker from '../fe/worker?worker';
+import type { FEModel } from '../fe/model';
 import { ui } from './store';
+import { phone } from './phoneMode';
 
-let worker: Worker | null = null;
+/** One solver worker. It does one job at a time and may start helpers for it with cores leased to it. */
+interface Solver { worker: Worker; job: Job | null; leased: number; timer?: ReturnType<typeof setTimeout> }
+interface Job { id: number; job: FEJob; memory: number; resolve: (r: FEJobResult) => void; reject: (e: Error) => void }
 let seq = 0;
-const pending = new Map<number, { resolve: (r: FEJobResult) => void; reject: (e: Error) => void }>();
-function getWorker(): Worker {
-  if (worker) return worker;
-  worker = new FEWorker();
-  worker.onmessage = (ev: MessageEvent<{ id: number; ok: boolean; result?: FEJobResult; error?: string }>) => {
-    const p = pending.get(ev.data.id);
-    if (!p) return;
-    pending.delete(ev.data.id);
-    if (ev.data.ok) p.resolve(ev.data.result!); else p.reject(new Error(ev.data.error));
+const solvers: Solver[] = [], waiting: Job[] = [];
+
+/** Cores used when the choice is automatic: one less than the computer has, at most 8 (2 on phones). */
+export const autoCores = (): number => Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, phone() ? 2 : 8));
+/** Cores the solver may use: the choice in the Solver menu, or the automatic number. */
+export const coreCount = (): number => (ui.cores > 0 ? Math.min(ui.cores, Math.max(1, navigator.hardwareConcurrency || 1)) : autoCores());
+const busy = (): Solver[] => solvers.filter(s => s.job);
+const coresInUse = (): number => busy().reduce((n, s) => n + 1 + s.leased, 0);
+/** Rough memory of an analysis, so that several large ones do not run side by side. */
+const memoryOf = (m: FEModel): number => 2e7 + 1.5e4 * (m.nodes.length / 3) + 1e4 * (m.beams.length + 2 * m.shells.length + 2 * (m.solids ?? []).length);
+const MEMORY = Math.min(4, ((navigator as { deviceMemory?: number }).deviceMemory ?? 4) / 2) * 1e9;
+
+function startSolver(): Solver {
+  const s: Solver = { worker: new FEWorker(), job: null, leased: 0 };
+  s.worker.onmessage = (ev: MessageEvent<{ id: number; ok?: boolean; result?: FEJobResult; error?: string; want?: number; back?: number }>) => {
+    const m = ev.data;
+    if (!s.job || m.id !== s.job.id) return;
+    if (m.want !== undefined) { const n = Math.max(0, Math.min(m.want, coreCount() - coresInUse())); s.leased += n; s.worker.postMessage({ granted: n }); return; }
+    if (m.back !== undefined) { s.leased = Math.max(0, s.leased - m.back); next(); return; }
+    const { job } = s;
+    s.job = null; s.leased = 0;
+    // One solver stays for the next job; the others are ended when they have had nothing to do for a while.
+    s.timer = setTimeout(() => { if (!s.job && solvers.length > 1) drop(s); }, 20000);
+    if (m.ok) job.resolve(m.result!); else job.reject(new Error(m.error));
+    next();
   };
-  worker.onerror = (ev) => { for (const p of pending.values()) p.reject(new Error(ev.message || 'The solver stopped unexpectedly')); pending.clear(); worker = null; };
-  return worker;
+  s.worker.onerror = (ev) => { const { job } = s; drop(s); job?.reject(new Error(ev.message || 'The solver stopped unexpectedly. The model may need more memory than the browser allows.')); next(); };
+  solvers.push(s);
+  return s;
 }
-/** Stop everything the solver is doing (used by the Cancel button and when inputs change mid-solve). */
+function drop(s: Solver): void { clearTimeout(s.timer); s.worker.terminate(); s.job = null; const i = solvers.indexOf(s); if (i >= 0) solvers.splice(i, 1); }
+/** Start waiting jobs while cores and memory allow it (one job always runs). */
+function next(): void {
+  while (waiting.length) {
+    const active = busy(), j = waiting[0];
+    if (active.length && (coresInUse() >= coreCount() || active.reduce((m, s) => m + s.job!.memory, j.memory) > MEMORY)) return;
+    waiting.shift();
+    const s = solvers.find(q => !q.job) ?? startSolver();
+    clearTimeout(s.timer); s.job = j; s.leased = 0;
+    s.worker.postMessage({ id: j.id, job: j.job, kernel: ui.kernel });
+  }
+}
+/** Stop one job, wherever it is. Ending a solver worker also ends the helpers it has started. */
+function stop(id: number): void {
+  const w = waiting.findIndex(j => j.id === id);
+  if (w >= 0) { waiting.splice(w, 1)[0].reject(new Error('Analysis cancelled')); return; }
+  const s = solvers.find(q => q.job?.id === id);
+  if (!s) return;
+  const { job } = s; drop(s); job!.reject(new Error('Analysis cancelled')); next();
+}
+/** Stop everything the solver is doing (used by the Cancel button). */
 export function cancelSolver(): void {
-  if (!worker || pending.size === 0) return;
-  worker.terminate(); worker = null;
-  for (const p of pending.values()) p.reject(new Error('Analysis cancelled'));
-  pending.clear();
+  for (const j of waiting.splice(0)) j.reject(new Error('Analysis cancelled'));
+  for (const s of busy()) stop(s.job!.id);
 }
-export const solverBusy = (): boolean => pending.size > 0;
+export const solverBusy = (): boolean => waiting.length > 0 || busy().length > 0;
 
 export function installRunners(): void {
   setFERunner((job: FEJob, cancelled: () => boolean) => new Promise<FEJobResult>((resolve, reject) => {
-    const id = ++seq;
-    const timer = setInterval(() => { if (!pending.has(id)) clearInterval(timer); else if (cancelled()) { clearInterval(timer); cancelSolver(); } }, 120);
-    pending.set(id, { resolve: (r) => { clearInterval(timer); resolve(r); }, reject: (e) => { clearInterval(timer); reject(e); } });
-    getWorker().postMessage({ id, job, kernel: ui.kernel });
+    const id = ++seq, timer = setInterval(() => { if (cancelled()) stop(id); }, 120);
+    waiting.push({ id, job, memory: memoryOf(job.model), resolve: r => { clearInterval(timer); resolve(r); }, reject: e => { clearInterval(timer); reject(e); } });
+    next();
   }));
 
   // Script sandbox: a throw-away worker built from a Blob. Network and nested-worker APIs are removed before

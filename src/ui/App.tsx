@@ -6,7 +6,7 @@ import { AI_TOOLTIP } from './AiIcon';
 import { forgetOpenRouter } from '../ai/key';
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, JSX, lazy, Suspense } from 'solid-js';
 import { phone } from './phoneMode';
-import { project, mutate, ui, setUi, setSide, openProject, saveProjectFile, pickFile, migrate, toast, download, engine, runTick, dirty, solvingNode, selection, setSelection, undo, redo, unwrap, registry, portsOf, loadAutosave, scheduleAutosave, restoreAutosavedLayout, clearAutosave, saveState, toastAction, startFreshChat, addNode, TEXT_SCALES, setTextScale, stepTextScale, COMP_LABELS, setCompLabels, spreadOut, setKernel } from './store';
+import { project, mutate, ui, setUi, setSide, openProject, saveProjectFile, pickFile, migrate, toast, download, engine, runTick, dirty, solvingNode, selection, setSelection, undo, redo, unwrap, registry, portsOf, loadAutosave, scheduleAutosave, restoreAutosavedLayout, clearAutosave, saveState, toastAction, startFreshChat, addNode, TEXT_SCALES, setTextScale, stepTextScale, COMP_LABELS, setCompLabels, spreadOut, setKernel, setCores } from './store';
 import { KERNEL_NAMES, Kernel } from '../fe/factor';
 import { emptyProject } from '../core/graph';
 import type { ProjectFile } from '../core/types';
@@ -26,7 +26,7 @@ import { EXAMPLES } from '../examples';
 import { BENCHMARKS } from '../verify/load';
 import { runBenchmark, BenchmarkResult, fmtSci } from '../verify/runner';
 import { collect, exportSTL, exportOBJ, exportDXF, exportGLTF, export3dm, toCSV, importFile, GeometrySet } from '../io/formats';
-import { cancelSolver } from './workers';
+import { cancelSolver, autoCores } from './workers';
 import { TYPE_COLORS } from '../core/types';
 import { formatValue } from '../core/graph';
 
@@ -147,6 +147,8 @@ function endTour(): void { try { localStorage.setItem('nodal.tourDone', '1'); } 
 
 const PhoneApp = lazy(() => import('./phone/PhoneApp'));
 
+/** Choices of the Solver menu: automatic, then 1, 2, 4, ... and all cores of this computer. */
+const coreChoices = [0, 1, ...[2, 4, 6, 8, 12, 16].filter(n => n < (navigator.hardwareConcurrency || 1)), ...((navigator.hardwareConcurrency || 1) > 1 ? [navigator.hardwareConcurrency] : [])];
 export function App(): JSX.Element {
   const [menu, setMenu] = createSignal<string | null>(null);
   let main!: HTMLDivElement;
@@ -243,6 +245,9 @@ export function App(): JSX.Element {
             <div class="menu-title">Factorization kernel</div>
             <For each={['wasm', 'ts', 'reference'] as Kernel[]}>{k => <Choice on={ui.kernel === k} label={KERNEL_NAMES[k] + (k === 'wasm' ? ' (default)' : '')} onClick={() => setKernel(k)} />}</For>
             <div class="menu-note">All three give the same results to rounding error. WebAssembly is the fastest; the others are kept for comparison and as a fallback.</div>
+            <hr /><div class="menu-title">Processor cores</div>
+            <For each={coreChoices}>{n => <Choice on={ui.cores === n} label={n === 0 ? `Automatic (${autoCores()})` : n === 1 ? '1 (no sharing)' : String(n)} onClick={() => setCores(n)} />}</For>
+            <div class="menu-note">Analyses that do not depend on each other run at the same time, and large ones are shared between cores. The results are exactly the same.</div>
           </Menu>
           <Menu name="units" label={`Units: ${project.units}`}>
             <Choice on={project.units === 'SI'} label={'SI: kN, m, MPa (sections in mm)'} onClick={() => mutate(p => { p.units = 'SI'; })} />

@@ -13,14 +13,18 @@
 import type { Factor, FactorOptions, SymCSC } from './sparse';
 import { fronts } from './fronts';
 import { factorize, solverKernel, Kernel } from './factor';
-import { Step, Steps, PartsStep, preparePart } from './parallel';
+import { Step, Steps, PartsStep, preparePart, coreUse } from './parallel';
 import { FactorMessage, Mail, Piece, Plan, factorParallel, planFactor, runShare, serialSeconds } from './parallel-factor';
 import { forgetLayout, kernelExports, loadWasmKernel, wasmFailure, wasmMemoryBytes, wasmReady } from './wasm';
 
 /** One side of a two-way connection: a Worker, the global scope of a worker, or a MessagePort. */
 export interface Port { post(msg: unknown, transfer?: Transferable[]): void; listen(on: (msg: any) => void): void; close?(): void }
 /** How to start helpers here. `start` returns the connection to a new helper and calls `failed` if it stops by itself. */
-export interface TeamHost { start(failed: (message: string) => void): Port; lease(want: number): Promise<number>; giveBack(n: number): void }
+export interface TeamHost {
+  start(failed: (message: string) => void): Port; lease(want: number): Promise<number>; giveBack(n: number): void;
+  /** Memory that all helpers together may take (bytes). */
+  memory: number;
+}
 
 type ToHelper =
   | { op: 'peers'; me: number; ports: { to: number; port: MessagePort }[] }
@@ -47,12 +51,9 @@ const breathe = (): Promise<void> => new Promise(r => {
 });
 const ms = () => performance.now();
 
-/** Cores used by the analysis that runs in this worker, for the statistics. */
-export const coreUse = { most: 1, note: '' };
 export class HelperFailure extends Error {}
 /** A helper that has grown beyond this many bytes is ended after use, because the memory of WebAssembly cannot shrink. */
 const KEEP_BYTES = 96e6;
-const SMALL_FACTOR = 0.12, SMALL_PARTS = 150;          // seconds, milliseconds: below these nothing is shared
 
 let planIds = 0;
 const planId = new WeakMap<Plan, number>();
@@ -62,16 +63,19 @@ export class Team {
   private runs = 0;
   private listeners = new Map<number, (from: number, msg: FromHelper) => void>();
   private failure: ((e: Error) => void) | null = null;
+  /** Work below these times (seconds of factorization, milliseconds of parts) is not shared; `force` shares whatever can be, for tests. */
+  readonly limits = { factor: 0.12, parts: 150, force: false };
   constructor(readonly host: TeamHost) {}
 
   get size(): number { return this.helpers.length; }
   /** Stop all helpers. */
   stop(): void { for (const h of this.helpers) h.port.close?.(); this.helpers = []; this.listeners.clear(); }
   private failed(message: string): void { const f = this.failure; this.stop(); f?.(new HelperFailure(message)); }
+  private start(): Port { try { return this.host.start(m => this.failed(m)); } catch (e) { throw new HelperFailure(`a helper could not be started (${(e as Error).message})`); } }
   /** Have at least n helpers, each connected with all the others. */
   private grow(n: number): void {
     while (this.helpers.length < n) {
-      const me = this.helpers.length + 1, port = this.host.start(m => this.failed(m));
+      const me = this.helpers.length + 1, port = this.start();
       port.listen((msg: FromHelper) => { if (msg.op === 'fail') this.failed(msg.message); else this.listeners.get(msg.run)?.(me, msg); });
       const ports: { to: number; port: MessagePort }[] = [];
       for (let j = 1; j < me; j++) { const c = new MessageChannel(); ports.push({ to: j, port: c.port1 }); this.helpers[j - 1].port.post({ op: 'peers', me: j, ports: [{ to: me, port: c.port2 }] } satisfies ToHelper, [c.port2]); }
@@ -105,12 +109,13 @@ export class Team {
   async factor(A: SymCSC, opt: FactorOptions): Promise<Factor> {
     if (solverKernel.choice !== 'wasm' || !wasmReady()) return factorize(A, opt);
     const F = fronts(A), alone = serialSeconds(F);
-    if (alone < SMALL_FACTOR) return factorize(A, opt);
+    if (alone < this.limits.factor) return factorize(A, opt);
     const got = await this.host.lease(MAX_CORES - 1);
     let p = 1;
     try {
       let best = alone * 0.9;
       for (let q = 2; q <= got + 1; q++) { const t = planFactor(F, q).seconds; if (t < best * 0.97) { best = t; p = q; } }
+      if (this.limits.force) p = got + 1;
       if (got + 1 > p) this.host.giveBack(got + 1 - p);
       if (p === 1) return factorize(A, opt);
       const f = await factorParallel(this, A, p, opt);
@@ -132,11 +137,11 @@ export class Team {
     if (!each) { const t = ms(); out[0] = here(items[0], 0); next = 1; each = ms() - t; }
     const left = n - next, serial = left * each;
     const alone = () => { for (; next < n; next++) out[next] = here(items[next], next); return out; };
-    if (left < 2 || serial < SMALL_PARTS) return alone();
+    if (left < 2 || serial < this.limits.parts) return alone();
     // A helper first prepares what this worker already has, which takes about as long as it took here.
     const gain = (h: number) => serial - Math.max(serial / (h + 1), Math.min(spent, serial) + each * Math.max(1, Math.floor((left - 1) / (h + 1))));
-    const got = await this.host.lease(Math.min(MAX_CORES, left) - 1);
-    if (got < 1 || gain(got) < 0.1 * serial) { this.host.giveBack(got); return alone(); }
+    const got = await this.host.lease(Math.min(MAX_CORES - 1, left - 1, step.bytes ? Math.floor(this.host.memory / step.bytes) : MAX_CORES));
+    if (got < 1 || this.limits.parts > 0 && gain(got) < 0.1 * serial) { this.host.giveBack(got); return alone(); }
     const h = got, errors = new Map<number, Error>(), busy = new Map<number, Set<number>>();
     let stopAt = n, wake: () => void = () => undefined, large = false;
     const run = ++this.runs;
@@ -169,10 +174,9 @@ export class Team {
       await this.guard(work());
       coreUse.most = Math.max(coreUse.most, h + 1);
     } catch (e) {
-      if (!(e instanceof HelperFailure)) throw e;
-      // Do what the helpers had not finished.
+      // Something went wrong with the helpers, not with an item: do here what they had not finished.
       this.stop();
-      coreUse.note = `The parts of this analysis were done on one core: ${e.message}`;
+      coreUse.note = `The parts of this analysis were done on one core: ${(e as Error).message}`;
       errors.clear();
       for (let i = 0; i < n; i++) if (out[i] === undefined) out[i] = here(items[i], i);
       return out;

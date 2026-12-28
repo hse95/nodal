@@ -8,6 +8,7 @@
 import { FEModel, nodeCount } from './model';
 import { FESystem, FEResult, CaseResult, CaseLoads, ModelError, now } from './system';
 import { SymCSC } from './sparse';
+import { runSerial, Steps } from './parallel';
 import { checkModel, subspaceIteration } from './analysis';
 import type { AnalysisOptions } from './analysis';
 import { parseDirection } from './pushover';
@@ -58,7 +59,8 @@ const zeroLoads = (sys: FESystem): CaseLoads => ({ F: new Float64Array(6 * sys.n
 const hasMass = (M: SymCSC) => { for (let i = 0; i < M.val.length; i++) if (M.val[i] !== 0) return true; return false; };
 
 // ---- response spectrum -------------------------------------------------------------------
-export function solveSpectrum(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
+export const solveSpectrum = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveSpectrumSteps(model, opt, cancelled));
+export function* solveSpectrumSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
   const t0 = now(), warn = checkModel(model), sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
   const { d, sg } = parseDirection(opt.direction ?? 'x');
@@ -70,7 +72,7 @@ export function solveSpectrum(model: FEModel, opt: AnalysisOptions, cancelled?: 
     if (!(SDS > 0 && SD1 > 0 && TL > 0)) throw new ModelError('Give SDS, SD1 and TL (all positive), or a spectrum table.');
     spec = T => asce716Spectrum(T, SDS, SD1, TL); specName = `ASCE 7-16 two-period spectrum, SDS = ${SDS} g, SD1 = ${SD1} g, TL = ${TL} s`;
   }
-  const K = sys.assembleK(), f = sys.factor(K), M = sys.assembleM(opt.consistentMass !== false);
+  const K = sys.assembleK(), f = yield* sys.factorP(K), M = sys.assembleM(opt.consistentMass !== false);
   if (!hasMass(M)) throw new ModelError('The model has no mass: give the materials a density or add Point Masses.');
   const r = influence(sys, d), Mr = M.mul(r), totalMass = dot(r, Mr);
   if (!(totalMass > 0)) throw new ModelError(`No free mass moves in the ${AX[d]} direction.`);
@@ -123,7 +125,8 @@ export function solveSpectrum(model: FEModel, opt: AnalysisOptions, cancelled?: 
 const AX = ['x', 'y', 'z'];
 
 // ---- time history -------------------------------------------------------------------------
-export function solveHistory(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
+export const solveHistory = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveHistorySteps(model, opt, cancelled));
+export function* solveHistorySteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
   const t0 = now(), warn = checkModel(model), sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
   const rec = (opt.record ?? []).filter(x => x.length >= 2 && Number.isFinite(x[0]) && Number.isFinite(x[1])).sort((a, b) => a[0] - b[0]);
@@ -158,7 +161,7 @@ export function solveHistory(model: FEModel, opt: AnalysisOptions, cancelled?: (
   if (!(Ta > 0) || !(Tb > 0)) {
     // By default the two modes (of the twelve lowest) that respond most to this input: the largest effective mass in
     // the direction of a ground motion, or the largest participation (φᵀP)²/φᵀMφ of a load.
-    const fK = sys.factor(K), eig = subspaceIteration(K, fK, M, Math.min(12, sys.neq), cancelled); fK.dispose?.();
+    const fK = yield* sys.factorP(K), eig = subspaceIteration(K, fK, M, Math.min(12, sys.neq), cancelled); fK.dispose?.();
     const ranked = eig.values.map((l, i) => { const phi = eig.vectors[i], m = dot(phi, M.mul(phi)), L = dot(phi, P); return { T: 2 * Math.PI / Math.sqrt(l), w: L * L / m }; }).sort((x, y) => y.w - x.w);
     if (!(Ta > 0)) Ta = ranked[0].T;
     if (!(Tb > 0)) Tb = (ranked[1] ?? ranked[0]).T;
@@ -167,11 +170,11 @@ export function solveHistory(model: FEModel, opt: AnalysisOptions, cancelled?: (
   // Newmark, average acceleration (γ = 1/2, β = 1/4).
   const c1 = 4 / (dt * dt), c2 = 2 / dt;
   const Keff = K.axpy(c1 + c2 * a0, M).axpy(c2 * a1, K);
-  const fe = sys.factor(Keff, 'The structure');
+  const fe = yield* sys.factorP(Keff, 'The structure');
   const n = sys.neq, t0r = rec[0][0];
   let u = new Float64Array(n), v = new Float64Array(n), a = new Float64Array(n);
   const p0 = value(t0r);
-  if (p0 !== 0) { const fK = sys.factor(K); const x = fK.solve(Float64Array.from(P, y => y * p0)); fK.dispose?.(); u = Float64Array.from(x); }
+  if (p0 !== 0) { const fK = yield* sys.factorP(K); const x = fK.solve(Float64Array.from(P, y => y * p0)); fK.dispose?.(); u = Float64Array.from(x); }
   const mon = opt.monitor, monQ = mon ? sys.nodeAxes.get(mon.node) : undefined;
   const monitorOf = (x: Float64Array): number => {
     if (!mon) return 0;

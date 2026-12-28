@@ -15,6 +15,7 @@ import { BeamKin, beamKinematics, Mat, matVec, tMatVec, congruence, lineLoadVect
 import { ShellGeom, shellGeometry, shellLocalK, shellTransform, shellNodalAreas, shellStress, shellGeometric, shellMass } from './shell';
 import { SymCSC, buildPattern, Factor } from './sparse';
 import { factorize, solverKernel } from './factor';
+import { factorStep, coreUse, Steps } from './parallel';
 import { chooseOrdering } from './ordering';
 import { initialStiffness, linkLength, linkStiffness } from './links';
 import { diaphragmTerms, heldReactions, ConstraintError, DiaphragmData, Term } from './constraints';
@@ -26,6 +27,8 @@ export interface SolveStats {
   /** Kernel that did the last factorization ('WebAssembly', 'TypeScript (supernodal)' or the reference). */
   kernel: string;
   tAssemble: number; tFactor: number; tSolve: number; tTotal: number;
+  /** Processor cores used (1 when the work was not shared). */
+  cores?: number;
 }
 export interface Equilibrium { applied: number[]; reactions: number[]; error: number; relError: number; maxResidual: number }
 export interface CaseResult {
@@ -435,7 +438,20 @@ export class FESystem {
   /** Factorize without the mechanism check (for tangent and shifted matrices); records the kernel used. */
   factorRaw(K: SymCSC, opt: { regularize?: boolean; tol?: number } = {}): Factor {
     solverKernel.fallbackNote = '';
-    const f = factorize(K, { cancelled: this.cancelled, ...opt });
+    return this.keep(factorize(K, { cancelled: this.cancelled, ...opt }));
+  }
+  /** `factor` and `factorRaw` for analyses written as steps (parallel.ts): a large matrix may be factored on several cores. Use with yield*. */
+  *factorP(K: SymCSC, what = 'The structure'): Steps<Factor> {
+    const t0 = now(), f = yield* this.factorRawP(K, { regularize: true });
+    this.stats.tFactor += now() - t0;
+    if (f.zeroPivots.length) throw new ModelError(this.mechanismMessage(f.zeroPivots, what));
+    return f;
+  }
+  *factorRawP(K: SymCSC, opt: { regularize?: boolean; tol?: number } = {}): Steps<Factor> {
+    solverKernel.fallbackNote = '';
+    return this.keep(yield* factorStep(K, { cancelled: this.cancelled, ...opt }));
+  }
+  private keep(f: Factor): Factor {
     this.stats.nnzL = f.nnzL; this.stats.kernel = f.kernel ?? '';
     this.live.push(f);
     if (solverKernel.fallbackNote && !this.notes.includes(solverKernel.fallbackNote)) this.notes.push(solverKernel.fallbackNote);
@@ -527,7 +543,8 @@ export class FESystem {
   finish(kind: FEResult['kind'], cases: CaseResult[], modes: ModeResult[], t0: number, extra = ''): FEResult {
     for (const f of this.live) f.dispose?.();
     this.live = [];
-    this.stats.tTotal = now() - t0;
+    this.stats.tTotal = now() - t0; this.stats.cores = coreUse.most;
+    if (coreUse.note && !this.notes.includes(coreUse.note)) this.notes.push(coreUse.note);
     const worst = cases.reduce((mx, c) => Math.max(mx, c.equilibrium.relError), 0);
     return {
       k: 'result', kind, model: this.model, cases, modes, stats: { ...this.stats }, messages: [...this.model.warnings, ...this.messages], notes: [...this.notes],

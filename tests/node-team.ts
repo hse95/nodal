@@ -17,7 +17,7 @@ export interface NodeHost extends TeamHost { workers: Worker[]; running(): numbe
 export async function nodeTeam(cores: number): Promise<{ team: Team; host: NodeHost; stop(): Promise<void> }> {
   const file = await helperFile();
   const host: NodeHost = {
-    workers: [], leased: 0, running: () => host.workers.filter(w => w.threadId > 0).length,
+    workers: [], leased: 0, memory: 2e9, running: () => host.workers.filter(w => w.threadId > 0).length,
     start(failed) {
       const w = new Worker(file); host.workers.push(w);
       let ended = false;

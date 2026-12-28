@@ -61,6 +61,8 @@ export const [ui, setUi] = createStore({
   sectionOn: false, sectionAxis: 'x' as 'x' | 'y' | 'z', sectionPos: 0.5, grid: true,
   /** Factorization kernel of the solver (Edit menu): WebAssembly by default. */
   kernel: (['wasm', 'ts', 'reference'].includes(localStorage.getItem('nodal.kernel') ?? '') ? localStorage.getItem('nodal.kernel') : 'wasm') as Kernel,
+  /** Processor cores the solver may use (Solver menu): 0 = automatic. */
+  cores: Math.max(0, Math.min(64, Math.floor(Number(localStorage.getItem('nodal.cores')) || 0))),
 });
 solverKernel.choice = ui.kernel;
 /** Edit > Spread out overlapping components: move components apart until none overlaps another, in any display mode. One undo step. */
@@ -81,6 +83,8 @@ export function setKernel(k: Kernel): void {
   try { localStorage.setItem('nodal.kernel', k); } catch { /* storage unavailable */ }
   engine.invalidate(); scheduleRun();
 }
+/** Choose how many cores the solver uses (0 = automatic). The results do not depend on it, so nothing is solved again. */
+export function setCores(n: number): void { setUi('cores', n); try { localStorage.setItem('nodal.cores', String(n)); } catch { /* storage unavailable */ } }
 /**
  * Change the text size. Interface text follows the CSS variable --ts. Canvas components keep their
  * proportions and are enlarged through the canvas zoom, so wires and layouts stay intact.
