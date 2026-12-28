@@ -112,6 +112,20 @@ export function valueAt(f: Pieces, s: number, side = 0): number {
   let a = 0, b = n; while (b - a > 1) { const m = (a + b) >> 1; if (f.s[m] <= q) a = m; else b = m; }
   return poly(f.c[a], s - f.s[a]);
 }
+/**
+ * Joins the pieces between two breaks into one: an unloaded prismatic beam follows a single cubic, however finely it is divided. The cubic is set from
+ * the values and slopes at both ends of the run and used only if it meets the values at all inner points.
+ */
+function joined(f: Pieces, stop: boolean[]): Pieces {
+  const s = [0], c: number[][] = [], n = f.c.length, tol = 1e-9 * Math.max(...f.c.map((q, i) => Math.max(Math.abs(q[0]), Math.abs(poly(q, f.s[i + 1] - f.s[i])))));
+  for (let i = 0, j; i < n; i = j) {
+    j = i + 1; while (j < n && !stop[j]) j++;
+    const a = f.c[i], z = f.c[j - 1], h = f.s[j] - f.s[i], hz = f.s[j] - f.s[j - 1], v1 = poly(z, hz), d1 = z[1] + hz * (2 * z[2] + 3 * hz * z[3]), one = [a[0], a[1], (3 * (v1 - a[0]) / h - 2 * a[1] - d1) / h, (2 * (a[0] - v1) / h + a[1] + d1) / (h * h)];
+    let fits = j > i + 1; for (let k = i + 1; k < j && fits; k++) fits = Math.abs(poly(one, f.s[k] - f.s[i]) - f.c[k][0]) <= tol;
+    if (fits) { s.push(f.s[j]); c.push(one); } else for (let k = i; k < j; k++) { s.push(f.s[k + 1]); c.push(f.c[k]); }
+  }
+  return { s, c };
+}
 /** ∫ f over [a, b]. */
 export function areaOver(f: Pieces, a: number, b: number): number {
   let sum = 0;
@@ -207,7 +221,9 @@ const sectionRow = (k: number, x: number): [number, number][] => (k === 0 ? [[0,
 export class InfluenceSet {
   readonly sys: FESystem; readonly path: { e: number; flip: boolean }[]; readonly start: number[] = []; readonly L: number[]; readonly length: number;
   readonly d: V3; readonly messages: string[]; solves = 0;
-  private readonly f: Factor; private readonly cache = new Map<string, Row>(); private readonly dl: number[][] = []; private readonly feq = new Map<number, number[][]>();
+  /** Whether the influence lines can have a break between path elements i − 1 and i: at supports, joints with other elements, releases, offsets, bends and changes of section. */
+  private readonly breaks: boolean[] = [];
+  private readonly f: Factor; private readonly cache = new Map<string, Row>(); private readonly dl: number[][] = []; private readonly feq = new Map<number, number[][]>(); private readonly maps = new Map<number, { M: Float64Array; dofs: Int32Array }>();
   constructor(readonly model: FEModel, ids: string[], dir: V3, cancelled?: () => boolean) {
     this.messages = checkModel(model);
     if (!(len(dir) > 0)) throw new ModelError('The load direction must not be zero');
@@ -220,12 +236,21 @@ export class InfluenceSet {
     this.L = this.sys.kin.map(k => k.L);
     let s = 0; for (const p of this.path) { this.start.push(s); s += this.L[p.e]; }
     this.length = s;
+    const used = new Map<number, number>(), count = (n: number) => used.set(n, (used.get(n) ?? 0) + 1);
+    for (const nd of this.sys.elNodes) nd.forEach(count); for (const q of model.supports) count(q.node); for (const g of model.diaphragms ?? []) [g.master, ...g.slaves].forEach(count);
+    this.path.forEach(({ e, flip }, i) => {
+      if (!i) { this.breaks.push(true); return; }
+      const p = this.path[i - 1], a = model.beams[p.e], b = model.beams[e], node = b.n[flip ? 1 : 0], Ra = this.sys.kin[p.e].R, Rb = this.sys.kin[e].R, sg = p.flip === flip ? 1 : -1;
+      this.breaks.push(a.type !== 'beam' || b.type !== 'beam' || used.get(node) !== 2 || a.mat !== b.mat || a.sec !== b.sec || a.shear !== b.shear || !!a.off || !!b.off || a.rel.some(Boolean) || b.rel.some(Boolean) || Ra.some((x, j) => Math.abs(x - (j < 6 ? sg : 1) * Rb[j]) > 1e-9));
+    });
     const D = [this.d.x, this.d.y, this.d.z];
     this.sys.kin.forEach((k, e) => { this.dl[e] = [0, 1, 2].map(i => k.R[3 * i] * D[0] + k.R[3 * i + 1] * D[1] + k.R[3 * i + 2] * D[2]); });
     for (const { e } of this.path) for (const n of model.beams[e].n) if (!this.sys.nodeAxes.has(n)) for (let i = 0; i < 3; i++) if (this.sys.fixed[6 * n + i] === 2 && Math.abs(D[i]) > 1e-9) { const p = nodeXYZ(model, n); throw new ModelError(`Nothing in the model can carry a load in that direction at (${+p.x.toFixed(3)}, ${+p.y.toFixed(3)}, ${+p.z.toFixed(3)}) m. Use frame members, or change the load direction.`); }
     this.f = this.sys.factor(this.sys.assembleK());
   }
   dispose(): void { this.f.dispose?.(); }
+  /** True when path elements i − 1 and i are parts of one straight, prismatic beam drawn in one direction: every response is the same on both sides of their joint. */
+  plain(i: number): boolean { return i > 0 && !this.breaks[i] && this.path[i].flip === this.path[i - 1].flip; }
   private solve(key: string, a: () => Row, direct?: Row): Row {
     let y = this.cache.get(key);
     if (!y) {
@@ -249,28 +274,34 @@ export class InfluenceSet {
   }
   /** Displacement of element e along the load direction in the field y, as a polynomial in ξ. */
   private field(e: number, y: Row): number[] {
-    const k = this.sys.kin[e], B = this.sys.B[e], dofs = this.sys.elementDofs(e), w = this.dl[e], q = B.map(r => { let s = 0; for (let j = 0; j < 12; j++) if (r[j] !== 0) s += r[j] * y[dofs[j]]; return s; });
-    let p = [0, 0, 0, 0];
-    if (k.axialOnly) { for (let i = 0; i < 3; i++) p = plus(p, lin(q[i], q[i + 6]), w[i]); return p; }
-    this.loadPoly(e).forEach((c, i) => { if (q[i] !== 0) p = plus(p, c, q[i]); });
+    let m = this.maps.get(e);
+    if (!m) {
+      // Load vector polynomials times B: four coefficients from the twelve nodal values.
+      const k = this.sys.kin[e], B = this.sys.B[e], w = this.dl[e], g = k.axialOnly ? Array.from({ length: 12 }, (_, i) => (i % 6 < 3 ? (i < 6 ? lin(1, 0) : lin(0, 1)).map(x => x * w[i % 6]) : [0, 0, 0, 0])) : this.loadPoly(e), M = new Float64Array(48);
+      for (let i = 0; i < 12; i++) for (let q = 0; q < 4; q++) if (g[i][q] !== 0) for (let j = 0; j < 12; j++) M[12 * q + j] += g[i][q] * B[i][j];
+      m = { M, dofs: Int32Array.from(this.sys.elementDofs(e)) }; this.maps.set(e, m);
+    }
+    const p = [0, 0, 0, 0], { M, dofs } = m;
+    for (let j = 0; j < 12; j++) { const v0 = y[dofs[j]]; if (v0 !== 0) { p[0] += M[j] * v0; p[1] += M[12 + j] * v0; p[2] += M[24 + j] * v0; p[3] += M[36 + j] * v0; } }
     return p;
   }
   /** Joins the polynomials of all path elements; `inside` gives the extra part in the element that carries the response, before and after the section. */
   private pieces(ys: { y: Row; c: number }[], el = -1, xi = 0, inside?: { before: number[]; after: number[] }): Pieces {
-    const s = [0], c: number[][] = [];
+    const s = [0], c: number[][] = [], stop: boolean[] = [];
     this.path.forEach(({ e, flip }, i) => {
       let p = [0, 0, 0, 0]; for (const { y, c: k } of ys) p = plus(p, this.field(e, y), k);
       const L = this.L[e], parts: { a: number; b: number; p: number[] }[] = [];
       if (e === el && inside) { if (xi > 0) parts.push({ a: 0, b: xi, p: plus(p, inside.before) }); if (xi < 1) parts.push({ a: xi, b: 1, p: plus(p, inside.after) }); } else parts.push({ a: 0, b: 1, p });
       if (flip) parts.reverse();
       for (const q of parts) {
+        stop.push(q !== parts[0] || this.breaks[i]);
         // ξ = a + τ/L in the direction of the element, ξ = b − τ/L against it.
         const t = shift(q.p, flip ? q.b : q.a), g = (flip ? -1 : 1) / L;
         s.push(this.start[i] + (flip ? 1 - q.a : q.b) * L); c.push([t[0], t[1] * g, t[2] * g * g, t[3] * g * g * g]);
       }
     });
     s[s.length - 1] = this.length;
-    return { s, c };
+    return joined({ s, c }, stop);
   }
   /** Fixed-end forces at the start of the element from the load itself, with released directions condensed: q = −G f. */
   private endPoly(e: number, j: number): number[] {
@@ -427,17 +458,24 @@ export function movingLoads(model: FEModel, opt: MovingOptions, cancelled?: () =
         run += set.L[e];
       }
     }
-    const stations = list.map(station);
+    const stations: MovingStation[] = [];
+    list.forEach((q, i) => {
+      const before = stations[i - 1], k = onPath.get(q.e);
+      stations.push(before && k !== undefined && onPath.get(before.e) === k - 1 && Math.abs(q.s - before.s) < 1e-9 * L && set.plain(k) ? { ...q, max: before.max, min: before.min } : station(q));
+    });
     // ---- the largest value is rarely at a station: search between the neighbours of every station that comes close to it
     if (resp.kind !== 'reaction') for (const sign of [1, -1]) {
       const val = (q: MovingStation) => sign * (sign > 0 ? q.max.value : q.min.value), top = Math.max(...stations.map(val));
       if (!(top > 0)) continue;
       const found: MovingStation[] = [];
+      const next = (i: number, d: number) => { let j = i + d; while (stations[j] && Math.abs(stations[j].s - stations[i].s) < 1e-9 * L) j += d; return stations[j]; };
       stations.forEach((q, i) => {
         if (val(q) < 0.9 * top || model.beams[q.e].type !== 'beam') return;
+        const near = [next(i, -1), next(i, 1)];
+        if (near.some(r => r && val(r) > val(q) * (1 + 1e-9))) return;
         for (const j of [i - 1, i + 1]) {
           const r = stations[j];
-          if (!r || r.e !== q.e || val(r) > val(q) || (val(r) === val(q) && j < i)) continue;
+          if (!r || r.e !== q.e) continue;
           // Golden section on [q, r]; the envelope has one maximum between two stations when they are close enough.
           const g = (Math.sqrt(5) - 1) / 2, [pa, pb] = beamEnds(model, model.beams[q.e]), Le = set.L[q.e], at = (x: number) => { const st = { s: q.s + Math.sign(r.s - q.s) * Math.abs(x - q.x), e: q.e, x, node: -1, p: add(pa, mul(sub(pb, pa), x / Le)) }; return { st, v: Math.abs(extreme(lines(st).slice(0, 1), sign, st, false).value) }; };
           let a = q.x, b = r.x, x1 = b - g * (b - a), x2 = a + g * (b - a), f1 = at(x1).v, f2 = at(x2).v;
@@ -450,7 +488,7 @@ export function movingLoads(model: FEModel, opt: MovingOptions, cancelled?: () =
     }
     let hi = 0, lo = 0; stations.forEach((q, i) => { if (q.max.value > stations[hi].max.value * (1 + 1e-9)) hi = i; if (q.min.value < stations[lo].min.value * (1 + 1e-9)) lo = i; });
     const lc = opt.lc || 'LL', cases = [`${lc} max`, `${lc} min`];
-    const out = withPositions(set, [{ name: cases[0], g: stations[hi].max }, { name: cases[1], g: stations[lo].min }]);
+    const out = withPositions(set, [{ name: cases[0], g: stations[hi].max }, { name: cases[1], g: stations[lo].min }], [stations[hi], stations[lo]]);
     const name = resp.kind === 'section' ? SECTION_FORCES[resp.k] : resp.kind === 'reaction' ? (resp.k < 3 ? 'R' : 'M') + 'xyz'[resp.k % 3] : ['ux', 'uy', 'uz'][resp.k];
     return { k: 'moving', response: resp, name, stations, hi, lo, length: L, concurrent: extra.map(k => SECTION_FORCES[k]), model: out, cases, solves: set.solves, messages: [...set.messages, ...set.sys.messages], summary: `Envelope of ${name}: ${stations.length} stations, ${vs.length} vehicle${vs.length === 1 ? '' : 's'} over ${+L.toFixed(3)} m, 1 factorization, ${set.solves} solutions` };
   } finally { set.dispose(); }
@@ -461,12 +499,14 @@ export function movingLoads(model: FEModel, opt: MovingOptions, cancelled?: () =
 export const NUDGE = 2e-4;
 type Position = { name: string; g: Pick<Governing, 'axles' | 'lane' | 'w'> };
 /** The model with load positions added as load cases. Frame members of the path are divided where a wheel or a lane load ends. */
-function withPositions(set: InfluenceSet, cases: Position[]): FEModel {
+function withPositions(set: InfluenceSet, cases: Position[], marks: { e: number; x: number }[] = []): FEModel {
   const m = set.model, L = set.length, cuts = new Map<number, Set<number>>(), frame = (e: number) => m.beams[e].type === 'beam';
   const spots = cases.map(c => c.g.axles.map(a => { const q = set.place(Math.min(L, Math.max(0, a.s + a.side * NUDGE * L)), a.side); return { ...q, P: a.P }; }));
   // Fractions close to an end or to another cut use that place, so that no sliver of an element appears.
   const snap = (e: number, t: number): number => { const tol = 1e-7 * L / set.L[e]; if (t < tol) return 0; if (t > 1 - tol) return 1; const s = cuts.get(e) ?? new Set<number>(); cuts.set(e, s); for (const x of s) if (Math.abs(x - t) < tol) return x; s.add(t); return t; };
   for (const list of spots) for (const q of list) if (frame(q.e)) q.t = snap(q.e, q.t);
+  // A node at the section itself, so that its value can be read off.
+  for (const q of marks) if (q.e >= 0 && frame(q.e)) snap(q.e, q.x / set.L[q.e]);
   const lanes = cases.map(c => c.g.lane.flatMap(([a, b]) => set.path.flatMap(({ e, flip }, i) => { const f = (s: number) => Math.min(1, Math.max(0, (s - set.start[i]) / set.L[e])), f0 = f(a), f1 = f(b); if (f1 - f0 < 1e-9) return []; const t = flip ? [1 - f1, 1 - f0] : [f0, f1]; return [{ e, t0: frame(e) ? snap(e, t[0]) : t[0], t1: frame(e) ? snap(e, t[1]) : t[1] }]; })));
   const { model, parts } = divideBeams(m, cuts), D = [set.d.x, set.d.y, set.d.z], loads: FELoad[] = [...model.loads], names = [...model.cases];
   // An empty first case ("LC1" without loads) only takes up space.

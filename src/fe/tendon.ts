@@ -39,7 +39,7 @@ export interface TendonOptions {
   longTerm?: number; shortening?: number;
   /** cos θ = 1 and sin θ = tan θ, the usual hand-calculation simplification. */
   smallAngles?: boolean;
-  /** Largest length of an element after dividing the members [m] (0 = a tenth of the tendon length). */
+  /** Largest length of an element after dividing the members [m] (0 = a twentieth of the tendon length). */
   size?: number;
 }
 export interface TendonStation { s: number; P: number; Pjack: number; z: number; y: number; slope: number; p: V3 }
@@ -128,7 +128,7 @@ export function makeTendon(members: BeamPart[], o: TendonOptions): Tendon {
   const s0 = pieces[0].a, s1 = pieces[pieces.length - 1].b, tol = 1e-9 * total;
 
   // ---- members divided at the break points of the profile and to the largest size
-  const size = o.size && o.size > 0 ? o.size : (s1 - s0) / 10, elements: BeamPart[] = [], from: number[] = [];
+  const size = o.size && o.size > 0 ? o.size : (s1 - s0) / 20, elements: BeamPart[] = [], from: number[] = [];
   interface Bit { leg: Leg; a: number; b: number; el: BeamPart; mat: BeamPart['mat']; sec: BeamPart['sec'] }
   const bits: Bit[] = [], partOf = new Map(legs.map(l => [m.beams[l.e].part, l]));
   members.forEach((part, pi) => {
@@ -264,11 +264,18 @@ export function makeTendon(members: BeamPart[], o: TendonOptions): Tendon {
   };
 }
 
+/** Direction of a curve; at its ends from a second-order difference to one side. */
+function tangent(c: Curve, t: number): V3 {
+  const h = 1e-4;
+  if (c.k === 'arc' || (t > h && t < 1 - h)) return curveTangent(c, t);
+  const d = t < 0.5 ? h : -h, a = curvePoint(c, t), b = curvePoint(c, t + d), e = curvePoint(c, t + 2 * d);
+  return unit(mul(sub(sub(mul(b, 4), mul(a, 3)), e), Math.sign(d)));
+}
 /** Offsets of a curve from a straight member line, as cubic pieces with the slopes of the curve. */
 function fromCurve(c: Curve, f: Frame, total: number): { pieces: ProfilePiece[]; cuts: number[] } {
   type Q = { s: number; y: number; z: number; dy: number; dz: number };
   const at = (p: V3, t: V3): Q => { const d = sub(p, f.o), g = dot(t, f.x); return { s: dot(d, f.x), y: dot(d, f.y), z: dot(d, f.z), dy: dot(t, f.y) / g, dz: dot(t, f.z) / g }; };
-  let segs = explodeCurve(c).filter(q => dist(curvePoint(q, 0), curvePoint(q, 1)) > 1e-9 * total).map(q => { const ts = q.k === 'line' ? [0, 1] : [...divideByCount(q, 48).slice(0, 48), 1]; return ts.map(t => at(curvePoint(q, t), q.k === 'line' ? sub(q.b, q.a) : curveTangent(q, t))); });
+  let segs = explodeCurve(c).filter(q => dist(curvePoint(q, 0), curvePoint(q, 1)) > 1e-9 * total).map(q => { const ts = q.k === 'line' ? [0, 1] : [...divideByCount(q, 48).slice(0, 48), 1]; return ts.map(t => at(curvePoint(q, t), q.k === 'line' ? sub(q.b, q.a) : tangent(q, t))); });
   if (!segs.length) throw new ModelError('The tendon curve has no length.');
   if (segs[0][0].s > segs[segs.length - 1][segs[segs.length - 1].length - 1].s) segs = segs.reverse().map(q => [...q].reverse());
   const pieces: ProfilePiece[] = [], cuts: number[] = [];
