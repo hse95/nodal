@@ -19,6 +19,8 @@ import { symbolic } from './supernodal';
 
 /** Width of a block column (NB in kernel.c). */
 export const NB = 48;
+/** Most block columns subtracted in one call (GROUP in kernel.c). */
+export const GROUP = 4;
 
 export interface Fronts {
   n: number;

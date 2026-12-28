@@ -213,3 +213,20 @@ describe('helpers that fail, and cancelling', () => {
   });
 });
 void afterAll; void shell; void pressureLoad; void combo;
+
+describe('the pattern kept from one model to the next', () => {
+  it('gives exactly the results of a fresh start, also when supports, releases of stiffness or the merge of nodes change in between', async () => {
+    const { FESystem } = await import('../src/fe/system');
+    const run = (m: FEModel) => runAnalysis(m, { kind: 'static' });
+    const variants: (() => FEModel)[] = [
+      () => frame(2), () => { const m = frame(2); m.sections.forEach(s => { s.Iy *= 2; }); return m; },
+      () => { const m = frame(2); m.supports[1].fix[4] = false; return m; }, () => frame(2, 'truss'), () => frame(2, null, 4, 5), () => frame(2),
+    ];
+    const first = variants.map(f => run(f()));
+    // In the other order, so that other patterns are kept when each of them comes.
+    for (let i = variants.length - 1; i >= 0; i--) { expect(difference(first[i], run(variants[i]())), `variant ${i}`).toBe(''); expect(difference(first[i], run(variants[i]())), `variant ${i} again`).toBe(''); }
+    const a = new FESystem(frame(2)), b = new FESystem(variants[1]());
+    expect(b.pattern.rowIdx).toBe(a.pattern.rowIdx);
+    expect(new FESystem(variants[2]()).pattern.rowIdx).not.toBe(a.pattern.rowIdx);
+  });
+});

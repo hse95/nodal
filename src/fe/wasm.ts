@@ -17,7 +17,7 @@ export interface Exports {
   factor_fronts(q0: number, q1: number, seq: number, nc: number, nm: number, col: number, x: number, cb: number, a0: number, apos: number, vals: number, kid0: number, kids: number,
     rel0: number, rel: number, X: number, CB: number, D: number, diag0: number, tol: number, zp: number, counts: number): void;
   factor_block(P: number, nr: number, w: number, D: number, diag0: number, j0: number, tol: number, zp: number, counts: number): void;
-  update_block(C: number, nr: number, w: number, L: number, K: number, Dk: number): void;
+  update_block(C: number, nr: number, w: number, g: number, L: number, K: number, Dk: number): void;
   extend_add(S: number, b: number, m: number, rel: number, P: number, C: number, c: number, nr: number, at: number): void;
   solve(ns: number, nc: number, nm: number, col: number, x: number, rel0: number, rows: number, X: number, D: number, xs: number, n: number, k: number, Y: number, maxRows: number): void;
 }

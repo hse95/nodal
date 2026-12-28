@@ -20,7 +20,7 @@
  * the zero pivots and the inertia are the same to the last bit for any number of workers.
  */
 import type { SymCSC, FactorOptions, Factor } from './sparse';
-import { Fronts, FreeList, NB, blockStart, fronts, planWork, trapezoid } from './fronts';
+import { Fronts, FreeList, GROUP, NB, blockStart, fronts, planWork, trapezoid } from './fronts';
 import { Exports, ensureMemory, kernelExports, loadFronts, residentFactor } from './wasm';
 import type { Team } from './team';
 
@@ -57,15 +57,20 @@ const LEAF_RATE = 9e9, TOP_RATE = 12e9, LATENCY = 2e-4, COPY_RATE = 2.5e9;      
 /** Predicted seconds of a factorization on one core. */
 export const serialSeconds = (F: Fronts): number => { let t = 0; for (let s = 0; s < F.nf; s++) t += F.flops[s] / (F.c[s] + F.m[s] > 300 ? TOP_RATE : LEAF_RATE); return t + F.nf * 2e-6; };
 
-const plans = new WeakMap<Fronts, Map<number, Plan>>();
-/** The division of the work over p workers (kept with the pattern). */
-export function planFactor(F: Fronts, p: number): Plan {
-  let m = plans.get(F); if (!m) plans.set(F, m = new Map());
-  let q = m.get(p); if (!q) m.set(p, q = makePlan(F, p));
+/** Who does what: the predicted time, the top fronts in their order with their groups, and the owner of every other front. */
+interface Schedule { p: number; seconds: number; ratio: number; isTop: Uint8Array; owner: Int32Array; group: Map<number, number[]>; order: number[] }
+const schedules = new WeakMap<Fronts, Map<number, Schedule>>(), plans = new WeakMap<Fronts, Map<number, Plan>>();
+function kept<T>(all: WeakMap<Fronts, Map<number, T>>, F: Fronts, p: number, make: () => T): T {
+  let m = all.get(F); if (!m) all.set(F, m = new Map());
+  let q = m.get(p); if (!q) m.set(p, q = make());
   return q;
 }
+/** The schedule for p workers (kept with the pattern; quick to make). */
+export const scheduleFactor = (F: Fronts, p: number): Schedule => kept(schedules, F, p, () => makeSchedule(F, p));
+/** The division of the work over p workers (kept with the pattern). */
+export const planFactor = (F: Fronts, p: number): Plan => kept(plans, F, p, () => makePlan(F, scheduleFactor(F, p)));
 
-function makePlan(F: Fronts, p: number): Plan {
+function makeSchedule(F: Fronts, p: number): Schedule {
   const { nf } = F, rate = (s: number) => (F.c[s] + F.m[s] > 300 ? TOP_RATE : LEAF_RATE), cost = new Float64Array(nf), tree = new Float64Array(nf);
   let total = 0;
   for (let s = 0; s < nf; s++) { cost[s] = F.flops[s] / rate(s) + 2e-6; tree[s] += cost[s]; total += cost[s]; if (F.parent[s] >= 0) tree[F.parent[s]] += tree[s]; }
@@ -109,6 +114,11 @@ function makePlan(F: Fronts, p: number): Plan {
   }
   let end = 0; for (const t of time) end = Math.max(end, t);
   const seconds = end + 8 * F.stored * (p - 1) / p / COPY_RATE + 2e-3;
+  return { p, seconds, ratio: seconds / total, isTop, owner, group, order };
+}
+
+function makePlan(F: Fronts, { p, seconds, ratio, isTop, owner, group, order }: Schedule): Plan {
+  const { nf } = F;
   const pieces: Piece[] = [], src: Int32Array[] = [], dsrc: Int32Array[] = [], runs: Float64Array[] = [];
   const holders = (h: number): number[] => (isTop[h] ? group.get(h)! : [owner[h]]);
   const cBlocks = (c: number) => Math.ceil(c / NB);
@@ -151,7 +161,7 @@ function makePlan(F: Fronts, p: number): Plan {
     src.push(all); dsrc.push(Int32Array.from(diagSrc)); runs.push(Float64Array.from(run));
     pieces.push({ me, nf: n, c, m, col, x, stored, cb: Int32Array.from(mine, s => work.cb[s]), work: work.work, a0, apos, kid0, kids: Int32Array.from(kids), rel0, rel, top, out, topCount: Int32Array.from(topCount), topPos: Int32Array.from(topPos), diagCols: Int32Array.from(diagCols) });
   }
-  return { p, pieces, src, dsrc, runs, seconds, ratio: seconds / total };
+  return { p, pieces, src, dsrc, runs, seconds, ratio };
 }
 
 // ---- one worker's share ------------------------------------------------------------------------------------
@@ -179,7 +189,7 @@ export async function runShare(k: Exports, piece: Piece, base: number, vals: Flo
   let off = align(base); const at: Record<string, number> = {}, take = (name: string, bytes: number) => { at[name] = off; off = align(off + bytes); };
   for (const a of ['c', 'm', 'col', 'x', 'cb', 'a0', 'kid0', 'kids', 'rel0', 'rel', 'apos'] as const) take(a, 4 * piece[a].length);
   let maxKid = 0, maxBlocks = 1; for (const t of piece.top) { maxBlocks = Math.max(maxBlocks, Math.ceil(t.c / NB) + Math.ceil(t.m / NB)); for (const q of t.kids) maxKid = Math.max(maxKid, q.m); }
-  take('seq', 4 * nf); take('zp', 4 * Math.max(1, n)); take('counts', 8); take('D', 8 * n); take('diag0', 8 * n); take('relTop', 4 * maxKid); take('at', 4 * maxBlocks);
+  take('seq', 4 * nf); take('zp', 4 * Math.max(1, n)); take('counts', 8); take('D', 8 * n); take('diag0', 8 * n); take('relTop', 4 * maxKid); take('at', 4 * maxBlocks); take('args', 12 * GROUP);
   take('vals', 8 * piece.apos.length); if (!into) take('X', 8 * piece.stored);
   take('CB', 8 * piece.work);
   ensureMemory(k, off);
@@ -284,11 +294,13 @@ export async function runShare(k: Exports, piece: Piece, base: number, vals: Flo
         accept(got, await mail.receive(`p${s}.${got}`)); work = 0;
         continue;
       }
-      const K = applied.get(J)!, q = panels.get(K)!, w = width(K);
-      k.update_block(addr.get(J)!, nr - row0(J), width(J), q.L + 8 * (row0(J) - K * NB) * w, w, q.Dk);
-      applied.set(J, K + 1); q.users--; used(K);
-      if (J < np && K + 1 === J) { factorBlock(J); applied.set(J, Infinity); }
-      work += 2 * (nr - row0(J)) * width(J) * w;
+      // The next few block columns that this one is waiting for, in one go.
+      const from = applied.get(J)!, g = Math.min(GROUP, Math.min(J, np, got) - from), W = width(J), args = I4(at.args, 3 * GROUP);
+      for (let i = 0; i < g; i++) { const K = from + i, q = panels.get(K)!, w = width(K); args[i] = q.L + 8 * (row0(J) - K * NB) * w; args[GROUP + i] = w; args[2 * GROUP + i] = q.Dk; }
+      k.update_block(addr.get(J)!, nr - row0(J), W, g, at.args, at.args + 4 * GROUP, at.args + 8 * GROUP);
+      applied.set(J, from + g);
+      for (let K = from; K < from + g; K++) { panels.get(K)!.users--; used(K); work += 2 * (nr - row0(J)) * W * width(K); }
+      if (J < np && from + g === J) { factorBlock(J); applied.set(J, Infinity); }
       if (work > SLICE) { work = 0; await mail.breathe(); }
     }
     if (t.parent >= 0) { const parent = tops.get(t.parent)!; for (const J of own) if (J >= np) handOn(s, m, J - np, addr.get(J)!, true, parent); }

@@ -14,7 +14,7 @@ import type { Factor, FactorOptions, SymCSC } from './sparse';
 import { fronts } from './fronts';
 import { factorize, solverKernel, Kernel } from './factor';
 import { Step, Steps, PartsStep, preparePart, coreUse } from './parallel';
-import { FactorMessage, Mail, Piece, Plan, factorParallel, planFactor, runShare, serialSeconds } from './parallel-factor';
+import { FactorMessage, Mail, Piece, Plan, factorParallel, runShare, scheduleFactor, serialSeconds } from './parallel-factor';
 import { forgetLayout, kernelExports, loadWasmKernel, wasmFailure, wasmMemoryBytes, wasmReady } from './wasm';
 
 /** One side of a two-way connection: a Worker, the global scope of a worker, or a MessagePort. */
@@ -64,9 +64,11 @@ export class Team {
   private helpers: { port: Port; plans: number[] }[] = [];
   private runs = 0;
   private listeners = new Map<number, (from: number, msg: FromHelper) => void>();
+  /** Medium-sized factorizations seen before there were helpers. */
+  private medium = 0;
   private failure: ((e: Error) => void) | null = null;
   /** Work below these times (seconds of factorization, milliseconds of parts) is not shared; `force` shares whatever can be, for tests. */
-  readonly limits = { factor: 0.12, parts: 150, force: false };
+  readonly limits = { factor: 0.08, parts: 150, force: false };
   constructor(readonly host: TeamHost) {}
 
   get size(): number { return this.helpers.length; }
@@ -112,11 +114,13 @@ export class Team {
     if (solverKernel.choice !== 'wasm' || !wasmReady()) return factorize(A, opt);
     const F = fronts(A), alone = serialSeconds(F);
     if (alone < this.limits.factor) return factorize(A, opt);
+    // Starting helpers takes about a tenth of a second. For a matrix of this size that pays off only when more of them follow.
+    if (!this.helpers.length && alone < 3 * this.limits.factor && this.medium++ === 0) return factorize(A, opt);
     const got = await this.host.lease(MAX_CORES - 1);
     let p = 1;
     try {
       let best = alone * 0.9;
-      for (let q = 2; q <= got + 1; q++) { const t = planFactor(F, q).seconds; if (t < best * 0.97) { best = t; p = q; } }
+      for (const q of [2, 3, 4, 6, 8, 12, got + 1]) { if (q > got + 1) continue; const t = scheduleFactor(F, q).seconds; if (t < best * 0.97) { best = t; p = q; } }
       if (this.limits.force) p = got + 1;
       if (got + 1 > p) this.host.giveBack(got + 1 - p);
       if (p === 1) return factorize(A, opt);

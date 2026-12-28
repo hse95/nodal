@@ -16,7 +16,7 @@ import { ShellGeom, shellGeometry, shellLocalK, shellTransform, shellNodalAreas,
 import { SymCSC, buildPattern, Factor } from './sparse';
 import { factorize, solverKernel } from './factor';
 import { factorStep, coreUse, Steps } from './parallel';
-import { chooseOrdering } from './ordering';
+import { chooseOrdering, orderingOptions } from './ordering';
 import { initialStiffness, linkLength, linkStiffness } from './links';
 import { diaphragmTerms, heldReactions, ConstraintError, DiaphragmData, Term } from './constraints';
 import { v, len, V3 } from '../geom/vec';
@@ -76,6 +76,27 @@ const DOF_NAMES = ['translation in X', 'translation in Y', 'translation in Z', '
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 export interface CaseLoads { F: Float64Array; feq: Float64Array; w: Float64Array }
+
+/**
+ * The ordering and the sparsity pattern of the last models. A model whose elements, supports and constraints join the same
+ * degrees of freedom (another load, section, material or shape: a slider that is dragged, the passes of the sizing, the designs
+ * of the optimizer) gets them again, and with them the symbolic analysis and the division over the cores, which are kept with the pattern.
+ */
+interface Layout { nodes: number[][]; fixed: Uint8Array; terms: string; perm: Int32Array; name: string; pattern: SymCSC; force: string }
+const layouts: Layout[] = [];
+const termsKey = (s: FESystem): string => (s.terms.size ? JSON.stringify([...s.terms].map(([i, ts]) => [i, ts.map(t => [t.d, t.c])])) : '');
+function findLayout(s: FESystem): Layout | undefined {
+  const terms = termsKey(s);
+  const i = layouts.findIndex(l => l.force === orderingOptions.force && l.nodes.length === s.elNodes.length && l.fixed.length === s.fixed.length && l.terms === terms && l.fixed.every((f, k) => f === s.fixed[k])
+    && l.nodes.every((a, e) => { const b = s.elNodes[e]; if (a.length !== b.length) return false; for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return false; return true; }));
+  if (i > 0) layouts.unshift(...layouts.splice(i, 1));
+  return i < 0 ? undefined : layouts[0];
+}
+function keepLayout(s: FESystem, perm: Int32Array, name: string): void {
+  layouts.unshift({ nodes: s.elNodes.map(n => [...n]), fixed: s.fixed.slice(), terms: termsKey(s), perm, name, pattern: new SymCSC(s.neq, s.pattern.colPtr, s.pattern.rowIdx, new Float64Array(0)), force: orderingOptions.force });
+  // The last three, or fewer when they are large.
+  let nnz = 0; for (let i = 0; i < layouts.length; i++) { nnz += layouts[i].pattern.nnz; if (i > 0 && (i > 2 || nnz > 4e6)) { layouts.length = i; break; } }
+}
 
 export class FESystem {
   readonly nn: number; readonly nb: number; readonly ns: number;
@@ -173,18 +194,20 @@ export class FESystem {
       this.fixed[i] = 2; inactive++;
     }
     // Fill-reducing node ordering, then equation numbers.
-    const adjSets: Set<number>[] = Array.from({ length: this.nn }, () => new Set<number>());
-    for (const nd of this.elNodes) for (const a of nd) for (const b of nd) if (a !== b) adjSets[a].add(b);
-    if (this.terms.size) for (const nd of this.elNodes) {
+    const known = findLayout(this);
+    const adjSets: Set<number>[] = Array.from({ length: known ? 0 : this.nn }, () => new Set<number>());
+    if (!known) for (const nd of this.elNodes) for (const a of nd) for (const b of nd) if (a !== b) adjSets[a].add(b);
+    if (!known && this.terms.size) for (const nd of this.elNodes) {
       const all = new Set(nd);
       for (const n of nd) for (const d of [0, 1, 5]) for (const t of this.terms.get(6 * n + d) ?? []) all.add(Math.floor(t.d / 6));
       if (all.size > nd.length) for (const a of all) for (const b of all) if (a !== b) adjSets[a].add(b);
     }
     const adj = adjSets.map(s => [...s]);
-    const { perm, name: ordering } = chooseOrdering(this.nn, adj);
+    const { perm, name: ordering } = known ?? chooseOrdering(this.nn, adj);
     this.eq = new Int32Array(ndof).fill(-1);
     for (let k = 0; k < this.nn; k++) { const n = perm[k]; for (let d = 0; d < 6; d++) if (!this.fixed[6 * n + d]) this.eq[6 * n + d] = this.neq++; }
-    this.pattern = buildPattern(this.neq, this.elNodes.map((_, e) => this.reducedEqs(this.elementDofs(e)).eqs));
+    this.pattern = known?.pattern.like() ?? buildPattern(this.neq, this.elNodes.map((_, e) => this.reducedEqs(this.elementDofs(e)).eqs));
+    if (!known) keepLayout(this, perm, ordering);
     this.stats = {
       nodes: this.nn, lineElements: this.nb, shellElements: this.ns, dofs: ndof, freeDofs: this.neq, inactiveDofs: inactive,
       nnzK: this.pattern.nnz, nnzL: 0, ordering, kernel: '', tAssemble: now() - t0, tFactor: 0, tSolve: 0, tTotal: 0,

@@ -23,13 +23,12 @@ const gigabytes = (navigator as { deviceMemory?: number }).deviceMemory ?? 4;
 const team = new Team({
   memory: Math.min(4, gigabytes / 3) * 1e9,
   start(failed): Port {
-    // Browsers without workers inside workers (Safari before 15.5) end up in the catch of the team and solve on one core.
-    if (typeof Worker === 'undefined') throw new Error('this browser cannot start workers from a worker');
     const w = new Worker(scope.location.href, { type: 'module', name: 'nodal-helper' });
     w.onerror = ev => { ev.preventDefault(); failed(ev.message || 'a helper stopped unexpectedly'); };
     return { post: (m, t) => w.postMessage(m, t ?? []), listen: on => { w.onmessage = ev => on(ev.data); }, close: () => w.terminate() };
   },
-  lease: want => new Promise(r => { if (want < 1) { r(0); return; } answer = r; scope.postMessage({ id: current, want }); }),
+  // Browsers without workers inside workers (Safari before 15.5) solve on one core.
+  lease: want => new Promise(r => { if (want < 1 || typeof Worker === 'undefined') { r(0); return; } answer = r; scope.postMessage({ id: current, want }); }),
   giveBack: n => { if (n > 0) scope.postMessage({ id: current, back: n }); },
 });
 

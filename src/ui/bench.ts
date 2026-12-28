@@ -37,7 +37,7 @@ export function building(nx: number, ny: number, nz: number, cases = 1, braces =
 }
 interface Run { name: string; model: () => FEModel; options: AnalysisOptions; copies?: number }
 export const benchRuns = (quick: boolean): Run[] => quick
-  ? [{ name: 'Plate 60 x 60, static', model: () => plate(60), options: { kind: 'static' } }, { name: 'Frame, second-order, 8 load cases', model: () => building(3, 3, 10, 8), options: { kind: 'second-order' } }, { name: '4 analyses side by side', model: () => building(3, 3, 8), options: { kind: 'modal' }, copies: 4 }]
+  ? [{ name: 'Plate 90 x 90, static', model: () => plate(90), options: { kind: 'static' } }, { name: 'Frame, second-order, 8 load cases', model: () => building(3, 3, 10, 8), options: { kind: 'second-order' } }, { name: '4 analyses side by side', model: () => building(3, 3, 8), options: { kind: 'modal' }, copies: 4 }]
   : [
     { name: 'Plate 90 x 90, static', model: () => plate(90), options: { kind: 'static' } },
     { name: 'Plate 180 x 180, static', model: () => plate(180), options: { kind: 'static' } },
@@ -68,7 +68,7 @@ export async function runBench(params: URLSearchParams): Promise<void> {
   say(`${'Model'.padEnd(72)}${cores.map(c => String(c).padStart(14)).join('')}   same results`);
   for (const run of benchRuns(quick).filter(r => r.name.includes(params.get('only') ?? ''))) {
     log.textContent = `Building: ${run.name}`; await new Promise(r => setTimeout(r, 30));
-    const model = run.model(); let base = 0, ref = '', ok = true, line = run.name.padEnd(72), detail = '';
+    const model = run.model(); let base = 0, ref = '', ok = true, line = run.name.padEnd(72), detail = ''; const notes = new Set<string>();
     for (const c of cores) {
       setUi('cores', c); log.textContent = `${run.name}: ${c} core${c > 1 ? 's' : ''}`;
       let best = Infinity;
@@ -76,12 +76,13 @@ export async function runBench(params: URLSearchParams): Promise<void> {
         const t = performance.now(), rs = await Promise.all(Array.from({ length: run.copies ?? 1 }, () => runJob({ type: 'analysis', model, options: run.options }) as Promise<FEResult>)), e = (performance.now() - t) / 1000;
         if (k > 0) best = Math.min(best, e);
         for (const r of rs) { const f = fingerprint(r); ref ||= f; ok &&= f === ref; }
+        for (const r of rs) for (const q of r.notes) if (q.includes('one core')) notes.add(q);
         const s = rs[0].stats; if (k === repeats) detail += `; ${c}: ${s.tFactor.toFixed(0)}`;
         if (c === cores[0] && k === 0) line = `${run.name} (${s.freeDofs} equations)`.padEnd(72);
       }
       base ||= best; line += `${best.toFixed(2)} (${(base / best).toFixed(2)})`.padStart(14);
     }
-    say(`${line}   ${ok ? 'yes' : 'NO'}\n   factorization in ms${detail.slice(1)}`);
+    say(`${line}   ${ok ? 'yes' : 'NO'}\n   factorization in ms${detail.slice(1)}${[...notes].map(q => `\n   ${q}`).join('')}`);
   }
   setUi('cores', Math.max(0, Math.floor(Number(localStorage.getItem('nodal.cores')) || 0)));
   log.textContent = 'Done. The table can be copied.';

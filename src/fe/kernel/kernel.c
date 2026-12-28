@@ -152,14 +152,20 @@ EXPORT void factor_block(double *P, int nr, int w, double *D, const double *diag
 }
 
 /*
- * Subtract the contribution of one factored block column (width K, its D at Dk) from another block column C of width w
- * and nr rows: L points at the row of the factored block that matches the first row of C.
+ * Subtract the contributions of g factored block columns (g <= GROUP), in their order, from another block column C of
+ * width w and nr rows. For each: its width K[q], its D at Dk[q], and L[q], the row of it that matches the first row of C.
+ * Taking several at once, a few rows of C at a time, keeps those rows in the cache instead of fetching C again for each.
  */
-EXPORT void update_block(double *C, int nr, int w, const double *L, int K, const double *Dk) {
-  double B[NB * NB];
-  for (int j = 0; j < w; j++) { const double *r = L + (long)j * K; double *b = B + (long)j * K; for (int t = 0; t < K; t++) b[t] = r[t] * Dk[t]; }
+#define GROUP 4        /* the same number is in src/fe/fronts.ts */
+#define CHUNK 48
+EXPORT void update_block(double *C, int nr, int w, int g, const double *const *L, const int *K, const double *const *Dk) {
+  double B[GROUP][NB * NB];
+  for (int q = 0; q < g; q++) for (int j = 0; j < w; j++) { int k = K[q]; const double *r = L[q] + (long)j * k, *d = Dk[q]; double *b = B[q] + (long)j * k; for (int t = 0; t < k; t++) b[t] = r[t] * d[t]; }
   /* The diagonal block is updated as a square; what lands above its diagonal is never read. */
-  gemm_nt_sub(nr, w, K, L, K, B, K, C, w);
+  for (int i = 0; i < nr; i += CHUNK) {
+    int h = imin(CHUNK, nr - i);
+    for (int q = 0; q < g; q++) gemm_nt_sub(h, w, K[q], L[q] + (long)i * K[q], K[q], B[q], K[q], C + (long)i * w, w);
+  }
 }
 
 /*
@@ -220,15 +226,27 @@ EXPORT void factor_fronts(int q0, int q1, const int *seq, const int *nc, const i
       const double *S = CB + (unsigned)cb[h];
       for (int b = 0; b * NB < mh; b++) { extend_add(S, b, mh, rel + rel0[h], P, C, c, nr, 0); S += (long)(mh - b * NB) * imin(mh - b * NB, NB); }
     }
-    double *Pb = P;
-    for (int k0 = 0; k0 < c; k0 += NB) {
-      int w = imin(c - k0, NB);
-      factor_block(Pb, nr - k0, w, D + f + k0, diag0 + f + k0, f + k0, tol, zp, counts);
-      double *T = Pb + (long)(nr - k0) * w;
-      for (int j = k0 + NB; j < c; j += NB) { int wj = imin(c - j, NB); update_block(T, nr - j, wj, Pb + (long)(j - k0) * w, w, D + f + k0); T += (long)(nr - j) * wj; }
+    /* Groups of pivot blocks: each block is factored after the updates from its group, then the group updates the rest. */
+    int np = (c + NB - 1) / NB;
+    const double *L[GROUP], *Dk[GROUP]; int K[GROUP];
+    double *Pg = P;                                   /* first block of the group */
+    for (int g0 = 0; g0 < np; g0 += GROUP) {
+      int g1 = imin(np, g0 + GROUP);
+      double *Pb = Pg, *start[GROUP];
+      for (int b = g0; b < g1; b++) {
+        int k0 = b * NB, w = imin(c - k0, NB), g = b - g0;
+        for (int q = 0; q < g; q++) L[q] = start[q] + (long)(k0 - (g0 + q) * NB) * K[q];
+        if (g) update_block(Pb, nr - k0, w, g, L, K, Dk);
+        factor_block(Pb, nr - k0, w, D + f + k0, diag0 + f + k0, f + k0, tol, zp, counts);
+        start[g] = Pb; K[g] = w; Dk[g] = D + f + k0;
+        Pb += (long)(nr - k0) * w;
+      }
+      int g = g1 - g0;
+      double *T = Pb;
+      for (int j = g1 * NB; j < c; j += NB) { int wj = imin(c - j, NB); for (int q = 0; q < g; q++) L[q] = start[q] + (long)(j - (g0 + q) * NB) * K[q]; update_block(T, nr - j, wj, g, L, K, Dk); T += (long)(nr - j) * wj; }
       double *U = C;
-      for (int j = 0; j < m; j += NB) { int wj = imin(m - j, NB); update_block(U, m - j, wj, Pb + (long)(c + j - k0) * w, w, D + f + k0); U += (long)(m - j) * wj; }
-      Pb += (long)(nr - k0) * w;
+      for (int j = 0; j < m; j += NB) { int wj = imin(m - j, NB); for (int q = 0; q < g; q++) L[q] = start[q] + (long)(c + j - (g0 + q) * NB) * K[q]; update_block(U, m - j, wj, g, L, K, Dk); U += (long)(m - j) * wj; }
+      Pg = Pb;
     }
   }
 }
