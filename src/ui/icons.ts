@@ -317,6 +317,17 @@ const I: Record<string, string> = {
   'fe.load.asce7': 't 12 8.8 8.6 ASCE|T 12 21.6 14.5 7',
   'fe.check.aisc': 'p M2.5 4h10M2.5 20h10M7.5 4v16|a M12.8 13.5l3.4 3.8 6-8.6',
   'fe.check.aci': 'r 2.5 3 11 18 1.2|C 6 17.2 1.7|C 10 17.2 1.7|a M14.6 13.5l3 3.5 5-7.4',
+  'fe.sec.builtup': 'F M4 3.5h16v4H4zM4 16.5h16v4H4z|p M12 7.5v9|p M9.6 7.5L12 9.9l2.4-2.4M9.6 16.5l2.4-2.4 2.4 2.4',
+  'fe.modifiers': 'l 3 18 21 18|l 5 18 5 5|a M5 6c5 1 9 5 11 12|T 17.6 9.6 9 ×k',
+  'fe.load.notional': 'p M8 21V7h11v14M5.5 21h5M16.5 21h5|p M10.5 2v3M13.5 2v3M16.5 2v3|a M1.5 7h4.6M4 5l2.1 2L4 9',
+  'fe.direct': 'p M4 21V6h12v15M2 21h4M14 21h4|a M4 21C4.4 14 6 9 8 6.4M8 6.4h12M20 6.4C18 9 16.4 14 16 21',
+  'fe.design.member': 'l 3 16 21 16|p M3 16l-1.6 3.2h3.2zM21 16l-1.6 3.2h3.2z|a M9 16V9M15 16V9M6.8 9h4.4M12.8 9h4.4|T 12 6.6 6 Lb',
+  'fe.design.steel': 'p M3 21V4h13v17M3 12h13|a M12.4 16.4l3.4 3.8 6-8.6',
+  'fe.check.steel': 'p M3 4h7M3 4v14h7|p M3 4h2.2v11.8H10V18|a M11.8 13.5l3.4 3.8 6-8.6',
+  'fe.rebar.beam': 'r 4 4 16 16 1.2|R 7 7 10 10 1.6|C 8.8 15.4 1.4|C 12 15.4 1.4|C 15.2 15.4 1.4|d 8.8 8.8|d 15.2 8.8',
+  'fe.rebar.column': 'c 12 12 9|o 12 12 6.4|C 12 6.8 1.3|C 16.5 9.4 1.3|C 16.5 14.6 1.3|C 12 17.2 1.3|C 7.5 14.6 1.3|C 7.5 9.4 1.3',
+  'fe.design.concrete': 'r 3 9 4 12 0.6|r 14 9 4 12 0.6|r 2 4 17 5 0.6|a M12.4 16.4l3.4 3.8 6-8.6',
+  'fe.check.column': 'l 4 21 4 3|l 4 15.5 21 15.5|F M4 5h4c7 1.6 10 5 9 7.6-1 2.4-6 3.6-13 7.4z|C 10.5 9.6 1.5',
 };
 
 /** Thumbnails (48 x 32) for templates, examples and benchmark types. */
@@ -342,6 +353,7 @@ const THUMBS: Record<string, string> = {
   'sizing': 'F M4 9h8v2H9.2v10H12v2H4v-2h2.8V11H4z|F M17 6h10v2.5h-3.5v15H27V26H17v-2.5h3.5v-15H17z|F M32 3h13v3h-4.8v20H45v3H32v-3h4.8V6H32z',
   'evolve-beam': 'p M6 5v22h38|a M8 8c6 13 18 16 34 16|C 30 21.5 2',
   'influence': 'l 3 22 45 22|a M3 22C8 8 12 6 14 6C17 6 20 16 24 22C30 29 38 28 45 22|p M3 22l-2 4h4zM24 22l-2 4h4zM45 22l-2 4h4z|p M33 6v10M30.6 13l2.4 3.4 2.4-3.4',
+  'steel-frame': 'p M7 28V6M24 28V6M41 28V6M4 28h6M21 28h6M38 28h6|a M7 6h34|p M7 17h34|a M28 23l4 4 8-9',
   'steel-beam': 'p M6 8h36M6 11h36M6 21h36M6 24h36M6 8v16M42 8v16|a M17 16l5 5 9-11',
   'seismic-frame': 'p M8 30V4h14v26M8 21h14M8 12.5h14M8 4h14M5 30h20|a M28 16c2-8 3-8 5 0s3 6 5 0 2-3 4 0|C 8 4 1.4',
   'pushover-frame': 'p M8 29V17h14v12M8 17V5h14v12M5 29h20|a M28 26h14M28 26c2-8 5-11 8-12s4 0 6 0|C 8 27 1.6|C 22 17 1.6',

@@ -1,0 +1,67 @@
+{
+  "id": "B85",
+  "number": 85,
+  "group": "Member design",
+  "title": "Selection of the lightest shape (AISC examples)",
+  "description": "Steel Design selects the lightest of all W14 shapes for a column, and the lightest C-shape for a continuously braced beam, with a new analysis after each change. The answers are those of the AISC design examples; the check compares the weight per foot of the selected shape.",
+  "source": "AISC, Companion to the Steel Construction Manual, Volume 1: Design Examples, v15.1 (free download, aisc.org), Examples E.1A, E.1B and F.2-1A.",
+  "builder": "lightest",
+  "params": {
+    "family": 14,
+    "L": 30,
+    "P": 840,
+    "Fy": 50
+  },
+  "checks": [
+    {
+      "label": "E.1A: 30 ft, 840 kips: W14x132",
+      "quantity": "weight",
+      "tolerance": 1e-09,
+      "unit": "lb/ft",
+      "expected": {
+        "value": 132
+      }
+    },
+    {
+      "label": "E.1A with ASD, 560 kips: W14x132",
+      "quantity": "weight",
+      "tolerance": 1e-09,
+      "unit": "lb/ft",
+      "expected": {
+        "value": 132
+      },
+      "params": {
+        "asd": 1,
+        "P": 560
+      }
+    },
+    {
+      "label": "E.1B: braced at mid-height about the weak axis: W14x90",
+      "quantity": "weight",
+      "tolerance": 1e-09,
+      "unit": "lb/ft",
+      "expected": {
+        "value": 90
+      },
+      "params": {
+        "ky": 0.5
+      }
+    },
+    {
+      "label": "F.2-1A: 25 ft beam, 108 kip-ft, Fy = 36 ksi: C15x33.9",
+      "quantity": "weight",
+      "tolerance": 1e-09,
+      "unit": "lb/ft",
+      "expected": {
+        "value": 33.9
+      },
+      "params": {
+        "family": 15,
+        "L": 25,
+        "P": 0,
+        "w": 1.3824,
+        "Fy": 36
+      }
+    }
+  ]
+}

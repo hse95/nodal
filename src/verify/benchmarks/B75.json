@@ -1,0 +1,120 @@
+{
+  "id": "B75",
+  "number": 75,
+  "group": "Member design",
+  "title": "Steel members under combined forces (AISC examples)",
+  "description": "A W14x99 with axial compression and equal end moments about both axes (Section H1), and a single angle loaded along both legs without lateral restraint, designed about its principal axes (Sections F10 and H2). The members are subdivided into elements and must be recognized as one member each.",
+  "source": "AISC, Companion to the Steel Construction Manual, Volume 1: Design Examples, v15.1 (free download, aisc.org), Examples H.1B and F.11C; H.1B also in First Semester Design Examples v16.0 (AISC 360-22).",
+  "builder": "steelMember",
+  "params": {
+    "s": 17,
+    "L": 14,
+    "Fy": 50,
+    "P": -400,
+    "Mx": 250,
+    "My": 80,
+    "n": 4
+  },
+  "checks": [
+    {
+      "label": "H.1B W14x99: axial term",
+      "quantity": "axial",
+      "tolerance": 0.01,
+      "unit": "",
+      "expected": {
+        "value": 0.354
+      },
+      "note": "The published values are rounded to three figures at every step of the example, so the tolerance is 1 %."
+    },
+    {
+      "label": "H.1B: strong-axis strength, LRFD",
+      "quantity": "Mcx",
+      "tolerance": 0.01,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 642
+      }
+    },
+    {
+      "label": "H.1B: weak-axis strength, LRFD",
+      "quantity": "Mcy",
+      "tolerance": 0.01,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 311
+      }
+    },
+    {
+      "label": "H.1B: interaction (H1-1a), LRFD",
+      "quantity": "ratio",
+      "tolerance": 0.01,
+      "unit": "",
+      "expected": {
+        "value": 0.929
+      }
+    },
+    {
+      "label": "H.1B: interaction (H1-1a), ASD",
+      "quantity": "ratio",
+      "tolerance": 0.01,
+      "unit": "",
+      "expected": {
+        "value": 0.933
+      },
+      "params": {
+        "asd": 1,
+        "P": -267,
+        "Mx": 167,
+        "My": 53.3
+      }
+    },
+    {
+      "label": "F.11C L4x4x1/4, 6 ft, both axes: interaction (H2-1), LRFD",
+      "quantity": "ratio",
+      "tolerance": 0.01,
+      "unit": "",
+      "expected": {
+        "value": 0.381
+      },
+      "params": {
+        "s": 16,
+        "L": 6,
+        "Fy": 36,
+        "P": 0,
+        "Mx": 0,
+        "My": 0,
+        "w": 0.21,
+        "wy": 0.12
+      }
+    },
+    {
+      "label": "F.11C: ASD",
+      "quantity": "ratio",
+      "tolerance": 0.01,
+      "unit": "",
+      "expected": {
+        "value": 0.417
+      },
+      "params": {
+        "s": 16,
+        "L": 6,
+        "Fy": 36,
+        "P": 0,
+        "Mx": 0,
+        "My": 0,
+        "w": 0.163,
+        "wy": 0.054,
+        "asd": 1
+      }
+    },
+    {
+      "label": "Physical members found in the model of four elements",
+      "quantity": "members",
+      "tolerance": 1e-12,
+      "unit": "",
+      "expected": {
+        "value": 1
+      }
+    }
+  ]
+}

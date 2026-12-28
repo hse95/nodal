@@ -2,6 +2,8 @@
  * Direct analysis method of design (AISC 360-22 and 360-16, Chapter C): a second-order analysis with 0.8 of the
  * stiffness (C2.3) and τb on the flexural stiffness of members with a high axial force. The effective length factor of the
  * members is then 1 (C3). Notional loads (C2.2b) are ordinary loads in the model; `notionalLoads` makes them.
+ * Torsional buckling of single members belongs to their strength (E4), so the twist term of the geometric stiffness is left out:
+ * the elements have no warping stiffness, and open sections would otherwise be reported as unstable long before they are.
  * For ASD the analysis runs under 1.6 times the combinations and the results are divided by 1.6 (C2.1(d)).
  */
 import type { FEModel, LoadPart } from '../fe/model';
@@ -37,7 +39,7 @@ export function solveDirect(model: FEModel, opt: DirectOptions, cancelled?: () =
     model = { ...model, combos: model.cases.map((name, i) => ({ name, factors: model.cases.map((_, j) => (i === j ? 1 : 0)) })) };
   }
   const alpha = opt.method === 'ASD' ? 1.6 : 1, base = reduced(model, null, alpha), nb = model.beams.length;
-  const first = solveSecondOrder(base, { kind: 'second-order' }, cancelled), cases = [...first.cases], messages = [...first.messages], tau1: DirectInfo['tau1'] = [], low = new Map<number, { tau: number; set: string }>();
+  const first = solveSecondOrder(base, { kind: 'second-order', twist: false }, cancelled), cases = [...first.cases], messages = [...first.messages], tau1: DirectInfo['tau1'] = [], low = new Map<number, { tau: number; set: string }>();
   if (opt.tau) {
     const Pns = Float64Array.from({ length: nb }, (_, e) => crossSectionStrength(model, e));
     // The stiffness depends on the load set, so a set with αPr > 0.5 Pns somewhere is solved again on its own, until τb settles.
@@ -46,7 +48,7 @@ export function solveDirect(model: FEModel, opt: DirectOptions, cancelled?: () =
       let t = taus(cases[i]); if (t.every(x => x === 1)) return;
       for (let it = 0; ; it++) {
         const full = t.findIndex(x => x <= 0.01); if (full >= 0) throw new Error(`Combination "${cb.name}": the axial force in member "${model.beams[full].id}" reaches its cross-section strength Fy·A, so no stiffness is left for the direct analysis (τb = 0). Use a larger section.`);
-        cases[i] = solveSecondOrder(reduced(model, t, alpha), { kind: 'second-order', loadSet: cb.name }, cancelled).cases[0];
+        cases[i] = solveSecondOrder(reduced(model, t, alpha), { kind: 'second-order', loadSet: cb.name, twist: false }, cancelled).cases[0];
         const u = taus(cases[i]), d = Math.max(...u.map((x, e) => Math.abs(x - t[e]))); t = u;
         if (d < 1e-6) break;
         if (it >= 20) { messages.push(`Combination "${cb.name}": τb did not settle in 20 passes (change ${d.toExponential(1)}).`); break; }
@@ -61,6 +63,7 @@ export function solveDirect(model: FEModel, opt: DirectOptions, cancelled?: () =
     for (let n = 0; n < nn; n++) if (h(linear[i], n) > 0.1 * ref && ref > 0) r = Math.max(r, h(c, n) / h(linear[i], n));
     return { set: c.name, ratio: r };
   });
+  const top = Math.max(1, ...drift.map(d => d.ratio)); if (top > 1.7 && drift.some(d => !d.set.includes(' + N'))) messages.push(`The second-order displacements are ${top.toFixed(2)} times the first-order ones. Above 1.7 the notional loads belong in every combination, also in those with lateral loads (Section C2.2b): turn on Always in Notional Loads.`);
   // The result carries the reduced materials (the deflections belong to them) and the original sections and combinations.
   const res: FEResult = { ...first, model: { ...base, combos: model.combos }, cases: cases.map(c => scaled(c, 1 / alpha)), messages };
   res.notes = [...first.notes, `Direct analysis method (AISC 360, Chapter C), ${opt.method}: stiffness × 0.8${opt.tau ? `, τb${tau1.length ? ` down to ${Math.min(...tau1.map(x => x.tau)).toFixed(3)}` : ' = 1 for all members'}` : ', τb not applied'}${alpha !== 1 ? '; analyzed under 1.6 times the ASD combinations, results divided by 1.6' : ''}. Displacements belong to the reduced stiffness and are not for serviceability checks.`];

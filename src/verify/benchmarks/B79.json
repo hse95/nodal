@@ -1,0 +1,86 @@
+{
+  "id": "B79",
+  "number": 79,
+  "group": "Member design",
+  "title": "Notional loads and their combinations",
+  "description": "A portal frame with dead and live load on the beam and a wind load. Notional Loads adds 0.002 of the gravity loads sideways and builds the combinations. The base shear of each combination must be exactly 0.002 times its factored gravity load.",
+  "source": "Statics; AISC 360-22, Section C2.2b, Equation C2-1.",
+  "builder": "notionalFrame",
+  "params": {
+    "L": 8,
+    "h": 4,
+    "D": 10000,
+    "Q": 15000,
+    "W": 20000,
+    "f": 0.002
+  },
+  "checks": [
+    {
+      "label": "Base shear in x, 1.2D + 1.6L with notional loads in +X",
+      "quantity": "x",
+      "tex": "-0.002\\,(1.2D+1.6Q)L",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "-f*(1.2*D+1.6*Q)*L"
+      }
+    },
+    {
+      "label": "The same with notional loads in −X",
+      "quantity": "xMinus",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "f*(1.2*D+1.6*Q)*L"
+      }
+    },
+    {
+      "label": "Base shear in y with notional loads in +Y",
+      "quantity": "y",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "-f*(1.2*D+1.6*Q)*L"
+      }
+    },
+    {
+      "label": "Vertical reaction is that of the gravity loads",
+      "quantity": "z",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "(1.2*D+1.6*Q)*L"
+      }
+    },
+    {
+      "label": "Combination with wind: no notional loads",
+      "quantity": "wind",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "-W"
+      }
+    },
+    {
+      "label": "Combination with wind and Always on",
+      "quantity": "wind",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "-W-f*(1.2*D+Q)*L"
+      },
+      "params": {
+        "always": 1
+      }
+    },
+    {
+      "label": "Number of combinations",
+      "quantity": "combos",
+      "tolerance": 1e-12,
+      "unit": "",
+      "expected": {
+        "value": 5
+      }
+    }
+  ]
+}

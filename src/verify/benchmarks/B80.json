@@ -1,0 +1,120 @@
+{
+  "id": "B80",
+  "number": 80,
+  "group": "Member design",
+  "title": "Tied concrete column: control points of the interaction diagram",
+  "description": "A 16 x 16 in. column with eight No. 9 bars in two layers (f′c = 5000 psi, fy = 60 ksi). Each published point of the design strength curve is applied as the load of a model; Concrete Design must then report a ratio of 1. For points between pure compression and pure bending the ratio is taken along the line of constant eccentricity.",
+  "source": "StructurePoint, Interaction Diagram - Tied Reinforced Concrete Column Design Strength (ACI 318-19), hand solution (structurepoint.org).",
+  "builder": "rcColumn",
+  "params": {
+    "b": 16,
+    "h": 16,
+    "ny": 4,
+    "nz": 2,
+    "Ab": 1.0,
+    "cover": 2.5,
+    "fc": 5000,
+    "fy": 60,
+    "P": 622.3,
+    "My": 169.86
+  },
+  "checks": [
+    {
+      "label": "Zero stress in the tension steel",
+      "quantity": "ratio",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "note": "The published points are printed to four or five figures."
+    },
+    {
+      "label": "Stress of 0.5 fy",
+      "quantity": "ratio",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "params": {
+        "P": 421.9,
+        "My": 220.05
+      }
+    },
+    {
+      "label": "Balanced point",
+      "quantity": "ratio",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "params": {
+        "P": 270.9,
+        "My": 250.77
+      }
+    },
+    {
+      "label": "Tension-controlled limit",
+      "quantity": "ratio",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "params": {
+        "P": 171.6,
+        "My": 286.75
+      }
+    },
+    {
+      "label": "Pure bending",
+      "quantity": "ratio",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "params": {
+        "P": 0,
+        "My": 213.91
+      }
+    },
+    {
+      "label": "Largest axial compression φPn,max",
+      "quantity": "ratio",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "params": {
+        "P": 797.7,
+        "My": 0
+      }
+    },
+    {
+      "label": "Pure tension",
+      "quantity": "ratio",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "params": {
+        "P": -432,
+        "My": 0
+      }
+    },
+    {
+      "label": "Steel ratio",
+      "quantity": "rho",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "8*Ab/(b*h)"
+      }
+    }
+  ]
+}

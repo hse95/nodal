@@ -110,6 +110,8 @@ export class FESystem {
   /** Factorizations made for this analysis; released when it finishes. */
   private live: Factor[] = [];
   readonly unilateral: number[] = [];
+  /** False leaves the twist term out of the geometric stiffness (torsional buckling is then a matter of the member checks). */
+  twist = true;
 
   /**
    * @param keepBarTranslations nonlinear analyses keep the translations of truss/cable nodes active even when the
@@ -261,7 +263,7 @@ export class FESystem {
       if (e < this.nb) {
         if (axial[e] === 0) return null;
         const b = this.model.beams[e], kin = this.kin[e];
-        return congruence(localGeometric(axial[e], this.model.sections[b.sec], kin.L, kin.axialOnly), this.B[e]);
+        return congruence(localGeometric(axial[e], this.model.sections[b.sec], kin.L, kin.axialOnly, this.twist), this.B[e]);
       }
       if (!shellN || e >= this.nb + this.ns) return null;
       const s = e - this.nb, Nm = [shellN[8 * s], shellN[8 * s + 1], shellN[8 * s + 2]];
@@ -469,7 +471,7 @@ export class FESystem {
       const sc = opt.scale ? opt.scale[e] : 1;
       if (sc !== 1) q = q.map((x, i) => (x + feq[i]) * sc - feq[i]);
       if (opt.axial && opt.axial[e] !== 0) {
-        const kg = matVec(localGeometric(opt.axial[e], m.sections[m.beams[e].sec], kin.L, kin.axialOnly), dl);
+        const kg = matVec(localGeometric(opt.axial[e], m.sections[m.beams[e].sec], kin.L, kin.axialOnly, this.twist), dl);
         for (let i = 0; i < 12; i++) q[i] += kg[i];
       }
       beamQ.set(q, 12 * e); beamD.set(dl, 12 * e);

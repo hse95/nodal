@@ -1,0 +1,88 @@
+{
+  "id": "B78",
+  "number": 78,
+  "group": "Member design",
+  "title": "Direct analysis method: column with a high axial force",
+  "description": "A fixed-base W12x65 column of 12 ft with 650 kips and a lateral load of 5 kips at its top. The axial force is more than half of FyA, so the bending stiffness is 0.8 τb EI. The base moment and the tip displacement are compared with the exact solution; for ASD the analysis runs under 1.6 times the loads and the results are divided by 1.6.",
+  "source": "Exact solution of the cantilever beam-column (Timoshenko and Gere, Theory of Elastic Stability) with the stiffness of AISC 360-22, Section C2.3 and Equation C2-2.",
+  "builder": "directColumn",
+  "params": {
+    "s": 23,
+    "L": 12,
+    "P": 650,
+    "H": 5,
+    "n": 8
+  },
+  "checks": [
+    {
+      "label": "τb of Equation C2-2",
+      "quantity": "tau",
+      "tex": "4\\frac{\\alpha P_r}{P_{ns}}\\left(1-\\frac{\\alpha P_r}{P_{ns}}\\right)",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "reference": "tau"
+      }
+    },
+    {
+      "label": "Base moment, LRFD",
+      "quantity": "base",
+      "tex": "\\frac{H\\tan kL}{k},\\ k^2=\\frac{P}{0.8\\tau_bEI}",
+      "tolerance": 0.0001,
+      "unit": "kip·ft",
+      "expected": {
+        "reference": "base"
+      }
+    },
+    {
+      "label": "Tip displacement, LRFD",
+      "quantity": "tip",
+      "tex": "\\frac{H(\\tan kL-kL)}{kP}",
+      "tolerance": 0.0001,
+      "unit": "in",
+      "expected": {
+        "reference": "tip"
+      }
+    },
+    {
+      "label": "Base moment, ASD with P = 400 kips",
+      "quantity": "base",
+      "tolerance": 0.0001,
+      "unit": "kip·ft",
+      "expected": {
+        "reference": "base"
+      },
+      "params": {
+        "asd": 1,
+        "P": 400,
+        "H": 3
+      }
+    },
+    {
+      "label": "Tip displacement, ASD with P = 400 kips",
+      "quantity": "tip",
+      "tolerance": 0.0001,
+      "unit": "in",
+      "expected": {
+        "reference": "tip"
+      },
+      "params": {
+        "asd": 1,
+        "P": 400,
+        "H": 3
+      }
+    },
+    {
+      "label": "Base moment with P = 400 kips, LRFD (τb = 1)",
+      "quantity": "base",
+      "tolerance": 0.0001,
+      "unit": "kip·ft",
+      "expected": {
+        "reference": "base"
+      },
+      "params": {
+        "P": 400
+      }
+    }
+  ]
+}

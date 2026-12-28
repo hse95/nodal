@@ -17,6 +17,8 @@ export interface AnalysisOptions {
   kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history';
   /** Load case or combination used by second-order, buckling and nonlinear runs ('' = every combination, or every case when there are none). */
   loadSet?: string;
+  /** Second-order: false leaves out the twist term of the geometric stiffness. Without warping stiffness it would report open sections as buckled too early (see design/direct.ts). */
+  twist?: boolean;
   modes?: number;
   consistentMass?: boolean;
   tol?: number;
@@ -168,6 +170,7 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
   const sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
   if (sys.unilateral.length) sys.messages.push('Tension/compression-only members are treated as ordinary two-way truss members in second-order analysis.');
+  if (opt.twist === false) sys.twist = false;
   const loads = sys.buildLoads(true), K = sys.assembleK(), f0 = sys.factor(K);
   const tol = opt.tol ?? 1e-8, maxIter = opt.maxIter ?? 50;
   const cases: CaseResult[] = [];

@@ -127,16 +127,17 @@ export function reanalyze(like: FEResult, m: FEModel, cancelled?: () => boolean)
 /**
  * Steel design of a result. With candidate shapes, each group of members with the same ID gets the lightest candidate whose
  * governing ratio is at most `target`, and the analysis runs again, until no group changes. After five passes a group can only
- * become heavier, so that the search cannot go back and forth forever. `base` is the model before a direct analysis reduced it.
+ * become heavier, so that the search cannot go back and forth forever.
  */
-export function steelDesign(result: FEResult, opt: SteelOptions, base: FEModel | null, cancelled: () => boolean = () => false): SteelDesign {
+export function steelDesign(result: FEResult, opt: SteelOptions, cancelled: () => boolean = () => false): SteelDesign {
+  // The model of a direct analysis carries 0.8 E and 0.8 G; the model handed on has the full stiffness again.
+  const full = (m: FEModel): FEModel => (result.direct ? { ...m, materials: m.materials.map(x => ({ ...x, E: x.E / 0.8, G: x.G / 0.8 })) } : m); let base = full(result.model);
   const lists = [opt.candidates ?? [], ...opt.settings.map(s => s.shapes)], shapes = new Map<string, SteelShape>();
   for (const n of lists.flat()) { const s = findShape(n); if (!s) throw new Error(`"${n}" is not a shape of the AISC tables. Use names such as W12x26, HSS6x6x1/4 or L4x4x1/4.`); shapes.set(n, s); }
   const log: string[] = [], target = opt.target ?? 1, maxIter = opt.maxIter ?? 12; let r = result, converged = true;
   if (shapes.size) {
     if (r.kind === 'nonlinear') throw new Error('The selection of shapes repeats a static, second-order or direct analysis. Connect one of these results.');
-    let m: FEModel = { ...(base ?? r.model) }; converged = false;
-    if (r.direct && !base) throw new Error('The model before the direct analysis is needed for the selection.');
+    let m: FEModel = { ...base }; converged = false;
     for (let it = 1; it <= maxIter; it++) {
       if (cancelled()) throw new Error('Cancelled');
       const cases = designCases(r), groups = new Map<string, PhysicalMember[]>(); for (const p of physicalMembers(m)) if (shapeOf(m.sections[p.sec]) && p.type !== 'cable') groups.set(p.id, [...(groups.get(p.id) ?? []), p]);
@@ -158,6 +159,6 @@ export function steelDesign(result: FEResult, opt: SteelOptions, base: FEModel |
     }
     if (!converged) log.push(`Stopped after ${maxIter} passes without settling.`);
   }
-  const c = checkSteel(r, opt, cancelled), model = base ?? r.model, design = { title: `AISC ${opt.edition}, ${opt.method}: demand / capacity`, util: c.util };
+  const c = checkSteel(r, opt, cancelled), model = base, design = { title: `AISC ${opt.edition}, ${opt.method}: demand / capacity`, util: c.util };
   return { k: 'steel-design', ...c, model, result: { ...r, design }, log, mass: modelMass(model), converged };
 }

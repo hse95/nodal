@@ -1,0 +1,207 @@
+{
+  "id": "B74",
+  "number": 74,
+  "group": "Member design",
+  "title": "Steel beams: lateral-torsional and local buckling with Cb from the analysis (AISC examples)",
+  "description": "Simply supported beams under uniform load. The model is solved, the unbraced segments are taken from the brace points, Cb is computed from the moments of the analysis, and the governing segment gives the strength. The cases cover a W-shape braced at the third points and at midspan, a channel, rectangular HSS with noncompact and slender flanges, a pipe, a tee, minor-axis bending and noncompact flanges.",
+  "source": "AISC, Companion to the Steel Construction Manual, Volume 1: Design Examples, v15.1 (free download, aisc.org), Examples F.1-2B, F.1-3B, F.2-2B, F.3B, F.5, F.7B, F.8B, F.9B and F.10; the W-shape examples also in First Semester Design Examples v16.0 (AISC 360-22).",
+  "builder": "steelMember",
+  "params": {
+    "s": 10,
+    "L": 35,
+    "Fy": 50,
+    "w": 1.74,
+    "seg": 3,
+    "n": 6
+  },
+  "checks": [
+    {
+      "label": "F.1-2B W18x50, 35 ft, braced at third points: Cb of the middle segment",
+      "quantity": "cb",
+      "tolerance": 0.01,
+      "unit": "",
+      "expected": {
+        "value": 1.01
+      },
+      "note": "The published values are rounded to three figures at every step of the example, so the tolerance is 1 %."
+    },
+    {
+      "label": "F.1-2B: LRFD",
+      "quantity": "Mcx",
+      "tolerance": 0.01,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 304
+      }
+    },
+    {
+      "label": "F.1-2B: demand over capacity 266/304",
+      "quantity": "ratio",
+      "tolerance": 0.01,
+      "unit": "",
+      "expected": {
+        "formula": "266/304"
+      }
+    },
+    {
+      "label": "F.1-3B braced at midspan: Cb",
+      "quantity": "cb",
+      "tolerance": 0.01,
+      "unit": "",
+      "expected": {
+        "value": 1.3
+      },
+      "params": {
+        "seg": 2
+      }
+    },
+    {
+      "label": "F.1-3B: LRFD",
+      "quantity": "Mcx",
+      "tolerance": 0.01,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 288
+      },
+      "params": {
+        "seg": 2
+      }
+    },
+    {
+      "label": "F.1-3B: ASD",
+      "quantity": "Mcx",
+      "tolerance": 0.01,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 192
+      },
+      "params": {
+        "seg": 2,
+        "asd": 1
+      }
+    },
+    {
+      "label": "F.2-2B C15x33.9, 25 ft, braced at fifth points: LRFD",
+      "quantity": "Mcx",
+      "tolerance": 0.01,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 131
+      },
+      "params": {
+        "s": 11,
+        "L": 25,
+        "Fy": 36,
+        "w": 1.3824,
+        "seg": 5,
+        "n": 5
+      }
+    },
+    {
+      "label": "F.3B W21x48, noncompact flange: LRFD",
+      "quantity": "Mcx",
+      "tolerance": 0.01,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 398
+      },
+      "params": {
+        "s": 19,
+        "L": 40,
+        "seg": 0
+      }
+    },
+    {
+      "label": "F.5 W12x58 about the minor axis: LRFD",
+      "quantity": "Mcy",
+      "tolerance": 0.01,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 122
+      },
+      "params": {
+        "s": 20,
+        "L": 15,
+        "w": 0,
+        "wy": 4.0,
+        "seg": 1
+      }
+    },
+    {
+      "label": "F.7B HSS10x6x3/16, 21 ft, noncompact flange: LRFD",
+      "quantity": "Mcx",
+      "tolerance": 0.01,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 59.8
+      },
+      "params": {
+        "s": 12,
+        "L": 21,
+        "w": 0.82,
+        "seg": 1
+      }
+    },
+    {
+      "label": "F.7B: Cb",
+      "quantity": "cb",
+      "tolerance": 0.01,
+      "unit": "",
+      "expected": {
+        "value": 1.14
+      },
+      "params": {
+        "s": 12,
+        "L": 21,
+        "w": 0.82,
+        "seg": 1
+      }
+    },
+    {
+      "label": "F.8B HSS8x8x3/16, slender flange: LRFD",
+      "quantity": "Mcx",
+      "tolerance": 0.01,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 45.4
+      },
+      "params": {
+        "s": 13,
+        "L": 21,
+        "w": 0.75,
+        "seg": 0
+      }
+    },
+    {
+      "label": "F.9B Pipe8XS: LRFD",
+      "quantity": "Mcx",
+      "tolerance": 0.01,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 81.4
+      },
+      "params": {
+        "s": 14,
+        "L": 16,
+        "w": 1.92,
+        "Fy": 35,
+        "seg": 1
+      }
+    },
+    {
+      "label": "F.10 WT5x6 with the stem in tension: LRFD",
+      "quantity": "Mcx",
+      "tolerance": 0.01,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 7.32
+      },
+      "params": {
+        "s": 15,
+        "L": 6,
+        "w": 0.48,
+        "seg": 0
+      }
+    }
+  ]
+}
