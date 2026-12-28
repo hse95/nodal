@@ -296,24 +296,25 @@ export class FESystem {
   }
   /** Geometric stiffness for given member axial forces (tension positive), shell membrane forces, and the stresses of the solids at a state (displacements in solver axes and loads). */
   assembleKg(axial: ArrayLike<number>, shellN?: ArrayLike<number>, solids?: { uS: Float64Array; loads: CaseLoads }): SymCSC {
-    return this.assemble(e => {
-      if (e >= this.n3) {
-        if (!solids) return null;
-        const i = e - this.n3, s = this.model.solids![i], gp = solidGaussStress(this.solidOp(i), this.solidDisp(i, solids.uS), this.freeStrain(i, solids.loads));
-        if (gp.every(x => x === 0)) return null;
-        const K = solidGeometric(solidX(this.model, s), gp), T = this.solidAxes(s.n);
-        return T ? congruence(K, T) : K;
-      }
-      if (e < this.nb) {
-        if (axial[e] === 0) return null;
-        const b = this.model.beams[e], kin = this.kin[e];
-        return congruence(localGeometric(axial[e], this.model.sections[b.sec], kin.L, kin.axialOnly), this.B[e]);
-      }
-      if (!shellN || e >= this.nb + this.ns) return null;
-      const s = e - this.nb, Nm = [shellN[8 * s], shellN[8 * s + 1], shellN[8 * s + 2]];
-      if (Nm[0] === 0 && Nm[1] === 0 && Nm[2] === 0) return null;
-      return this.rotateShellGlobal(shellGeometric(this.sgeom[s], Nm), this.model.shells[s].n);
-    });
+    return this.assemble(e => this.elementKg(e, axial, shellN, solids));
+  }
+  elementKg(e: number, axial: ArrayLike<number>, shellN?: ArrayLike<number>, solids?: { uS: Float64Array; loads: CaseLoads }): Mat | null {
+    if (e >= this.n3) {
+      if (!solids) return null;
+      const i = e - this.n3, s = this.model.solids![i], gp = solidGaussStress(this.solidOp(i), this.solidDisp(i, solids.uS), this.freeStrain(i, solids.loads));
+      if (gp.every(x => x === 0)) return null;
+      const K = solidGeometric(solidX(this.model, s), gp), T = this.solidAxes(s.n);
+      return T ? congruence(K, T) : K;
+    }
+    if (e < this.nb) {
+      if (axial[e] === 0) return null;
+      const b = this.model.beams[e], kin = this.kin[e];
+      return congruence(localGeometric(axial[e], this.model.sections[b.sec], kin.L, kin.axialOnly), this.B[e]);
+    }
+    if (!shellN || e >= this.nb + this.ns) return null;
+    const s = e - this.nb, Nm = [shellN[8 * s], shellN[8 * s + 1], shellN[8 * s + 2]];
+    if (Nm[0] === 0 && Nm[1] === 0 && Nm[2] === 0) return null;
+    return this.rotateShellGlobal(shellGeometric(this.sgeom[s], Nm), this.model.shells[s].n);
   }
   assembleM(consistent: boolean): SymCSC {
     const own = this.model.massSource?.self !== false;
@@ -522,9 +523,10 @@ export class FESystem {
   /**
    * Recover element forces, reactions and the equilibrium check for a solved
    * displacement vector (solver axes). `kgLocal` adds the geometric stiffness
-   * to the member end forces in second-order analyses.
+   * to the member end forces in second-order analyses; `opt.kg` gives that of
+   * the shells and solids, whose part goes into the reactions.
    */
-  recover(name: string, uS: Float64Array, loads: CaseLoads, opt: { scale?: Float64Array; axial?: ArrayLike<number>; iterations?: number } = {}): CaseResult {
+  recover(name: string, uS: Float64Array, loads: CaseLoads, opt: { scale?: Float64Array; axial?: ArrayLike<number>; iterations?: number; kg?: (e: number) => Mat | null } = {}): CaseResult {
     const m = this.model, ndof = 6 * this.nn;
     const beamQ = new Float64Array(12 * this.nb), beamD = new Float64Array(12 * this.nb), shellS = new Float64Array(8 * this.ns);
     const r = new Float64Array(ndof);        // internal minus external, solver axes
@@ -569,6 +571,11 @@ export class FESystem {
         slots.el[i].forEach((q, a) => { count[q]++; for (let c = 0; c < 6; c++) solidN[6 * q + c] += st.nodes[6 * a + c]; });
       });
       for (let q = 0; q < slots.count; q++) for (let c = 0; c < 6; c++) solidN[6 * q + c] /= count[q];
+    }
+    if (opt.kg) for (let e = this.nb; e < this.elNodes.length; e++) {
+      const kg = opt.kg(e); if (!kg) continue;
+      const dofs = this.elementDofs(e), f = matVec(kg, dofs.map(i => uS[i]));
+      for (let i = 0; i < dofs.length; i++) r[dofs[i]] += f[i];
     }
     // External loads applied directly at nodes = F minus the member-load part already inside q.
     const direct = Float64Array.from(loads.F);

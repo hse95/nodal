@@ -84,6 +84,16 @@ describe('staged construction: elastic', () => {
     const r = runAnalysis(m, { kind: 'staged', stages: [st('a', { add: ['A'], loads: put('P') }), st('b', { add: ['T', 'P'] })] });
     for (const e of [2, 3]) for (const x of memberForces(m, r.cases[1], e, 0)) expect(Math.abs(x)).toBeLessThan(1e-5); same(r.cases[1].beamQ.subarray(0, 24), r.cases[0].beamQ.subarray(0, 24), 1e-9);
   });
+  it('a support that is taken away before it is set is refused', () => {
+    // Failed before: such a support was left out of every stage, without a message.
+    const m = buildModel(beamChain(v(), v(10, 0, 0), 4, C0, secRect(0.4, 0.4), { id: 'B' }), [support(v(), 'ux uy uz rx rz'), support(v(10, 0, 0), 'uy uz'), support(v(5, 0, 0), 'uz')], [gravityLoad(v(0, 0, -1), 'G')]), P = [[5, 0, 0]];
+    expect(() => runAnalysis(m, { kind: 'staged', stages: [st('a', { loads: put('G') }), st('away', { supRemove: P }), st('back', { supAdd: P })] })).toThrow(/support at \(5, 0, 0\) is taken away in stage "away" and set in stage "back"/);
+  });
+  it('after everything is unloaded, round-off is not reported as an equilibrium error', () => {
+    // Failed before: the round-off was compared with itself, which gave an error of 100 %.
+    const m = buildModel(beamChain(v(), v(10, 0, 0), 4, con(ACI), secRect(0.4, 0.4), { id: 'B' }), [support(v(), 'fixed'), support(v(10, 0, 0), 'fixed')], [pointLoad(v(5, 0, 0), v(0, 3e4, -1e5))]);
+    const r = runAnalysis(m, { kind: 'staged', shrinkage: false, stages: [st('on', { loads: put('LC1'), days: 90 }), st('off', { unload: ['LC1'], days: 300 })] }); for (const c of r.cases) expect(c.equilibrium.relError).toBeLessThan(1e-9);
+  });
   it('input errors name the stage and say what to do', () => {
     const m = buildModel([...beamChain(v(), v(4, 0, 0), 2, C0, secRect(0.3, 0.5), { id: 'A' }), beam(v(4, 0, 0), v(6, 0, 0), C0, secRect(0.3, 0.5), { id: 'B' })], [support(v(), 'fixed'), support(v(6, 0, 0), 'uz')], [gravityLoad(v(0, 0, -1), 'G')]), go = (...stages: StageDef[]) => () => runAnalysis(m, { kind: 'staged', stages });
     expect(go()).toThrow(/at least one construction stage/); expect(go(st('one', { add: ['X'] }))).toThrow(/Stage "one".*"X".*IDs in the model: A, B/);
@@ -105,6 +115,12 @@ describe('creep laws', () => {
   it('EN 1992-1-1 factors of the example DCE-EN18 (C35/45, h0 = 500 mm, RH = 80 %)', () => {
     const f = creepFunctions({ t: 'ec2', RH: 80, h0: 0.5, ts: 0, cls: 'N', fcm: 43e6 }, material('C35', 34077e6, 0.2, 0, 35e6, 0), secRect(1, 1));
     close((f.J(1000028, 28) - 1) * 1.05, 1.463 * 0.9996, 5e-4); close(f.shrink(1e12), 0.7 * 2.533e-4 + 6.25e-5, 1e-3); close(f.E(28), 1, 1e-12);
+  });
+  it('EN 1992-1-1 for cement class R and for fcm of 35 MPa or less: published values', () => {
+    // First three: expected values in the tests of structuralcodes (fib International, GitHub, test_ec2_2004_shrinkage_and_creep.py). Last: example A1 of Composite Structures according to Eurocode 4, Worked Examples (Ernst & Sohn).
+    for (const [cls, fcm, RH, h0, t0, t, phi, sh] of [['R', 43, 50, 0.1385, 7, 18263, 2.567, 6.560211e-4], ['N', 38, 55, 0.1365, 7, 18263, 3.083, 0], ['N', 28, 55, 0.1365, 7, 18263, 3.748, 0], ['N', 28, 50, 0.16, 28, 90, 1.55, 0]] as const) {
+      const f = creepFunctions({ t: 'ec2', RH, h0, ts: 28, cls, fcm: fcm * 1e6 }, C0, secRect(1, 1)); expect(Math.abs((f.J(t, t0) - f.J(t0, t0)) * 1.05 - phi)).toBeLessThan(t0 === 28 ? 5e-3 : 5e-4); if (sh) close(f.shrink(t), sh, 1e-6);
+    }
   });
   it('notional size of plain and hollow sections, and geometric time steps', () => {
     close(notionalSize(secRect(0.4, 0.4)), 0.2, 1e-12); close(notionalSize(secRect(0.3, 0.6)), 0.2, 1e-12);

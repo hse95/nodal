@@ -101,6 +101,7 @@ export function solveStaged(model: FEModel, opt: AnalysisOptions, cancelled?: ()
     for (const p of s.supAdd) { const i = supportsAt(p, s); if (supOn[i] >= 0) throw new ModelError(`The support at (${p.map(x => +x.toFixed(3)).join(', ')}) is added in two stages.`); supOn[i] = k; }
     for (const p of s.supRemove) supOff[supportsAt(p, s)] = k;
   });
+  model.supports.forEach((q, i) => { if (supOff[i] >= 0 && supOff[i] <= supOn[i]) { const at = [0, 1, 2].map(d => +model.nodes[3 * q.node + d].toFixed(3)).join(', '); throw new ModelError(`The support at (${at}) is taken away in stage "${stages[supOff[i]].name}" and set in stage "${stages[supOn[i]].name}". A support can be set once and then taken away once. Model a prop that comes back as a bar to a fixed point, with another ID for each time it stands.`); } });
 
   // ---- state (global axes)
   const u = new Float64Array(6 * nn), nodeOn = new Uint8Array(nn), u0: (Float64Array | null)[] = elNodes.map(() => null), supU0: (number[] | null)[] = model.supports.map(() => null);
@@ -112,7 +113,7 @@ export function solveStaged(model: FEModel, opt: AnalysisOptions, cancelled?: ()
   const groups = new Map<string, Group>(), groupOf: (Group | null)[] = model.beams.map(() => null);
   const cases: CaseResult[] = [], info: StagedInfo = { stages: [], cases: [], days: [], monitor: [], creep: false };
   const mon = opt.monitor && opt.monitor.node >= 0 && opt.monitor.node < nn ? 6 * opt.monitor.node + opt.monitor.dof : -1;
-  let day = 0, stats: FESystem['stats'] | null = null, high: { id: string; ratio: number; name: string; limit: number } | null = null, tFactor = 0;
+  let day = 0, stats: FESystem['stats'] | null = null, high: { id: string; ratio: number; name: string; limit: number } | null = null, tFactor = 0, largest = 1e-300;
 
   stages.forEach((stage, k) => {
     const fail = (e: unknown): never => { if (e instanceof ModelError) throw new ModelError(`Stage ${k + 1} "${stage.name}": ${e.message}`); throw e; };
@@ -305,10 +306,11 @@ export function solveStaged(model: FEModel, opt: AnalysisOptions, cancelled?: ()
         });
         for (let p = 0; p < slots.count; p++) if (count[p]) for (let c = 0; c < 6; c++) solidN[6 * p + c] /= count[p];
       }
-      const applied = [0, 0, 0], react = [0, 0, 0]; let ref = 1e-300;
+      const applied = [0, 0, 0], react = [0, 0, 0]; let ref = largest;
       for (let n = 0; n < nn; n++) for (let d = 0; d < 3; d++) { applied[d] += F[6 * n + d]; react[d] += reactions[6 * n + d]; ref = Math.max(ref, Math.abs(F[6 * n + d]), Math.abs(reactions[6 * n + d])); }
       const error = Math.hypot(...applied.map((x, d) => x + react[d]));
-      ref = Math.max(ref, Math.hypot(...applied), Math.hypot(...react));
+      // Relative to the largest force so far: after everything is unloaded only round-off is left.
+      ref = largest = Math.max(ref, Math.hypot(...applied), Math.hypot(...react));
       cases.push({ name: label, u: Float64Array.from(u), reactions, beamQ, beamD, beamW: w, shellS, springF, ...(slots ? { solidS, solidN } : {}), equilibrium: { applied, reactions: react, error, relError: error / ref, maxResidual: maxRes }, active: null, iterations: 1 });
       const flag = (n: number, on1: number[]) => { const o = new Uint8Array(n); for (const i of on1) o[i] = 1; return o; };
       info.cases.push({ stage: k, day: times[times.length - 1], beams: flag(nb, list.beams), shells: flag(ns, list.shells), springs: flag(springs.length + links.length, [...list.springs, ...list.links.map(e => springs.length + e)]), solids: flag(solids.length, list.solids), supports: flag(model.supports.length, supActive), factors: [...factors] });

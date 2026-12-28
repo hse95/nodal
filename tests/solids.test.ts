@@ -51,8 +51,8 @@ describe('solid elements: element matrices', () => {
       const xyz = (n: number) => m.nodes.slice(3 * n, 3 * n + 3);
       for (const f of outerFacesOf(m)) faceVectors(f.n.map(xyz)).vec.forEach((a, k) => { a.forEach((q, i) => { s[i] += q; V += q * xyz(f.n[k])[i] / 3; }); });
       for (const q of s) expect(Math.abs(q)).toBeLessThan(1e-13);
-      // The divergence theorem is exact here for flat faces; bilinear faces are integrated to a small error.
-      close(V, solidVolume(X.map(arr)), X.length === 8 || X.length === 6 ? 2e-2 : 1e-12);
+      // The divergence theorem holds exactly, also for warped faces: both integrals are polynomials within the rules.
+      close(V, solidVolume(X.map(arr)), 1e-12);
     }
   });
   it('principal stresses and von Mises stress against an eigenvalue solver', () => {
@@ -159,6 +159,17 @@ describe('solid elements: whole models', () => {
     const E = 30e9, m0 = material('c', E, 0, 0, 0, 0), els = solidBox(box(0.3, 0.3, 6), [1, 1, 30], m0), I = 0.3 ** 4 / 12, P = 0.4 * Math.PI ** 2 * E * I / 144, H = 1000, k = Math.sqrt(P / (E * I)), top = v(0.15, 0.15, 6);
     const r = runAnalysis(buildModel(els, pointsOf(els).filter(p => p.z === 0).map(p => support(p, 'ux uy uz')), [facePressure(top, P / 0.09), facePressure(top, H / 0.09, { dir: v(1, 0, 0) })]), { kind: 'second-order' });
     close(u3(r, v(0, 0, 6))[0], H * (Math.tan(k * 6) - k * 6) / (P * k), 0.006);
+  });
+  it('second order: the reactions of solids and shells balance the loads, and their moment includes P times the deflection', () => {
+    // Failed before: the reactions left out the part of the geometric stiffness.
+    const L = 6, H = 1000, m0 = material('c', 30e9, 0, 0, 0, 0), els = solidBox(box(0.3, 0.3, L), [1, 1, 30], m0), P = 0.4 * Math.PI ** 2 * 30e9 * 0.3 ** 4 / 12 / (4 * L * L), top = v(0.15, 0.15, L);
+    const a = runAnalysis(buildModel(els, pointsOf(els).filter(p => p.z === 0).map(p => support(p, 'ux uy uz')), [facePressure(top, P / 0.09), facePressure(top, H / 0.09, { dir: v(1, 0, 0) })]), { kind: 'second-order' });
+    const strip = Array.from({ length: 20 }, (_, i) => shell([v(0, 0, i * 0.3), v(0, 0.3, i * 0.3), v(0, 0.3, i * 0.3 + 0.3), v(0, 0, i * 0.3 + 0.3)], m0, 0.3)), ends = [v(0, 0, L), v(0, 0.3, L)];
+    const b = runAnalysis(buildModel(strip, [support(v(0, 0, 0), 'fixed'), support(v(0, 0.3, 0), 'fixed')], ends.map(p => pointLoad(p, v(H / 2, 0, -P / 2)))), { kind: 'second-order' });
+    for (const [r, x0] of [[a, 0.15], [b, 0]] as const) {
+      const c = r.cases[0], w = u3(r, v(0, 0, L))[0]; close(c.equilibrium.reactions[0], -H, 1e-6); close(c.equilibrium.reactions[2], P, 1e-6);
+      let M = 0; for (let n = 0; n < c.u.length / 6; n++) M += -(r.model.nodes[3 * n] - x0) * c.reactions[6 * n + 2] + c.reactions[6 * n + 4]; close(M, -(H * L + P * w), 1e-3); expect(P * w).toBeGreaterThan(0.3 * H * L);
+    }
   });
   it('time history of a slow load ends at the static answer, and one mode of a spectrum analysis is a multiple of the mode', () => {
     const els = solidBox(box(2, 0.5, 0.5), [4, 1, 1], M), m = buildModel(els, clamp(els), [facePressure(v(2, 0.25, 0.25), 1e4, { dir: v(0, 0, -1), lc: 'P' })]), st = runAnalysis(m, { kind: 'static' });

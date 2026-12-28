@@ -54,7 +54,7 @@ holds for every component of $s$ (correspondence principle). The integral over t
 
 $$\Delta s_n = \frac{1}{\bar J_{n,n}}\left[k\,\Delta d_n - \sum_{i<n}(\bar J_{n,i}-\bar J_{n-1,i})\,\Delta s_i - k\,\Delta d_{free,n}\right].$$
 
-A change of load is a step of zero length and enters exactly. Time steps grow in geometric progression from 0.01 day, by default with 12 steps per factor of ten. Shrinkage and temperature are free strains.
+A change of load is a step of zero length and enters exactly. Time steps grow in geometric progression from 0.01 day, by default with 12 steps per factor of ten. Shrinkage and temperature are free strains. The error falls with the square of the time step when J is smooth (rate of creep). With ACI 209R-92 and EN 1992-1-1, whose creep rate has no limit at the moment of loading, it falls more slowly, with an order of about 1.3: with the default 12 steps it was 0.2 % for relaxation and up to 0.8 % for the force in a small member beside a stiffer one, compared with independent solutions; with 96 steps 0.05 %.
 
 **ACI 209R-92**, as printed in ACI 209.2R-08, Appendix A.1: $J = (1+\varphi)/E_c(t')$, $\varphi = 2.35\,\gamma_c\,\frac{(t-t')^{0.6}}{10+(t-t')^{0.6}}$, $E_c(t) = E_{28}\sqrt{t/(a+bt)}$, $\varepsilon_{sh} = 780\cdot10^{-6}\,\gamma_{sh}\,\frac{t-t_c}{f+t-t_c}$ with f = 35 (moist) or 55 days (steam), and the correction factors for age, humidity, size, slump, fines, air and cement. The modulus of the material replaces the formula for $E_{28}$.
 
@@ -75,7 +75,7 @@ The notional size $h_0 = 2A/u$ is taken from the outline of the section, includi
 - Simo, J. C., Rifai, M. S. (1990). A class of mixed assumed strain methods and the method of incompatible modes. *International Journal for Numerical Methods in Engineering* 29, 1595–1638.
 - Taylor, R. L., Beresford, P. J., Wilson, E. L. (1976). A non-conforming element for stress analysis. *International Journal for Numerical Methods in Engineering* 10, 1211–1219.
 
-Opened while this was written: ACI 209.2R-08 (Appendices A.1 and C.1), MacNeal and Harder (1985), Freyermuth (1969), and the SOFiSTiK example DCE-EN18. EN 1992-1-1 itself could not be opened; its formulas were checked through every intermediate value of DCE-EN18, which covers cement class N, fcm above 35 MPa and h₀ = 500 mm only. The other papers were not opened; they are cited for the method, and no number here comes from them. Title, year and journal of the six journal papers were checked in OpenAlex.
+Opened while this was written: ACI 209.2R-08 (Appendices A.1 and C.1), MacNeal and Harder (1985), Freyermuth (1969), and the SOFiSTiK example DCE-EN18. EN 1992-1-1 itself could not be opened; its formulas were checked through every intermediate value of DCE-EN18 (cement class N, fcm = 43 MPa, h₀ = 500 mm), example A1 of *Composite Structures according to Eurocode 4: Worked Examples* (class N, fcm = 28 MPa: φ(90, 28) = 1.55), and the expected values in the tests of the open-source package structuralcodes of fib (class R, fcm = 43 MPa: φ = 2.567, ε = 6.560·10⁻⁴; class N, fcm = 28 MPa: φ = 3.748). The other papers were not opened; they are cited for the method, and no number here comes from them. Title, year and journal of the six journal papers were checked in OpenAlex.
 
 ## User guide
 
@@ -95,6 +95,7 @@ A beam that ends on a solid is hinged there. To pass a moment, continue it into 
 - Creep and shrinkage of concrete members: Concrete Creep ACI 209, Concrete Creep EN 1992, Rate Of Creep, Creep Curve.
 - The Result View draws solids with stress contours, steps through construction stages and animates them.
 - Temperature Load and Self Weight also act on solids.
+- Fixed: the reactions of shells in second-order analysis left out the part of the geometric stiffness, so that they did not balance the loads.
 - Fixed: a model moved only by imposed displacements whose forces add up to zero reported a false equilibrium error of 100 %.
 - Benchmarks B97 to B110.
 
@@ -125,7 +126,8 @@ Solids
 Staged construction
 - Linear elastic or linear viscoelastic. Cables, tension-only and compression-only members act as ordinary bars; nonlinear links use their elastic stiffness. Plastic hinges and fiber sections are ignored.
 - No prestress tendons, no relaxation of steel, no change of the section of a member, no camber or launching. Moving a support means removing one and adding another.
-- An element can be placed once and removed once. A support is added or removed as a whole, not by direction: put a temporary tie on another node.
+- A temperature load that is on also acts on elements placed later, in full. If they are placed at the new temperature already, give the load the IDs of the older elements only.
+- An element can be placed once and removed once, and so can a support; a support that is removed first and set later is refused. Model a prop that comes back as bars with different IDs. A support is added or removed as a whole, not by direction: put a temporary tie on another node.
 - P-Delta covers line elements only, not shells or solids.
 - Inside a member, the deflected line between the nodes uses the elastic deflection of the member load. Nodal values are exact; use several elements per member to see creep deflections inside it.
 - Mass, modal and buckling analysis of a single stage are not available.
@@ -136,7 +138,7 @@ Creep and shrinkage
 - Shear and torsion creep with the same function as bending and axial force (constant Poisson's ratio).
 - Uniform shrinkage over the section: no curvature from one-sided drying or from reinforcement.
 - ACI 209R-92: standard time functions (ψ = 0.6, d = 10, f = 35 or 55), with the size in the correction factors. The minimum shrinkage values of the guide are not applied. The age function of the guide holds from 7 days (moist) or 1 to 3 days (steam) on; younger ages are extrapolated.
-- EN 1992-1-1: no temperature correction of the age (B.10), no silica fume classes, no nonlinear creep (3.7). Cement classes S and R and fcm of 35 MPa or less follow the formulas, but were not compared with a published number.
+- EN 1992-1-1: no temperature correction of the age (B.10), no silica fume classes, no nonlinear creep (3.7). Cement class S follows the formulas, but was not compared with a published number.
 - The results are averages. Measured creep and shrinkage scatter by 20 to 30 % or more around both models.
 
 ## Verification
@@ -160,7 +162,7 @@ Creep and shrinkage
 
 Unit tests (`tests/solids.test.ts`, `tests/staged.test.ts`, `tests/solids-view.test.ts`) add: six zero eigenvalues, independence of numbering and of the global axes, mass and load resultants, face selection, two materials, second-order column, embedded member against its closed form, one stage against the linear static result for a model with every kind of element, both theorems of linear viscoelasticity with the code models, the estimate with the aging coefficient (Trost, Bažant; within 10 %), members of different age, and error messages.
 
-**OpenSees** (`scripts/crosscheck/opensees_solids.py`, openseespy 3.8): on a distorted block of 144 tetrahedra the 4-node element agrees to 12 digits (−5.0236908214e-5 m). The 10-node element agrees to 12 digits after division by 6: openseespy returns displacements six times larger, because this element has one sixth of its stiffness there; B97 and B98 confirm the values of Nodal independently. For a cantilever block in shear with hexahedra (deflection in 10⁻⁴ m):
+**OpenSees** (`scripts/crosscheck/opensees_solids.py`, openseespy 3.8): on a distorted block of 144 tetrahedra the 4-node element agrees to 12 digits (−5.0236908214e-5 m). The 10-node element agrees to 12 digits after division by 6: openseespy returns displacements six times larger, because this element has one sixth of its stiffness there. Proof without Nodal: a unit cube of six such elements stretched by ε gives the reaction EAε/6 in openseespy, and EAε with its 4-node element, which is the exact value. For a cantilever block in shear with hexahedra (deflection in 10⁻⁴ m):
 
 | Mesh | Nodal | SSPbrick | bbarBrick | stdBrick |
 |---|---|---|---|---|
