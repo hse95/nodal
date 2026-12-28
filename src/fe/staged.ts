@@ -205,7 +205,7 @@ export function solveStaged(model: FEModel, opt: AnalysisOptions, cancelled?: ()
       const g = new Float64Array(6 * nn), r = new Float64Array(6 * nn);
       list.beams.forEach((e, i) => {
         const kin = sys.kin[i], q = Array.from({ length: 12 }, (_, j) => s[12 * e + j] + (add ? add[12 * e + j] : 0));
-        if (N && N[i] !== 0) { const kg = matVec(localGeometric(N[i], model.sections[model.beams[e].sec], kin.L, kin.axialOnly), lineDisp(e, kin)); for (let j = 0; j < 12; j++) q[j] += kg[j]; }
+        if (N && N[i] !== 0) { const kg = matVec(localGeometric(N[i], kin.L, kin.axialOnly), lineDisp(e, kin)); for (let j = 0; j < 12; j++) q[j] += kg[j]; }
         const f = tMatVec(kin.B, q), n = elNodes[e];
         for (let j = 0; j < 12; j++) g[6 * n[j < 6 ? 0 : 1] + j % 6] += f[j];
       });
@@ -255,7 +255,7 @@ export function solveStaged(model: FEModel, opt: AnalysisOptions, cancelled?: ()
           if (Pd && (f.zeroPivots.length || f.negativePivots > 0)) throw new ModelError(`the structure is not stable under its axial forces on day ${+t.toPrecision(4)} (buckling, or creep buckling).`);
           x = sys.expand(f.solve(sys.rhs(g, e => {
             if (e >= sys.nb || (scale[e] === 1 && !N)) return sys.Ke[e];
-            const G = N ? congruence(localGeometric(N[e], sm.sections[sm.beams[e].sec], sys.kin[e].L, sys.kin[e].axialOnly), sys.B[e]) : null;
+            const G = N ? congruence(localGeometric(N[e], sys.kin[e].L, sys.kin[e].axialOnly), sys.B[e]) : null;
             return sys.Ke[e].map((r, i) => r.map((y, j) => y * scale[e] + (G ? G[i][j] : 0)));
           })));
           f.dispose?.();
@@ -287,7 +287,7 @@ export function solveStaged(model: FEModel, opt: AnalysisOptions, cancelled?: ()
       const beamQ = new Float64Array(12 * nb), beamD = new Float64Array(12 * nb), w = new Float64Array(6 * nb), shellS = new Float64Array(8 * ns), springF = new Float64Array(6 * (springs.length + links.length));
       list.beams.forEach((e, i) => {
         const kin = sys.kin[i], d = lineDisp(e, kin), b = model.beams[e], sec = model.sections[b.sec], mat = model.materials[b.mat];
-        const kg = Pd ? matVec(localGeometric(axial[e], sec, kin.L, kin.axialOnly), d) : null;
+        const kg = Pd ? matVec(localGeometric(axial[e], kin.L, kin.axialOnly), d) : null;
         for (let j = 0; j < 12; j++) beamQ[12 * e + j] = s[12 * e + j] - feqCond[12 * e + j] + (kg ? kg[j] : 0);
         if (kin.kccInv) kin.released.forEach((ci, a) => { let q = 0; kin.released.forEach((cj, bb) => { q += kin.kccInv![a][bb] * feqNow[12 * e + cj]; }); d[ci] += q; });
         beamD.set(d, 12 * e); w.set(beamW.subarray(6 * e, 6 * e + 6), 6 * e);

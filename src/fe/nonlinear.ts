@@ -281,7 +281,7 @@ class PDeltaEl extends El {
     super(core, e);
     const m = core.model, b = m.beams[e], kin = core.sys.kin[e], s = m.sections[b.sec], n = this.n;
     this.EA = m.materials[b.mat].E * s.A;
-    const { B, b0 } = this.rows(kin.B), G1 = localGeometric(1, s, kin.L, kin.axialOnly);
+    const { B, b0 } = this.rows(kin.B), G1 = localGeometric(1, kin.L, kin.axialOnly);
     this.G = new Float64Array(n * n); this.g0 = new Float64Array(n);
     for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) { const c = G1[i][j]; if (c === 0) continue; for (let p = 0; p < n; p++) { const q = c * B[i * n + p]; if (q !== 0) { this.g0[p] += q * b0[j]; for (let r = 0; r < n; r++) this.G[p * n + r] += q * B[j * n + r]; } } }
     // Mean axial force of the linear stiffness, as in the second-order analysis: (q6 − q0)/2.

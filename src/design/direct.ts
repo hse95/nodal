@@ -2,8 +2,8 @@
  * Direct analysis method of design (AISC 360-22 and 360-16, Chapter C): a second-order analysis with 0.8 of the
  * stiffness (C2.3) and τb on the flexural stiffness of members with a high axial force. The effective length factor of the
  * members is then 1 (C3). Notional loads (C2.2b) are ordinary loads in the model; `notionalLoads` makes them.
- * Torsional buckling of single members belongs to their strength (E4), so the twist term of the geometric stiffness is left out:
- * the elements have no warping stiffness, and open sections would otherwise be reported as unstable long before they are.
+ * Torsional and lateral-torsional buckling are not part of the frame analysis (localGeometric in fe/beam.ts); they belong to
+ * the member strengths (E4, F2).
  * For ASD the analysis runs under 1.6 times the combinations and the results are divided by 1.6 (C2.1(d)).
  */
 import type { FEModel, LoadPart } from '../fe/model';
@@ -39,7 +39,7 @@ export function solveDirect(model: FEModel, opt: DirectOptions, cancelled?: () =
     model = { ...model, combos: model.cases.map((name, i) => ({ name, factors: model.cases.map((_, j) => (i === j ? 1 : 0)) })) };
   }
   const alpha = opt.method === 'ASD' ? 1.6 : 1, base = reduced(model, null, alpha), nb = model.beams.length;
-  const first = solveSecondOrder(base, { kind: 'second-order', twist: false }, cancelled), cases = [...first.cases], messages = [...first.messages], tau1: DirectInfo['tau1'] = [], low = new Map<number, { tau: number; set: string }>();
+  const first = solveSecondOrder(base, { kind: 'second-order' }, cancelled), cases = [...first.cases], messages = [...first.messages], tau1: DirectInfo['tau1'] = [], low = new Map<number, { tau: number; set: string }>();
   if (opt.tau) {
     const Pns = Float64Array.from({ length: nb }, (_, e) => crossSectionStrength(model, e));
     // The stiffness depends on the load set, so a set with αPr > 0.5 Pns somewhere is solved again on its own, until τb settles.
@@ -48,7 +48,7 @@ export function solveDirect(model: FEModel, opt: DirectOptions, cancelled?: () =
       let t = taus(cases[i]); if (t.every(x => x === 1)) return;
       for (let it = 0; ; it++) {
         const full = t.findIndex(x => x <= 0.01); if (full >= 0) throw new Error(`Combination "${cb.name}": the axial force in member "${model.beams[full].id}" reaches its cross-section strength Fy·A, so no stiffness is left for the direct analysis (τb = 0). Use a larger section.`);
-        cases[i] = solveSecondOrder(reduced(model, t, alpha), { kind: 'second-order', loadSet: cb.name, twist: false }, cancelled).cases[0];
+        cases[i] = solveSecondOrder(reduced(model, t, alpha), { kind: 'second-order', loadSet: cb.name }, cancelled).cases[0];
         const u = taus(cases[i]), d = Math.max(...u.map((x, e) => Math.abs(x - t[e]))); t = u;
         if (d < 1e-6) break;
         if (it >= 20) { messages.push(`Combination "${cb.name}": τb did not settle in 20 passes (change ${d.toExponential(1)}).`); break; }

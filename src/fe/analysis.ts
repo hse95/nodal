@@ -24,8 +24,6 @@ export interface AnalysisOptions {
   nl?: NLOptions;
   /** Load case or combination used by second-order, buckling and nonlinear runs ('' = every combination, or every case when there are none). */
   loadSet?: string;
-  /** Second-order: false leaves out the twist term of the geometric stiffness. Without warping stiffness it would report open sections as buckled too early (see design/direct.ts). */
-  twist?: boolean;
   modes?: number;
   consistentMass?: boolean;
   tol?: number;
@@ -152,6 +150,21 @@ function addPretension(sys: FESystem, c: CaseLoads, scale?: Float64Array): CaseL
   return out;
 }
 const SLACK = 1e-9;
+/** Displacements of a result in solver axes. */
+const solverDisp = (sys: FESystem, c: CaseResult): Float64Array => { const u = Float64Array.from(c.u); sys.toSolverAxes(u); return u; };
+/** Switch every tension-/compression-only member on or off by the axial force it would carry if it were active. True when any of them changed. */
+function updateActive(sys: FESystem, u: Float64Array, base: CaseLoads, scale: Float64Array): boolean {
+  let changed = false;
+  for (const e of sys.unilateral) {
+    const b = sys.model.beams[e], kin = sys.kin[e], dofs = sys.elementDofs(e);
+    let ext = 0;
+    for (let j = 0; j < 12; j++) ext += (sys.B[e][6][j] - sys.B[e][0][j]) * u[dofs[j]];
+    const N = kin.k[0][0] * ext + sys.effPre(e) - (base.feq[12 * e + 6] - base.feq[12 * e]) / 2;
+    const want = b.type === 'compression' ? N < 0 : N > 0;
+    if (want !== (scale[e] === 1)) { scale[e] = want ? 1 : SLACK; changed = true; }
+  }
+  return changed;
+}
 /** One load set with tension-/compression-only members: iterate on the set of active members. */
 function solveUnilateral(sys: FESystem, name: string, base: CaseLoads, maxIter = 60): CaseResult {
   const scale = new Float64Array(sys.nb).fill(1);
@@ -161,17 +174,7 @@ function solveUnilateral(sys: FESystem, name: string, base: CaseLoads, maxIter =
     const f = sys.factor(sys.assembleK(scale), 'With the slack members removed, the structure');
     const u = sys.expand(f.solve(sys.rhs(loads.F)));
     last = { u, loads };
-    let changed = false;
-    for (const e of sys.unilateral) {
-      const b = sys.model.beams[e], kin = sys.kin[e], dofs = sys.elementDofs(e);
-      // Axial force the member would carry if it were active.
-      let ext = 0;
-      for (let j = 0; j < 12; j++) ext += (sys.B[e][6][j] - sys.B[e][0][j]) * u[dofs[j]];
-      const N = kin.k[0][0] * ext + sys.effPre(e) - (base.feq[12 * e + 6] - base.feq[12 * e]) / 2;
-      const want = b.type === 'compression' ? N < 0 : N > 0;
-      if (want !== (scale[e] === 1)) { scale[e] = want ? 1 : SLACK; changed = true; }
-    }
-    if (!changed) break;
+    if (!updateActive(sys, u, base, scale)) break;
   }
   if (it > maxIter) sys.messages.push(`Load set "${name}": the set of active tension/compression-only members did not settle after ${maxIter} iterations; results are from the last iteration.`);
   return sys.recover(name, last!.u, last!.loads, { scale, iterations: Math.min(it, maxIter) });
@@ -201,6 +204,9 @@ export function solveStatic(model: FEModel, cancelled?: () => boolean): FEResult
 }
 
 // ---- second-order -------------------------------------------------------------------
+/** What K + Kg does not contain for frame members (localGeometric in beam.ts). */
+export const NO_TORSIONAL_BUCKLING = 'Torsional, flexural-torsional and lateral-torsional buckling of single frame members are not found by this analysis (the elements have no warping stiffness). The design checks cover them: AISC 360, E4 and F2 to F10.';
+const noteTorsion = (sys: FESystem) => { if (sys.model.beams.some(b => b.type === 'beam')) sys.notes.push(NO_TORSIONAL_BUCKLING); };
 /**
  * Second-order elastic analysis: K + Kg(N) is re-formed with the current
  * member axial forces (and shell membrane forces) until the displacements
@@ -212,17 +218,20 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
   const t0 = now(), warn = checkModel(model);
   const sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
-  if (sys.unilateral.length) sys.messages.push('Tension/compression-only members are treated as ordinary two-way truss members in second-order analysis.');
-  if (opt.twist === false) sys.twist = false;
-  const loads = sys.buildLoads(true), K = sys.assembleK(), f0 = sys.factor(K);
+  // Tension-only, compression-only and cable members: like in the static analysis, each load set finds its own set of
+  // active members. The second-order iteration runs for a given set; then the sign of every one-way member is checked.
+  const oneWay = sys.unilateral.length > 0, loads = sys.buildLoads(!oneWay);
+  let K = sys.assembleK(), f0 = sys.factor(K);
+  if (oneWay) sys.notes.push('The model contains tension-only, compression-only or cable members: slack members were taken out for each load set.');
   const tol = opt.tol ?? 1e-8, maxIter = opt.maxIter ?? 50;
   const cases: CaseResult[] = [];
   const sets = loadSets(sys, loads, opt.loadSet);
   refuseTendons(model, sets.map(s => s.name));
-  for (const set of sets) {
-    const b = sys.rhs(set.loads.F);
+  /** The second-order solution of one load set; `scale` holds SLACK for the members that are out. */
+  const solve = (set: { name: string; loads: CaseLoads }, scale?: Float64Array): CaseResult => {
+    const b = sys.rhs(set.loads.F), extra = scale ? { scale } : {};
     let u = sys.expand(f0.solve(b));
-    let res = sys.recover(set.name, u, set.loads), it = 0, converged = false;
+    let res = sys.recover(set.name, u, set.loads, extra), it = 0, converged = false;
     for (it = 1; it <= maxIter; it++) {
       const N = axialOf(res, sys.nb), shellN = res.shellS;
       const Kt = sys.addFloorK(K.axpy(1, sys.assembleKg(N, shellN, { uS: u, loads: set.loads })), res.floorK);
@@ -237,13 +246,26 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
       for (let i = 0; i < un.length; i++) { dn += (un[i] - u[i]) ** 2; nn += un[i] ** 2; }
       const at = { uS: u, loads: set.loads };
       u = un;
-      res = sys.recover(set.name, u, set.loads, { axial: N, shellN, ...(sys.nv ? { solids: at } : {}), iterations: it });
+      res = sys.recover(set.name, u, set.loads, { axial: N, shellN, ...(sys.nv ? { solids: at } : {}), ...extra, iterations: it });
       res.axial = N;
       if (Math.sqrt(dn) <= tol * Math.sqrt(nn) + 1e-300) { converged = true; break; }
     }
     if (!converged) sys.messages.push(`Load set "${set.name}": second-order iteration did not converge in ${maxIter} iterations.`);
-    cases.push(res);
+    return res;
+  };
+  for (const set of sets) {
+    if (!oneWay) { cases.push(solve(set)); continue; }
+    const scale = new Float64Array(sys.nb).fill(1), passes = 60;
+    let res: CaseResult | null = null, k = 1;
+    for (; k <= passes; k++) {
+      f0.dispose?.(); K = sys.assembleK(scale); f0 = sys.factor(K, 'With the slack members removed, the structure');
+      res = solve({ name: set.name, loads: addPretension(sys, set.loads, scale) }, scale);
+      if (!updateActive(sys, solverDisp(sys, res), set.loads, scale)) break;
+    }
+    if (k > passes) sys.messages.push(`Load set "${set.name}": the set of active tension/compression-only members did not settle after ${passes} iterations; results are from the last iteration.`);
+    cases.push(res!);
   }
+  noteTorsion(sys);
   return sys.finish('second-order', cases, [], t0);
 }
 
@@ -333,6 +355,7 @@ export function solveBuckling(model: FEModel, opt: AnalysisOptions, cancelled?: 
   sys.messages.push(...warn);
   const loads = sys.buildLoads(true), K = sys.assembleK(), f = sys.factor(K);
   const set = loadSets(sys, loads, opt.loadSet)[0];
+  if (sys.unilateral.length) sys.messages.push('Tension-only, compression-only and cable members act as ordinary two-way bars in the buckling analysis.');
   refuseTendons(model, [set.name]);
   const uRef = sys.expand(f.solve(sys.rhs(set.loads.F))), ref = sys.recover(set.name, uRef, set.loads);
   const Kg = sys.addFloorK(sys.assembleKg(axialOf(ref, sys.nb), ref.shellS, { uS: uRef, loads: set.loads }), ref.floorK);
@@ -345,6 +368,7 @@ export function solveBuckling(model: FEModel, opt: AnalysisOptions, cancelled?: 
   if (!eig.values.length) throw new ModelError(`Load set "${set.name}" only puts the structure in tension: no positive buckling load factor exists.`);
   const modes: ModeResult[] = eig.values.map((val, i) => ({ value: val, shape: modeShape(sys, eig.vectors[i]), label: `Mode ${i + 1}: load factor ${val.toPrecision(6)}` }));
   if (modes[0].value < 1) sys.messages.push(`The first buckling load factor is ${modes[0].value.toPrecision(4)} (< 1): load set "${set.name}" exceeds the elastic critical load.`);
+  noteTorsion(sys);
   return sys.finish('buckling', [ref], modes, t0, `, reference load set "${set.name}"`);
 }
 

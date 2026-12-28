@@ -90,7 +90,7 @@ export function effectiveArea(s: SteelShape, m: MemberData, Fcr: number, w?: Wri
   if (s.kind === 'CHS') {
     const D = s.d / s.tf, q = E_STEEL / m.Fy;
     if (D <= 0.11 * q) return { Ae: s.A, slender: false, covered: true };
-    const Ae = (0.038 * q / D + 2 / 3) * s.A;
+    const Ae = Math.min(1, 0.038 * q / D + 2 / 3) * s.A;      // just above the limit E7-7 gives up to 1.012 Ag
     w?.(f => `$D/t$ = ${f.n(D)} > $0.11 E/F_y$ = ${f.n(0.11 * q)}: $A_e = [0.038E/(F_y D/t) + 2/3] A_g$ = ${f.A(Ae)}  (E7-7)`);
     return { Ae, slender: true, covered: D < 0.45 * q };
   }
@@ -112,8 +112,8 @@ export function compression(s: SteelShape, m: MemberData, w?: Writer): Compressi
   const euler = (sl: number) => (sl > 0 ? pi2 * E_STEEL / sl ** 2 : Infinity), flex = (axis: string, L: number, r: number) => { const sl = L / r; list.push({ name: `flexural buckling about ${axis}`, ref: 'E3', Fe: euler(sl), sl }); w?.(f => `$L_c/r$ about ${axis} = ${f.L(L)} / ${f.d(r)} = ${f.n(sl)}: $F_e = \\pi^2E/(L_c/r)^2$ = ${sl > 0 ? f.s(euler(sl)) : '∞'}  (E3-4)`); };
   /** Flexural-torsional buckling of a shape with one axis of symmetry (E4-3). */
   const ft = (axis: string, Fa: number, Cw: number) => {
-    const Fez = (pi2 * E_STEEL * Cw / (Lcz > 0 ? Lcz ** 2 : 1e-30) * (Cw > 0 ? 1 : 0) + G_STEEL * s.J) / (s.A * s.ro! ** 2), H = s.H!;
-    const Fe = Fa === Infinity ? Fez : Fez === Infinity ? Fa : (Fa + Fez) / (2 * H) * (1 - Math.sqrt(1 - 4 * Fa * Fez * H / (Fa + Fez) ** 2));
+    const Fez = ((Cw > 0 ? pi2 * E_STEEL * Cw / Lcz ** 2 : 0) + G_STEEL * s.J) / (s.A * s.ro! ** 2), H = s.H!;
+    const Fe = Fa === Infinity ? Fez : Fez === Infinity ? Fa : 2 * Fa * Fez / (Fa + Fez) / (1 + Math.sqrt(1 - 4 * Fa * Fez * H / (Fa + Fez) ** 2));       // E4-3 written so that it does not lose digits when one stress is much larger
     list.push({ name: 'flexural-torsional buckling', ref: 'E4', Fe, sl: Math.sqrt(pi2 * E_STEEL / Fe) });
     w?.(f => `Flexural-torsional: $F_{ez}$ = ${f.s(Fez)} (E4-7), $H$ = ${f.n(H)}, with $F_{e${axis}}$ = ${Fa === Infinity ? '∞' : f.s(Fa)}: $F_e$ = ${f.s(Fe)}  (E4-3)`);
   };
@@ -210,7 +210,9 @@ function flexStrongI(s: SteelShape, m: MemberData, w?: Writer): Strength {
       w?.(f => `$R_{pg}$ = ${f.n(Rpg)}  (F5-6): $M_n = R_{pg} F_y S_{xc}$ = ${f.M(Rpg * My)}  (F5-1); $L_p$ = ${f.L(Lp)}, $L_r$ = ${f.L(Lr)}, $L_b$ = ${f.L(Lb)}, $C_b$ = ${f.n(Cb)}`);
       if (Lb > Lp) { const el = Lb > Lr, Fcr = Math.min(Fy, el ? Cb * pi2 * E_STEEL / (Lb / rt) ** 2 : Cb * interp(Lb, Lp, Lr, Fy, 0.7 * Fy)); states.push({ name: `${el ? 'elastic' : 'inelastic'} lateral-torsional buckling`, ref: el ? 'F5-4' : 'F5-3', value: Rpg * Fcr * S }); w?.(f => `Lateral-torsional buckling: $F_{cr}$ = ${f.s(Fcr)}, $M_n = R_{pg}F_{cr}S_{xc}$ = ${f.M(Rpg * Fcr * S)}  (${el ? 'F5-4' : 'F5-3'}, F5-2)`); }
       if (flange !== 'compact') { const Fcr = flange === 'noncompact' ? interp(lf, lpf, lrf, Fy, 0.7 * Fy) : 0.9 * E_STEEL * kc / lf ** 2; states.push({ name: 'compression flange local buckling', ref: flange === 'noncompact' ? 'F5-8' : 'F5-9', value: Rpg * Fcr * S }); w?.(f => `Flange local buckling: $M_n$ = ${f.M(Rpg * Fcr * S)}  (${flange === 'noncompact' ? 'F5-8' : 'F5-9'})`); }
-      if (lw > 260) notes.push(`h/tw of ${s.name} is more than 260, the limit of Section F13.2 for webs without stiffeners.`);
+      const top = Math.min(260, 0.40 * E_STEEL / Fy);
+      if (lw > top) notes.push(`h/tw of ${s.name} is ${lw.toFixed(0)}, more than ${top.toFixed(0)}, the limit of Section F13.2 for webs without stiffeners (260 and 0.40E/Fy, F13-4).`);
+      if (aw > 10) notes.push(`The web of ${s.name} has more than 10 times the area of the compression flange, the limit of Section F13.2.`);
     }
   }
   return finish(m, states, 0.9, 1.67, !notes.length, notes);

@@ -44,6 +44,7 @@ function beamRow(m: FEModel, p: PhysicalMember, r: BeamRebar, cases: CaseResult[
   const { shape, b, h } = sizeOf(m, p, r); if (shape === 'circle') throw new Error(`"${p.id}" is round; the beam check covers rectangular sections. Use Column Reinforcement for it.`);
   const mat = m.materials[p.mat], fc = (r.fc || mat.fy) / PSI, fy = r.fy / PSI, fyt = (r.fyt || r.fy) / PSI, cover = r.cover / IN, d = h - cover, notes: string[] = [];
   if (fc < 2500) throw new Error(`f′c of "${p.id}" is ${(fc * PSI / 1e6).toFixed(1)} MPa, less than the 17 MPa (2500 psi) that ACI 318-19 requires. Check the material or set fc in the reinforcement component.`);
+  if (fy > 100500) throw new Error(`fy of "${p.id}" is ${(fy * PSI / 1e6).toFixed(0)} MPa, more than the 690 MPa (100 ksi) that ACI 318-19 permits for longitudinal bars (Table 20.2.2.4(a)).`);
   if (!(r.bottom > 0 && r.top > 0)) throw new Error(`Give a steel area for the bottom and the top of "${p.id}" (hanger bars count).`);
   let pos = { M: 0, c: cases[0].name, x: 0 }, neg = { ...pos }, V = { V: 0, c: cases[0].name, x: 0 }, N = 0, Nt = 0, T = 0, Mz = 0;
   sts.forEach((list, i) => { for (const { x, f } of list) { const My = f[4] / LBIN; if (My > pos.M) pos = { M: My, c: cases[i].name, x }; if (-My > neg.M) neg = { M: -My, c: cases[i].name, x }; if (Math.abs(f[2]) / LB > V.V) V = { V: Math.abs(f[2]) / LB, c: cases[i].name, x }; N = Math.max(N, -f[0] / LB); Nt = Math.max(Nt, f[0] / LB); T = Math.max(T, Math.abs(f[3]) / LBIN); Mz = Math.max(Mz, Math.abs(f[5]) / LBIN); } });
@@ -75,7 +76,7 @@ export function columnSectionOf(size: { shape: 'rect' | 'circle'; b: number; h: 
 export const biaxialShear = (a: number, b: number): number => Math.max(a, b, a > 0.5 && b > 0.5 ? (a + b) / 1.5 : 0);
 function columnRow(m: FEModel, p: PhysicalMember, r: ColumnRebar, cases: CaseResult[], sts: Station[][], kind: FEResult['kind'], quick: Map<string, ReturnType<typeof strengthSurface>>): ColumnRow {
   const size = sizeOf(m, p, r), s = columnSectionOf(size, r, m.materials[p.mat].fy), key = JSON.stringify(s), notes: string[] = []; let est = quick.get(key); if (!est) quick.set(key, est = strengthSurface(s));
-  const fyt = (r.fyt || r.fy) / PSI, spacing = r.s / IN, lu = (r.lu > 0 ? r.lu : p.L) / IN, linear = kind === 'static';
+  const fyt = (r.fyt || r.fy) / PSI, spacing = r.s / IN, lu = (r.lu > 0 ? r.lu : p.run) / IN, linear = kind === 'static';
   interface Try { c: number; x: number; P: number; My: number; Mz: number; My0: number; Mz0: number; sl: ColumnRow['slender']; e: number }
   const tries: Try[] = []; let ignored = 0, unstable: Try | null = null; let shear: ColumnRow['shear'] | null = null;
   cases.forEach((c, i) => {
