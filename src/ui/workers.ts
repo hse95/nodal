@@ -55,7 +55,7 @@ function next(): void {
     waiting.shift();
     const s = solvers.find(q => !q.job) ?? startSolver();
     clearTimeout(s.timer); s.job = j; s.leased = 0;
-    s.worker.postMessage({ id: j.id, job: j.job, kernel: ui.kernel });
+    s.worker.postMessage({ id: j.id, job: j.job, kernel: ui.kernel, cores: coreCount() - coresInUse() + 1 });
   }
 }
 /** Stop one job, wherever it is. Ending a solver worker also ends the helpers it has started. */

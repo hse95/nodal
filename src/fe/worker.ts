@@ -33,13 +33,15 @@ const team = new Team({
 });
 
 let helper: ((msg: never) => void) | null = null;
-scope.onmessage = async (ev: MessageEvent<{ op?: string; id: number; job: FEJob; kernel?: Kernel; granted?: number }>) => {
+scope.onmessage = async (ev: MessageEvent<{ op?: string; id: number; job: FEJob; kernel?: Kernel; granted?: number; cores?: number }>) => {
   if (ev.data.op) { helper ??= helperMain({ post: (m, t) => scope.postMessage(m, t ?? []), listen: () => undefined }); helper(ev.data as never); return; }
   if (ev.data.granted !== undefined) { answer?.(ev.data.granted); answer = null; return; }
-  const { id, job, kernel } = ev.data;
+  const { id, job, kernel, cores = 1 } = ev.data;
   current = id; clearTimeout(idle);
   await ready;
   if (kernel) solverKernel.choice = kernel;
+  // Large models will want helpers after the set-up, which takes a while: start them now.
+  if (job.model.nodes.length > 3 * 6000 && solverKernel.choice === 'wasm' && typeof Worker !== 'undefined') team.prepare(Math.min(cores, 8) - 1);
   try {
     const result = await team.run(jobSteps(job));
     scope.postMessage({ id, ok: true, result });

@@ -10,12 +10,13 @@
  * The number of cores is limited by leases: `lease(want)` asks how many more cores may be used now, and `giveBack`
  * returns them, so that analyses running side by side do not start more threads than the computer has cores.
  */
-import type { Factor, FactorOptions, SymCSC } from './sparse';
+import { SymCSC } from './sparse';
+import type { Factor, FactorOptions } from './sparse';
 import { fronts } from './fronts';
 import { factorize, solverKernel, Kernel } from './factor';
 import { Step, Steps, PartsStep, preparePart, coreUse } from './parallel';
 import { FactorMessage, Mail, Piece, Plan, factorParallel, runShare, scheduleFactor, serialSeconds } from './parallel-factor';
-import { forgetLayout, kernelExports, loadWasmKernel, wasmFailure, wasmMemoryBytes, wasmReady } from './wasm';
+import { factorWasm, forgetLayout, kernelExports, loadWasmKernel, wasmFailure, wasmMemoryBytes, wasmReady } from './wasm';
 
 /** One side of a two-way connection: a Worker, the global scope of a worker, or a MessagePort. */
 export interface Port { post(msg: unknown, transfer?: Transferable[]): void; listen(on: (msg: any) => void): void; close?(): void }
@@ -90,6 +91,8 @@ export class Team {
   /** Reject as soon as a helper fails. */
   private guard<T>(p: Promise<T>): Promise<T> { return new Promise((resolve, reject) => { this.failure = reject; p.then(resolve, reject); }); }
 
+  /** Start helpers ahead of the first large step, while the model is being set up. */
+  prepare(n: number): void { try { this.grow(n); } catch { /* the step itself will say so */ } }
   /** Used by factorParallel. */
   startFactor(p: number, on: (from: number, msg: FactorMessage) => void) {
     this.grow(p - 1);
@@ -207,10 +210,18 @@ export class Team {
 /** Most cores one analysis uses. */
 export const MAX_CORES = 16;
 
+/** Browsers first run WebAssembly in a quickly compiled, slow form. Some work at the start makes them compile the fast one before it is needed. */
+function warmUp(): void {
+  const n = 240, colPtr = Int32Array.from({ length: n + 1 }, (_, j) => j * (j + 1) / 2), rowIdx = new Int32Array(n * (n + 1) / 2), val = new Float64Array(rowIdx.length);
+  for (let j = 0, p = 0; j < n; j++) for (let i = 0; i <= j; i++, p++) { rowIdx[p] = i; val[p] = i === j ? n : 0.5; }
+  const A = new SymCSC(n, colPtr, rowIdx, val);
+  for (let k = 0; k < 8; k++) factorWasm(A).dispose?.();
+  forgetLayout();
+}
 // ---- the helper's side ------------------------------------------------------------------------------------------
 /** What a helper worker runs. `owner` is the connection to the worker that started it. */
 export function helperMain(owner: Port): (msg: ToHelper) => void {
-  const ready = loadWasmKernel(), peers = new Map<number, Port>(), boxes = new Map<number, Mailbox>(), pieces = new Map<number, Piece>();
+  const ready = loadWasmKernel().then(ok => { if (ok) warmUp(); return ok; }), peers = new Map<number, Port>(), boxes = new Map<number, Mailbox>(), pieces = new Map<number, Piece>();
   let part: { run: number; f: Promise<(item: unknown, index: number) => unknown> } | null = null, queue: Promise<void> = Promise.resolve();
   const box = (run: number) => { let b = boxes.get(run); if (!b) boxes.set(run, b = new Mailbox()); return b; };
   const fail = (e: unknown) => owner.post({ run: 0, op: 'fail', message: (e as Error)?.message || String(e) } satisfies FromHelper);

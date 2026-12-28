@@ -24,6 +24,9 @@
 #include <wasm_simd128.h>
 
 #define EXPORT __attribute__((visibility("default")))
+/* Also called from C, but never copied into the caller: browsers compile each function again for speed once it has been
+   called often enough, and one function that does all the work of a factorization in a single call would miss that. */
+#define SHARED EXPORT __attribute__((noinline))
 #define NB 48          /* block column width; the same number is in src/fe/fronts.ts */
 #define IB 12          /* inner block width when a block column is factored */
 
@@ -117,7 +120,7 @@ static inline double pivot(int j, double dk, double d0, double tol, int *zp, int
  * at the first of its columns, whose equation number is j0. counts[0] = zero pivots so far (their equations in zp),
  * counts[1] = negative pivots.
  */
-EXPORT void factor_block(double *P, int nr, int w, double *D, const double *diag0, int j0, double tol, int *zp, int *counts) {
+SHARED void factor_block(double *P, int nr, int w, double *D, const double *diag0, int j0, double tol, int *zp, int *counts) {
   double WD[NB * NB], inv[NB], q[4];
   for (int k0 = 0; k0 < w; k0 += IB) {
     int k1 = imin(w, k0 + IB);
@@ -158,7 +161,7 @@ EXPORT void factor_block(double *P, int nr, int w, double *D, const double *diag
  */
 #define GROUP 4        /* the same number is in src/fe/fronts.ts */
 #define CHUNK 48
-EXPORT void update_block(double *C, int nr, int w, int g, const double *const *L, const int *K, const double *const *Dk) {
+SHARED void update_block(double *C, int nr, int w, int g, const double *const *L, const int *K, const double *const *Dk) {
   double B[GROUP][NB * NB];
   for (int q = 0; q < g; q++) for (int j = 0; j < w; j++) { int k = K[q]; const double *r = L[q] + (long)j * k, *d = Dk[q]; double *b = B[q] + (long)j * k; for (int t = 0; t < k; t++) b[t] = r[t] * d[t]; }
   /* The diagonal block is updated as a square; what lands above its diagonal is never read. */
@@ -174,7 +177,7 @@ EXPORT void update_block(double *C, int nr, int w, int g, const double *const *L
  * A block of the parent takes part only where own[block] != 0 (own == 0: all); then P and C are not used and at[block]
  * points at the block instead (at == 0: P and C are used). Blocks are counted through: pivot blocks, then update blocks.
  */
-EXPORT void extend_add(const double *S, int b, int m, const int *rel, double *P, double *C, int c, int nr, const int *at) {
+SHARED void extend_add(const double *S, int b, int m, const int *rel, double *P, double *C, int c, int nr, const int *at) {
   int j0 = b * NB, w = imin(m - j0, NB), np = (c + NB - 1) / NB;
   int runs = 0, from[NB], len[NB], tw[NB];
   double *to[NB];                                   /* address of (parent row 0, first column of the run) */
