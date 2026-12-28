@@ -113,7 +113,7 @@ describe('solid elements: stored results of OpenSees (openseespy 3.8, scripts/cr
   it('tetrahedra on a distorted mesh agree to round-off', () => {
     const g = grid(6, 2, 2, 0.08), t4 = u3(solveGrid(splitHexes(g, 4)), v(4, 1, 1)), t10 = u3(solveGrid(splitHexes(g, 10)), v(4, 1, 1));
     [6.371985261892788e-06, 1.2736676471472615e-05, -5.023690821385598e-05].forEach((x, i) => close(t4[i], x, 1e-10));
-    // openseespy gives its 10-node tetrahedron 1/6 of the stiffness (its patch stresses are off by the same factor); the stored values are divided by 6.
+    // openseespy returns displacements six times larger for its 10-node tetrahedron; the stored values are its results divided by 6.
     [1.6118695613094822e-05, 1.6853471220734067e-05, -0.000105642046460638].forEach((x, i) => close(t10[i], x, 1e-10));
   });
   it('hexahedra under a shear force agree with the enhanced strain brick SSPbrick on the same regular mesh within 0.01 %', () => {
