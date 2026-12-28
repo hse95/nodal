@@ -453,7 +453,7 @@ export class FESystem {
    * displacement vector (solver axes). `kgLocal` adds the geometric stiffness
    * to the member end forces in second-order analyses.
    */
-  recover(name: string, uS: Float64Array, loads: CaseLoads, opt: { scale?: Float64Array; axial?: ArrayLike<number>; iterations?: number } = {}): CaseResult {
+  recover(name: string, uS: Float64Array, loads: CaseLoads, opt: { scale?: Float64Array; axial?: ArrayLike<number>; shellN?: ArrayLike<number>; iterations?: number } = {}): CaseResult {
     const m = this.model, ndof = 6 * this.nn;
     const beamQ = new Float64Array(12 * this.nb), beamD = new Float64Array(12 * this.nb), shellS = new Float64Array(8 * this.ns);
     const r = new Float64Array(ndof);        // internal minus external, solver axes
@@ -479,6 +479,8 @@ export class FESystem {
       const e = this.nb + s, dofs = this.elementDofs(e), de = dofs.map(i => uS[i]), sh = m.shells[s];
       const dl = matVec(this.B[e], de), f = tMatVec(this.B[e], matVec(this.kl[e], dl));
       for (let i = 0; i < dofs.length; i++) r[dofs[i]] += f[i];
+      const G = opt.shellN ? this.elementKg(e, [], opt.shellN) : null;       // second order: the membrane forces act on the deflected shell
+      if (G) matVec(G, de).forEach((x, i) => { r[dofs[i]] += x; });
       const st = shellStress(this.sgeom[s], m.materials[sh.mat], sh.t, dl);
       shellS.set([...st.N, ...st.M, ...st.Q], 8 * s);
     }

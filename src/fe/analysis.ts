@@ -202,7 +202,7 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
       let dn = 0, nn = 0;
       for (let i = 0; i < un.length; i++) { dn += (un[i] - u[i]) ** 2; nn += un[i] ** 2; }
       u = un;
-      res = sys.recover(set.name, u, set.loads, { axial: N, iterations: it });
+      res = sys.recover(set.name, u, set.loads, { axial: N, shellN: shellS, iterations: it });
       if (Math.sqrt(dn) <= tol * Math.sqrt(nn) + 1e-300) { converged = true; break; }
     }
     if (!converged) sys.messages.push(`Load set "${set.name}": second-order iteration did not converge in ${maxIter} iterations.`);
@@ -307,21 +307,35 @@ export function solveBuckling(model: FEModel, opt: AnalysisOptions, cancelled?: 
   const ts = now();
   // Members in tension give negative eigenvalues, which slow the iteration down and can hide a mode. The result is therefore
   // checked: K + s Kg has as many negative pivots as there are buckling factors below s (Sylvester's law of inertia).
-  // If modes are missing or not settled, the block of vectors is made larger.
   const want = Math.min(opt.modes ?? 6, K.n);
-  let eig = subspaceIteration(K, f, B, want, cancelled), block = Math.max(2 * want, want + 8), sure = false;
-  for (;;) {
-    const v = eig.values, s = v.length ? v[v.length - 1] * (1 - 1e-6) : 0;
-    if (eig.converged && (v.length === want || block >= K.n)) {
-      const fs = v.length ? sys.factorRaw(K.axpy(s, Kg)) : null, below = fs ? fs.negativePivots : 0;
-      fs?.dispose?.();
-      sure = below === v.filter(x => x < s).length;
+  const below = (s: number): number => { const g = sys.factorRaw(K.axpy(s, Kg)), n = g.negativePivots; g.dispose?.(); return n; };
+  const complete = (e: { values: number[]; converged: boolean }): boolean => {
+    const v = e.values, s = v.length ? v[v.length - 1] * (1 - 1e-6) : 0;
+    return e.converged && v.length === want && below(s) === v.filter(x => x < s).length;
+  };
+  let eig = subspaceIteration(K, f, B, want, cancelled), sure = complete(eig);
+  if (!sure) {
+    // Second way: with a shift s below the first factor, (K + s Kg) x = m K x has only positive eigenvalues m = 1 − s / lambda.
+    // The buckling factors come first (m < 1), the negative ones last (m > 1). A shift is safe when K + s Kg has no negative pivot.
+    let ratio = Infinity;
+    for (let j = 0; j < K.n; j++) for (let k = K.colPtr[j]; k < K.colPtr[j + 1]; k++) if (K.rowIdx[k] === j && Kg.val[k] !== 0) ratio = Math.min(ratio, K.val[k] / Math.abs(Kg.val[k]));
+    const top = 1e6 * ratio, total = below(top);                      // factors above `top` have no meaning
+    if (total === 0) { eig = { ...eig, values: [], vectors: [] }; sure = true; }
+    else {
+      let s = eig.values.length ? 0.9 * eig.values[0] : top;
+      while (below(s) > 0) s /= 2;
+      const Ks = K.axpy(s, Kg), fs = sys.factorRaw(Ks), p = Math.min(want, total);
+      for (let block = Math.max(2 * p, p + 8), k = 0; k < 3 && !sure; k++, block *= 2) {
+        const e = subspaceIteration(Ks, fs, K, p, cancelled, { block: Math.min(K.n, block), maxIter: 300 });
+        const keep = e.values.map((m, i) => ({ v: m < 1 ? s / (1 - m) : Infinity, x: e.vectors[i] })).filter(q => q.v < top);
+        eig = { values: keep.map(q => q.v), vectors: keep.map(q => q.x), iterations: e.iterations, converged: e.converged };
+        const last = keep.length ? keep[keep.length - 1].v * (1 - 1e-6) : 0;
+        sure = e.converged && keep.length === p && below(last) === eig.values.filter(x => x < last).length;
+      }
+      fs.dispose?.();
     }
-    if (sure || block >= K.n) break;
-    block = Math.min(K.n, 2 * block);
-    eig = subspaceIteration(K, f, B, want, cancelled, { block, maxIter: 200 });
   }
-  if (!sure && eig.values.length) sys.messages.push('The higher buckling modes did not settle completely; the first one is reliable, but some of the others may be inaccurate or missing.');
+  if (!sure) sys.messages.push('The higher buckling modes did not settle completely; the first one is reliable, but some of the others may be inaccurate or missing.');
   sys.stats.tSolve = now() - ts;
   if (!eig.values.length) throw new ModelError(`Load set "${set.name}" only puts the structure in tension: no positive buckling load factor exists.`);
   const modes: ModeResult[] = eig.values.map((val, i) => ({ value: val, shape: modeShape(sys, eig.vectors[i]), label: `Mode ${i + 1}: load factor ${val.toPrecision(6)}` }));

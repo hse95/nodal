@@ -22,6 +22,8 @@
  *
  * Whatever cannot be represented stops the export with a message; nothing is left out silently.
  */
+import type { ProjectFile, NodeData } from '../core/types';
+import type { DataTree } from '../core/tree';
 import { FEModel, FEBeam, beamEnds, memberAxes, nodeXYZ, nodeCount } from '../fe/model';
 import { FESystem } from '../fe/system';
 import { initialStiffness } from '../fe/links';
@@ -52,6 +54,18 @@ const note = (s: string): string => s.replace(/[\r\n\u2028\u2029]+/g, ' ');
 function alongAxis(e: number[]): { g: number; s: number } | null {
   for (let g = 0; g < 3; g++) if (Math.abs(Math.abs(e[g]) - 1) < 1e-14 && [0, 1, 2].every(k => k === g || Math.abs(e[k]) < 1e-14)) return { g, s: Math.sign(e[g]) };
   return null;
+}
+
+/** The model to export: of the selected component if it gives one, else of the only Assemble Model component on the canvas. */
+export function modelToExport(p: ProjectFile, outputs: (id: string) => DataTree[], selected: string[]): { model: FEModel; name: string } {
+  const models = (n: NodeData) => outputs(n.id).flatMap(t => t.allItems() as any[]).filter((x): x is FEModel => x?.k === 'model');
+  const nodes = p.graph.nodes.filter(n => n.type === 'fe.assemble' && n.enabled !== false), chosen = nodes.filter(n => selected.includes(n.id)), from = chosen.length ? chosen : nodes;
+  if (!nodes.length) throw new ExportError('There is no structural model to export. Add an Assemble Model component with elements, supports and loads.');
+  if (from.length > 1) throw new ExportError(`There are ${from.length} Assemble Model components. Select the one to export.`);
+  const all = models(from[0]);
+  if (!all.length) throw new ExportError('The Assemble Model component has no model yet. Check its inputs and messages.');
+  if (all.length > 1) throw new ExportError(`The Assemble Model component gives ${all.length} models. Give it one set of elements, supports and loads to export.`);
+  return { model: all[0], name: p.name || 'Nodal model' };
 }
 
 /** Reasons why a model cannot be written as an OpenSees script (empty when it can). */
