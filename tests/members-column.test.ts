@@ -59,14 +59,16 @@ describe('strain compatibility against independent integration and closed forms'
 });
 describe('demand over capacity', () => {
   it('a point of the design surface has ratio 1, half of it 0.5, for random sections, directions and depths', () => {
-    const r = random(5); for (let i = 0; i < 40; i++) { const s = sample(r), p = strengthAt(s, 2 * Math.PI * r(), s.h * (0.12 + 1.1 * r())), f = p.phi, cap = axialLimits(s).phiPmax; if (f * p.Pn > cap || Math.hypot(p.My, p.Mz) < 1) continue; for (const k of [1, 0.5, 1.7]) near(capacity(s, k * f * p.Pn, k * f * p.My, k * f * p.Mz).ratio, k, 1e-6); }
+    // Where the edge of the stress block passes a bar, the concrete that the bar displaces comes or goes at once and the strength jumps a little, so
+    // two neutral axes can fit the same direction there. One of the two is found: up to 0.6 % apart, for a few percent of the points.
+    const r = random(5); let n = 0, jump = 0; for (let i = 0; i < 100; i++) { const s = sample(r), p = strengthAt(s, 2 * Math.PI * r(), s.h * (0.12 + 1.1 * r())), f = p.phi, cap = axialLimits(s).phiPmax; if (f * p.Pn > cap || Math.hypot(p.My, p.Mz) < 1) continue; const q = capacity(s, f * p.Pn, f * p.My, f * p.Mz).ratio; n++; if (Math.abs(q - 1) > 1e-6) jump++; near(q, 1, 6e-3); near(capacity(s, 0.5 * f * p.Pn, 0.5 * f * p.My, 0.5 * f * p.Mz).ratio, 0.5 * q, 1e-6); } expect(n).toBeGreaterThan(80); expect(jump / n).toBeLessThan(0.05);
   });
   it('agrees with a brute-force search over all neutral axes', () => {
     const r = random(23); for (let i = 0; i < 6; i++) {
-      const s = sample(r), Pu = (0.9 * r() - 0.15) * axialLimits(s).Po * 0.6, a = 2 * Math.PI * r(), Mu = 0.12 * 0.85 * s.fc * s.h ** 3 * (0.3 + r()), q = capacity(s, Pu, Mu * Math.sin(a), Mu * Math.cos(a)); if (q.capped) continue;
-      // Largest multiple of the demand that some neutral axis can carry: the nearest point to the ray among a dense set.
-      let best = Infinity, ratio = 0; const u = [Pu * s.h, Mu * Math.sin(a), Mu * Math.cos(a)], L = Math.hypot(...u); for (let j = 0; j < 720; j++) for (let k = 0; k < 300; k++) { const p = strengthAt(s, j * Math.PI / 360, s.h * Math.tan(Math.PI / 2 * (k + 0.5) / 300)), w = [p.Pn * s.h * p.phi, p.My * p.phi, p.Mz * p.phi], W = Math.hypot(...w), c = (w[0] * u[0] + w[1] * u[1] + w[2] * u[2]) / (W * L); if (1 - c < best) { best = 1 - c; ratio = L / W; } }
-      near(q.ratio, ratio, 0.015);
+      const s = sample(r), Pu = (0.9 * r() - 0.15) * axialLimits(s).Po * 0.6, a = 2 * Math.PI * r(), Mu = 0.12 * 0.85 * s.fc * s.h ** 3 * (0.3 + r()), q = capacity(s, Pu, Mu * Math.sin(a), Mu * Math.cos(a)); expect(q.capped).toBe(false);
+      // The strength point nearest in direction to the demand, on a grid of neutral axes that is refined twice around the best one.
+      const u = [Pu * s.h, Mu * Math.sin(a), Mu * Math.cos(a)], L = Math.hypot(...u); let t = [Math.PI, Math.PI / 4], w = [Math.PI, Math.PI / 4], ratio = 0; for (let pass = 0; pass < 4; pass++) { let best = Infinity, at = t; for (let j = -60; j <= 60; j++) for (let k = -60; k <= 60; k++) { const th = t[0] + w[0] * j / 60, z = t[1] + w[1] * k / 60; if (z <= 0 || z >= Math.PI / 2) continue; const p = strengthAt(s, th, s.h * Math.tan(z)), x = [p.Pn * s.h * p.phi, p.My * p.phi, p.Mz * p.phi], W = Math.hypot(...x), c = 1 - (x[0] * u[0] + x[1] * u[1] + x[2] * u[2]) / (W * L); if (c < best) { best = c; ratio = L / W; at = [th, z]; } } t = at; w = [w[0] / 15, w[1] / 15]; }
+      near(q.ratio, ratio, 2e-3);
     }
   });
   it('symmetric sections: signs of the moments do not matter, and a round column with many bars is the same in every direction', () => {
