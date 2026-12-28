@@ -35,4 +35,63 @@ describe('published interaction points', () => {
     near(g.Pn, 470.19 * K); near(4250 * blockArea(r, th, 8 - 0.8 * 10.05)[0], 430.04 * K); near(g.My, 110.87 * KFT); near(g.Mz, 93.51 * KFT); near(g.phi, 0.75, 1e-9);
   });
 });
-describe('debug', () => { it('perf', () => { const s: ColumnSection = { shape: 'rect', b: 20, h: 30, bars: rectBars(20, 30, 4, 5, 1, 2.5), fc: 5000, fy: 60000 }; const t = performance.now(); let w = 0; const f = strengthSurface(s); let mx = 0, mn = 9; for (let i = 0; i < 200; i++) { const a = i * 0.7, P = 1.2e6 * Math.sin(i * 1.3), M = 6e6 * (0.05 + Math.abs(Math.cos(i * 1.3))); const c = capacity(s, P, M * Math.sin(a), M * Math.cos(a)); w = Math.max(w, Math.abs(Math.atan2(c.phiMy, c.phiMz) - Math.atan2(M * Math.sin(a), M * Math.cos(a))) % (2 * Math.PI - 1e-9)); const q = f(P, M * Math.sin(a), M * Math.cos(a)) / c.ratio; mx = Math.max(mx, q); mn = Math.min(mn, q); } console.log('ms per', (performance.now() - t) / 200, w, mn, mx, cells(s, 0.7, 12).map((x, i) => x / [strengthAt(s, 0.7, 12).Pn, strengthAt(s, 0.7, 12).My, strengthAt(s, 0.7, 12).Mz][i])); void magnify; void columnShear; void blockArea; void interactionCurve; void checkSection; void phiOf; void beta1Of; void inertias; }); });
+
+/** Reproducible random numbers. */
+const random = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const sample = (r: () => number): ColumnSection => { const circle = r() < 0.4, h = 12 + 24 * r(), b = 12 + 24 * r(), fc = 3000 + 6000 * r(), n = 3 + Math.floor(4 * r()); return { shape: circle ? 'circle' : 'rect', b, h, bars: circle ? ringBars(h, 2 * n, 0.6 + r(), 2.5) : rectBars(b, h, 2 + Math.floor(3 * r()), 2 + Math.floor(3 * r()), 0.6 + r(), 2.5), fc, fy: 60000, spiral: circle }; };
+
+describe('strain compatibility against independent integration and closed forms', () => {
+  it('inclined neutral axes: force and moments equal those of a section cut into a million cells', () => {
+    const r = random(11); for (let i = 0; i < 12; i++) { const s = sample(r), th = 2 * Math.PI * r(), c = s.h * (0.15 + 1.2 * r()), p = strengthAt(s, th, c), [P, My, Mz] = cells(s, th, c, 1000), scale = 0.85 * s.fc * s.h ** 2; expect(Math.abs(p.Pn - P) / scale).toBeLessThan(2e-3); expect(Math.abs(p.My - My) / (scale * s.h)).toBeLessThan(1e-3); expect(Math.abs(p.Mz - Mz) / (scale * s.h)).toBeLessThan(1e-3); }
+  });
+  it('circular segment: area and centroid by the closed formulas, for the smaller and the larger part', () => {
+    const s: ColumnSection = { shape: 'circle', b: 0, h: 20, bars: [], fc: 5000, fy: 60000 }; for (const a of [0.5, 5, 10, 13.9, 19.9]) { const t = 10 - a, al = Math.acos(t / 10), A = 100 * (al - Math.sin(2 * al) / 2), y = 2 * 10 * Math.sin(al) ** 3 / (3 * (al - Math.sin(al) * Math.cos(al))), [B, Q] = blockArea(s, Math.PI / 2, t); near(B, A, 1e-12); near(Q / B, y, 1e-12); }
+    expect(blockArea(s, 0.3, 11)).toEqual([0, 0, 0]); near(blockArea(s, 0.3, -11)[0], Math.PI * 100, 1e-12);
+  });
+  it('rectangular section with two layers: balanced point, pure compression and pure bending by hand', () => {
+    // b = 14, h = 20 in., 3 No. 9 (3.00 in²) at 2.5 in. from each face, f'c = 4000 psi, fy = 60 ksi: d = 17.5 in.
+    const s: ColumnSection = { shape: 'rect', b: 14, h: 20, bars: rectBars(14, 20, 3, 2, 1, 2.5), fc: 4000, fy: 60000 }, ey = 60 / 29000, cb = 0.003 / (0.003 + ey) * 17.5, ab = 0.85 * cb, fs = Math.min(60, 29000 * 0.003 * (cb - 2.5) / cb), Cc = 3.4 * ab * 14, Cs = 3 * (fs - 3.4), Pb = Cc + Cs - 180, Mb = Cc * (10 - ab / 2) + (Cs + 180) * 7.5, p = strengthAt(s, Math.PI / 2, cb);
+    near(p.Pn / K, Pb, 1e-9); near(p.My / K, Mb, 1e-9); near(p.epsT, ey, 1e-9); expect(p.phi).toBeCloseTo(0.65, 9); near(axialLimits(s).Po / K, 3.4 * (280 - 6) + 60 * 6, 1e-12);
+    // Pure bending: 0.85 f'c β1 c b + As' (0.003 Es (c − d')/c − 0.85 f'c) = As fy, a quadratic in c (the block covers the top bars).
+    const A = 3.4 * 0.85 * 14, B = 3 * 87 - 10.2 - 180, C = -3 * 87 * 2.5, c = (-B + Math.sqrt(B * B - 4 * A * C)) / (2 * A), q = neutralAxis(s, Math.PI / 2, 0); expect(0.85 * c).toBeGreaterThan(2.5); near(q.c, c, 1e-9); near(q.My / K, A * c * (10 - 0.425 * c) + (3 * 87 * (c - 2.5) / c - 10.2) * 7.5 + 180 * 7.5, 1e-9);
+  });
+  it('strength reduction factor and β1 at their limits', () => { const ey = 60000 / 29e6; expect(phiOf(ey, ey, false)).toBe(0.65); expect(phiOf(ey, ey, true)).toBe(0.75); expect(phiOf(ey + 0.003, ey, false)).toBe(0.9); near(phiOf(ey + 0.0015, ey, false), 0.775, 1e-9); expect(beta1Of(4000)).toBe(0.85); near(beta1Of(5000), 0.8, 1e-12); expect(beta1Of(8000)).toBeCloseTo(0.65, 12); expect(beta1Of(12000)).toBe(0.65); });
+});
+describe('demand over capacity', () => {
+  it('a point of the design surface has ratio 1, half of it 0.5, for random sections, directions and depths', () => {
+    const r = random(5); for (let i = 0; i < 40; i++) { const s = sample(r), p = strengthAt(s, 2 * Math.PI * r(), s.h * (0.12 + 1.1 * r())), f = p.phi, cap = axialLimits(s).phiPmax; if (f * p.Pn > cap || Math.hypot(p.My, p.Mz) < 1) continue; for (const k of [1, 0.5, 1.7]) near(capacity(s, k * f * p.Pn, k * f * p.My, k * f * p.Mz).ratio, k, 1e-6); }
+  });
+  it('agrees with a brute-force search over all neutral axes', () => {
+    const r = random(23); for (let i = 0; i < 6; i++) {
+      const s = sample(r), Pu = (0.9 * r() - 0.15) * axialLimits(s).Po * 0.6, a = 2 * Math.PI * r(), Mu = 0.12 * 0.85 * s.fc * s.h ** 3 * (0.3 + r()), q = capacity(s, Pu, Mu * Math.sin(a), Mu * Math.cos(a)); if (q.capped) continue;
+      // Largest multiple of the demand that some neutral axis can carry: the nearest point to the ray among a dense set.
+      let best = Infinity, ratio = 0; const u = [Pu * s.h, Mu * Math.sin(a), Mu * Math.cos(a)], L = Math.hypot(...u); for (let j = 0; j < 720; j++) for (let k = 0; k < 300; k++) { const p = strengthAt(s, j * Math.PI / 360, s.h * Math.tan(Math.PI / 2 * (k + 0.5) / 300)), w = [p.Pn * s.h * p.phi, p.My * p.phi, p.Mz * p.phi], W = Math.hypot(...w), c = (w[0] * u[0] + w[1] * u[1] + w[2] * u[2]) / (W * L); if (1 - c < best) { best = 1 - c; ratio = L / W; } }
+      near(q.ratio, ratio, 0.015);
+    }
+  });
+  it('symmetric sections: signs of the moments do not matter, and a round column with many bars is the same in every direction', () => {
+    const s: ColumnSection = { shape: 'rect', b: 14, h: 22, bars: rectBars(14, 22, 3, 4, 0.79, 2.5), fc: 5000, fy: 60000 }, b = capacity(s, 2e5, 1.5e6, 6e5).ratio; for (const [x, y] of [[-1, 1], [1, -1], [-1, -1]]) near(capacity(s, 2e5, 1.5e6 * x, 6e5 * y).ratio, b, 1e-9);
+    const c: ColumnSection = { shape: 'circle', b: 0, h: 24, bars: ringBars(24, 24, 0.44, 2.5), fc: 5000, fy: 60000, spiral: true }, o = capacity(c, 3e5, 2e6, 0).ratio; for (const a of [0.2, 0.7, 1.9, 3.3]) near(capacity(c, 3e5, 2e6 * Math.cos(a), 2e6 * Math.sin(a)).ratio, o, 2e-3);
+  });
+  it('biaxial moments: never less than either moment alone, and above the straight line between the axes', () => { const s: ColumnSection = { shape: 'rect', b: 16, h: 24, bars: rectBars(16, 24, 3, 4, 1, 2.5), fc: 4000, fy: 60000 }; for (const P of [0, 2e5, 5e5]) { const My = 2e6, Mz = 1e6, a = capacity(s, P, My, 0).ratio, b = capacity(s, P, 0, Mz).ratio, c = capacity(s, P, My, Mz).ratio; expect(c).toBeGreaterThanOrEqual(Math.max(a, b)); expect(c).toBeLessThan(a + b); } });
+  it('axial force alone, tension, zero demand and the cap of φPn,max', () => { const s: ColumnSection = { shape: 'rect', b: 16, h: 16, bars: rectBars(16, 16, 4, 2, 1, 2.5), fc: 5000, fy: 60000 }; expect(capacity(s, 0, 0, 0).ratio).toBe(0); near(capacity(s, 797.7e3, 0, 0).ratio, 1, 1e-3); near(capacity(s, -216e3, 0, 0).ratio, 0.5, 1e-9); const q = capacity(s, 780e3, 1e5, 0); expect(q.capped).toBe(true); near(q.ratio, 780 / 797.7, 1e-3); expect(capacity(s, -432e3, 1e5, 0).ratio).toBeGreaterThan(1); });
+  it('bars that are not symmetric: the sign of the moment matters, and equilibrium with an eccentric layout still holds', () => { const s: ColumnSection = { shape: 'rect', b: 14, h: 20, bars: [...rectBars(14, 20, 3, 2, 0.31, 2.5), { y: -3, z: -7.5, A: 1.5 }, { y: 3, z: -7.5, A: 1.5 }], fc: 4000, fy: 60000 }, up = capacity(s, 5e4, 1.5e6, 0), dn = capacity(s, 5e4, -1.5e6, 0); expect(dn.ratio).toBeGreaterThan(1.8 * up.ratio); expect(Math.abs(up.phiMz / up.phiMy)).toBeLessThan(1e-6); const l = capacity(s, 5e4, 1e6, 7e5); near(l.phiMz / l.phiMy, 0.7, 1e-6); });
+  it('the quick estimate used to find the governing station is never more than 1 % below the exact ratio', () => { const r = random(3); for (let i = 0; i < 6; i++) { const s = sample(r), f = strengthSurface(s), P = axialLimits(s).Po; for (let j = 0; j < 25; j++) { const Pu = (r() - 0.2) * 0.6 * P, M = 0.3 * r() * s.fc * s.h ** 3 * 0.3, a = 7 * r(), q = f(Pu, M * Math.sin(a), M * Math.cos(a)) / capacity(s, Pu, M * Math.sin(a), M * Math.cos(a)).ratio; expect(q).toBeGreaterThan(0.99); expect(q).toBeLessThan(1.05); } } });
+  it('the interaction curve runs from pure compression to pure tension', () => { const s: ColumnSection = { shape: 'rect', b: 16, h: 16, bars: rectBars(16, 16, 3, 3, 0.79, 2.5), fc: 4000, fy: 60000 }, c = interactionCurve(s, Math.PI / 2, 40), l = axialLimits(s); near(c[0].Pn, l.Po, 1e-3); near(c[40].Pn, -60000 * l.Ast, 1e-3); for (let i = 1; i < c.length; i++) expect(c[i].Pn).toBeLessThanOrEqual(c[i - 1].Pn + 1); });
+});
+describe('slenderness and shear', () => {
+  const s: ColumnSection = { shape: 'rect', b: 14, h: 18, bars: rectBars(14, 18, 3, 3, 0.79, 2.5), fc: 4000, fy: 60000 };
+  it('limits: 34 + 12 M1/M2 up to 40, no effect for short columns, minimum moment, instability', () => {
+    const f = (o: any) => magnify(s, 'y', { lu: 200, k: 1, Pu: 3e5, M1: -1e6, M2: 1e6, ...o }); expect(f({}).limit).toBe(22); expect(f({ M1: 1e6 }).limit).toBe(40); expect(f({ M1: 0 }).limit).toBe(34); expect(f({ transverse: true, M1: 1e6 }).limit).toBe(22); expect(f({ lu: 60 }).delta).toBe(1); expect(f({ lu: 60 }).Mc).toBe(1e6); near(f({}).r, Math.sqrt(18 ** 2 / 12), 1e-12);
+    const z = f({ M1: 0, M2: 0 }); near(z.M2min, 3e5 * (0.6 + 0.54), 1e-12); near(z.Mc, z.delta * z.M2min, 1e-12); expect(z.Cm).toBe(1); expect(f({ lu: 900 }).tooSlender).toBe(true); expect(f({ lu: 900 }).delta).toBe(Infinity); expect(f({ Pu: -1e5, lu: 900 }).slender).toBe(false);
+  });
+  it('the magnifier is on the safe side of the exact elastic beam-column with the same stiffness, and close to it for equal end moments', () => { const { Ise } = inertias(s, 'y'); near(Ise, 6 * 0.79 * 6.5 ** 2, 1e-12); for (const P of [5e4, 1e5, 2e5]) { const m = magnify(s, 'y', { lu: 240, k: 1, Pu: P, M1: -2e6, M2: 2e6 }), kL = 240 * Math.sqrt(P / m.EI), exact = 1 / Math.cos(kL / 2); expect(m.delta).toBeGreaterThan(exact * 0.99); expect(m.delta).toBeLessThan(exact * 1.35); } });
+  it('shear by Table 22.5.5.1 written out: with and without minimum ties, compression helps and tension hurts', () => {
+    // d to the centroid of the bars in the tension half: 3 bars at −6.5 in. and none between, so 15.5 in.; ρw from the same 3 bars.
+    const d = 15.5, rho = 3 * 0.79 / (14 * d), Ag = 14 * 18, rf = Math.sqrt(4000), v = (N: number, Av: number, sp = 8) => columnShear(s, 'z', { Vu: 2e4, Nu: N, Av, s: sp, fyt: 60000 });
+    const a = v(1e5, 0.33); near(a.d, d, 1e-12); near(a.Vc, Math.max(2 * rf, 8 * Math.cbrt(rho) * rf) * 14 * d + 1e5 / (6 * Ag) * 14 * d, 1e-12); near(a.Vs, 0.33 * 60000 * d / 8, 1e-12); near(a.ratio, 2e4 / (0.75 * (a.Vc + a.Vs)), 1e-12);
+    const b = v(1e5, 0); near(b.Vc, (8 * Math.sqrt(2 / (1 + d / 10)) * Math.cbrt(rho) * rf + 1e5 / (6 * Ag)) * 14 * d, 1e-12); expect(b.Vs).toBe(0); expect(v(-1e5, 0.33).Vc).toBeLessThan(v(0, 0.33).Vc); expect(v(-9e5, 0).Vc).toBe(0); near(v(5e6, 0.33).Vc, 5 * rf * 14 * d, 1e-12); expect(v(0, 5).Vs).toBeCloseTo(8 * rf * 14 * d, 6);
+    const c = columnShear({ shape: 'circle', b: 0, h: 20, bars: ringBars(20, 8, 1, 2.5), fc: 4000, fy: 60000 }, 'z', { Vu: 1, Nu: 0, Av: 0.22, s: 4, fyt: 60000 }); expect(c.d).toBe(16); expect(c.bw).toBe(20);
+  });
+  it('refuses impossible sections', () => { expect(() => rectBars(16, 16, 1, 2, 1, 2.5)).toThrow(/corner/); expect(() => rectBars(16, 16, 3, 3, 1, 9)).toThrow(/cover/); expect(() => ringBars(20, 3, 1, 2)).toThrow(/at least 4/); expect(() => checkSection({ ...s, fc: 25 })).toThrow(/2500 psi/); expect(() => checkSection({ ...s, bars: [] })).toThrow(/bars/); expect(() => checkSection({ ...s, bars: [{ y: 0, z: 9.5, A: 1 }] })).toThrow(/outside/); });
+});

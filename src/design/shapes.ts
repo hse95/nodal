@@ -41,7 +41,7 @@ const readH = (r: ShapeRow): SteelShape => { const [name, W, A, Ht, B, t, Ix, Zx
 
 /** Comparable form of a name: the family and its numbers, with fractions as decimals: L4x3-1/2x3/8 -> L|4|3.5|0.375|. */
 function key(name: string): string | null {
-  const s = tidyName(String(name).toUpperCase().replace(/\s+/g, '').replace(/[×*]/g, 'X').replace(/[–—]/g, '-')), m = /^(2L|HSS|PIPE|WT|MT|ST|HP|MC|W|M|S|C|L)([\d./X-]+?)(STD|XXS|XS|LLBB|SLBB)?$/.exec(s);
+  const s = tidyName(String(name).toUpperCase().replace(/\s+/g, '').replace(/[×*]/g, 'X').replace(/_/g, '.').replace(/[–—]/g, '-')), m = /^(2L|HSS|PIPE|WT|MT|ST|HP|MC|W|M|S|C|L)([\d./X-]+?)(STD|XXS|XS|LLBB|SLBB)?$/.exec(s);
   if (!m) return null;
   const nums = m[2].split('X').map(t => { const f = /^(?:(\d+)-)?(\d+)\/(\d+)$/.exec(t); return f ? Number(f[1] ?? 0) + Number(f[2]) / Number(f[3]) : /^[\d.]+$/.test(t) ? Number(t) : NaN; });
   return nums.some(x => !Number.isFinite(x)) ? null : `${m[1]}|${nums.map(x => Math.round(x * 1000) / 1000).join('|')}|${m[3] ?? ''}`;

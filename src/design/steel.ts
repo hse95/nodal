@@ -10,7 +10,7 @@ import { W_SHAPES, HSS_SHAPES, WRow } from '../data/aisc';
 
 export interface WShape { name: string; W: number; A: number; d: number; bf: number; tw: number; tf: number; Ix: number; Zx: number; Sx: number; rx: number; Iy: number; Zy: number; Sy: number; ry: number; J: number; Cw: number; rts: number; ho: number; k: number }
 const toShape = (r: WRow): WShape => { const [name, ...n] = r; const [W, A, d, bf, tw, tf, Ix, Zx, Sx, rx, Iy, Zy, Sy, ry, J, Cw, rts, ho, k] = n; return { name, W, A, d, bf, tw, tf, Ix, Zx, Sx, rx, Iy, Zy, Sy, ry, J, Cw, rts, ho, k }; };
-const norm = (s: string) => s.toUpperCase().replace(/\s+/g, '').replace(/[×*]/g, 'X');
+const norm = (s: string) => s.toUpperCase().replace(/\s+/g, '').replace(/[×*]/g, 'X').replace(/_/g, '.');
 const METRIC_DEPTH: Record<number, number> = { 4: 100, 5: 130, 6: 150, 8: 200, 10: 250, 12: 310, 14: 360, 16: 410, 18: 460, 21: 530, 24: 610, 27: 690, 30: 760, 33: 840, 36: 920, 40: 1000, 44: 1100 };
 /** The metric name of a W shape: nominal depth in mm and mass in kg/m, for example W12x26 -> W310x38.7. */
 export function metricName(s: WShape): string { const m = /^W(\d+)x/.exec(s.name), kg = s.W * 1.48816; return `W${METRIC_DEPTH[Number(m?.[1])] ?? Math.round(s.d * 25.4)}x${kg >= 100 ? Math.round(kg) : Math.round(kg * 10) / 10}`; }
