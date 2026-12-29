@@ -1,8 +1,8 @@
-import { describe, it, expect, afterAll, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { nodeTeam, helperFile } from './node-team';
 import { v } from '../src/geom/vec';
 import { material, secRect, secCircle, buildModel, ElementPart, SupportPart, FEModel } from '../src/fe/model';
-import { beam, shell, support, pressureLoad, pointLoad, lineLoad, combo } from '../src/fe/parts';
+import { beam, support, pointLoad, lineLoad } from '../src/fe/parts';
 import { analysisSteps, runAnalysis, AnalysisOptions } from '../src/fe/analysis';
 import { jobSteps, executeJob, FEJob } from '../src/fe/client';
 import { SymCSC, buildPattern, factorLDL, Factor } from '../src/fe/sparse';
@@ -148,18 +148,16 @@ describe('every benchmark through the parallel path', () => {
   it('all analyses share everything they can and give exactly the results of one core', async () => {
     const { team, stop } = await nodeTeam(3);
     team.limits.parts = 0; team.limits.factor = 0; team.limits.force = true;
-    let shared = 0; const seen = new Set<string>();
+    let shared = 0, count = 0; const seen = new Set<string>();
     for (const def of BENCHMARKS) {
       const built = BUILDERS[def.builder](def.params);
-      // Models with many thousand small steps are left to the ordinary tests: each step would be sent round.
-      if (built.options.kind === 'nonlinear' && (built.options.steps ?? 0) > 200) continue;
       const job: FEJob = { type: 'analysis', model: built.model, options: built.options };
       const one = executeJob(job) as any, many = await team.run(jobSteps(job)) as any;
-      seen.add(built.options.kind); if (many.stats.cores > 1) shared++;
+      seen.add(built.options.kind); count++; if (many.stats.cores > 1) shared++;
       expect(difference(one, many), def.id).toBe('');
       const r = runBenchmark(def, many); expect(r.error, def.id).toBeUndefined(); expect(r.pass, def.id).toBe(true);
     }
-    expect(shared).toBeGreaterThan(20); expect(seen.size).toBeGreaterThan(5);
+    expect(count).toBe(BENCHMARKS.length); expect(shared).toBeGreaterThan(20); expect(seen.size).toBeGreaterThan(5);
     await stop();
   }, 170000);
 });
@@ -212,7 +210,25 @@ describe('helpers that fail, and cancelling', () => {
     expect(host.running()).toBe(0);
   });
 });
-void afterAll; void shell; void pressureLoad; void combo;
+
+describe('repeated assembly', () => {
+  it('gives the same matrix with remembered places as with looking up, also with a rigid floor', async () => {
+    const { FESystem } = await import('../src/fe/system'), m = building(2, 2, 2);
+    const master = m.nodes.length / 3 - 1, z = m.nodes[3 * master + 2], slaves: number[] = [];
+    for (let n = 0; n < master; n++) if (Math.abs(m.nodes[3 * n + 2] - z) < 1e-9) slaves.push(n);
+    expect(slaves.length).toBe(8);
+    m.diaphragms = [{ id: 'floor', master, slaves } as any];
+    const s = new FESystem(m), first = s.assembleK(), second = s.assembleK();
+    expect(s.terms.size).toBeGreaterThan(0); expect(same(second.val, first.val)).toBe(true);
+    const free = building(2, 2, 2), t = new FESystem(free); expect(same(t.assembleK().val, t.assembleK().val)).toBe(true);
+  });
+});
+/** Space frame of nx x ny bays and nz stories. */
+function building(nx: number, ny: number, nz: number): FEModel {
+  const els: ElementPart[] = [], sups: SupportPart[] = [], s = secRect(0.3, 0.4), P = (i: number, j: number, k: number) => v(5 * i, 5 * j, 3 * k);
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) { sups.push(support(P(i, j, 0), 'fixed')); for (let k = 0; k < nz; k++) { els.push(beam(P(i, j, k), P(i, j, k + 1), steel, s)); if (i < nx) els.push(beam(P(i, j, k + 1), P(i + 1, j, k + 1), steel, s)); if (j < ny) els.push(beam(P(i, j, k + 1), P(i, j + 1, k + 1), steel, s)); } }
+  return buildModel(els, sups, [lineLoad(v(0, 0, -1000))], 1e-6);
+}
 
 describe('the pattern kept from one model to the next', () => {
   it('gives exactly the results of a fresh start, also when supports, releases of stiffness or the merge of nodes change in between', async () => {

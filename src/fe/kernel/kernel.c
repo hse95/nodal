@@ -174,8 +174,8 @@ SHARED void update_block(double *C, int nr, int w, int g, const double *const *L
 /*
  * Add one block column of a child's update matrix (block b of m rows, stored at S) to its parent's front, whose pivot part
  * is at P (c columns, nr rows) and whose update part is at C. rel gives the row of the parent for each of the child's m rows.
- * A block of the parent takes part only where own[block] != 0 (own == 0: all); then P and C are not used and at[block]
- * points at the block instead (at == 0: P and C are used). Blocks are counted through: pivot blocks, then update blocks.
+ * If the parent is divided over several workers, `at` gives the address of each of its blocks (pivot blocks, then update
+ * blocks), 0 for those of other workers, which are left out; P and C are then not used. Otherwise at == 0.
  */
 SHARED void extend_add(const double *S, int b, int m, const int *rel, double *P, double *C, int c, int nr, const int *at) {
   int j0 = b * NB, w = imin(m - j0, NB), np = (c + NB - 1) / NB;
