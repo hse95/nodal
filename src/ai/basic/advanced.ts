@@ -7,7 +7,7 @@ const CLAUDE = 'Choose Claude in Settings to have it built';
 /** What is asked, how to call it, and the example (or component) that shows it. */
 const TOPICS: [RegExp, string, string][] = [
   [/\b(dampers?|time histor\w*|ground motions?|accelerograms?)\b/, 'dampers or a ground motion', 'Steel frame with and without viscous dampers'],
-  [/\b(base[- ]isolat\w*|isolators?|isolated)\b/, 'base isolation', 'component:Isolator'],
+  [/\b(base[- ]isolat\w*|isolators?)\b/, 'base isolation', 'component:Isolator'],
   [/\b(pushover|plastic hinges?|fib(?:er|re) sections?)\b/, 'a pushover analysis', 'Pushover of a two-storey steel frame'],
   [/\bmoment[- –]curvature\b/, 'a cross-section analysis', 'component:Moment–Curvature'],
   [/\binteraction (?:diagram|curve)\b/, 'the strength of a column section', 'component:Column Check'],

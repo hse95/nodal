@@ -98,7 +98,7 @@ describe('assistant: system prompt', () => {
     let inputs = 0;
     for (const m of rules.matchAll(/`([a-z]+(?:\.[a-z0-9]+)+)` \(/g)) {
       const from = m.index! + m[0].length; let depth = 1, i = from, flat = '', quoted = false;
-      for (; depth > 0 && i < rules.length; i++) { const c = rules[i]; if (c === '"') quoted = !quoted; if (!quoted && /[([]/.test(c)) depth++; if (!quoted && /[)\]]/.test(c)) depth--; if (depth === 1 && !quoted && !/[)\]"]/.test(c)) flat += c; }
+      for (; depth > 0 && i < rules.length; i++) { const c = rules[i]; if (c === '"') { quoted = !quoted; if (quoted && depth === 1) flat += '#'; } if (!quoted && /[([]/.test(c)) depth++; if (!quoted && /[)\]]/.test(c)) depth--; if (depth === 1 && !quoted && !/[)\]"]/.test(c)) flat += c; }
       const d = registry.get(m[1])!, names = [...d.inputs.map(p => p.name), ...Object.keys(d.state ?? {}), ...(d.id === 'fe.material' ? ['setting index'] : [])];
       for (const part of flat.split(/[,;]/)) {
         const name = /^([A-Z][A-Za-z0-9 -]*?|[a-zA-Z]{1,3})(?: =.*)?$/s.exec(part.trim())?.[1]; if (!name) continue;
@@ -292,6 +292,15 @@ describe('assistant: labels, lists and units', () => {
     const d = (await call(us.host, 'describe_components', { types: ['fe.check.column'] })).components[0].inputs.find((p: any) => p.name === 'fy');
     expect(d.unit).toBe('ksi'); expect(d.default).toMatch(/420 \(an SI size: always set it, in ksi\)/);
     const near = await call(us.host, 'add_component', { type: 'fe.sec.i', inputs: { Depth: 12, Width: 6.5, Web: 0.23, Flange: 0.38 } }); expect(near.check).toBeUndefined();
+  });
+  it('points out a value that is probably in another unit, and lets it pass', async () => {
+    const si = makeHost(), us = makeHost('US');
+    const r = await call(si.host, 'add_component', { type: 'fe.sec.rect', inputs: { Width: 0.3, Depth: 0.6 } });
+    expect(r.id).toBeTruthy(); expect(r.unusual.length).toBe(2); expect(r.unusual[0]).toMatch(/Width = 0\.3 mm is an unusual size.*meters/);
+    expect((await call(si.host, 'set_parameter', { id: r.id, name: 'Width', value: 300 })).note).toBeUndefined();
+    expect((await call(si.host, 'add_component', { type: 'fe.material.custom', inputs: { E: 200 } })).unusual[0]).toMatch(/GPa/);
+    expect((await call(us.host, 'add_component', { type: 'fe.material.custom', inputs: { E: 3605, Strength: 4000 } })).unusual).toEqual([expect.stringMatching(/Strength = 4000 ksi.*psi/)]);
+    expect((await call(us.host, 'add_component', { type: 'fe.check.column', inputs: { b: 20, h: 20, fc: 4, fy: 60 } })).unusual).toBeUndefined();
   });
   it('gives every template in US units, with the same structure behind the numbers', async () => {
     const t = makeHost('US');

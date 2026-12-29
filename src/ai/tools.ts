@@ -149,6 +149,15 @@ export function sizedForSI(p: PortSpec): boolean {
   const x = typeof p.default === 'number' ? p.default : isV3(p.default) ? Math.abs(p.default.x) + Math.abs(p.default.y) + Math.abs(p.default.z) : 0;
   return x !== 0 && p.name !== 'Tolerance' && !!a && !!b && a.f !== b.f;
 }
+/** A value that is probably in another unit: a width of 0.3 mm (meters?), a strength of 4000 ksi (psi?). Only a hint, never a refusal. */
+export function unitSlip(p: PortSpec, value: unknown, units: 'SI' | 'US'): string | null {
+  const x = Math.abs(Number(value)); if (!(x > 0) || !Number.isFinite(x)) return null;
+  const si = units === 'SI';
+  const guess = p.unit === 'dim' && /^(Width|Depth|Diameter|b|h)$/.test(p.name) ? (x < (si ? 3 : 0.1) ? (si ? 'meters' : 'feet') : x > (si ? 10000 : 200) ? (si ? '' : 'mm') : null)
+    : p.unit === 'stress' && /^(fc|fy|fyt|Fy|Fu|Hoop fy|Strength)$/.test(p.name) ? (x > (si ? 2500 : 300) ? (si ? 'psi or kPa' : 'psi') : null)
+    : p.unit === 'stress' && p.name === 'E' ? (si && x < 500 ? 'GPa' : !si && x > 100000 ? 'psi' : null) : null;
+  return guess === null ? null : `${p.name} = ${x} ${unitLabel(p, units)} is an unusual size. The unit here is ${unitLabel(p, units)}${guess ? `; was it meant in ${guess}?` : '.'}`;
+}
 const unitLabel = (p: PortSpec, units: 'SI' | 'US'): string | undefined => (p.unit && (unitSystem(units) as any)[p.unit]?.label) || undefined;
 function describe(d: ComponentDef, units: 'SI' | 'US'): Record<string, unknown> {
   const def0 = (p: PortSpec) => (p.default === undefined || formatValue(p.default) === '' ? undefined : formatValue(p.default) + (units === 'US' && sizedForSI(p) ? ` (an SI size: always set it, in ${unitLabel(p, units)})` : ''));
@@ -285,10 +294,12 @@ async function run(h: GraphHost, name: string, a: any): Promise<ToolOutcome> {
       }
       h.mutate(q => { q.graph.nodes.push(...panels, n); for (const w of wires) q.graph.wires.push({ id: newId('w'), from: w.from, out: w.out, to: n.id, inp: w.inp }); });
       const si = p.units === 'US' ? ports.filter((x, i) => sizedForSI(x) && n.consts[x.name] === undefined && !wires.some(w => w.inp === i)) : [];
+      const slips = ports.map(x => unitSlip(x, n.consts[x.name], p.units)).filter((x): x is string => !!x);
       const same = n.label ? taken.filter(x => x.label?.toLowerCase() === n.label!.toLowerCase()) : [];
       return { result: {
         id: n.id, inputs: ports.map(x => x.name), outputs: (d.ports ? d.ports(n, p) : d).outputs.map(x => x.name),
         panels: panels.length ? panels.map(b => ({ id: b.id, label: b.label })) : undefined,
+        unusual: slips.length ? slips : undefined,
         check: si.length ? `This is a US project and these inputs still have defaults sized for SI: ${si.map(x => `${x.name} = ${formatValue(x.default)} ${unitLabel(x, 'US')}`).join(', ')}. Set the ones that matter with set_parameter.` : undefined,
         note: same.length ? `The label "${n.label}" is also used by ${same[0].id}, so refer to these components by id.` : undefined,
       }, action: `+ ${n.label ?? d.name}`, touched: [...panels.map(b => b.id), n.id] };
@@ -302,7 +313,7 @@ async function run(h: GraphHost, name: string, a: any): Promise<ToolOutcome> {
       if (i >= 0) {
         const v = constant(ports[i], a.value, label(h, n)), wire = p.graph.wires.find(w => w.to === n.id && w.inp === i), src = wire && p.graph.nodes.find(x => x.id === wire.from);
         h.mutate(q => { q.graph.nodes.find(x => x.id === n.id)!.consts[ports[i].name] = v; });
-        return { result: { ok: true, note: src ? `Input "${ports[i].name}" is wired from ${label(h, src)} (${src.id}), so the wire still decides its value. Change that component, or disconnect the wire.` : undefined }, action: `${label(h, n)}.${ports[i].name} = ${formatValue(v)}`, touched: [n.id] };
+        return { result: { ok: true, note: src ? `Input "${ports[i].name}" is wired from ${label(h, src)} (${src.id}), so the wire still decides its value. Change that component, or disconnect the wire.` : unitSlip(ports[i], v, p.units) ?? undefined }, action: `${label(h, n)}.${ports[i].name} = ${formatValue(v)}`, touched: [n.id] };
       }
       if (d.state && key in d.state) {
         const v = setting(d, n, key, a.value);
