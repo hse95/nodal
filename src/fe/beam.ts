@@ -28,21 +28,36 @@ import { beamEnds, memberAxes } from './model';
 import { dist } from '../geom/vec';
 
 export type Mat = number[][];
-export const zeros = (n: number, m = n): Mat => Array.from({ length: n }, () => new Array<number>(m).fill(0));
+/** Rows of zeros to copy from. They are made as rows of non-integers first, which JavaScript engines then keep in the compact form for real numbers. */
+const zeroRows: number[][] = [];
+const zeroRow = (m: number): number[] => (zeroRows[m] ??= new Array<number>(m).fill(0.5).fill(0));
+export function zeros(n: number, m = n): Mat { const z = zeroRow(m), out: Mat = []; for (let i = 0; i < n; i++) out.push(z.slice()); return out; }
 export function matMul(A: Mat, B: Mat): Mat {
   const n = A.length, m = B[0].length, k = B.length, C = zeros(n, m);
-  for (let i = 0; i < n; i++) for (let l = 0; l < k; l++) { const a = A[i][l]; if (a !== 0) for (let j = 0; j < m; j++) C[i][j] += a * B[l][j]; }
+  for (let i = 0; i < n; i++) { const Ai = A[i], Ci = C[i]; for (let l = 0; l < k; l++) { const a = Ai[l]; if (a !== 0) { const Bl = B[l]; for (let j = 0; j < m; j++) Ci[j] += a * Bl[j]; } } }
   return C;
 }
 export const transpose = (A: Mat): Mat => A[0].map((_, j) => A.map(r => r[j]));
-/** B^T K B */
-export const congruence = (K: Mat, B: Mat): Mat => matMul(transpose(B), matMul(K, B));
+const clear = (M: Mat): Mat => { for (const r of M) r.fill(0); return M; };
+let KB = new Float64Array(24 * 24);
+/** B^T K B. With `into` (a square matrix that nobody else keeps) the result is written there instead of in a new matrix. */
+export function congruence(K: Mat, B: Mat, into?: Mat): Mat {
+  // The same sums in the same order as matMul(transpose(B), matMul(K, B)), without the two matrices in between.
+  const n = B[0].length, k = B.length, out = into ? clear(into) : zeros(n, n);
+  if (KB.length < k * n) KB = new Float64Array(k * n);
+  KB.fill(0, 0, k * n);
+  for (let i = 0; i < k; i++) { const Ki = K[i], o = i * n; for (let l = 0; l < k; l++) { const a = Ki[l]; if (a !== 0) { const Bl = B[l]; for (let j = 0; j < n; j++) KB[o + j] += a * Bl[j]; } } }
+  for (let l = 0; l < k; l++) { const Bl = B[l], o = l * n; for (let i = 0; i < n; i++) { const a = Bl[i]; if (a !== 0) { const Oi = out[i]; for (let j = 0; j < n; j++) Oi[j] += a * KB[o + j]; } } }
+  return out;
+}
 export function matVec(A: Mat, x: ArrayLike<number>): number[] {
-  return A.map(r => { let s = 0; for (let j = 0; j < r.length; j++) s += r[j] * x[j]; return s; });
+  const out = zeroRow(A.length).slice();
+  for (let i = 0; i < A.length; i++) { const r = A[i]; let s = 0; for (let j = 0; j < r.length; j++) s += r[j] * x[j]; out[i] = s; }
+  return out;
 }
 export function tMatVec(A: Mat, x: ArrayLike<number>): number[] {
-  const out = new Array<number>(A[0].length).fill(0);
-  for (let i = 0; i < A.length; i++) { const xi = x[i]; if (xi !== 0) for (let j = 0; j < out.length; j++) out[j] += A[i][j] * xi; }
+  const out = zeroRow(A[0].length).slice();
+  for (let i = 0; i < A.length; i++) { const xi = x[i]; if (xi !== 0) { const r = A[i]; for (let j = 0; j < out.length; j++) out[j] += r[j] * xi; } }
   return out;
 }
 const sym = (k: Mat): Mat => { for (let i = 0; i < k.length; i++) for (let j = i + 1; j < k.length; j++) k[j][i] = k[i][j]; return k; };
@@ -88,8 +103,8 @@ export function localStiffness(m: Material, s: Section, L: number, shear: boolea
  * out: without a warping degree of freedom it would make an open section buckle in torsion at N = GJ A/(Iy+Iz), without the
  * warping stiffness that holds it in reality. Torsional and lateral-torsional buckling belong to the member checks.
  */
-export function localGeometric(N: number, L: number, axialOnly: boolean): Mat {
-  const k = zeros(12);
+export function localGeometric(N: number, L: number, axialOnly: boolean, into?: Mat): Mat {
+  const k = into ? clear(into) : zeros(12);
   if (axialOnly) {
     // String stiffness of a pin-ended bar.
     const c = N / L;

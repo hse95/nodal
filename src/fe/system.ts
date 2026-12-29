@@ -15,7 +15,8 @@ import { BeamKin, beamKinematics, Mat, matVec, tMatVec, congruence, lineLoadVect
 import { ShellGeom, shellGeometry, shellLocalK, shellTransform, shellNodalAreas, shellStress, shellGeometric, shellMass } from './shell';
 import { SymCSC, buildPattern, Factor } from './sparse';
 import { factorize, solverKernel } from './factor';
-import { chooseOrdering } from './ordering';
+import { factorStep, coreUse, Steps } from './parallel';
+import { chooseOrdering, orderingOptions } from './ordering';
 import { initialStiffness, linkLength, linkPattern, linkStiffness } from './links';
 import { diaphragmTerms, heldReactions, floorStiffness, ConstraintError, DiaphragmData, Term } from './constraints';
 import { floorMassShift } from './mass';
@@ -28,6 +29,8 @@ export interface SolveStats {
   /** Kernel that did the last factorization ('WebAssembly', 'TypeScript (supernodal)' or the reference). */
   kernel: string;
   tAssemble: number; tFactor: number; tSolve: number; tTotal: number;
+  /** Processor cores used (1 when the work was not shared). */
+  cores?: number;
 }
 export interface Equilibrium { applied: number[]; reactions: number[]; error: number; relError: number; maxResidual: number }
 export interface CaseResult {
@@ -101,6 +104,27 @@ export interface ElementState { q: number[]; f: ArrayLike<number> }
 /** `sT` holds the temperature change of each solid element (only when there is one). */
 export interface CaseLoads { F: Float64Array; feq: Float64Array; w: Float64Array; sT?: Float64Array }
 
+/**
+ * The ordering and the sparsity pattern of the last models. A model whose elements, supports and constraints join the same
+ * degrees of freedom (another load, section, material or shape: a slider that is dragged, the passes of the sizing, the designs
+ * of the optimizer) gets them again, and with them the symbolic analysis and the division over the cores, which are kept with the pattern.
+ */
+interface Layout { solids: number; nodes: number[][]; fixed: Uint8Array; terms: string; perm: Int32Array; name: string; pattern: SymCSC; force: string }
+const layouts: Layout[] = [];
+const termsKey = (s: FESystem): string => (s.terms.size ? JSON.stringify([...s.terms].map(([i, ts]) => [i, ts.map(t => [t.d, t.c])])) : '');
+function findLayout(s: FESystem): Layout | undefined {
+  const terms = termsKey(s);
+  const i = layouts.findIndex(l => l.force === orderingOptions.force && l.solids === s.nv && l.nodes.length === s.elNodes.length && l.fixed.length === s.fixed.length && l.terms === terms && l.fixed.every((f, k) => f === s.fixed[k])
+    && l.nodes.every((a, e) => { const b = s.elNodes[e]; if (a.length !== b.length) return false; for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return false; return true; }));
+  if (i > 0) layouts.unshift(...layouts.splice(i, 1));
+  return i < 0 ? undefined : layouts[0];
+}
+function keepLayout(s: FESystem, perm: Int32Array, name: string): void {
+  layouts.unshift({ solids: s.nv, nodes: s.elNodes.map(n => [...n]), fixed: s.fixed.slice(), terms: termsKey(s), perm, name, pattern: new SymCSC(s.neq, s.pattern.colPtr, s.pattern.rowIdx, new Float64Array(0)), force: orderingOptions.force });
+  // The last three, or fewer when they are large.
+  let nnz = 0; for (let i = 0; i < layouts.length; i++) { nnz += layouts[i].pattern.nnz; if (i > 0 && (i > 2 || nnz > 4e6)) { layouts.length = i; break; } }
+}
+
 export class FESystem {
   readonly nn: number; readonly nb: number; readonly ns: number;
   /** Two-node springs, then links (with their elastic stiffness): element indices nb + ns ... nb + ns + nk - 1. */
@@ -166,11 +190,16 @@ export class FESystem {
       this.B.push(B); this.kl.push(kin.k); this.Ke.push(congruence(kin.k, B)); this.elNodes.push(b.n);
       if (b.type === 'cable' || b.type === 'tension' || b.type === 'compression') this.unilateral.push(i);
     });
+    // Shells of exactly the same shape, material and thickness share their matrices (a regular mesh then needs a small part of the memory and time).
+    const same = new Map<string, { Kl: Mat; T: Mat; Ke: Mat }>();
     model.shells.forEach((s) => {
       const g = shellGeometry(s.n.map(i => nodeXYZ(model, i)));
       this.sgeom.push(g);
-      const Kl = shellLocalK(g, model.materials[s.mat], s.t), B = this.foldAxes(shellTransform(g), s.n);
-      this.B.push(B); this.kl.push(Kl); this.Ke.push(congruence(Kl, B)); this.elNodes.push(s.n);
+      const key = [s.mat, s.t, ...g.R, ...g.x, ...g.y, ...g.z].join();
+      let q = same.get(key);
+      if (!q) { const Kl = shellLocalK(g, model.materials[s.mat], s.t), T = shellTransform(g); q = { Kl, T, Ke: congruence(Kl, T) }; if (same.size < 1000) same.set(key, q); }
+      const B = this.foldAxes(q.T, s.n);
+      this.B.push(B); this.kl.push(q.Kl); this.Ke.push(B === q.T ? q.Ke : congruence(q.Kl, B)); this.elNodes.push(s.n);
     });
     // Two-node springs: k = diag(stiffness) in the spring axes; B takes nodal DOFs to the spring axes.
     // Links use the same transformation, with a stiffness that keeps the shear forces and end moments in equilibrium.
@@ -206,18 +235,20 @@ export class FESystem {
       this.fixed[i] = 2; inactive++;
     }
     // Fill-reducing node ordering, then equation numbers.
-    const adjSets: Set<number>[] = Array.from({ length: this.nn }, () => new Set<number>());
-    for (const nd of this.elNodes) for (const a of nd) for (const b of nd) if (a !== b) adjSets[a].add(b);
-    if (this.terms.size) for (const nd of this.elNodes) {
+    const known = findLayout(this);
+    const adjSets: Set<number>[] = Array.from({ length: known ? 0 : this.nn }, () => new Set<number>());
+    if (!known) for (const nd of this.elNodes) for (const a of nd) for (const b of nd) if (a !== b) adjSets[a].add(b);
+    if (!known && this.terms.size) for (const nd of this.elNodes) {
       const all = new Set(nd);
       for (const n of nd) for (const d of [0, 1, 5]) for (const t of this.terms.get(6 * n + d) ?? []) all.add(Math.floor(t.d / 6));
       if (all.size > nd.length) for (const a of all) for (const b of all) if (a !== b) adjSets[a].add(b);
     }
     const adj = adjSets.map(s => [...s]);
-    const { perm, name: ordering } = chooseOrdering(this.nn, adj);
+    const { perm, name: ordering } = known ?? chooseOrdering(this.nn, adj);
     this.eq = new Int32Array(ndof).fill(-1);
     for (let k = 0; k < this.nn; k++) { const n = perm[k]; for (let d = 0; d < 6; d++) if (!this.fixed[6 * n + d]) this.eq[6 * n + d] = this.neq++; }
-    this.pattern = buildPattern(this.neq, this.elNodes.map((_, e) => this.reducedEqs(this.elementDofs(e)).eqs));
+    this.pattern = known?.pattern.like() ?? buildPattern(this.neq, this.elNodes.map((_, e) => this.reducedEqs(this.elementDofs(e)).eqs));
+    if (!known) keepLayout(this, perm, ordering);
     this.stats = {
       nodes: this.nn, lineElements: this.nb, shellElements: this.ns, ...(this.nv ? { solidElements: this.nv } : {}), dofs: ndof, freeDofs: this.neq, inactiveDofs: inactive,
       nnzK: this.pattern.nnz, nnzL: 0, ordering, kernel: '', tAssemble: now() - t0, tFactor: 0, tSolve: 0, tTotal: 0,
@@ -269,7 +300,9 @@ export class FESystem {
     return T ? matVec(T, u) : u;
   }
   private freeStrain(i: number, loads?: CaseLoads): number { return loads?.sT ? loads.sT[i] * this.model.materials[this.model.solids![i].mat].alpha : 0; }
-  elementDofs(e: number): number[] { const out: number[] = [], nd = e < this.n3 ? 6 : 3; for (const n of this.elNodes[e]) for (let d = 0; d < nd; d++) out.push(6 * n + d); return out; }
+  private dofLists: number[][] = [];
+  /** Solver DOFs of an element (the list is kept: do not change it). */
+  elementDofs(e: number): number[] { const nd = e < this.n3 ? 6 : 3; return this.dofLists[e] ??= this.elNodes[e].flatMap(n => Array.from({ length: nd }, (_, d) => 6 * n + d)); }
   elementEqs(e: number): Int32Array { return Int32Array.from(this.elementDofs(e), i => this.eq[i]); }
   /** Equations that a set of DOFs contributes to, and the coefficients of each DOF on them (constraints folded in). */
   reducedEqs(dofs: number[]): { eqs: Int32Array; T: { k: number; c: number }[][] | null } {
@@ -303,9 +336,16 @@ export class FESystem {
   /** Assemble sum of element matrices in solver DOFs; `get` may return null to skip an element. */
   assemble(get: (e: number) => Mat | null): SymCSC {
     const K = this.pattern.like();
+    // The first assembly looks every entry up; from the second on the places are remembered (elements with constrained DOFs excepted).
+    const places = this.places ??= (this.assembled ? this.findPlaces() : null);
+    this.assembled = true;
     for (let e = 0; e < this.elNodes.length; e++) {
       const M = get(e);
-      if (M) this.addTo(K, this.elementDofs(e), M);
+      if (!M) continue;
+      const at = places?.[e];
+      if (!at) { this.addTo(K, this.elementDofs(e), M); continue; }
+      const val = K.val, n = M.length;
+      for (let a = 0, q = 0; a < n; a++) { const row = M[a]; for (let b = a; b < n; b++, q++) { const p = at[q]; if (p >= 0 && row[b] !== 0) val[p] += row[b]; } }
     }
     return K;
   }
@@ -319,6 +359,29 @@ export class FESystem {
     const f = this.floorOf.get(this.elNodes[e][0]);
     return f !== undefined && this.elNodes[e].every(n => this.floorOf.get(n) === f);
   }
+  private assembled = false;
+  private places: (Int32Array | null)[] | null = null;
+  /** For every element, the places in the values of the global matrix of its upper triangle by rows (−1 where an equation is missing). */
+  private findPlaces(): (Int32Array | null)[] {
+    const { colPtr, rowIdx } = this.pattern;
+    return this.elNodes.map((_, e) => {
+      const dofs = this.elementDofs(e), n = dofs.length;
+      if (this.terms.size && dofs.some(i => this.terms.has(i))) return null;
+      const out = new Int32Array(n * (n + 1) / 2);
+      for (let a = 0, q = 0; a < n; a++) for (let b = a; b < n; b++, q++) {
+        let i = this.eq[dofs[a]], j = this.eq[dofs[b]];
+        if (i < 0 || j < 0) { out[q] = -1; continue; }
+        if (i > j) { const t = i; i = j; j = t; }
+        let lo = colPtr[j], hi = colPtr[j + 1] - 1;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (rowIdx[mid] < i) lo = mid + 1; else hi = mid; }
+        if (rowIdx[lo] !== i) return null;                        // not in the pattern: addTo says so
+        out[q] = lo;
+      }
+      return out;
+    });
+  }
+  /** Element matrices that are only read before the next one is made. */
+  private readonly tmpA = zeros(12); private readonly tmpB = zeros(12);
   /** Elastic stiffness with supports springs; `scale` reduces the stiffness of slack unilateral members. */
   assembleK(scale?: Float64Array): SymCSC {
     const K = this.assemble(e => {
@@ -343,13 +406,13 @@ export class FESystem {
   assembleKg(axial: ArrayLike<number>, shellN?: ArrayLike<number>, solids?: { uS: Float64Array; loads: CaseLoads }): SymCSC {
     return this.assemble(e => this.elementKg(e, axial, shellN, solids));
   }
-  /** Geometric stiffness of one element in solver DOFs (null when it is free of stress). */
+  /** Geometric stiffness of one element in solver DOFs (null when it is free of stress). It is made in place: use it before the next one. */
   elementKg(e: number, axial: ArrayLike<number>, shellN?: ArrayLike<number>, solids?: { uS: Float64Array; loads: CaseLoads }): Mat | null {
     if (e >= this.n3) return solids ? this.solidKg(e - this.n3, solids) : null;
     if (e < this.nb) {
       if (axial[e] === 0) return null;
       const kin = this.kin[e];
-      return congruence(localGeometric(axial[e], kin.L, kin.axialOnly), this.B[e]);
+      return congruence(localGeometric(axial[e], kin.L, kin.axialOnly, this.tmpA), this.B[e], this.tmpB);
     }
     if (!shellN || e >= this.nb + this.ns) return null;
     const s = e - this.nb, Nm = [shellN[8 * s], shellN[8 * s + 1], shellN[8 * s + 2]];
@@ -577,7 +640,20 @@ export class FESystem {
   /** Factorize without the mechanism check (for tangent and shifted matrices); records the kernel used. */
   factorRaw(K: SymCSC, opt: { regularize?: boolean; tol?: number } = {}): Factor {
     solverKernel.fallbackNote = '';
-    const f = factorize(K, { cancelled: this.cancelled, ...opt });
+    return this.keep(factorize(K, { cancelled: this.cancelled, ...opt }));
+  }
+  /** `factor` and `factorRaw` for analyses written as steps (parallel.ts): a large matrix may be factored on several cores. Use with yield*. */
+  *factorP(K: SymCSC, what = 'The structure'): Steps<Factor> {
+    const t0 = now(), f = yield* this.factorRawP(K, { regularize: true });
+    this.stats.tFactor += now() - t0;
+    if (f.zeroPivots.length) throw new ModelError(this.mechanismMessage(f.zeroPivots, what));
+    return f;
+  }
+  *factorRawP(K: SymCSC, opt: { regularize?: boolean; tol?: number } = {}): Steps<Factor> {
+    solverKernel.fallbackNote = '';
+    return this.keep(yield* factorStep(K, { cancelled: this.cancelled, ...opt }));
+  }
+  private keep(f: Factor): Factor {
     this.stats.nnzL = f.nnzL; this.stats.kernel = f.kernel ?? '';
     this.live.push(f);
     if (solverKernel.fallbackNote && !this.notes.includes(solverKernel.fallbackNote)) this.notes.push(solverKernel.fallbackNote);
@@ -604,20 +680,21 @@ export class FESystem {
     const beamQ = new Float64Array(12 * this.nb), beamD = new Float64Array(12 * this.nb), shellS = new Float64Array(8 * this.ns);
     const r = new Float64Array(ndof);        // internal minus external, solver axes
     let kd = 0;                              // largest stiffness x displacement: forces far below it are rounding error
+    const de12 = new Array<number>(12).fill(0.5), feq = new Array<number>(12).fill(0.5);          // filled again for every element
     for (let e = 0; e < this.nb; e++) {
-      const kin = this.kin[e], dofs = this.elementDofs(e), de = dofs.map(i => uS[i]);
-      const feq = Array.from(loads.feq.subarray(12 * e, 12 * e + 12));
+      const kin = this.kin[e], dofs = this.elementDofs(e), de = de12;
+      for (let i = 0; i < 12; i++) { de[i] = uS[dofs[i]]; feq[i] = loads.feq[12 * e + i]; }
       const dl = localDisplacements(kin, de, feq, this.B[e]);        // B with the axes of rotated supports folded in, like `de`
       let q = endForces(kin, dl, feq);
       const sc = opt.scale ? opt.scale[e] : 1;
       if (sc !== 1) q = q.map((x, i) => (x + feq[i]) * sc - feq[i]);
       if (opt.axial && opt.axial[e] !== 0) {
-        const kg = matVec(localGeometric(opt.axial[e], kin.L, kin.axialOnly), dl);
+        const kg = matVec(localGeometric(opt.axial[e], kin.L, kin.axialOnly, this.tmpA), dl);
         for (let i = 0; i < 12; i++) q[i] += kg[i];
       }
       const own = opt.nl?.(e);
       if (own) q = own.q;
-      beamQ.set(q, 12 * e); beamD.set(dl, 12 * e);
+      for (let i = 0; i < 12; i++) { beamQ[12 * e + i] = q[i]; beamD[12 * e + i] = dl[i]; }
       for (const i of [0, 1, 2, 6, 7, 8]) kd = Math.max(kd, Math.abs(kin.k[i][i] * dl[i]));
       // Element contribution to nodal equilibrium: B^T q for unreleased DOFs (released ones carry q = 0 by construction).
       const f = own ? own.f : tMatVec(this.B[e], q);
@@ -655,7 +732,9 @@ export class FESystem {
     // External loads applied directly at nodes = F minus the member-load part already inside q.
     const direct = Float64Array.from(loads.F);
     for (let e = 0; e < this.nb; e++) {
-      const f = tMatVec(this.B[e], loads.feq.subarray(12 * e, 12 * e + 12)), dofs = this.elementDofs(e);
+      let any = false; for (let i = 0; i < 12; i++) { feq[i] = loads.feq[12 * e + i]; if (feq[i] !== 0) any = true; }
+      if (!any) continue;
+      const f = tMatVec(this.B[e], feq), dofs = this.elementDofs(e);
       for (let i = 0; i < 12; i++) direct[dofs[i]] -= f[i];
     }
     for (let i = 0; i < ndof; i++) r[i] -= direct[i];
@@ -693,7 +772,8 @@ export class FESystem {
   finish(kind: FEResult['kind'], cases: CaseResult[], modes: ModeResult[], t0: number, extra = ''): FEResult {
     for (const f of this.live) f.dispose?.();
     this.live = [];
-    this.stats.tTotal = now() - t0;
+    this.stats.tTotal = now() - t0; this.stats.cores = coreUse.most;
+    if (coreUse.note && !this.notes.includes(coreUse.note)) this.notes.push(coreUse.note);
     const worst = cases.reduce((mx, c) => Math.max(mx, c.equilibrium.relError), 0);
     return {
       k: 'result', kind, model: this.model, cases, modes, stats: { ...this.stats }, messages: [...this.model.warnings, ...this.messages], notes: [...this.notes],

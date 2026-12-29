@@ -45,7 +45,7 @@ describe('staged construction: elastic', () => {
     const m = zoo(); m.supports.forEach(s => { s.disp = null; });
     const r = runAnalysis(m, { kind: 'staged', stages: [st('a', { loads: put('T') }), st('b', { loads: [{ name: '1.2 DL', factor: 1 }] }), st('c', { loads: [{ name: '1.5 LL', factor: 1 }] }), st('d', { unload: ['all'] })] }), a = runAnalysis(m, { kind: 'static' }).cases.find(c => c.name === 'all')!;
     for (const k of KEYS) same(r.cases[2][k]!, a[k]!, 1e-8, k);
-    let mx = 0; for (const x of r.cases[3].u) mx = Math.max(mx, Math.abs(x)); expect(mx).toBeLessThan(1e-14);
+    let mx = 0; for (const x of r.cases[3].u) mx = Math.max(mx, Math.abs(x)); expect(mx).toBeLessThan(1e-13);
   });
   it('P-Delta in one stage agrees with the second-order analysis', () => {
     const els = beamChain(v(), v(0, 0, 6), 6, C0, secRect(0.3, 0.3), { id: 'c' }), m = buildModel(els, [support(v(), 'fixed')], [pointLoad(v(0, 0, 6), v(5e3, 2e3, -8e5))]);

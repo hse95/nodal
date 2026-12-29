@@ -15,6 +15,9 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !navigator.webdriver
   window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => { /* offline use is simply unavailable */ }); });
 }
 
+// ?bench=cores: a page that measures the solver with different numbers of cores on this computer (src/ui/bench.ts).
+if (new URLSearchParams(location.search).get('bench') === 'cores') void import('./ui/bench').then(b => b.runBench(new URLSearchParams(location.search)));
+
 // The solver kernel for the few solves made on this thread (the verification panel); analyses run in a worker,
 // which loads its own copy. Loaded after the page is up, as a separate small file.
 // The kernel's bytes are a separate chunk, fetched after the page has loaded (wasm.ts itself is small and already in the bundle).

@@ -13,7 +13,9 @@ import { matVec, endForces } from './beam';
 import type { Mat } from './beam';
 import { turnFloor, floorStiffness, heldReactions } from './constraints';
 import { solvePushover } from './pushover';
-import { solveSpectrum, solveHistory } from './dynamics';
+import { solveSpectrumSteps, solveHistorySteps } from './dynamics';
+import { runSerial, runParts, definePart, solveAll, Steps } from './parallel';
+import { fronts } from './fronts';
 import { solveStaged, StageDef } from './staged';
 import { solveNLStatic, solveNLHistory } from './nonlinear';
 import type { NLOptions } from './nonlinear';
@@ -170,6 +172,8 @@ function updateActive(sys: FESystem, u: Float64Array, base: CaseLoads, scale: Fl
   }
   return changed;
 }
+/** Element stiffness with the slack members taken down. */
+const scaledStiffness = (sys: FESystem, scale?: Float64Array) => (e: number): Mat => (scale && e < sys.nb && scale[e] !== 1 ? sys.Ke[e].map(r => r.map(x => x * scale[e])) : sys.Ke[e]);
 /** One load set with tension-/compression-only members: iterate on the set of active members. */
 function solveUnilateral(sys: FESystem, name: string, base: CaseLoads, maxIter = 60): CaseResult {
   const scale = new Float64Array(sys.nb).fill(1);
@@ -178,7 +182,8 @@ function solveUnilateral(sys: FESystem, name: string, base: CaseLoads, maxIter =
     const loads = addPretension(sys, base, scale);
     const f = sys.factor(sys.assembleK(scale), 'With the slack members removed, the structure');
     // The movement of a support reaches the structure only through members that are not slack.
-    const u = sys.expand(f.solve(sys.rhs(loads.F, e => (e < sys.nb && scale[e] !== 1 ? sys.Ke[e].map(r => r.map(x => x * scale[e])) : sys.Ke[e]))));
+    const u = sys.expand(f.solve(sys.rhs(loads.F, scaledStiffness(sys, scale))));
+    f.dispose?.();
     last = { u, loads };
     if (!updateActive(sys, u, base, scale)) break;
   }
@@ -186,27 +191,45 @@ function solveUnilateral(sys: FESystem, name: string, base: CaseLoads, maxIter =
   return sys.recover(name, last!.u, last!.loads, { scale, iterations: Math.min(it, maxIter) });
 }
 
-export function solveStatic(model: FEModel, cancelled?: () => boolean): FEResult {
+/** What one part of an analysis (a load set) returns: its result, and the warnings made on the way. */
+interface SetResult { c: CaseResult; messages: string[]; path?: number[][] }
+/** Run one load set and take its warnings out of the system's list, so that they can be added in the order of the sets wherever they were made. */
+function oneSet(sys: FESystem, run: () => CaseResult): SetResult { const n = sys.messages.length, c = run(); return { c, messages: sys.messages.splice(n) }; }
+const gatherSets = (sys: FESystem, rs: SetResult[]): CaseResult[] => rs.map(r => { sys.messages.push(...r.messages); return r.c; });
+/** Rough memory of a system and one factor in a helper. */
+const helperBytes = (sys: FESystem, K: SymCSC): number => 1e7 + 6000 * sys.nb + 17000 * (sys.ns + sys.nv) + 40 * K.nnz + 10 * fronts(K).stored;
+/** Load sets are dealt out to helpers unless each helper would need more memory than this; then each matrix is factored on several cores instead. */
+const SHARE_SETS = 3e8;
+
+function staticSets(sys: FESystem, loads: CaseLoads[]): { name: string; loads: CaseLoads }[] {
+  const m = sys.model;
+  return [...m.cases.map((n, i) => ({ name: n, loads: loads[i] })), ...m.combos.map(c => ({ name: c.name, loads: sys.combine(loads, c.factors) }))];
+}
+const UNILATERAL_SET = definePart('unilateral-set', ({ model }: { model: FEModel }) => {
+  const sys = new FESystem(model), sets = staticSets(sys, sys.buildLoads(false));
+  return (i: number) => oneSet(sys, () => solveUnilateral(sys, sets[i].name, sets[i].loads));
+});
+
+export const solveStatic = (model: FEModel, cancelled?: () => boolean): FEResult => runSerial(solveStaticSteps(model, cancelled));
+export function* solveStaticSteps(model: FEModel, cancelled?: () => boolean): Steps<FEResult> {
   const t0 = now(), warn = checkModel(model);
   const sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
   const loads = sys.buildLoads(false);
   let cases: CaseResult[];
   if (sys.unilateral.length === 0) {
-    const f = sys.factor(sys.assembleK());
+    const f = yield* sys.factorP(sys.assembleK());
     const ts = now();
-    cases = loads.map((c, i) => sys.recover(model.cases[i], sys.expand(f.solve(sys.rhs(c.F))), c));
     // Support movements belong to the supports, not to a load case: they act in full, once, in every case and combination. Adding up
     // the cases would multiply them by the sum of the factors, so combinations are then solved on their own.
-    const moved = sys.presc.some(x => x !== 0);
-    for (const cb of model.combos) {
-      if (moved) { const c = sys.combine(loads, cb.factors); cases.push(sys.recover(cb.name, sys.expand(f.solve(sys.rhs(c.F))), c)); } else cases.push(superpose(cb.name, cases.slice(0, model.cases.length), cb.factors));
-    }
+    const moved = sys.presc.some(x => x !== 0), sets = moved ? staticSets(sys, loads) : loads.map((c, i) => ({ name: model.cases[i], loads: c }));
+    cases = solveAll(f, sets.map(s => sys.rhs(s.loads.F))).map((x, i) => sys.recover(sets[i].name, sys.expand(x), sets[i].loads));
+    if (!moved) for (const cb of model.combos) cases.push(superpose(cb.name, cases.slice(0, model.cases.length), cb.factors));
     sys.stats.tSolve = now() - ts;
   } else {
     // Unilateral members make the problem nonlinear, so superposition is not valid: each set is solved on its own.
-    const sets = [...model.cases.map((n, i) => ({ name: n, loads: loads[i] })), ...model.combos.map(c => ({ name: c.name, loads: sys.combine(loads, c.factors) }))];
-    cases = sets.map(s => solveUnilateral(sys, s.name, s.loads));
+    const sets = staticSets(sys, loads);
+    cases = gatherSets(sys, yield* runParts(UNILATERAL_SET, { model }, sets.map((_, i) => i), i => oneSet(sys, () => solveUnilateral(sys, sets[i].name, sets[i].loads)), { bytes: helperBytes(sys, sys.pattern) }));
     sys.notes.push('The model contains tension-only, compression-only or cable members: every load case and combination was solved separately (no superposition).');
   }
   if (sys.stats.inactiveDofs) sys.notes.push(`${sys.stats.inactiveDofs} degrees of freedom without any stiffness (e.g. rotations at pure truss nodes) were switched off automatically.`);
@@ -225,29 +248,64 @@ const noteTorsion = (sys: FESystem) => { if (sys.model.beams.some(b => b.type ==
  * functions it captures both sway (P-Delta) and member-curvature (P-delta)
  * effects; the latter improves with more elements per member.
  */
-export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
+const SECOND_ORDER_SET = definePart('second-order-set', ({ model, opt }: { model: FEModel; opt: AnalysisOptions }) => {
+  const sys = new FESystem(model), K = sys.assembleK(), sets = loadSets(sys, sys.buildLoads(true), opt.loadSet);
+  return ({ i, x0 }: { i: number; x0: Float64Array }) => oneSet(sys, () => runSerial(secondOrderSet(sys, K, x0, sets[i], opt)));
+});
+const SECOND_ORDER_ONE_WAY = definePart('second-order-one-way', ({ model, opt }: { model: FEModel; opt: AnalysisOptions }) => {
+  const sys = new FESystem(model), sets = loadSets(sys, sys.buildLoads(false), opt.loadSet);
+  return (i: number) => oneSet(sys, () => runSerial(secondOrderOneWay(sys, sets[i], opt)));
+});
+export const solveSecondOrder = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveSecondOrderSteps(model, opt, cancelled));
+export function* solveSecondOrderSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
   const t0 = now(), warn = checkModel(model);
   const sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
   // Tension-only, compression-only and cable members: like in the static analysis, each load set finds its own set of
   // active members. The second-order iteration runs for a given set; then the sign of every one-way member is checked.
-  const oneWay = sys.unilateral.length > 0, loads = sys.buildLoads(!oneWay);
-  let K = sys.assembleK(), f0 = sys.factor(K);
-  if (oneWay) sys.notes.push('The model contains tension-only, compression-only or cable members: slack members were taken out for each load set.');
-  const tol = opt.tol ?? 1e-8, maxIter = opt.maxIter ?? 50;
-  const cases: CaseResult[] = [];
-  const sets = loadSets(sys, loads, opt.loadSet), moved = sys.presc.some(x => x !== 0);
+  const oneWay = sys.unilateral.length > 0, loads = sys.buildLoads(!oneWay), sets = loadSets(sys, loads, opt.loadSet);
   refuseTendons(model, sets.map(s => s.name));
-  /** The second-order solution of one load set; `scale` holds SLACK for the members that are out. */
-  const solve = (set: { name: string; loads: CaseLoads }, scale?: Float64Array): CaseResult => {
-    const extra = scale ? { scale } : {}, stiffness = (e: number): Mat => (scale && e < sys.nb && scale[e] !== 1 ? sys.Ke[e].map(r => r.map(x => x * scale[e])) : sys.Ke[e]);
+  let cases: CaseResult[] = [];
+  if (oneWay) {
+    sys.notes.push('The model contains tension-only, compression-only or cable members: slack members were taken out for each load set.');
+    const bytes = helperBytes(sys, sys.pattern);
+    if (sets.length > 1 && bytes < SHARE_SETS) cases = gatherSets(sys, yield* runParts(SECOND_ORDER_ONE_WAY, { model, opt }, sets.map((_, i) => i), i => oneSet(sys, () => runSerial(secondOrderOneWay(sys, sets[i], opt))), { bytes }));
+    else for (const set of sets) cases.push(yield* secondOrderOneWay(sys, set, opt));
+  } else {
+    // Linear solutions, the start of every iteration.
+    const K = sys.assembleK(), f0 = yield* sys.factorP(K), items = solveAll(f0, sets.map(s => sys.rhs(s.loads.F))).map((x0, i) => ({ i, x0 }));
+    f0.dispose?.();
+    if (sets.length > 1 && helperBytes(sys, K) < SHARE_SETS) cases = gatherSets(sys, yield* runParts(SECOND_ORDER_SET, { model, opt }, items, ({ i, x0 }) => oneSet(sys, () => runSerial(secondOrderSet(sys, K, x0, sets[i], opt))), { bytes: helperBytes(sys, K) }));
+    else for (const { i, x0 } of items) cases.push(yield* secondOrderSet(sys, K, x0, sets[i], opt));
+  }
+  noteTorsion(sys);
+  return sys.finish('second-order', cases, [], t0);
+}
+/** One load set with tension- or compression-only members: the iteration is repeated until the set of active members stays the same. */
+function* secondOrderOneWay(sys: FESystem, set: { name: string; loads: CaseLoads }, opt: AnalysisOptions): Steps<CaseResult> {
+  const scale = new Float64Array(sys.nb).fill(1), passes = 60;
+  let res: CaseResult | null = null, k = 1;
+  for (; k <= passes; k++) {
+    const K = sys.assembleK(scale), f0 = yield* sys.factorP(K, 'With the slack members removed, the structure'), now = { name: set.name, loads: addPretension(sys, set.loads, scale) };
+    const x0 = f0.solve(sys.rhs(now.loads.F, scaledStiffness(sys, scale)));
+    f0.dispose?.();
+    res = yield* secondOrderSet(sys, K, x0, now, opt, scale);
+    if (!updateActive(sys, solverDisp(sys, res), set.loads, scale)) break;
+  }
+  if (k > passes) sys.messages.push(`Load set "${set.name}": the set of active tension/compression-only members did not settle after ${passes} iterations; results are from the last iteration.`);
+  return res!;
+}
+/** The iteration for one load set; `scale` holds SLACK for the members that are out. */
+function* secondOrderSet(sys: FESystem, K: SymCSC, x0: Float64Array, set: { name: string; loads: CaseLoads }, opt: AnalysisOptions, scale?: Float64Array): Steps<CaseResult> {
+  const tol = opt.tol ?? 1e-8, maxIter = opt.maxIter ?? 50, moved = sys.presc.some(x => x !== 0), extra = scale ? { scale } : {}, stiffness = scaledStiffness(sys, scale);
+  {
     let b = sys.rhs(set.loads.F, stiffness);
-    let u = sys.expand(f0.solve(b));
+    let u = sys.expand(x0);
     let res = sys.recover(set.name, u, set.loads, extra), it = 0, converged = false;
     for (it = 1; it <= maxIter; it++) {
       const N = axialOf(res, sys.nb), shellN = res.shellS, now = { uS: u, loads: set.loads };
       const Kt = sys.addFloorK(K.axpy(1, sys.assembleKg(N, shellN, now)), res.floorK);
-      const f = sys.factorRaw(Kt);
+      const f = yield* sys.factorRawP(Kt);
       if (f.zeroPivots.length || f.negativePivots > 0) {
         f.dispose?.();
         throw new ModelError(`Load set "${set.name}" is at or above the elastic buckling load of the structure, so a second-order equilibrium state does not exist. Run a buckling analysis to see the critical load factor.`);
@@ -265,21 +323,7 @@ export function solveSecondOrder(model: FEModel, opt: AnalysisOptions, cancelled
     }
     if (!converged) sys.messages.push(`Load set "${set.name}": second-order iteration did not converge in ${maxIter} iterations.`);
     return res;
-  };
-  for (const set of sets) {
-    if (!oneWay) { cases.push(solve(set)); continue; }
-    const scale = new Float64Array(sys.nb).fill(1), passes = 60;
-    let res: CaseResult | null = null, k = 1;
-    for (; k <= passes; k++) {
-      f0.dispose?.(); K = sys.assembleK(scale); f0 = sys.factor(K, 'With the slack members removed, the structure');
-      res = solve({ name: set.name, loads: addPretension(sys, set.loads, scale) }, scale);
-      if (!updateActive(sys, solverDisp(sys, res), set.loads, scale)) break;
-    }
-    if (k > passes) sys.messages.push(`Load set "${set.name}": the set of active tension/compression-only members did not settle after ${passes} iterations; results are from the last iteration.`);
-    cases.push(res!);
   }
-  noteTorsion(sys);
-  return sys.finish('second-order', cases, [], t0);
 }
 
 // ---- eigenvalue problems ---------------------------------------------------------------
@@ -305,8 +349,7 @@ export function subspaceIteration(K: SymCSC, fK: Factor, B: SymCSC, p: number, c
     if (cancelled?.()) throw new Error('Analysis cancelled');
     // Inverse iteration step and orthonormalization (modified Gram–Schmidt, twice for stability).
     const Q: Float64Array[] = [];
-    for (const x of X) {
-      const y = fK.solve(B.mul(x));
+    for (const y of solveAll(fK, X.map(x => B.mul(x)))) {
       const n0 = Math.sqrt(dotv(y, y));
       for (let pass = 0; pass < 2; pass++) for (const qv of Q) { const c = dotv(qv, y); for (let i = 0; i < n; i++) y[i] -= c * qv[i]; }
       const nrm = Math.sqrt(dotv(y, y));
@@ -362,11 +405,12 @@ function modeShape(sys: FESystem, x: Float64Array): Float64Array {
 }
 
 /** Linear buckling: (K + lambda Kg(N_ref)) phi = 0 with N_ref from a linear static solution of the reference load set. */
-export function solveBuckling(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
+export const solveBuckling = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveBucklingSteps(model, opt, cancelled));
+export function* solveBucklingSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
   const t0 = now(), warn = checkModel(model);
   const sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
-  const loads = sys.buildLoads(true), K = sys.assembleK(), f = sys.factor(K);
+  const loads = sys.buildLoads(true), K = sys.assembleK(), f = yield* sys.factorP(K);
   const set = loadSets(sys, loads, opt.loadSet)[0];
   if (sys.unilateral.length) sys.messages.push('Tension-only, compression-only and cable members act as ordinary two-way bars in the buckling analysis.');
   refuseTendons(model, [set.name]);
@@ -419,11 +463,12 @@ export function solveBuckling(model: FEModel, opt: AnalysisOptions, cancelled?: 
 }
 
 /** Natural frequencies and mode shapes: K phi = omega^2 M phi. */
-export function solveModal(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
+export const solveModal = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveModalSteps(model, opt, cancelled));
+export function* solveModalSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
   const t0 = now(), warn = checkModel(model);
   const sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
-  const K = sys.assembleK(), f = sys.factor(K), M = sys.assembleM(opt.consistentMass !== false);
+  const K = sys.assembleK(), f = yield* sys.factorP(K), M = sys.assembleM(opt.consistentMass !== false);
   let any = false; for (let i = 0; i < M.val.length; i++) if (M.val[i] !== 0) { any = true; break; }
   if (!any) throw new ModelError('The model has no mass. Give the materials a density greater than zero.');
   const ts = now();
@@ -459,8 +504,17 @@ export function solveModal(model: FEModel, opt: AnalysisOptions, cancelled?: () 
  * safeguarded energy minimization for cable nets.
  */
 interface NLState { u: Float64Array; R: Float64Array }
-export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
-  const t0 = now(), warn = checkModel(model);
+const NONLINEAR_SET = definePart('nonlinear-set', ({ model, opt }: { model: FEModel; opt: AnalysisOptions }) => { const s = nonlinearSetUp(model, opt); return (i: number) => s.solveSet(i); });
+export const solveNonlinear = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveNonlinearSteps(model, opt, cancelled));
+export function* solveNonlinearSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
+  const t0 = now(), { sys, count, start, solveSet } = nonlinearSetUp(model, opt, cancelled);
+  const rs = yield* runParts(NONLINEAR_SET, { model, opt }, Array.from({ length: count }, (_, i) => i), solveSet, { bytes: helperBytes(sys, sys.pattern) });
+  const out = sys.finish('nonlinear', gatherSets(sys, rs), [], t0);
+  out.path = [start, ...rs.flatMap(r => r.path ?? [])];
+  return out;
+}
+function nonlinearSetUp(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): { sys: FESystem; count: number; start: number[]; solveSet: (i: number) => SetResult } {
+  const warn = checkModel(model);
   const sys = new FESystem(model, cancelled, true);
   sys.messages.push(...warn);
   const bars: number[] = [], corot: number[] = [], linearFrames: number[] = [];
@@ -564,14 +618,11 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
   /** Forces on all degrees of freedom to the equations (through the rigid floors in their present position), and displacements read at the equations. */
   const freeOf = (full: Float64Array) => sys.gather(full), dispOf = (full: Float64Array) => { const b = new Float64Array(neq); for (let i = 0; i < ndof; i++) if (sys.eq[i] >= 0) b[sys.eq[i]] = full[i]; return b; };
   const norm = (a: Float64Array) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * a[i]; return Math.sqrt(s); };
-  const cases: CaseResult[] = [];
   const mon = opt.monitor && opt.monitor.node >= 0 && opt.monitor.node < nn ? 6 * opt.monitor.node + opt.monitor.dof : -1;
-  const path: number[][] = [mon >= 0 ? [0, 0, 0] : [0, 0]];
+  let path: number[][] = [];
   const record = (lam: number, uu: Float64Array) => path.push(mon >= 0 ? [lam, norm(dispOf(uu)), uu[mon]] : [lam, norm(dispOf(uu))]);
 
-  const sets = loadSets(sys, loads, opt.loadSet);
-  refuseTendons(model, sets.map(s => s.name));
-  for (const set of sets) {
+  const solveOne = (set: { name: string; loads: CaseLoads }): CaseResult => {
     const Fext = set.loads.F; Fnow = Fext;
     for (const g of turning) turnFloor(g, 0, sys.terms);
     // With rigid floors the reduced load vector depends on their rotation: it is formed again after every evaluation.
@@ -718,24 +769,26 @@ export function solveNonlinear(model: FEModel, opt: AnalysisOptions, cancelled?:
     for (let i = 0; i < ndof; i++) fLevel = Math.max(fLevel, (Math.abs(fin.fint[i]) + Math.abs(scaled.F[i])) / (i % 6 < 3 ? 1 : size));
     res.equilibrium = { applied, reactions: react, error: err, relError: err / Math.max(fLevel, 1e-300), maxResidual: 0 };
     res.iterations = totalIt;
-    cases.push(res);
-  }
-  const out = sys.finish('nonlinear', cases, [], t0);
-  out.path = path;
-  return out;
+    return res;
+  };
+  const sets = loadSets(sys, loads, opt.loadSet);
+  refuseTendons(model, sets.map(s => s.name));
+  return { sys, count: sets.length, start: mon >= 0 ? [0, 0, 0] : [0, 0], solveSet: i => { path = []; const r = oneSet(sys, () => solveOne(sets[i])); return { ...r, path }; } };
 }
 function dotN(a: Float64Array, b: Float64Array): number { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
 
-export function runAnalysis(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
+export const runAnalysis = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(analysisSteps(model, opt, cancelled));
+/** The analysis as steps, some of which may be done on several cores (parallel.ts). */
+export function* analysisSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
   switch (opt.kind) {
-    case 'static': return solveStatic(model, cancelled);
-    case 'second-order': return solveSecondOrder(model, opt, cancelled);
-    case 'buckling': return solveBuckling(model, opt, cancelled);
-    case 'modal': return solveModal(model, opt, cancelled);
-    case 'nonlinear': return solveNonlinear(model, opt, cancelled);
+    case 'static': return yield* solveStaticSteps(model, cancelled);
+    case 'second-order': return yield* solveSecondOrderSteps(model, opt, cancelled);
+    case 'buckling': return yield* solveBucklingSteps(model, opt, cancelled);
+    case 'modal': return yield* solveModalSteps(model, opt, cancelled);
+    case 'nonlinear': return yield* solveNonlinearSteps(model, opt, cancelled);
     case 'pushover': return solvePushover(model, opt, cancelled);
-    case 'spectrum': return solveSpectrum(model, opt, cancelled);
-    case 'history': return solveHistory(model, opt, cancelled);
+    case 'spectrum': return yield* solveSpectrumSteps(model, opt, cancelled);
+    case 'history': return yield* solveHistorySteps(model, opt, cancelled);
     case 'staged': return solveStaged(model, opt, cancelled);
     case 'nl-static': return solveNLStatic(model, opt, cancelled);
     case 'nl-history': return solveNLHistory(model, opt, cancelled);

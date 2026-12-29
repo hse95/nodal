@@ -371,8 +371,9 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
       if (!Number.isFinite(dc) || Math.abs(dc) < 1e-300) { stop = 'The control node does not move under this pattern (check the control point and direction).'; break; }
       const k = vUnit / dc;
       if (k0 === 0) k0 = k;
-      if (k / k0 <= minRatio && steps.length > gravitySteps) { stop = `The stiffness fell to ${(100 * k / k0).toPrecision(3)} % of the initial stiffness (limit ${(100 * minRatio).toPrecision(3)} %).`; break; }
+      // Before the stiffness test: at a mechanism the computed stiffness is zero plus rounding error, of either sign.
       if (Math.abs(dc) > 1e10 * Math.abs(vUnit / k0)) { stop = 'A mechanism formed: the structure cannot carry more of this load pattern.'; break; }
+      if (k / k0 <= minRatio && steps.length > gravitySteps) { stop = `The stiffness fell to ${(100 * k / k0).toPrecision(3)} % of the initial stiffness (limit ${(100 * minRatio).toPrecision(3)} %).`; break; }
       // Events in terms of the control displacement: t = Δδ, Δλ = t / dc.
       const remaining = target - dispC();
       const unitPerDisp = { ...sol.inc, beamQ: sol.inc.beamQ.map(x => x / dc) } as CaseResult;

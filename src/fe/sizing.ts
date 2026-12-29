@@ -12,20 +12,22 @@
  * deflection limits and detailing are not considered.
  */
 import { FEModel, Section, sectionModuli } from './model';
-import { solveStatic } from './analysis';
+import { solveStaticSteps } from './analysis';
+import { runSerial, Steps } from './parallel';
 import type { FEResult } from './system';
 import { memberStations, modelMass } from './post';
 
 export interface SizingResult { model: FEModel; result: FEResult; log: string[]; mass: number; maxUtil: number; converged: boolean }
 
-export function sizeSections(model: FEModel, candidates: Section[], target = 1, maxIter = 10, cancelled?: () => boolean): SizingResult {
+export const sizeSections = (model: FEModel, candidates: Section[], target = 1, maxIter = 10, cancelled?: () => boolean): SizingResult => runSerial(sizeSectionsSteps(model, candidates, target, maxIter, cancelled));
+export function* sizeSectionsSteps(model: FEModel, candidates: Section[], target = 1, maxIter = 10, cancelled?: () => boolean): Steps<SizingResult> {
   if (!candidates.length) throw new Error('Give the sizing component a list of candidate sections.');
   const cands = [...candidates].sort((a, b) => a.A - b.A);
   const m: FEModel = { ...model, sections: [...cands], beams: model.beams.map(b => ({ ...b, sec: 0 })) };
   const groups = new Map<string, number[]>();
   m.beams.forEach((b, e) => { const g = groups.get(b.id); if (g) g.push(e); else groups.set(b.id, [e]); });
   const log: string[] = [];
-  let result = solveStatic(m, cancelled), converged = false, maxUtil = 0;
+  let result = yield* solveStaticSteps(m, cancelled), converged = false, maxUtil = 0;
   for (let it = 1; it <= maxIter; it++) {
     const cases = m.combos.length ? result.cases.slice(m.cases.length) : result.cases;
     let changed = 0;
@@ -43,9 +45,9 @@ export function sizeSections(model: FEModel, candidates: Section[], target = 1, 
     }
     log.push(`Pass ${it}: ${changed} group(s) changed, mass ${modelMass(m).toFixed(1)} kg, largest utilization ${(maxUtil * 100).toFixed(1)} %`);
     if (changed === 0) { converged = true; break; }
-    result = solveStatic(m, cancelled);
+    result = yield* solveStaticSteps(m, cancelled);
   }
-  if (!converged) { result = solveStatic(m, cancelled); log.push(`Stopped after ${maxIter} passes without settling (sections may still be alternating).`); }
+  if (!converged) { result = yield* solveStaticSteps(m, cancelled); log.push(`Stopped after ${maxIter} passes without settling (sections may still be alternating).`); }
   if (maxUtil > target + 1e-9) log.push(`Even the largest candidate section is over the target in at least one group (utilization ${(maxUtil * 100).toFixed(1)} %).`);
   return { model: m, result, log, mass: modelMass(m), maxUtil, converged };
 }
