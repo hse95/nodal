@@ -9,7 +9,8 @@
 - The same agent wrote the new prompt and played both rounds, and it had read the source of the tools. No fresh model was available for the second round, so "after" is optimistic. It shows that the recipes and tools work as written, not how often a model follows them.
 - Every request was played once, with the wording and the numbers chosen by the agent.
 - "Steps" is the number of round trips to the model, estimated from which call needs the id or the result of an earlier one. In "after" a whole model is sent in one step, because calls can refer to labels. A real model may split it.
-- "Errors" counts rejected tool calls. Failed analyses are named in the notes.
+- "Errors" counts rejected tool calls. Failed analyses are named in the notes. In the portal frame row, four rejected calls caused by the script that sent the calls, not by the model, are left out.
+- In the "before" round the agent read long history results (6,000 to 17,000 characters) partly with a script, because they were hard to read whole.
 
 A result is right when the model fits the request and a main number agrees with a separate hand formula or a small script (influence lines, strain compatibility, plane frame solver). For the nonlinear cases only a part was checked: the force of an isolator from its law, the plastic mechanism load (Nodal 5 % higher, with hardening). **The peak displacements of the two time histories and the creep moment were not checked independently here.**
 
