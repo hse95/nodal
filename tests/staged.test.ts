@@ -37,10 +37,8 @@ function zoo(): FEModel {
 describe('staged construction: elastic', () => {
   it('one stage gives the linear static result for every kind of element, support and load', () => {
     const m = zoo(), a = runAnalysis(m, { kind: 'static' }).cases.find(c => c.name === 'all')!, b = runAnalysis(m, { kind: 'staged', stages: [st('all', { loads: put('all') })] }).cases[0];
-    // Settlements enter a static combination once per case (1.2 + 1.5 + 1 times here), and a stage once: compare with a factor on the settlement.
-    const m2 = zoo(); m2.supports.forEach(s => { if (s.disp) s.disp = s.disp.map(x => x * 3.7); });
-    const c = runAnalysis(m2, { kind: 'staged', stages: [st('all', { loads: put('all') })] }).cases[0];
-    for (const k of KEYS) same(c[k]!, a[k]!, 1e-8, k);
+    // Settlements act once, in full, in a combination and in a stage alike.
+    for (const k of KEYS) same(b[k]!, a[k]!, 1e-8, k);
     expect(b.equilibrium.relError).toBeLessThan(1e-9);
   });
   it('loads put on one after the other add up; taken off again, everything returns to zero', () => {

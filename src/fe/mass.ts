@@ -51,23 +51,40 @@ function unitMotion(sys: FESystem, d: number): Float64Array {
   return r;
 }
 /**
- * Ground motion in global direction d: the load vector per unit acceleration M r, the mass that it moves r^T M r, and the
- * row that gives the sum of the elastic forces (the base shear) from the solution vector.
+ * Ground motion in global direction d: the load vector per unit acceleration p = M_ff r + M_fs r_s, where the second part is
+ * the mass that a consistent mass matrix puts between the free and the supported nodes (Chopra, "Dynamics of Structures",
+ * structures under support excitation: effective force −(m ι + m_g) a_g; zero for lumped masses), the mass that it moves, the
+ * row M_ff r for the sum of the inertia forces, and the row that gives the sum of the elastic forces (the base shear) from
+ * the solution vector.
  *
  * With rigid floors that no support holds in their plane, the unit translation is itself a motion of the reduced
  * equations. A floor that turns about a support on it cannot follow the ground, so there the products are formed on all
  * degrees of freedom (the same model without the constraints) and then reduced.
  */
-export function groundMotion(sys: FESystem, K: SymCSC, M: SymCSC, d: number, consistent: boolean): { Mr: Float64Array; mass: number; shear: Float64Array; follows: boolean } {
-  const r0 = unitMotion(sys, d), u0 = d < 2 ? sys.expand(r0) : r0;
+export function groundMotion(sys: FESystem, K: SymCSC, M: SymCSC, d: number, consistent: boolean): { Mr: Float64Array; inertia: Float64Array; mass: number; shear: Float64Array; follows: boolean } {
+  const f = sys.unitInertia(d, consistent), Mr = sys.gather(f), r0 = unitMotion(sys, d), u0 = d < 2 ? sys.expand(r0) : r0;
   const follows = d > 1 || sys.diaphragms.every(g => { const held = new Set(g.held.map(h => h.dof)); return !held.size || g.nodes.every(n => held.has(6 * n + d) || (Math.abs(u0[6 * n + d] - 1) < 1e-9 && Math.abs(u0[6 * n + 1 - d]) < 1e-9)); });
-  if (follows) { const Mr = M.mul(r0); let mass = 0; for (let i = 0; i < r0.length; i++) mass += r0[i] * Mr[i]; return { Mr, mass, shear: K.mul(r0), follows }; }
-  const all = new FESystem({ ...sys.model, diaphragms: undefined, massSource: sys.model.massSource ? { ...sys.model.massSource, shift: undefined } : undefined }, () => false, true), r = unitMotion(all, d);
-  const full = (x: Float64Array) => { const f = new Float64Array(6 * all.nn); for (let i = 0; i < f.length; i++) if (all.eq[i] >= 0) f[i] = x[all.eq[i]]; return f; };
-  const mr = all.assembleM(consistent).mul(r), f = full(mr);
-  let mass = 0; for (let i = 0; i < r.length; i++) mass += r[i] * mr[i];
-  if (sys.model.massSource?.shift?.some(x => x !== 0) && d < 2) for (const s of floorMassShift(sys.model)) s.dofs.forEach((q, i) => { f[q] += s.dM[i][d]; });
-  return { Mr: sys.gather(f), mass, shear: sys.gather(full(all.assembleK().mul(r))), follows };
+  if (follows) { let mass = 0; for (let i = 0; i < r0.length; i++) mass += r0[i] * Mr[i]; return { Mr, inertia: M.mul(r0), mass, shear: K.mul(r0), follows }; }
+  const all = new FESystem({ ...sys.model, diaphragms: undefined }, () => false, true), r = unitMotion(all, d);
+  const full = (x: Float64Array) => { const y = new Float64Array(6 * all.nn); for (let i = 0; i < y.length; i++) if (all.eq[i] >= 0) y[i] = x[all.eq[i]]; return y; };
+  let mass = 0; const unit = full(r); for (let i = 0; i < f.length; i++) mass += unit[i] * f[i];
+  return { Mr, inertia: sys.gather(sys.unitInertia(d, consistent, true)), mass, shear: sys.gather(full(all.assembleK().mul(r))), follows };
+}
+/** Mass that can follow the ground motion: pᵀ M⁻¹ p, the sum of the effective masses of all modes (conjugate gradients). */
+export function participatingMass(M: SymCSC, p: Float64Array): number {
+  const dot = (a: Float64Array, b: Float64Array) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+  const n = p.length, diag = new Float64Array(n), x = new Float64Array(n), r = Float64Array.from(p);
+  for (let j = 0; j < n; j++) for (let k = M.colPtr[j]; k < M.colPtr[j + 1]; k++) if (M.rowIdx[k] === j) diag[j] += M.val[k];
+  const pre = (a: Float64Array) => a.map((q, i) => (diag[i] > 0 ? q / diag[i] : 0));
+  let z = pre(r), q = Float64Array.from(z), rz = dot(r, z);
+  const stop = 1e-26 * rz;
+  for (let it = 0; it < 2000 && rz > stop; it++) {
+    const Mq = M.mul(q), a = rz / dot(q, Mq);
+    for (let i = 0; i < n; i++) { x[i] += a * q[i]; r[i] -= a * Mq[i]; }
+    z = pre(r); const next = dot(r, z), b = next / rz; rz = next;
+    for (let i = 0; i < n; i++) q[i] = z[i] + b * q[i];
+  }
+  return dot(p, x);
 }
 /**
  * Inertia and damping forces on the nodes of rigid floors that supports hold in their plane (null when there are none). Such a support

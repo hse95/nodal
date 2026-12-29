@@ -87,6 +87,10 @@ async function importGeometry(): Promise<void> {
 }
 async function exportAs(kind: string): Promise<void> {
   try {
+    if (kind === 'opensees') {
+      const { openSeesScript, modelToExport } = await import('../io/opensees'), { model, name } = modelToExport(unwrap(project), id => engine.outputs(id), selection());
+      download('nodal-opensees.py', openSeesScript(model, { name }), 'text/x-python'); toast('OpenSees script saved. Its header says how to run it and what it writes.', 6000); return;
+    }
     const set = visibleGeometry();
     if (['stl', 'obj', 'dxf', 'gltf', '3dm'].includes(kind) && !set.meshes.length && !set.curves.length && !set.points.length) { toast('There is no previewed geometry to export. Turn on Preview for the components you want.'); return; }
     if (kind === 'stl') { if (!set.meshes.length) { toast('STL needs meshes or surfaces; only curves and points are visible.'); return; } download('nodal.stl', exportSTL(set.meshes)); }
@@ -219,6 +223,8 @@ export function App(): JSX.Element {
             <div class="menu-title">Export geometry in view</div>
             <Item label="STL (meshes)" onClick={() => void exportAs('stl')} /><Item label="OBJ" onClick={() => void exportAs('obj')} /><Item label="glTF" onClick={() => void exportAs('gltf')} /><Item label="3DM" onClick={() => void exportAs('3dm')} /><Item label="DXF" onClick={() => void exportAs('dxf')} />
             <Item label="STEP / IGES (not available yet)" onClick={() => void exportAs('step')} /><hr />
+            <div class="menu-title">Export structural model</div>
+            <Item label="OpenSees script (.py)" title="The model of the selected or only Assemble Model component, with its load cases and a modal analysis, for OpenSeesPy" onClick={() => void exportAs('opensees')} /><hr />
             <div class="menu-title">Export data and images</div>
             <Item label="CSV of the selected component" onClick={() => void exportAs('csv')} /><Item label="3D view as PNG" onClick={() => void exportAs('png-view')} /><Item label="3D view as SVG" onClick={() => void exportAs('svg-view')} /><Item label="Canvas as PNG" onClick={() => void exportAs('png-canvas')} /><Item label="Canvas as SVG" onClick={() => void exportAs('svg-canvas')} />
           </Menu>

@@ -341,40 +341,61 @@ export class FESystem {
   }
   /** Geometric stiffness for given member axial forces (tension positive), shell membrane forces, and the stresses of the solids at a state (displacements in solver axes and loads). */
   assembleKg(axial: ArrayLike<number>, shellN?: ArrayLike<number>, solids?: { uS: Float64Array; loads: CaseLoads }): SymCSC {
-    return this.assemble(e => {
-      if (e >= this.n3) {
-        if (!solids) return null;
-        return this.solidKg(e - this.n3, solids);
-      }
-      if (e < this.nb) {
-        if (axial[e] === 0) return null;
-        const b = this.model.beams[e], kin = this.kin[e];
-        return congruence(localGeometric(axial[e], kin.L, kin.axialOnly), this.B[e]);
-      }
-      if (!shellN || e >= this.nb + this.ns) return null;
-      const s = e - this.nb, Nm = [shellN[8 * s], shellN[8 * s + 1], shellN[8 * s + 2]];
-      if (Nm[0] === 0 && Nm[1] === 0 && Nm[2] === 0) return null;
-      return this.rotateShellGlobal(shellGeometric(this.sgeom[s], Nm), this.model.shells[s].n);
-    });
+    return this.assemble(e => this.elementKg(e, axial, shellN, solids));
+  }
+  /** Geometric stiffness of one element in solver DOFs (null when it is free of stress). */
+  elementKg(e: number, axial: ArrayLike<number>, shellN?: ArrayLike<number>, solids?: { uS: Float64Array; loads: CaseLoads }): Mat | null {
+    if (e >= this.n3) return solids ? this.solidKg(e - this.n3, solids) : null;
+    if (e < this.nb) {
+      if (axial[e] === 0) return null;
+      const kin = this.kin[e];
+      return congruence(localGeometric(axial[e], kin.L, kin.axialOnly), this.B[e]);
+    }
+    if (!shellN || e >= this.nb + this.ns) return null;
+    const s = e - this.nb, Nm = [shellN[8 * s], shellN[8 * s + 1], shellN[8 * s + 2]];
+    if (Nm[0] === 0 && Nm[1] === 0 && Nm[2] === 0) return null;
+    return this.rotateShellGlobal(shellGeometric(this.sgeom[s], Nm), this.model.shells[s].n);
   }
   /** Add the geometric stiffness of the rigid floors (`floorK` of a case result) to a stiffness matrix. */
   addFloorK(K: SymCSC, floorK: number[] | undefined): SymCSC {
     floorK?.forEach((k, i) => { if (k !== 0) this.addTo(K, [6 * this.diaphragms[i].def.master + 5], [[k]]); });
     return K;
   }
+  /** Mass matrix of one element in solver DOFs (null for springs, links and when the own mass is left out). */
+  private elementMass(e: number, consistent: boolean): Mat | null {
+    if (this.model.massSource?.self === false) return null;
+    if (e < this.nb) {
+      const b = this.model.beams[e], kin = this.kin[e];
+      return congruence(localMass(this.model.materials[b.mat], this.model.sections[b.sec], kin.L, consistent, kin.axialOnly), this.B[e]);
+    }
+    if (e >= this.n3) { const s = this.model.solids![e - this.n3], Ms = solidMass(this.solidOp(e - this.n3), this.model.materials[s.mat].rho, consistent), T = this.solidAxes(s.n); return T ? congruence(Ms, T) : Ms; }
+    if (e >= this.nb + this.ns) return null;       // springs have no mass
+    const s = this.model.shells[e - this.nb];
+    return this.rotateShellGlobal(shellMass(this.sgeom[e - this.nb], this.model.materials[s.mat], s.t, consistent), s.n);
+  }
+  /**
+   * Inertia forces on every node (solver axes, before the constraints) when all nodes move with a unit acceleration in global
+   * direction d, or with `free` only the nodes that no support holds in it. The first includes the mass that a consistent
+   * mass matrix puts between the free and the supported nodes.
+   */
+  unitInertia(d: number, consistent: boolean, free = false): Float64Array {
+    const nd = 6 * this.nn, r = new Float64Array(nd), f = new Float64Array(nd);
+    for (let i = d; i < nd; i += 6) r[i] = 1;
+    this.toSolverAxes(r);
+    if (free) for (let i = 0; i < nd; i++) if (this.fixed[i] === 1) r[i] = 0;
+    for (let e = 0; e < this.n3 + this.nv; e++) {
+      const Me = this.elementMass(e, consistent); if (!Me) continue;
+      const dofs = this.elementDofs(e), y = matVec(Me, dofs.map(i => r[i]));
+      for (let i = 0; i < dofs.length; i++) f[dofs[i]] += y[i];
+    }
+    const lump = (n: number, m: number) => { for (let j = 0; j < 3; j++) f[6 * n + j] += m * r[6 * n + j]; };
+    for (const pm of this.model.masses ?? []) lump(pm.node, pm.m);
+    this.loadMasses().forEach((m, n) => lump(n, m));
+    if (this.model.massSource?.shift?.some(x => x !== 0)) for (const s of floorMassShift(this.model)) s.dofs.forEach((p, i) => { if (d < 2) f[p] += s.dM[i][d]; });
+    return f;
+  }
   assembleM(consistent: boolean): SymCSC {
-    const own = this.model.massSource?.self !== false;
-    const M = this.assemble(e => {
-      if (!own) return null;
-      if (e < this.nb) {
-        const b = this.model.beams[e], kin = this.kin[e];
-        return congruence(localMass(this.model.materials[b.mat], this.model.sections[b.sec], kin.L, consistent, kin.axialOnly), this.B[e]);
-      }
-      if (e >= this.n3) { const s = this.model.solids![e - this.n3], Ms = solidMass(this.solidOp(e - this.n3), this.model.materials[s.mat].rho, consistent), T = this.solidAxes(s.n); return T ? congruence(Ms, T) : Ms; }
-      if (e >= this.nb + this.ns) return null;       // springs have no mass
-      const s = this.model.shells[e - this.nb];
-      return this.rotateShellGlobal(shellMass(this.sgeom[e - this.nb], this.model.materials[s.mat], s.t, consistent), s.n);
-    });
+    const M = this.assemble(e => this.elementMass(e, consistent));
     // Point masses: m on the three translations; rotational inertia about global axes (turned into support axes where needed).
     for (const pm of this.model.masses ?? []) {
       const Q = this.nodeAxes.get(pm.node), J = [pm.I[0], 0, 0, 0, pm.I[1], 0, 0, 0, pm.I[2]];
@@ -393,7 +414,7 @@ export class FESystem {
   loadMasses(): Float64Array {
     const out = new Float64Array(this.nn), src = this.model.massSource;
     if (!src || !src.factors.some(f => f !== 0)) return out;
-    const F = this.combine(this.buildLoads(false, false), src.factors).F;
+    const F = this.combine(this.buildLoads(false, false, false), src.factors).F;      // the restraint forces of a temperature change are not weight
     this.toGlobalAxes(F);
     let up = 0;
     for (let n = 0; n < this.nn; n++) { const m = -F[6 * n + 2] / this.model.g; if (m > 0) out[n] = m; else if (m < 0) up -= m; }
@@ -421,8 +442,11 @@ export class FESystem {
     return [rot(w1g), rot(w2g)];
   }
 
-  /** Load vector (solver axes) and member load records for each load case. With `strict` off, loads that nothing can carry are not an error (used where only the size of the loads matters). */
-  buildLoads(includePretension: boolean, strict = true): CaseLoads[] {
+  /**
+   * Load vector (solver axes) and member load records for each load case. With `strict` off, loads that nothing can carry are not an
+   * error (used where only the size of the loads matters); with `withTemperature` off, temperature changes are left out.
+   */
+  buildLoads(includePretension: boolean, strict = true, withTemperature = true): CaseLoads[] {
     const m = this.model, ndof = 6 * this.nn;
     const out: CaseLoads[] = m.cases.map(() => ({ F: new Float64Array(ndof), feq: new Float64Array(12 * this.nb), w: new Float64Array(6 * this.nb) }));
     const nodal = m.cases.map(() => new Float64Array(ndof));     // loads given in global axes
@@ -452,6 +476,7 @@ export class FESystem {
           break;
         }
         case 'temp': {
+          if (!withTemperature) break;
           const b = m.beams[l.el], mat = m.materials[b.mat], sec = m.sections[b.sec], o = 12 * l.el;
           const fa = mat.E * sec.A * mat.alpha * l.dT;
           c.feq[o] -= fa; c.feq[o + 6] += fa;
@@ -578,6 +603,7 @@ export class FESystem {
     const m = this.model, ndof = 6 * this.nn;
     const beamQ = new Float64Array(12 * this.nb), beamD = new Float64Array(12 * this.nb), shellS = new Float64Array(8 * this.ns);
     const r = new Float64Array(ndof);        // internal minus external, solver axes
+    let kd = 0;                              // largest stiffness x displacement: forces far below it are rounding error
     for (let e = 0; e < this.nb; e++) {
       const kin = this.kin[e], dofs = this.elementDofs(e), de = dofs.map(i => uS[i]);
       const feq = Array.from(loads.feq.subarray(12 * e, 12 * e + 12));
@@ -592,6 +618,7 @@ export class FESystem {
       const own = opt.nl?.(e);
       if (own) q = own.q;
       beamQ.set(q, 12 * e); beamD.set(dl, 12 * e);
+      for (const i of [0, 1, 2, 6, 7, 8]) kd = Math.max(kd, Math.abs(kin.k[i][i] * dl[i]));
       // Element contribution to nodal equilibrium: B^T q for unreleased DOFs (released ones carry q = 0 by construction).
       const f = own ? own.f : tMatVec(this.B[e], q);
       for (let i = 0; i < 12; i++) r[dofs[i]] += f[i];
@@ -655,9 +682,9 @@ export class FESystem {
     const applied = [0, 0, 0], react = [0, 0, 0];
     for (let n = 0; n < this.nn; n++) for (let d = 0; d < 3; d++) { applied[d] += F[6 * n + d]; react[d] += reactions[6 * n + d]; }
     const error = Math.hypot(applied[0] + react[0], applied[1] + react[1], applied[2] + react[2]);
-    // Relative to the largest single reaction too: imposed displacements can give large reactions with a zero sum.
+    // Relative to the largest single reaction too: imposed displacements can give large reactions with a zero sum. Forces far below stiffness × displacement are rounding error.
     for (let i = 0; i < ndof; i++) if (i % 6 < 3) maxF = Math.max(maxF, Math.abs(reactions[i]));
-    const ref = Math.max(Math.hypot(...applied), Math.hypot(...react), maxF, 1e-300);
+    const ref = Math.max(Math.hypot(...applied), Math.hypot(...react), maxF, 1e-9 * kd, 1e-300);
     let active: Uint8Array | null = null;
     if (opt.scale) { active = new Uint8Array(this.nb).fill(1); for (const e of this.unilateral) active[e] = opt.scale[e] === 1 ? 1 : 0; }
     return { name, u, reactions, beamQ, beamD, beamW: Float64Array.from(loads.w), shellS, springF, ...(floorK ? { floorK } : {}), ...(slots ? { solidS, solidN } : {}), equilibrium: { applied, reactions: react, error, relError: error / ref, maxResidual: maxRes }, active, iterations: opt.iterations ?? 1 };

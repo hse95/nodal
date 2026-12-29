@@ -934,7 +934,7 @@ export function solveNLHistory(model: FEModel, opt: AnalysisOptions, cancelled?:
 
   gravityStage(core, nw, o.gravity, o.gravitySteps ?? 10);
   if (load) core.addGroup(core.factors(o.input, 'the dynamic loads'), false);
-  const R = [0, 1, 2].map(d => influence(sys, d)), Mr = R.map(r => M.mul(r)), scr = new Float64Array(n);
+  const R = [0, 1, 2].map(d => influence(sys, d)), Mr = [0, 1, 2].map(d => sys.gather(sys.unitInertia(d, o.consistentMass === true))), scr = new Float64Array(n);
   /** External forces at time t into P: constant and dynamic load groups, and −M r a(t) of the ground motions. */
   const external = (t: number, P: Float64Array, after = false) => {
     const val = (r: Rec) => (after ? valueAfter(r, t, 1e-9 * dt) : valueAt(r, t, 1e-9 * dt));

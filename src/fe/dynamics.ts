@@ -11,7 +11,7 @@ import { SymCSC } from './sparse';
 import { checkModel, subspaceIteration } from './analysis';
 import type { AnalysisOptions } from './analysis';
 import { parseDirection } from './pushover';
-import { groundMotion, heldFloorForces } from './mass';
+import { groundMotion, heldFloorForces, participatingMass } from './mass';
 
 /** Two-period design response spectrum of ASCE 7-16 Section 11.4.6 (Sa in g). */
 export function asce716Spectrum(T: number, SDS: number, SD1: number, TL: number): number {
@@ -65,7 +65,7 @@ export function solveSpectrum(model: FEModel, opt: AnalysisOptions, cancelled?: 
   }
   const K = sys.assembleK(), f = sys.factor(K), M = sys.assembleM(opt.consistentMass !== false);
   if (!hasMass(M)) throw new ModelError('The model has no mass: give the materials a density or add Point Masses.');
-  const { Mr, mass: totalMass } = groundMotion(sys, K, M, d, opt.consistentMass !== false);
+  const { Mr, inertia } = groundMotion(sys, K, M, d, opt.consistentMass !== false), totalMass = participatingMass(M, Mr);
   if (!(totalMass > 0) || !Mr.some(x => x !== 0)) throw new ModelError(`No free mass moves in the ${AX[d]} direction.`);
   const p = Math.min(Math.max(1, Math.round(opt.modes ?? 12)), sys.neq);
   const ts = now(), eig = subspaceIteration(K, f, M, p, cancelled);
@@ -78,7 +78,7 @@ export function solveSpectrum(model: FEModel, opt: AnalysisOptions, cancelled?: 
     const phi = eig.vectors[i], Mphi = M.mul(phi), m = dot(phi, Mphi), L = sg * dot(phi, Mr), gamma = L / m, mEff = L * L / m;
     const w = Math.sqrt(lam), T = 2 * Math.PI / w, Sa = spec(T) * scale, A = Sa * g;
     cum += mEff / totalMass;
-    modes.push({ T, gamma, mEff, ratio: mEff / totalMass, cumRatio: cum, Sa, baseShear: mEff * A });
+    modes.push({ T, gamma, mEff, ratio: mEff / totalMass, cumRatio: cum, Sa, baseShear: sg * dot(inertia, phi) * gamma * A });       // the sum of the forces of the structure on its supports
     omegas.push(w);
     const u = new Float64Array(sys.neq); for (let k = 0; k < u.length; k++) u[k] = gamma * A / lam * phi[k];
     const full = sys.expand(u), c = sys.recover(`Mode ${i + 1}: T = ${T.toPrecision(4)} s`, full, floors ? { ...zero, F: floors.mass(full).map(x => lam * x) } : zero);
@@ -130,7 +130,7 @@ export function solveHistory(model: FEModel, opt: AnalysisOptions, cancelled?: (
   if (!hasMass(M)) throw new ModelError('The model has no mass: give the materials a density or add Point Masses.');
   // Load shape: −M r g (ground acceleration in g) or the free-DOF loads of a load set.
   let P: Float64Array, Lc: CaseLoads | null = null;
-  const { Mr, shear, mass, follows } = groundMotion(sys, K, M, d, opt.consistentMass !== false), floors = heldFloorForces(sys, opt.consistentMass !== false);
+  const { Mr, inertia, shear, mass, follows } = groundMotion(sys, K, M, d, opt.consistentMass !== false), floors = heldFloorForces(sys, opt.consistentMass !== false);
   if (ground) { P = Float64Array.from(Mr, x => -sg * x * model.g); }
   else {
     const name = opt.input!.trim(), loads = sys.buildLoads(false), lc = model.cases.indexOf(name), c = model.combos.find(x => x.name === name);
@@ -180,7 +180,7 @@ export function solveHistory(model: FEModel, opt: AnalysisOptions, cancelled?: (
   // the members do not show; then the sum comes from the balance of loads, inertia and damping of the whole structure.
   let push = 0;
   if (Lc) { const F = Float64Array.from(Lc.F); for (let i = 0; i < F.length; i++) if (sys.fixed[i] === 1) F[i] = 0; sys.toGlobalAxes(F); for (let i = d; i < F.length; i += 6) push += F[i]; }
-  const shearOf = (x: Float64Array, f: number) => (follows ? sg * dot(shear, x) : sg * (push * f - dot(Mr, a) - a0 * dot(Mr, v) - a1 * dot(shear, v)) - (ground ? mass * model.g * f : 0));
+  const shearOf = (x: Float64Array, f: number) => (follows ? sg * dot(shear, x) : sg * (push * f - dot(inertia, a) - a0 * dot(inertia, v) - a1 * dot(shear, v)) - (ground ? mass * model.g * f : 0));
   // Frames every `stride` steps, so that their times are whole multiples of the time step.
   const nFrames = Math.max(2, Math.min(Math.round(opt.frames ?? 100), nSteps + 1));
   const frameStep = Math.max(1, Math.round(nSteps / (nFrames - 1)));

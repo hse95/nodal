@@ -7,3 +7,4 @@ playwright-report
 dist-solver
 
 # demo recorder scratch output
+__pycache__
