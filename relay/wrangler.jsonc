@@ -4,6 +4,7 @@
   "main": "src/index.js",
   "compatibility_date": "2026-10-01",
   "workers_dev": true,
+  "preview_urls": false,
   "observability": { "enabled": false },
   // Where Nodal is served from. Only pages of this site may link a browser.
   "vars": { "APP": "https://hse95.github.io/nodal/" },

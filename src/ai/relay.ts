@@ -2,7 +2,7 @@
  * Nodal Connect: the address of the relay that joins Claude and this browser, and what this browser remembers about it.
  * An empty address switches the feature off everywhere in the app.
  */
-const ADDRESS: string = (import.meta.env.VITE_RELAY as string | undefined) ?? '';
+const ADDRESS: string = (import.meta.env.VITE_RELAY as string | undefined) ?? 'https://nodal-connect.drsamsmith5.workers.dev';
 /** Automated tests never reach the real relay: they name one of their own, or have none. */
 const address = (): string => { if (!navigator.webdriver) return ADDRESS; try { return localStorage.getItem('nodal.test.relay') ?? ''; } catch { return ''; } };
 export const relay = (): string => address().replace(/\/+$/, '');
