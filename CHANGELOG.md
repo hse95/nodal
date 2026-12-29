@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1 (2026-12-28)
+
+- A fixed support always stands straight in the 3D view: a level footing under a column, an upright wall behind a beam. It leaned where a brace or a second member met the column at the support. Only the drawing was wrong; the analysis never used this direction.
+- Reactions are drawn as components: one arrow for each of X, Y and Z and one arc for each moment axis, with the same values as the tables. Before, one slanted arrow showed the resultant.
+
 ## 0.16.0 (2026-12-28)
 
 Buildings, member design, moving loads and prestress, yielding members with dampers and isolators, solids, and construction stages with creep. Several results of earlier versions were wrong; they are listed under *Fixed*, and in [known issues](docs/known-issues.md).

@@ -346,7 +346,7 @@ The display list at the right has four styles. **Realistic** (the default) draws
   - *spring*: a zigzag down to a plate;
   - a node held only sideways has a short bar along each held direction.
 - **Loads** are orange arrows with solid heads. A distributed load is a row of arrows joined by a line, with a light band down to the member; with solid members the arrows end on the member's surface. A point load that comes in along a member, such as a load on the bottom chord under a vertical, is drawn hanging from the joint, so that the member does not hide it. An applied moment is an arc with an arrowhead. Equal loads on many nodes or members are labelled once.
-- **Reactions** are purple: an arrow for the force, drawn clear of the support symbol, and an arc with its value for a moment.
+- **Reactions** are purple and drawn as components in global axes, as in the tables: one arrow for each of X, Y and Z with its value, clear of the support symbol, and one arc for each moment axis. Components below 1/1000 of the largest reaction are left out of the picture. With more than 24 supports only the largest component at each support has its value written.
 - **Node numbers** (the **Nodes** button, off by default) are small blue tags next to the nodes, counted from 1. They are the same numbers as in the result tables and the node inspector. Each tag sits on the side of its node away from the members, so it does not cover them; where tags would overlap load or reaction values, the values win. Models with more than 400 nodes are not numbered.
 
 ### Quick controls

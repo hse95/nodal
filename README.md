@@ -56,6 +56,8 @@ Open [Nodal](https://hse95.github.io/nodal/) in Safari and add it to the Home Sc
 
 ## Recent versions
 
+**0.16.1**: supports always stand straight and reactions are drawn as X, Y and Z components.
+
 **0.16.0**: buildings, steel and concrete member design, moving loads and prestress, yielding members with dampers and isolators, solids, construction stages with creep, a new ribbon and tour, and corrections to second-order results ([known issues](docs/known-issues.md)).
 
 **0.15.0**: a calculation report as a PDF, influence lines, and a fix for reactions at supports in rotated axes.

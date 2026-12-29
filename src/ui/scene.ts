@@ -156,6 +156,8 @@ export class SceneBuilder {
   constructor(private u: UnitSystem, private dark: boolean, private solid = true) {}
   /** Support symbols and arrow heads of everything drawn; built into one mesh by finish(). */
   private heads = new Batch(); private glyphs = new Batch();
+  /** How far each support symbol reaches from its node, per global direction (-X, +X, -Y, +Y, -Z, +Z), so that reactions are drawn clear of it. */
+  private reach = new Map<number, number[]>();
   private shafts = new Map<number, number[]>();
   /** Solid elements that are not in a model yet: drawn together, so that only their outer surface shows. */
   private looseSolids: SolidPart[] = []; private looseHi = false; private looseBeams: BeamPart[] = [];
@@ -529,8 +531,8 @@ export class SceneBuilder {
   /**
    * Support symbols, drawn as small solids so that the kind of support is clear at a glance:
    *
-   *   fixed    a block with ground hatching behind it, placed against the end of the member
-   *            (a wall for a beam, a footing for a column)
+   *   fixed    a block with ground hatching behind it: a level footing under a column, an upright
+   *            wall behind a beam (see standDir; it never leans, also where a brace meets a column)
    *   pinned   a pyramid under the node standing on a base plate with hatching
    *   roller   the same pyramid on two rollers
    *   spring   a zigzag down to a base plate
@@ -545,21 +547,25 @@ export class SceneBuilder {
       this.floor(h.map(p => mul(p, 1 / this.u.len.f)), move, h.map(p => on.find(n => m.nodes[3 * n] === p.x && m.nodes[3 * n + 1] === p.y) ?? d.master));
     });
     const many = m.supports.length > 24, s = size * (many ? 0.011 : 0.026);
-    // Direction from each supported node into the structure, so that a fixed support sits behind the member end.
-    const into = new Map<number, V3>();
+    this.reach.clear();
+    const dirs = this.memberDirs(m);
     // Half the largest section dimension meeting each node, so that a symbol is never hidden inside a deep member.
     const half = new Map<number, number>(), ext = new Map<number, number>(), f = 1 / this.u.len.f;
     for (const b of m.beams) {
-      const [a, c] = beamEnds(m, b), d = unit(sub(c, a)); into.set(b.n[0], add(into.get(b.n[0]) ?? v(), d)); into.set(b.n[1], sub(into.get(b.n[1]) ?? v(), d));
       if (!this.skin || b.type === 'cable') continue;
       let r = ext.get(b.sec);
       if (r === undefined) { r = 0; for (const q of m.sections[b.sec].shape?.outer ?? []) r = Math.max(r, Math.abs(q[0]), Math.abs(q[1])); r *= f; ext.set(b.sec, r); }
       for (const n of b.n) half.set(n, Math.max(half.get(n) ?? 0, r));
     }
     for (const sp of m.supports) {
-      const sum = into.get(sp.node), d = sum && len(sum) > 0.5 ? unit(sum) : v(0, 0, 1);
-      this.supportSymbol(this.P(m, sp.node), sp.fix, !!sp.spring, d, s, many, Math.min(half.get(sp.node) ?? 0, size * 0.12));
+      this.reach.set(sp.node, this.supportSymbol(this.P(m, sp.node), sp.fix, !!sp.spring, standDir(dirs.get(sp.node) ?? []), s, many, Math.min(half.get(sp.node) ?? 0, size * 0.12)));
     }
+  }
+  /** Unit directions from each node along the members that meet there, with the bars (trusses, cables) marked. */
+  private memberDirs(m: FEModel): Map<number, MemberDir[]> {
+    const out = new Map<number, MemberDir[]>(), put = (n: number, d: V3, bar: boolean) => { const l = out.get(n); if (l) l.push({ d, bar }); else out.set(n, [{ d, bar }]); };
+    for (const b of m.beams) { const [a, c] = beamEnds(m, b), d = sub(c, a), L = len(d); if (!(L > 0)) continue; const e = mul(d, 1 / L); put(b.n[0], e, b.type !== 'beam'); put(b.n[1], mul(e, -1), b.type !== 'beam'); }
+    return out;
   }
   /** A rigid floor: a light plate with its outline. */
   private floor(pts: V3[], move?: Mover, nodes?: number[]): void {
@@ -574,10 +580,11 @@ export class SceneBuilder {
     const seg = pts.flatMap((p, i) => { const q = pts[(i + 1) % pts.length]; return [p.x, p.y, p.z, q.x, q.y, q.z]; }), edge = this.lines(seg, C.support);
     if (move && nodes) this.follow(edge, seg, move, (i, U) => U(nodes[(i >> 1) + (i & 1) === pts.length ? 0 : (i >> 1) + (i & 1)]));
   }
-  private supportSymbol(p: V3, fix: boolean[], spring: boolean, d: V3, s0: number, simple: boolean, member = 0): void {
+  private supportSymbol(p: V3, fix: boolean[], spring: boolean, d: V3, s0: number, simple: boolean, member = 0): number[] {
     const s = Math.max(s0, member * 0.75);
     const g = this.glyphs, [fx, fy, fz] = fix, allT = fx && fy && fz, allR = fix[3] && fix[4] && fix[5];
     const X = v(1, 0, 0), Y = v(0, 1, 0), Z = v(0, 0, 1), body = C.support, plate = this.dark ? 0x5c6877 : 0x6b7684;
+    let ext = [s, s, s, s, 0.4 * s, 0.4 * s];
     const seg: number[] = [], line = (a: V3, b: V3) => seg.push(a.x, a.y, a.z, b.x, b.y, b.z);
     /** Ground hatching: short slanted strokes leaving a plate on the side away from the structure. */
     const hatch = (c: V3, along: V3, away: V3, half: number, n = 2) => { const k = half / (n + 0.2); line(add(c, mul(along, -half)), add(c, mul(along, half))); for (let i = -n; i <= n; i++) { const q = add(c, mul(along, i * k)); line(q, add(q, add(mul(away, 0.8 * k), mul(along, -0.65 * k)))); } };
@@ -586,31 +593,35 @@ export class SceneBuilder {
       const u1 = unit(cross(Math.abs(d.z) < 0.9 ? Y : X, d)), u2 = cross(d, u1), h = Math.max(1.8 * s0, 1.7 * member), t = Math.max(0.3 * s0, 0.14 * h), c = add(p, mul(d, -t));
       g.color(body).box(c, mul(d, t), mul(u1, h), mul(u2, simple ? h * 0.6 : h));
       if (!simple) { const back = add(p, mul(d, -2 * t)); hatch(back, u1, mul(d, -1), h, 4); if (Math.abs(d.z) > 0.9) hatch(back, u2, mul(d, -1), h, 4); }
+      const deep = 2 * t + (simple ? 0 : 0.2 * h);
+      ext = [X, Y, Z].flatMap(e => { const k = dot(e, d), side = h * Math.sqrt(Math.max(0, 1 - k * k)); return [side + deep * Math.max(0, k), side + deep * Math.max(0, -k)]; });
     } else if (fz) {
       const hgt = 1.5 * s, base = add(p, mul(Z, -hgt)), w = 0.95 * s * Math.SQRT2;
       g.color(body).cone(p, base, mul(X, w), mul(Y, w), 4);
-      let under = base;
+      let under = base, low = hgt;
       if (!(fx && fy)) {
         // Roller: two rollers under the pyramid, with their axes across the direction that is free to move.
         const axis = fx ? X : Y, roll = fx ? Y : X, r = 0.24 * s;
         g.color(plate);
         for (const q of [-0.5, 0.5]) { const c = add(base, add(mul(roll, q * s), mul(Z, -r))); g.cylinder(add(c, mul(axis, -0.9 * s)), add(c, mul(axis, 0.9 * s)), mul(roll, r), mul(Z, r), 10); }
-        under = add(base, mul(Z, -2 * r));
+        under = add(base, mul(Z, -2 * r)); low += 2 * r;
       }
       if (!simple) { g.color(plate).box(add(under, mul(Z, -0.1 * s)), mul(X, 1.35 * s), mul(Y, 1.35 * s), mul(Z, 0.1 * s)); hatch(add(under, mul(Z, -0.2 * s)), X, mul(Z, -1), 1.35 * s); }
       if (allR) g.color(body).box(p, mul(X, 0.35 * s), mul(Y, 0.35 * s), mul(Z, 0.35 * s));
+      ext = [w, w, w, w, low + (simple ? 0 : 0.7 * s), 0.35 * s];
     } else {
       if (fx) { line(add(p, mul(X, -s)), add(p, mul(X, s))); for (const q of [-1, 1]) line(add(p, v(q * s, 0, -0.4 * s)), add(p, v(q * s, 0, 0.4 * s))); }
       if (fy) { line(add(p, mul(Y, -s)), add(p, mul(Y, s))); for (const q of [-1, 1]) line(add(p, v(0, q * s, -0.4 * s)), add(p, v(0, q * s, 0.4 * s))); }
       if (allR && (fx || fy)) g.color(body).box(p, mul(X, 0.3 * s), mul(Y, 0.3 * s), mul(Z, 0.3 * s));
       if (!fix.some(Boolean) && spring) {
         for (let k = 0; k < 6; k++) line(add(p, v((k % 2 ? 1 : -1) * 0.45 * s, 0, -k * 0.3 * s)), add(p, v((k % 2 ? -1 : 1) * 0.45 * s, 0, -(k + 1) * 0.3 * s)));
-        g.color(plate).box(add(p, mul(Z, -1.9 * s)), mul(X, s), mul(Y, s), mul(Z, 0.1 * s));
+        g.color(plate).box(add(p, mul(Z, -1.9 * s)), mul(X, s), mul(Y, s), mul(Z, 0.1 * s)); ext[4] = 2 * s;
       }
     }
     const reach = Math.max(1.6 * s, 1.9 * member);
     for (const q of [add(p, v(-reach, -reach, -Math.max(2.4 * s, reach))), add(p, v(reach, reach, Math.max(0.4 * s, reach)))]) this.track(q);
     if (seg.length) { const list = this.shafts.get(plate) ?? []; if (!list.length) this.shafts.set(plate, list); list.push(...seg); }
+    return ext.map(x => Math.max(x, member));
   }
   private loads(m: FEModel, lc: number, size: number, values: boolean): void {
     const f = 1 / this.u.len.f, caseIdx = Math.min(lc, m.cases.length - 1), list = m.loads.filter(l => l.lc === caseIdx);
@@ -838,6 +849,7 @@ export class SceneBuilder {
       this.solids(m, nodeId, { U, scale, ...(solidVals && range ? { vals: solidVals, lo: range.lo, top: range.hi } : {}) });
       if (solidVals && range && cr) { const un = ['disp', 'ux', 'uy', 'uz'].includes(o.contour) ? this.u.dim : this.u.stress; this.legend = { title: SOLID_QUANTITIES[o.contour as SolidQuantity], min: range.lo / un.f, max: range.hi / un.f, unit: un.label }; }
     }
+    this.reach.clear();
     this.annotate(() => {
       if (o.supports !== false) this.supports(m, size, move);
       if (o.loads && cr && !mode) this.loads(m, Math.min(o.caseIndex, m.cases.length - 1), size, o.values);
@@ -942,22 +954,31 @@ export class SceneBuilder {
     const clean = (x: number) => (Math.abs(x) < 1e-9 * maxAbs ? 0 : x / un.f);
     this.info.push(`${name[which]}: ${fmtNum(clean(lo), 4)} to ${fmtNum(clean(hi), 4)} ${un.label} (${which === 'N' ? 'blue tension, red compression' : 'blue +, red −'}${which.startsWith('M') ? ', drawn on the tension side' : ''}${Object.keys(bars).length ? '; a heavier line is a larger force' : ''})`);
   }
+  /**
+   * Reactions, one arrow for each global direction (X, Y, Z) and one curved arrow for each moment axis, as they are
+   * listed in the tables. An arrow is drawn beside the support symbol, on the side without a member: it points at the
+   * node where the support pushes and away from it where the support pulls. Components below 1/1000 of the largest
+   * reaction are left out of the drawing; the tables have them. With more than 24 supports only the largest component at each one has its value written.
+   */
   private reactions(m: FEModel, cr: CaseResult, size: number, values: boolean): void {
     let maxR = 0, maxM = 0;
-    for (const s of m.supports) { const k = 6 * s.node, r = cr.reactions; maxR = Math.max(maxR, Math.hypot(r[k], r[k + 1], r[k + 2])); maxM = Math.max(maxM, Math.hypot(r[k + 3], r[k + 4], r[k + 5])); }
-    const L = size * 0.1, few = m.supports.length <= 80;
+    for (const s of m.supports) for (let i = 0; i < 6; i++) { const x = Math.abs(cr.reactions[6 * s.node + i]); if (i < 3) maxR = Math.max(maxR, x); else maxM = Math.max(maxM, x); }
+    const L = size * 0.1, few = m.supports.length <= 80, E = [v(1, 0, 0), v(0, 1, 0), v(0, 0, 1)], dirs = this.memberDirs(m), gap = 0.12 * L, sparse = m.supports.length <= 24, done = new Set<number>();
     for (const s of m.supports) {
-      const q = post.nodeReaction(cr, s.node), mag = Math.hypot(q[0], q[1], q[2]), mm = Math.hypot(q[3], q[4], q[5]), p = this.P(m, s.node);
-      if (maxR > 0 && mag > 1e-6 * maxR) {
-        // The arrow points at the node from the side the reaction pushes from, clear of the support symbol.
-        const d = mul(v(q[0], q[1], q[2]), L * (0.4 + 0.6 * mag / maxR) / mag), tip = sub(p, mul(d, 0.42 * size * 0.1 / len(d)));
-        this.arrow(sub(tip, d), tip, C.react);
-        if (values && few) this.label(sub(tip, d), `${fmtNum(mag / this.u.force.f, 4)} ${this.u.force.label}`, 'react', undefined, 2, mul(d, -1));
+      if (done.has(s.node)) continue; done.add(s.node);
+      const q = post.nodeReaction(cr, s.node), p = this.P(m, s.node), ext = this.reach.get(s.node), at = dirs.get(s.node) ?? [];
+      for (let i = 0; i < 3; i++) {
+        const x = q[i]; if (!(Math.abs(x) > 1e-3 * maxR)) continue;
+        const e = mul(E[i], Math.sign(x)), l = L * (0.4 + 0.6 * Math.abs(x) / maxR), member = (d: V3) => at.some(o => dot(o.d, d) > 0.5);
+        // side -1: the arrow comes in from behind and its head is at the support; side 1: it leaves the support.
+        const side = member(mul(e, -1)) && !member(e) ? 1 : -1, off = gap + (ext ? ext[2 * i + (side * Math.sign(x) > 0 ? 1 : 0)] : 0.3 * L), near = add(p, mul(e, side * off)), far = add(near, mul(e, side * l));
+        if (side < 0) this.arrow(far, near, C.react); else this.arrow(near, far, C.react);
+        if (values && few && (sparse || Math.abs(x) >= Math.max(Math.abs(q[0]), Math.abs(q[1]), Math.abs(q[2])))) this.label(far, `${fmtNum(Math.abs(x) / this.u.force.f, 4)} ${this.u.force.label}`, 'react', undefined, 2 + 0.5 * Math.abs(x) / maxR, mul(e, side));
       }
-      // Moment reactions (fixed supports): a curved arrow with its value. Tiny values from in-plane restraints are skipped.
-      if (maxM > 0 && mm > 1e-6 * maxM && mm > 1e-9 * Math.max(maxR, 1) && few) {
-        const at = this.momentArc(p, v(q[3], q[4], q[5]), C.react, L * 0.5);
-        if (values) this.label(at, `${fmtNum(mm / this.u.moment.f, 4)} ${this.u.moment.label}`, 'react', undefined, 2, sub(at, p));
+      if (few) for (let i = 0; i < 3; i++) {
+        const x = q[3 + i]; if (!(Math.abs(x) > 1e-3 * maxM) || !(Math.abs(x) > 1e-9 * Math.max(maxR, 1))) continue;
+        const a = this.momentArc(p, mul(E[i], Math.sign(x)), C.react, L * (0.5 + 0.08 * i));
+        if (values) this.label(a, `${fmtNum(Math.abs(x) / this.u.moment.f, 4)} ${this.u.moment.label}`, 'react', undefined, 2, sub(a, p));
       }
     }
   }
@@ -995,6 +1016,18 @@ export class SceneBuilder {
   setFactor(fac: number): void { for (const h of this.hingeObjs) h.obj.visible = fac >= h.at - 1e-9; for (const mo of this.morphs) { const a = mo.array; for (let i = 0; i < a.length; i++) a[i] = mo.base[i] + fac * mo.delta[i]; mo.touch(); } }
   bounds(): THREE.Box3 { return this.box.clone(); }
   dispose(): void { this.group.traverse(o => { const any = o as any; any.geometry?.dispose?.(); if (Array.isArray(any.material)) any.material.forEach((x: any) => x.dispose()); else any.material?.dispose?.(); }); }
+}
+export interface MemberDir { d: V3; bar: boolean }
+/**
+ * The direction in which a fixed support faces the structure. The symbol always stands straight: a level footing
+ * where a member goes up or down from the support (within 45° of vertical), otherwise an upright wall square to the
+ * members in plan. Bars such as braces count only where nothing else is connected.
+ */
+export function standDir(members: MemberDir[]): V3 {
+  const own = members.filter(o => !o.bar), list = own.length ? own : members, steep = list.filter(o => Math.abs(o.d.z) > 0.7);
+  if (steep.length) return v(0, 0, steep.every(o => o.d.z < 0) ? -1 : 1);
+  let h = v(); for (const o of list) h = add(h, v(o.d.x, o.d.y, 0));
+  return len(h) > 0.5 ? unit(h) : v(0, 0, 1);
 }
 export const CONTOUR_NAMES: Record<string, string> = { disp: 'Displacement', ux: 'Displacement X', uy: 'Displacement Y', uz: 'Displacement Z', vonMises: 'von Mises stress', s1: 'Principal stress 1', s2: 'Principal stress 2', N1: 'Principal membrane force 1', N2: 'Principal membrane force 2', Nx: 'Membrane force Nx', Ny: 'Membrane force Ny', Nxy: 'Membrane shear Nxy', M1: 'Principal moment 1', M2: 'Principal moment 2', Mx: 'Moment Mx', My: 'Moment My', Mxy: 'Twisting moment Mxy', Qx: 'Shear Qx', Qy: 'Shear Qy' };
 /** The contour quantities a model can show: shells, solids, or both. */
