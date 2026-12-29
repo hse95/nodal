@@ -1,11 +1,12 @@
 {
   "name": "nodal",
-  "version": "0.16.2",
+  "version": "0.17.0",
   "description": "Browser-based parametric modeling and structural finite element analysis",
   "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
+    "connect:tools": "vite-node scripts/connect-tools.mts",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",

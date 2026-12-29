@@ -1,6 +1,6 @@
 # Nodal user guide
 
-Nodal is a parametric modeling canvas with a structural finite element solver built in. It runs entirely in your browser: there is nothing to install, no account, and your models never leave your computer. Visits are counted with GoatCounter, with no cookies and no personal data; it records the page, browser, screen size, country and referring site.
+Nodal is a parametric modeling canvas with a structural finite element solver built in. It runs entirely in your browser: there is nothing to install, no account, and your models never leave your computer unless you use Claude (see [AI Assistant](#ai-assistant-optional)). Visits are counted with GoatCounter, with no cookies and no personal data; it records the page, browser, screen size, country and referring site.
 
 > Nodal is provided as is. Check every result independently before using it for any real design. The "utilization" it reports is a simplified stress ratio, not a design-code check. Errors found in released versions are listed in [known issues](known-issues.md).
 
@@ -468,13 +468,57 @@ A phone shows one part of Nodal at a time, chosen with the tabs at the bottom. M
 
 ## AI Assistant (optional)
 
-Nodal has an optional AI Assistant that builds and edits components for you from typed text, photos or handwriting. It can use one of two models, chosen under *Settings → AI model*: Claude by Anthropic, with your own API key, or Gemini Nano, free, on your own computer (see *Gemini Nano* below). It is marked with a sparkle. Everything else in Nodal works without it.
+Nodal has an optional AI Assistant that builds and edits components for you from typed text, photos or handwriting. It is marked with a sparkle. Everything else in Nodal works without it.
+
+There are three ways to use it. Choose one under *Settings* in the panel; you can change it at any time.
+
+| | Connect to Claude | Claude with an API key | Gemini Nano |
+|---|---|---|---|
+| **Cost** | Free with any Claude account; counts toward the limits of your plan | Anthropic bills you for what you use | Free |
+| **What you need** | A Claude account, also a free one | An API key from the Claude Console | Desktop Chrome and a strong enough computer |
+| **Where you type** | In Claude, on your computer or phone | In Nodal | In Nodal |
+| **What it can do** | Almost everything in Nodal, sketches and photos | Almost everything in Nodal, sketches and photos | Simple 2D beams, trusses and frames |
+| **Where your data goes** | Through Nodal's relay at Cloudflare to Claude | From your browser to Anthropic | Nowhere: it stays on your computer |
+
+If you are not sure, start with *Connect to Claude*. On a phone, Nodal offers *Claude with an API key* and a free reader for simple sentences.
 
 **Opening it.** Click **AI Assistant** at the right end of the ribbon, or **View → AI Assistant**, or the *AI Assistant* tab of the side panel. The line under the panel's tabs says which model answers you, for example "Claude Sonnet 5.5".
 
+### 1. Connect to Claude
+
+You talk to Claude in Claude, as usual, and it builds, changes and solves the model in the Nodal tab you have open.
+
+**Connecting, once:**
+
+1. In Nodal, open **AI Assistant** and click **Connect to Claude**. Claude opens with the name and address filled in.
+2. In Claude, confirm with **Add** (after **Continue**, if it asks), then click **Connect**.
+3. A page of Nodal opens. Click **Allow**.
+
+**Using it.** Keep the Nodal tab open and ask Claude, for example "In Nodal, build a portal frame 8 m wide and 4 m high with fixed bases and 15 kN sideways at the eave, and tell me the largest moment". Attach sketches and photos in Claude.
+
+- Put the two windows side by side to watch it build. The tab also works while it is behind another one.
+- Claude asks before it uses Nodal the first few times. Choose *Always allow* if you do not want to be asked for each step.
+- You can ask from the Claude app on your phone while Nodal is open on your computer.
+- The panel lists what Claude did. **Undo these changes**, or one Ctrl/Cmd+Z, takes back a whole stretch of work. You can edit the model by hand between requests.
+- **Pause** stops Claude from changing anything until you press **Resume**. **Disconnect** ends the link at once; to remove Nodal from Claude as well, open the connectors in Claude's settings.
+
+**If it does not work.**
+
+- *Claude says Nodal is not open*: open Nodal in the same browser in which you clicked Allow. With several Nodal tabs, Claude works in the one you used last.
+- *Claude does not let you add it*: a free Claude account can have one custom connector, so remove another one first. In a company or school account, an owner has to add Nodal for everyone; members then connect.
+- *Claude does not use Nodal*: check that Nodal is on in that chat (the **+** button, then *Connectors*), and say "in Nodal" in your message.
+
+**What passes through the relay.** Claude cannot reach a browser tab directly, so a small relay at Cloudflare passes the messages on: what Claude asks Nodal to do and what Nodal answers, which includes the model and its results. The relay is run for Nodal by its author. It stores no models, calls or results and writes no logs of them. It stores which apps you allowed, with the date and hashes of their access tokens, until you disconnect or for 180 days without use. Nothing is sent before you click Allow, and nothing while no app is linked. What Claude receives becomes part of your conversation there and follows the settings of your Claude account. Do not use it for confidential work. The code of the relay is in [`relay/`](../relay/README.md).
+
+**Other apps.** Any app that takes MCP servers by address can connect in the same way, such as Claude Code; the address is in the panel under *If it does not work*. ChatGPT allows this on some of its plans only.
+
+### 2. Claude with an API key
+
+The chat is in Nodal, and your messages go straight to Anthropic.
+
 **The key.** The assistant uses Claude with your own Anthropic API key. Sign in to the [Claude Console](https://platform.claude.com/) (separate from a Claude chat subscription), add a small credit under *Billing*, and create a key under [API keys](https://platform.claude.com/settings/keys). It is shown only once. Paste it under *Settings* in the panel and pick a model (Claude Sonnet 5.5 is the default; Sonnet 5.6 costs the same, and the Opus models and Fable cost more).
 
-- Your messages and images go straight from your browser to Anthropic. Nodal has no server and stores nothing. Usage is billed to your Anthropic account. Without a key, Nodal never contacts Anthropic. Don't send confidential material.
+- Your messages and images go straight from your browser to Anthropic. Nodal stores nothing. Usage is billed to your Anthropic account. Without a key, Nodal never contacts Anthropic. Don't send confidential material.
 - By default the key is kept only until you close the tab. Tick *Remember key on this device* to store it in this browser; *Forget key* removes it. The key is never written into project files, links, the autosave or logs.
 
 **Replies.** Replies can contain tables and formulas, which are drawn as tables and typeset mathematics.
@@ -496,7 +540,9 @@ Nodal has an optional AI Assistant that builds and edits components for you from
 
 **Cost and limits.** Building a model takes several round trips. The instructions and the list of all components (about 49,000 characters) are sent with the first and kept in Anthropic's cache, so later round trips cost about a tenth for that part. A model of twenty or so components uses a few hundred thousand input tokens; the reply shows the count. One turn is limited to 25 round trips and 150 tool calls; send "continue" if it stops there. Large images are scaled down to 1568 pixels on the longest side before they are sent.
 
-**Gemini Nano.** Gemini Nano is the small model built into desktop Chrome (version 148 or later, on Windows, macOS, Linux or ChromeOS). Choose *Gemini Nano (free, local)* under *Settings → AI model*. It needs no key and no account, and nothing you type or attach leaves your computer.
+### 3. Gemini Nano
+
+Gemini Nano is the small model built into desktop Chrome (version 148 or later, on Windows, macOS, Linux or ChromeOS). Choose *Gemini Nano* under *Settings*. It needs no key and no account, and nothing you type or attach leaves your computer.
 
 - **Download.** Chrome downloads the model once, about 4 GB, when you click *Download Gemini Nano (about 4 GB)*; nothing is downloaded before you click. Chrome needs 22 GB of free disk space on the drive of its profile, and a graphics card with more than 4 GB of memory, or 16 GB of RAM and 4 processor cores. The panel shows the progress. If Chrome cannot run the model, the panel says so and what it needs.
 - **Speed.** Expect it to be slower than Claude: a few seconds per answer with a good graphics card, longer on a computer without one.

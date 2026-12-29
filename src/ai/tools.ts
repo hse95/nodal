@@ -295,7 +295,7 @@ async function run(h: GraphHost, name: string, a: any): Promise<ToolOutcome> {
       h.mutate(q => { q.graph.nodes.push(...panels, n); for (const w of wires) q.graph.wires.push({ id: newId('w'), from: w.from, out: w.out, to: n.id, inp: w.inp }); });
       const si = p.units === 'US' ? ports.filter((x, i) => sizedForSI(x) && n.consts[x.name] === undefined && !wires.some(w => w.inp === i)) : [];
       const slips = ports.map(x => unitSlip(x, n.consts[x.name], p.units)).filter((x): x is string => !!x);
-      const same = n.label ? taken.filter(x => x.label?.toLowerCase() === n.label!.toLowerCase()) : [];
+      const same = n.label ? taken.filter(x => x.id !== n.id && x.label?.toLowerCase() === n.label!.toLowerCase()) : [];
       return { result: {
         id: n.id, inputs: ports.map(x => x.name), outputs: (d.ports ? d.ports(n, p) : d).outputs.map(x => x.name),
         panels: panels.length ? panels.map(b => ({ id: b.id, label: b.label })) : undefined,

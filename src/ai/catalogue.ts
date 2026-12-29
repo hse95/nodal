@@ -49,3 +49,24 @@ export function unitsText(units: 'SI' | 'US'): string {
 export function buildSystemPrompt(units: 'SI' | 'US', reg: Registry = registry): string {
   return template.replace('{{UNITS}}', unitsText(units)).replace('{{CATALOGUE}}', buildCatalogue(reg));
 }
+
+/**
+ * What a connected app (Claude, through Nodal Connect) reads before it builds: the facts of the assistant's own
+ * instructions, from the unit conventions to the catalogue, without the rules of conversation. Claude has its own.
+ */
+export function buildGuide(units: 'SI' | 'US', reg: Registry = registry): string {
+  const facts = buildSystemPrompt(units, reg).split('\n# Conventions\n')[1].replace(/`add_component`/g, '`add_components`').replace(/^Every number you report comes from `get_results`, and you say it comes from Nodal's solver\. State the units\. /m, 'Results come from Nodal\'s solver, through `get_results`, with their units. ');
+  return `# Nodal modeling guide
+
+Nodal is a browser app for parametric modeling and structural analysis: components on a canvas, joined by wires, with a finite element solver. The model is on the user's screen and can be edited by hand at the same time.
+
+- A model is a graph that a person could have built: sliders or panels for the main numbers, then geometry, material, section, elements, supports, loads, Assemble Model, an analysis, a Result View and a few result panels. Labels are short and all different.
+- \`add_components\` takes a whole model in one call, sources first; a later component refers to an earlier one by its label. If one is rejected, the others stay: correct that one and add it again. \`run_analysis\` lists every error and warning, \`get_results\` reads values, \`arrange\` tidies the layout.
+- To change a model, change the slider or input that holds the value. \`get_graph\` gives the ids and shows what the user has changed.
+- \`load_example\` replaces everything on the canvas.
+- A quick hand check (wL²/8, total load = sum of reactions) shows most modeling slips.
+- Nodal is a calculation aid: passing its checks does not make a structure safe or ready to build. A licensed engineer has to check anything that may be built, and an existing structure cannot be judged from here. Nonlinear results are for research and teaching.
+
+# Conventions
+${facts}`;
+}

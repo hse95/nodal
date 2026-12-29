@@ -2,6 +2,7 @@
  * Application shell: top bar, resizable canvas / viewport layout, dialogs
  * (examples, verification, help, about), the first-run tour and file commands.
  */
+import { relay } from '../ai/relay';
 import { AI_TOOLTIP } from './AiIcon';
 import { forgetOpenRouter } from '../ai/key';
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, JSX, lazy, Suspense } from 'solid-js';
@@ -31,7 +32,7 @@ import { cancelSolver, autoCores } from './workers';
 import { TYPE_COLORS } from '../core/types';
 import { formatValue } from '../core/graph';
 
-export const VERSION = '0.16.2';
+export const VERSION = '0.17.0';
 
 /** Geometry currently shown in the 3D view, for the export commands. */
 function visibleGeometry(): GeometrySet {
@@ -205,7 +206,7 @@ export function App(): JSX.Element {
       <Show when={ui.dialog === 'verification'}><VerificationDialog /></Show>
       <Show when={ui.dialog === 'about'}><Dialog title="About Nodal"><div class="about">
         <p><b>Nodal {VERSION}</b>: parametric modeling and structural finite element analysis in the browser. Free and open source (MIT license). Everything runs on your computer.</p>
-        <p>Visits are counted with GoatCounter, with no cookies and no personal data. It records the page, browser, screen size, country and referring site. Your models never leave your computer. (The optional AI Assistant sends your messages, images and the current model to Anthropic, with your own key, only when you use Claude. With Gemini Nano, everything stays on your computer.) <a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener noreferrer">GoatCounter's privacy policy</a></p>
+        <p>Visits are counted with GoatCounter, with no cookies and no personal data. It records the page, browser, screen size, country and referring site. Your models never leave your computer. (The optional AI Assistant sends your messages, images and the current model to Anthropic, with your own key, only when you use Claude. With Gemini Nano, everything stays on your computer.{relay() ? ' If you connect Claude itself, what it asks and what Nodal answers, the model and its results, pass through a relay at Cloudflare that stores no models.' : ''}) <a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener noreferrer">GoatCounter's privacy policy</a></p>
         <p>Built by Dr. Sam Smith (<a href="https://drsamsmith.com" target="_blank" rel="noopener">drsamsmith.com</a>)</p>
         <p class="warnbox">This software is provided as is, without warranty. It is a tool for exploration and teaching. Check every result independently before using it for any real design. The utilization values are simplified stress checks and are not design-code verifications.</p>
         <p>Source code, user guide, theory manual and verification report: <a href="https://github.com/hse95/nodal" target="_blank" rel="noopener">github.com/hse95/nodal</a></p>

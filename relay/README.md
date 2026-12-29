@@ -8,6 +8,8 @@ Claude  ── MCP (HTTPS) ──>  relay (Cloudflare Worker)  <── WebSocket
 
 ## Put it online
 
+Nodal's own relay is deployed from this folder of the main repository (Cloudflare project `nodal-connect`, root directory `/relay`), so a push to `main` updates it. The steps below are for your own copy.
+
 It runs on Cloudflare's free plan (100,000 requests a day; no credit card).
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/hse95/nodal/tree/main/relay)
