@@ -4,14 +4,14 @@ import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 const RELAY = 'http://relay.test', SECRET = 'A'.repeat(43);
 const slider = (label: string, value: number) => ({ type: 'param.slider', label, settings: { value, min: 0, max: 20 } });
 
-async function open(page: Page, linked: boolean) {
+async function open(page: Page, linked: boolean, path = '/?new=1') {
   let line: WebSocketRoute | null = null, n = 0; const waiting = new Map<string, (r: any) => void>(), sent: any[] = [];
   await page.addInitScript(([r, s, on]) => { localStorage.setItem('nodal.test.relay', r as string); localStorage.setItem('nodal.tourDone', '1'); localStorage.setItem('nodal.noUnloadPrompt', '1'); if (on && !sessionStorage.getItem('linked')) { sessionStorage.setItem('linked', '1'); localStorage.setItem('nodal.connect', JSON.stringify({ secret: s, on: true })); } }, [RELAY, SECRET, linked]);
   await page.routeWebSocket(RELAY.replace('http', 'ws') + '/tab', ws => {
     line = ws; ws.send(JSON.stringify({ t: 'apps', apps: [{ name: 'Claude', since: Date.now() }] }));
     ws.onMessage(m => { if (m === 'ping') { ws.send('pong'); return; } const x = JSON.parse(String(m)); sent.push(x); if (x.t === 'result') { waiting.get(x.id)?.(x.result); waiting.delete(x.id); } if (x.t === 'forget') ws.send('{"t":"apps","apps":[]}'); });
   });
-  await page.goto('/?new=1'); await expect(page.locator('.status .ok, .status .warn')).toBeVisible({ timeout: 60_000 });
+  await page.goto(path); await expect(page.locator('.status .ok, .status .warn')).toBeVisible({ timeout: 60_000 });
   const call = async (name: string, args: unknown = {}) => { await expect.poll(() => !!line).toBe(true); const id = 'c' + ++n; return new Promise<any>(done => { waiting.set(id, done); line!.send(JSON.stringify({ t: 'call', id, name, args, app: 'Claude' })); }); };
   return { call, sent, isOpen: () => !!line };
 }
@@ -67,6 +67,20 @@ test('the tab works while it is hidden', async ({ page }) => {
   await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' }); Object.defineProperty(document, 'hidden', { get: () => true }); window.requestAnimationFrame = () => 0; });
   expect((await call('add_components', { components: [slider('A', 3)] })).added).toBe(1);
   expect((await call('run_analysis')).status).toBe('ok'); expect(JSON.stringify(await call('get_results', { id: 'A' }))).toContain('3');
+});
+
+test('the tour recommends Connect to Claude, notices each step by itself, and places Claude beside Nodal', async ({ page }) => {
+  const { call } = await open(page, false); await page.getByRole('button', { name: 'Help' }).click(); await page.getByText('Take the tour').click();
+  const tour = page.locator('.tour'), next = tour.locator('.row button').last(); for (let i = 0; i < 6; i++) await next.click();
+  await expect(tour.locator('[data-way]')).toHaveCount(3); await expect(tour.locator('[data-way="connect"]')).toHaveAttribute('aria-checked', 'true'); await expect(tour.locator('[data-way="connect"]')).toContainText('Recommended');
+  await next.click(); await expect(tour).toContainText('Connect Claude in three clicks'); await expect(next).toHaveText('Skip this step'); await expect(tour.locator('.tour-do li.done')).toHaveCount(0);
+  // The Allow page, in another tab, writes the link; this tab hears of it.
+  const other = await page.context().newPage(); await other.addInitScript(() => localStorage.setItem('nodal.tourDone', '1')); await other.goto('/connect.html');
+  await other.evaluate(s => localStorage.setItem('nodal.connect', JSON.stringify({ secret: s, on: true })), SECRET); await other.close();
+  await expect(tour).toContainText('Claude is connected.'); await expect(tour.locator('.tour-do li.done')).toHaveCount(3); await expect(next).toHaveText('Next');
+  await next.click(); await expect(tour).toContainText('Open link in split view'); await tour.locator('[data-layout="panel"]').click(); await expect(tour).toContainText('Claude for Chrome'); await tour.locator('[data-layout="windows"]').click(); await expect(tour).toContainText('each half of the screen');
+  await next.click(); await expect(tour).toContainText('In Nodal, build a two-bay'); await expect(tour).toContainText('Waiting for Claude');
+  await call('add_components', { components: [slider('A', 1)] }); await expect(tour).toContainText('Claude is building.');
 });
 
 const ask = (redirect: string) => '/connect.html#' + new URLSearchParams({ response_type: 'code', client_id: 'x', redirect_uri: redirect, code_challenge: 'B'.repeat(43), code_challenge_method: 'S256', state: 's' });

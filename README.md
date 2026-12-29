@@ -32,7 +32,7 @@ Ask Claude, and it builds and solves the model in the Nodal tab you have open. N
 2. Confirm in Claude with **Add**, then **Connect**.
 3. Click **Allow** on the Nodal page that opens. You do this once.
 
-Then keep Nodal open and ask, for example: *In Nodal, build a portal frame 8 m wide and 4 m high with fixed bases and 15 kN sideways at the eave.* You see every change, and one click undoes it. Claude's requests and Nodal's answers, the model included, pass through a small [relay](relay/README.md) that stores no models. Details and help: [user guide](docs/user-guide.md#1-connect-to-claude).
+Then keep Nodal open and ask, for example: *In Nodal, build a portal frame 8 m wide and 4 m high with fixed bases and 15 kN sideways at the eave.* You see every change, and one click undoes it. To keep Claude beside Nodal, use Chrome's split view or the Claude for Chrome side panel; the app shows how, and **Help → Take the tour** goes through the whole setup. Claude's requests and Nodal's answers, the model included, pass through a small [relay](relay/README.md) that stores no models. Details and help: [user guide](docs/user-guide.md#1-connect-to-claude).
 
 ### 2. Claude with an API key
 
@@ -74,6 +74,8 @@ Open [Nodal](https://hse95.github.io/nodal/) in Safari and add it to the Home Sc
 - **AI Assistant** (optional): see [above](#ai-assistant-from-a-sketch-to-a-solved-model). Autosave keeps your work and the conversation in the browser.
 
 ## Recent versions
+
+**0.17.1**: a tour that lets you choose an AI and sets it up with you click by click, and help to keep Claude beside Nodal.
 
 **0.17.0**: Connect to Claude. Use the Claude account you already have, also a free one, to build and solve models in the open Nodal tab, without an API key.
 

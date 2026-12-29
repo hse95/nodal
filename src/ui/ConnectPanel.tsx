@@ -1,16 +1,38 @@
 /** Nodal Connect in the assistant panel: how to connect Claude, whether it is connected, and what it did. */
-import { For, JSX, Match, Show, Switch, createSignal, onMount } from 'solid-js';
+import { For, JSX, Match, Show, Switch, createSignal, onCleanup, onMount } from 'solid-js';
 import { apps, disconnect, paused, setPaused, start, state, undoWork, work } from '../ai/connect';
 import { claudeLink, readLink, relay } from '../ai/relay';
 import { toast } from './store';
 
 const names = () => { const n = [...new Set(apps().map(a => a.name))]; return n.length ? n.join(' and ') : 'Claude'; };
 const it = () => names().replace(/^An app/, 'the app');
+export async function copyText(text: string, done: string): Promise<void> { try { await navigator.clipboard.writeText(text); toast(done); } catch { toast(text, 10_000); } }
+/** An app was allowed and the line to the relay is open: requests can come in. */
+export const connected = () => state() === 'on' && apps().length > 0;
+
+const EXTENSION = 'https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn';
+/** Three small drawings: one window in two halves, a panel at the side, two windows. */
+const LAYOUTS = { split: 'M2 3h28v18H2zM16 3v18', panel: 'M2 3h28v18H2zM21 3v18', windows: 'M2 3h13v18H2zM17 3h13v18H17z' };
+type Layout = keyof typeof LAYOUTS;
+/** How to see Claude and Nodal at the same time. Web pages may not place claude.ai inside themselves, so the browser has to do it. */
+export function Beside(): JSX.Element {
+  const [how, setHow] = createSignal<Layout>('split');
+  const tab = (id: Layout, name: string, note: string) => <button role="radio" aria-checked={how() === id} classList={{ on: how() === id }} data-layout={id} onClick={() => setHow(id)}><svg viewBox="0 0 32 24" aria-hidden="true"><path d={LAYOUTS[id]} /></svg><b>{name}</b><span>{note}</span></button>;
+  return <div class="beside">
+    <div class="beside-ways" role="radiogroup" aria-label="Where to put Claude">{tab('split', 'Split view', 'Nothing to install')}{tab('panel', 'Side panel', 'Claude for Chrome')}{tab('windows', 'Two windows', 'Any browser')}</div>
+    <Switch>
+      <Match when={how() === 'split'}><ol><li>Right-click this link: <a href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a></li><li>Choose <b>Open link in split view</b>. Claude opens beside Nodal in the same window.</li><li>Drag the line between them to give Nodal more room.</li></ol><p class="muted">Claude is already open in a tab? Right-click that tab and choose <b>New split view with current tab</b>. Needs Chrome 145 or later.</p></Match>
+      <Match when={how() === 'panel'}><ol><li>Add <a href={EXTENSION} target="_blank" rel="noopener">Claude for Chrome</a> to your browser and sign in with the same Claude account.</li><li>Come back to this tab and click the Claude icon at the top right of Chrome. If you do not see it, click the puzzle piece first.</li><li>Claude opens in a panel at the side. Ask it there.</li></ol><p class="muted">Made by Anthropic for Chrome on a computer. Needs a paid Claude plan. On a free plan, use the split view.</p></Match>
+      <Match when={how() === 'windows'}><ol><li>Drag the Claude tab out of the tab bar, so that it becomes a window of its own.</li><li>Put one window on each half of the screen. On Windows, hold the Windows key and press the left or right arrow.</li></ol><p class="muted">The Claude app on your computer or phone works too.</p></Match>
+    </Switch>
+  </div>;
+}
+
 export function ConnectCard(): JSX.Element {
   const [linked, setLinked] = createSignal(!!readLink()?.on);
   onMount(() => { if (linked()) start(); });
-  window.addEventListener('storage', () => setLinked(!!readLink()?.on));
-  const copy = async () => { try { await navigator.clipboard.writeText(relay() + '/mcp'); toast('Address copied.'); } catch { toast(relay() + '/mcp', 10_000); } };
+  const onStorage = () => setLinked(!!readLink()?.on); window.addEventListener('storage', onStorage); onCleanup(() => window.removeEventListener('storage', onStorage));
+  const copy = () => copyText(relay() + '/mcp', 'Address copied.');
   const end = async () => { await disconnect(); setLinked(false); toast('Disconnected. To remove Nodal from Claude too, open Connectors in Claude\'s settings.', 7000); };
   return <div class="as-nano as-connect">
     <Show when={linked() && (state() !== 'on' || apps().length > 0)} fallback={<>
@@ -26,8 +48,9 @@ export function ConnectCard(): JSX.Element {
         <Match when={state() === 'on'}><b>{names()} is connected.</b></Match>
         <Match when={state() === 'lost'}><b>No connection.</b> Trying again…</Match>
         <Match when={true}><b>Connecting…</b></Match></Switch></p>
-      <p class="muted">Keep this tab open and talk to {it()}, on this computer or on your phone. Put the two windows side by side to watch it build.</p>
+      <p class="muted">Keep this tab open and talk to {it()}, on this computer or on your phone.</p>
       <div class="row"><button onClick={() => setPaused(!paused())}>{paused() ? 'Resume' : 'Pause'}</button><button onClick={() => void end()}>Disconnect</button><a href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a></div>
+      <details open><summary>Keep Claude beside Nodal</summary><Beside /></details>
     </Show>
   </div>;
 }

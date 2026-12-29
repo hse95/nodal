@@ -232,7 +232,24 @@ export async function autosave(): Promise<void> {
     setSaveState('saved');
   } catch { setSaveState('off'); /* private mode: autosave is simply unavailable */ }
 }
+// ---- work set aside while the tour runs ------------------------------------------------
+const ASIDE = 'before-tour';
+/** The model that was open when the tour started. A copy is stored too, so closing the page during the tour loses nothing. */
+export const [aside, setAside] = createSignal<ProjectFile | null>(null);
+export function putAside(): void {
+  if (aside() || !project.graph.nodes.length) return;
+  const p = JSON.parse(snapshot()) as ProjectFile; p.view = { panX: ui.panX, panY: ui.panY, zoom: ui.zoom };
+  setAside(p); void idbPut(ASIDE, JSON.stringify(p)).catch(() => undefined);
+}
+/** Puts it back; one undo step returns to what the tour left on the canvas. */
+export function bringBack(): boolean {
+  const p = aside(); if (!p) return false;
+  setAside(null); openProject(p, true, true); void autosave().then(() => idbPut(ASIDE, '')).catch(() => undefined);
+  return true;
+}
 export async function loadAutosave(): Promise<ProjectFile | null> {
+  // The page was closed during the tour: the work from before it comes back, not the tour's building.
+  try { const kept = await idbGet(ASIDE); if (kept) { const p = migrate(JSON.parse(kept)); try { localStorage.removeItem(RESCUE); } catch { /* storage unavailable */ } await idbPut('autosave', kept); await idbPut(ASIDE, ''); return p; } } catch { /* go on with the autosave */ }
   // A copy written as the page closed, with a change still waiting for its save, is the newest work.
   try {
     const rescue = localStorage.getItem(RESCUE);
@@ -257,7 +274,7 @@ export async function clearAutosave(): Promise<void> {
     const db = await idb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction('projects', 'readwrite'), st = tx.objectStore('projects');
-      for (const k of ['autosave', 'autosave-ui', CHAT_KEY]) st.delete(k);
+      for (const k of ['autosave', 'autosave-ui', ASIDE, CHAT_KEY]) st.delete(k);
       try { localStorage.removeItem(RESCUE); } catch { /* storage unavailable */ }
       tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
     });

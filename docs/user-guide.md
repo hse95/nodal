@@ -16,7 +16,7 @@ Within a tab the components stand in groups. Every component has its own icon, a
 
 The quickest start is a **template**: open the **Templates** tab of the ribbon and click *Simply supported beam*. A complete model appears on the canvas, with sliders for the span and the load, and the 3D view shows the beam, its bending moment diagram and its deflection. Drag a slider to see everything update. Templates are described in section 2.
 
-**The tour** starts on the first visit and is always in **Help → Take the tour**. It puts a small steel building together step by step: geometry from sliders, columns and beams, supports and loads, the bending moments, and the first mode as an animation. Then the assistant builds a frame from one sentence, with Gemini Nano where the browser has it and with simple rules in Nodal otherwise. The last part explains how to get an Anthropic API key for Claude and where it goes. The tour does not change your choice of AI model. The building is also in **Examples → Quick start: a small steel building**.
+**The tour** starts on the first visit and is always in **Help → Take the tour**. It puts a small steel building together step by step: geometry from sliders, columns and beams, supports and loads, the bending moments, and the first mode as an animation. Then you choose an AI that builds for you, *Connect to Claude*, *Claude with an API key* or *Gemini Nano*, and the tour goes through its setup click by click. It notices by itself when Claude is connected, shows how to keep Claude beside Nodal, and lets you ask for a first model. **Not now** passes over the AI part. A model that was open is kept and comes back at the end. The building is also in **Examples → Quick start: a small steel building**.
 
 To build a small truss by hand:
 
@@ -496,11 +496,17 @@ You talk to Claude in Claude, as usual, and it builds, changes and solves the mo
 
 **Using it.** Keep the Nodal tab open and ask Claude, for example "In Nodal, build a portal frame 8 m wide and 4 m high with fixed bases and 15 kN sideways at the eave, and tell me the largest moment". Attach sketches and photos in Claude.
 
-- Put the two windows side by side to watch it build. The tab also works while it is behind another one.
+- Keep Claude beside Nodal to watch it build (see below). The tab also works while it is behind another one.
 - Claude asks before it uses Nodal the first few times. Choose *Always allow* if you do not want to be asked for each step.
 - You can ask from the Claude app on your phone while Nodal is open on your computer.
 - The panel lists what Claude did. **Undo these changes**, or one Ctrl/Cmd+Z, takes back a whole stretch of work. You can edit the model by hand between requests.
 - **Pause** stops Claude from changing anything until you press **Resume**. **Disconnect** ends the link at once; to remove Nodal from Claude as well, open the connectors in Claude's settings.
+
+**Keeping Claude beside Nodal.** The panel shows these three ways under *Keep Claude beside Nodal*. (Claude cannot be shown inside Nodal's own panel: claude.ai does not allow other pages to do that.)
+
+- **Split view, nothing to install.** With Nodal open, right-click the *Open Claude* link in the panel and choose **Open link in split view**. If Claude is already open in a tab, right-click that tab and choose **New split view with current tab**. Drag the line between them to give Nodal more room. This needs Chrome 145 or later.
+- **Side panel, with Claude for Chrome.** Add [Claude for Chrome](https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn) by Anthropic, sign in with the same Claude account, go to the Nodal tab and click the Claude icon at the top right of Chrome. It needs a paid Claude plan and Chrome on a computer.
+- **Two windows, any browser.** Drag the Claude tab out of the tab bar and put one window on each half of the screen. The Claude app works too.
 
 **If it does not work.**
 
