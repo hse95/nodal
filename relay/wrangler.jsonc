@@ -1,0 +1,12 @@
+{
+  // Everything here fits the Workers Free plan.
+  "name": "nodal-connect",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "observability": { "enabled": false },
+  // Where Nodal is served from. Only pages of this site may link a browser.
+  "vars": { "APP": "https://hse95.github.io/nodal/" },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

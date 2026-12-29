@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.17.0 (2026-12-29)
+
+**Connect to Claude**
+
+- Claude itself can now build, change and solve models in the open Nodal tab, with the Claude account you already have, also a free one. No API key. Open AI Assistant, click *Connect to Claude*, confirm in Claude, click *Allow*.
+- The AI Assistant shows its three options side by side: *Connect to Claude*, *Claude with an API key* and *Gemini Nano*, with what each costs and can do.
+- The panel lists what Claude did and undoes a whole stretch of work with one click. *Pause* and *Disconnect* are always there. It also works while the Nodal tab is in the background.
+- A small relay (`relay/`, on Cloudflare's free plan) joins Claude and the tab. It stores no models. The user guide says what passes through it.
+
+**Fixed**
+
+- The assistant was told that the label of every component it added was already taken by another component, when it was taken by that component itself.
+
 ## 0.16.2 (2026-12-29)
 
 - The ribbon stays still. Resting the pointer on a group opens a panel below it with every full name and a description; before, the group grew inside the ribbon, the other groups shrank and slid aside, and names ran off the edge.

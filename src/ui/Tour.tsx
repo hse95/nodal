@@ -4,6 +4,7 @@
  *
  * Every step shows the parts of one example (quick-frame), so the tour cannot drift from a model that is tested.
  */
+import { relay } from '../ai/relay';
 import { For, JSX, Show, createEffect, createMemo, createSignal, on, onCleanup } from 'solid-js';
 import { EXAMPLES } from '../examples';
 import type { ProjectFile } from '../core/types';
@@ -24,7 +25,7 @@ const STEPS: Step[] = [
   { title: 'Solve and see the forces', text: 'Assemble Model joins everything, Linear Static solves it in your browser, and Result View draws the bending moments. The panel adds up the vertical reactions: they balance the floor load.', tip: 'Change the diagram in the bar above the 3D view, or click a member to read its forces.', keys: ['model', 'static', 'view', 'react', 'xyz', 'sum'], spot: '.v-results' },
   { title: 'Watch it move', text: 'Modal Analysis finds how the building likes to sway. This is its first mode, much enlarged, with its period in the notes.', tip: 'Press the play button to stop or start the motion, and add stories: a taller building sways more slowly.', keys: ['mat', 'modal', 'sway'], spot: '.v-results button[aria-label="Animate"]' },
   { title: 'Let the assistant build one', text: '', keys: [], spot: '.side' },
-  { title: 'For harder and more reliable work: Claude', text: 'Gemini Nano is small. It handles simple 2D beams, trusses and frames, and it can misread a request. Claude builds almost anything in Nodal, reads sketches and photos better, and checks its own model. It needs an API key from Anthropic, and Anthropic bills you for what you use.', keys: [], spot: '.as-settings' },
+  { title: 'For harder and more reliable work: Claude', text: 'Gemini Nano is small. It handles simple 2D beams, trusses and frames, and it can misread a request. Claude builds almost anything in Nodal, reads sketches and photos better, and checks its own model.', keys: [], spot: '.as-settings' },
   { title: 'That is the tour', text: 'Open a finished model to see what else Nodal does, or start with your own. The tour is always in the Help menu.', keys: [] },
 ];
 const AI = 6, KEY = 7, LAST = STEPS.length - 1;
@@ -62,7 +63,7 @@ export function Tour(p: { open: (id: string) => void }): JSX.Element {
       if (from >= AI) setSide('inspector');
     }
     if (to === AI) { if (from < AI) openProject({ ...emptyProject('Built by the assistant') }); setSide('assistant'); askAssistant({ engine: 'nano', settings: false }); void checkNano(); if (!busy()) setDraft(ASK); }
-    if (to === KEY) { setSide('assistant'); askAssistant({ engine: 'claude', settings: true }); }
+    if (to === KEY) { setSide('assistant'); askAssistant({ engine: relay() ? 'connect' : 'claude', settings: true }); }
   };
   // Follow the highlighted part of the window: it may move, open or appear a little later.
   createEffect(on(step, () => {
@@ -91,14 +92,19 @@ export function Tour(p: { open: (id: string) => void }): JSX.Element {
           <Show when={!nano() && nanoState() !== 'checking'}><p class="muted">Simple rules in Nodal read this sentence, not an AI model.</p></Show>
         </Show>
       </Show>
-      <Show when={step() === KEY}>
+      <Show when={step() === KEY && relay()}>
+        <p><b>Connect to Claude</b> is the easy way. It is free with any Claude account, also without a paid plan, and needs no key. Click <b>Connect to Claude</b> in the panel on the right, then <b>Add</b> and <b>Connect</b> in Claude and <b>Allow</b> in Nodal. From then on you ask Claude, and it builds here.</p>
+        <p>To have the chat inside Nodal instead, choose <b>Claude with an API key</b> there. Anthropic then bills you for what you use.</p>
+      </Show>
+      <Show when={step() === KEY && !relay()}>
+        <p>It needs an API key from Anthropic, and Anthropic bills you for what you use.</p>
         <ol class="tour-list">
           <li>Sign in or make an account in the <a href="https://platform.claude.com/" target="_blank" rel="noopener noreferrer">Claude Console</a>. This is separate from a Claude chat subscription.</li>
           <li>Open <b>Billing</b> there and add a small credit. Requests fail without it.</li>
           <li>Open <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">API keys</a>, click <b>Create key</b>, and copy it. It is shown only once.</li>
           <li>Paste it into <b>Anthropic API key</b> in the panel on the right.</li>
         </ol>
-        <p class="tour-tip"><Show when={loadKey().key} fallback={<>Your key stays in this browser. Nodal has no server and never sees it. Treat it like a password.</>}><b>A key is already saved here.</b> You can use Claude right away.</Show></p>
+        <p class="tour-tip"><Show when={loadKey().key} fallback={<>Your key stays in this browser. It goes only to Anthropic. Treat it like a password.</>}><b>A key is already saved here.</b> You can use Claude right away.</Show></p>
       </Show>
       <Show when={step() === LAST}><div class="tour-next"><For each={NEXT}>{([id, name]) => <button onClick={() => { endTour(); p.open(id); }}>{name}</button>}</For></div></Show>
       <Show when={s().tip}><p class="tour-tip"><b>Try it:</b> {s().tip}</p></Show>

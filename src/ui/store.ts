@@ -105,6 +105,19 @@ export function toast(msg: string, ms = 3500, action: { label: string; run: () =
 }
 
 // ---- solving ------------------------------------------------------------------
+/**
+ * The next animation frame. A browser draws no frames for a tab in the background, and slows its timers down to
+ * one a second or a minute; Claude works in exactly such a tab while its user is in the Claude window. There a
+ * message to ourselves takes the frame's place, which is never held back.
+ */
+let channel: MessageChannel | null = null; const queue: (() => void)[] = [];
+const soon = (fn: () => void) => { if (!channel) { channel = new MessageChannel(); channel.port1.onmessage = () => { for (const f of queue.splice(0)) f(); }; } queue.push(fn); channel.port2.postMessage(0); };
+export function nextFrame(fn: () => void): void {
+  if (document.visibilityState === 'hidden') { soon(fn); return; }
+  let done = false; const once = () => { if (!done) { done = true; document.removeEventListener('visibilitychange', hidden); fn(); } }, hidden = () => { if (document.visibilityState === 'hidden') soon(once); };
+  document.addEventListener('visibilitychange', hidden);      // hidden while waiting: the frame may never come
+  requestAnimationFrame(once);
+}
 let runQueued = false;
 engine.onProgress = (id) => setSolvingNode(id);
 engine.onUpdate = () => { setSolvingNode(null); setRunTick(t => t + 1); };
@@ -112,15 +125,15 @@ engine.onUpdate = () => { setSolvingNode(null); setRunTick(t => t + 1); };
 export function scheduleRun(): void {
   if (runQueued) return;
   runQueued = true;
-  requestAnimationFrame(() => {
+  nextFrame(() => {
     runQueued = false;
     void engine.run(JSON.parse(JSON.stringify(unwrap(project))));
   });
 }
 /** Resolves when the engine has finished everything that is currently queued. */
 export async function settled(): Promise<void> {
-  await new Promise<void>(r => requestAnimationFrame(() => r()));
-  await new Promise<void>(r => requestAnimationFrame(() => r()));
+  await new Promise<void>(r => nextFrame(r));
+  await new Promise<void>(r => nextFrame(r));
   await engine.run(JSON.parse(JSON.stringify(unwrap(project))));
 }
 

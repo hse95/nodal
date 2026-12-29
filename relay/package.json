@@ -1,0 +1,15 @@
+{
+  "name": "nodal-connect",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Relay that lets Claude work in the Nodal tab a person has open. It forwards messages and stores no models.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

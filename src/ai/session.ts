@@ -29,7 +29,7 @@ export interface Shown { role: 'user' | 'assistant'; text: string; images: strin
 export interface PendingImage { block: ImageBlock; url: string }
 
 /** The editor's own command layer, as the assistant's tools see it. */
-const host: GraphHost = { project: () => unwrap(project), mutate: fn => mutate(fn), settle: settled, engine };
+export const host: GraphHost = { project: () => unwrap(project), mutate: fn => mutate(fn), settle: settled, engine };
 
 export const [shown, setShown] = createStore<Shown[]>([]);
 export const [draft, setDraftValue] = createSignal('');

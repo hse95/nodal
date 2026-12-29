@@ -12,7 +12,7 @@ function offline(): import('vite').Plugin {
   return {
     name: 'nodal-offline', apply: 'build',
     generateBundle(_o, bundle) {
-      const files = Object.keys(bundle).filter(f => !f.endsWith('.map')).sort();
+      const files = Object.keys(bundle).filter(f => !f.endsWith('.map') && f !== 'connect.html').sort();
       let h = 5381; for (const ch of files.join('|')) h = ((h << 5) + h + ch.charCodeAt(0)) >>> 0;
       const sw = `// Generated at build time. Offline support for Nodal: everything the app needs is kept in a cache.
 const CACHE = 'nodal-${h.toString(36)}';
@@ -24,6 +24,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;          // other sites (the visit counter, Anthropic) and every POST go straight to the network, never cached
   // The page itself comes from the network, so that a new version is used at once; when there is no connection, or
   // none worth waiting for (a phone with one bar), the copy opens instead.
+  if (url.pathname.endsWith('/connect.html')) return;                               // linking Claude needs the network anyway
   if (req.mode === 'navigate') {
     const copy = () => caches.match('./', { ignoreSearch: true });
     e.respondWith(new Promise(done => {
@@ -45,5 +46,5 @@ export default defineConfig({
   worker: { format: 'es' },
   // rhino3dm's loader contains a Node-only `require("ws")`; point it at an empty module for the browser build.
   resolve: { alias: [{ find: /^ws$/, replacement: fileURLToPath(new URL('./src/io/empty.ts', import.meta.url)) }] },
-  build: { target: 'es2022', chunkSizeWarningLimit: 1100 },
+  build: { target: 'es2022', chunkSizeWarningLimit: 1100, rollupOptions: { input: { index: 'index.html', connect: 'connect.html' } } },
 });

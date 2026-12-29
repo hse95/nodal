@@ -15,7 +15,26 @@ Place components on a canvas, wire them together, and drag a slider: the geometr
 
 Describe a structure, or attach a hand sketch or a photo of a problem. The assistant builds the model from ordinary components that you can read and change, and every result comes from Nodal's solver. It is optional: everything else in Nodal works without it.
 
-### Claude, with your own API key
+There are three ways to use it. If you are not sure, start with the first.
+
+| | **1. Connect to Claude** | **2. Claude with an API key** | **3. Gemini Nano** |
+|---|---|---|---|
+| Cost | Free with any Claude account | Billed by Anthropic for what you use | Free |
+| You need | A Claude account, also a free one | A key from the [Claude Console](https://platform.claude.com/settings/keys) | Desktop Chrome, a strong enough computer |
+| You type in | Claude | Nodal | Nodal |
+| It builds | Almost anything in Nodal | Almost anything in Nodal | Simple 2D beams, trusses and frames |
+
+### 1. Connect to Claude
+
+Ask Claude, and it builds and solves the model in the Nodal tab you have open. No key and nothing to install.
+
+1. In Nodal, open **AI Assistant** and click **Connect to Claude**. Claude opens with everything filled in.
+2. Confirm in Claude with **Add**, then **Connect**.
+3. Click **Allow** on the Nodal page that opens. You do this once.
+
+Then keep Nodal open and ask, for example: *In Nodal, build a portal frame 8 m wide and 4 m high with fixed bases and 15 kN sideways at the eave.* You see every change, and one click undoes it. Claude's requests and Nodal's answers, the model included, pass through a small [relay](relay/README.md) that stores no models. Details and help: [user guide](docs/user-guide.md#1-connect-to-claude).
+
+### 2. Claude with an API key
 
 [![Claude reads a hand sketch of a two-storey frame, builds it from components, runs the analysis and reports the moments and reactions](docs/media/ai-claude.gif)](docs/media/ai-claude.gif)
 
@@ -23,7 +42,7 @@ Describe a structure, or attach a hand sketch or a photo of a problem. The assis
 - Above, it read [this sketch](docs/demo/sketch-frame.png), built the frame from 25 components, ran the analysis and checked equilibrium, in about 45 s.
 - Needs an Anthropic API key from the [Claude Console](https://platform.claude.com/settings/keys); the tour in the app shows the steps. Usage is billed to your Anthropic account. The key stays in your browser and is sent only to Anthropic.
 
-### Gemini Nano, free on your computer
+### 3. Gemini Nano
 
 [![Gemini Nano reads a hand sketch of a beam; Nodal builds and solves it, and a typed change makes the right end fixed](docs/media/ai-nano.gif)](docs/media/ai-nano.gif)
 
@@ -55,6 +74,8 @@ Open [Nodal](https://hse95.github.io/nodal/) in Safari and add it to the Home Sc
 - **AI Assistant** (optional): see [above](#ai-assistant-from-a-sketch-to-a-solved-model). Autosave keeps your work and the conversation in the browser.
 
 ## Recent versions
+
+**0.17.0**: Connect to Claude. Use the Claude account you already have, also a free one, to build and solve models in the open Nodal tab, without an API key.
 
 **0.16.2**: a ribbon that stays still; resting on a group opens a panel with its full names.
 
@@ -101,7 +122,13 @@ Details: [theory manual](docs/theory-manual.md#16-known-limitations).
 
 ## Privacy
 
-Projects are saved as `.nodal` files and in your browser's storage. Visits are counted with [GoatCounter](https://www.goatcounter.com/help/privacy), with no cookies and no personal data; it records the page, browser, screen size, country and referring site; your models never leave your computer. The optional AI Assistant sends your messages, images and the current model straight from your browser to Anthropic, with your own key, only when you use Claude; with Gemini Nano everything stays on your computer. Nodal has no server. Keys are never stored in projects, links or the autosave.
+Projects are saved as `.nodal` files and in your browser's storage. Visits are counted with [GoatCounter](https://www.goatcounter.com/help/privacy), with no cookies and no personal data; it records the page, browser, screen size, country and referring site; your models never leave your computer unless you use Claude.
+
+- **Connect to Claude**: what Claude asks and what Nodal answers, the model and its results, pass through a relay at Cloudflare. It stores no models, calls or results, only which apps you allowed. Nothing is sent before you click Allow, and Disconnect ends it. Do not use it for confidential work.
+- **Claude with an API key**: your messages, images and the current model go straight from your browser to Anthropic.
+- **Gemini Nano**: everything stays on your computer.
+
+Keys are never stored in projects, links or the autosave.
 
 ## Run it yourself
 

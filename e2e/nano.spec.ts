@@ -57,7 +57,7 @@ async function openNano(page: Page) {
   await page.goto('/?new=1'); await ready(page);
   await page.locator('.rb-ai').click();
   await expect(page.locator('.as-settings')).toBeVisible();          // open by default while Claude has no key
-  await page.locator('select[aria-label="AI model"]').selectOption('nano');
+  await page.locator('.as-ways [data-engine="nano"]').click();
 }
 const say = async (page: Page, t: string) => { await page.locator('.as-input textarea').fill(t); await page.locator('.as-input textarea').press('Enter'); };
 
@@ -87,7 +87,7 @@ test('a browser without Gemini Nano is told why and what it needs; Claude stays 
   await page.locator('.rb-ai').click();
   await expect(page.locator('.as-running')).toHaveAttribute('title', /from Anthropic$/);
   await expect(page.locator('.as-settings')).toBeVisible();
-  await page.locator('select[aria-label="AI model"]').selectOption('nano');
+  await page.locator('.as-ways [data-engine="nano"]').click();
   await expect(page.locator('.as-settings .as-nano')).toContainText(/Gemini Nano is not available in this browser\..*It needs:.*desktop Chrome 148 or later.*22 GB of free disk space/s);
 });
 
