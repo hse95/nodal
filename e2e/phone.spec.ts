@@ -174,3 +174,9 @@ test('the calculation report can be made on a phone', async ({ page }) => {
   const box = (await d.boundingBox())!; expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/phone.png` });
 });
+
+test('the assistant says that Claude can be connected on a computer, and does not offer it here', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('nodal.test.relay', 'http://relay.test')); await open(page); await tab(page, 'Assistant');
+  await expect(page.locator('.as-oncomputer')).toHaveText('On a computer, you can also connect your Claude account for free.'); await expect(page.locator('.as-oncomputer')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Settings' }).tap(); await expect(page.locator('.as-ways [data-engine]')).toHaveCount(2); await expect(page.locator('[data-engine="connect"]')).toHaveCount(0); await expect(page.locator('.as-oncomputer')).toHaveCount(1);
+});

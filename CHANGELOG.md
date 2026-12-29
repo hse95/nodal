@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.2 (2026-12-29)
+
+- On a phone, the AI Assistant says that you can connect your Claude account for free on a computer.
+- Fixed on phones: the circles of the AI options covered the first letter of their names.
+
 ## 0.17.1 (2026-12-29)
 
 - The tour is written for people who have never used Nodal. It says what the parts of the window are, lets you choose which AI builds for you (*Connect to Claude* is recommended), and goes through the setup of that one click by click. Steps are ticked off by themselves: when Claude is connected, when a key is saved, and when Claude has built the first model.

@@ -111,6 +111,7 @@ export default function Assistant(): JSX.Element {
     <Show when={settings()}>
       <div class="as-settings" aria-label="AI Assistant settings">
         <div class="as-ways" role="radiogroup" aria-label="AI model"><For each={WAYS.filter(w => w.show())}>{w => <button role="radio" data-engine={w.id} aria-checked={engine() === w.id} classList={{ on: engine() === w.id }} onClick={() => setEngine(w.id)}><b>{w.name}</b><span>{w.text}</span></button>}</For></div>
+        <Show when={phone() && relay()}><p class="muted as-oncomputer">On a computer, you can also connect your Claude account for free.</p></Show>
         <Show when={engine() === 'connect'}><ConnectCard /></Show>
         <Show when={engine() === 'nano'}><NanoCard useClaude={() => setEngine('claude')} /></Show>
         <Show when={engine() === 'reader'}><p class="muted">Rules inside Nodal read simple sentences about 2D beams, cantilevers, continuous beams, trusses and frames. Nothing leaves your phone and it works offline. For sketches, photos, 3D models or anything else, choose Claude.</p></Show>
@@ -132,6 +133,7 @@ export default function Assistant(): JSX.Element {
         <div class="as-empty">
           <h3>What should it build?</h3>
           <Show when={engine() !== 'reader'} fallback={<p>Describe a beam, truss or frame in a sentence. To send a photo of a sketch, <button class="link" onClick={() => { setEngine('claude'); setSettings(true); }}>switch to Claude</button>.</p>}><p>Describe a structure, or {phone() ? 'take a photo of a sketch or a problem' : 'paste a sketch or a photo of a problem'}. The assistant builds it from ordinary components that you can then edit.</p></Show>
+          <Show when={!settings()}><Show when={phone() && relay()}><p class="muted as-oncomputer">On a computer, you can also connect your Claude account for free.</p></Show></Show>
           <p class="muted">Try one of these:</p>
           <For each={engine() !== 'claude' ? ['Simply supported beam, 6 m span, 20 kN/m uniform load.', 'Cantilever, 3 m, 10 kN at the free end.', 'Two-bay, two-story frame, 6 m bays, 3.5 m stories, 20 kN/m on the beams.'] : ['Simply supported steel beam, 6 m span, 20 kN/m uniform load. Show moment and deflection.', 'Cantilever, 3 m, 10 kN at the tip.', 'Portal frame 8 m wide and 4 m high, fixed bases, 15 kN sideways at the eave.']}>{t => <button class="as-hint" onClick={() => { setDraft(t); input.focus(); }}>{t}</button>}</For>
           <p class="muted">Every result comes from Nodal's solver{engine() === 'reader' ? '.' : ', not from the AI.'}</p>

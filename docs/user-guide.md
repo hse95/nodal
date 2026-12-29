@@ -480,7 +480,7 @@ There are three ways to use it. Choose one under *Settings* in the panel; you ca
 | **What it can do** | Almost everything in Nodal, sketches and photos | Almost everything in Nodal, sketches and photos | Simple 2D beams, trusses and frames |
 | **Where your data goes** | Through Nodal's relay at Cloudflare to Claude | From your browser to Anthropic | Nowhere: it stays on your computer |
 
-If you are not sure, start with *Connect to Claude*. On a phone, Nodal offers *Claude with an API key* and a free reader for simple sentences.
+If you are not sure, start with *Connect to Claude*. On a phone, Nodal offers *Claude with an API key* and a free reader for simple sentences. *Connect to Claude* needs Nodal open on a computer, because a phone puts the Nodal page to sleep when you switch to Claude. With Nodal open on your computer, you can still ask from the Claude app on your phone.
 
 **Opening it.** Click **AI Assistant** at the right end of the ribbon, or **View → AI Assistant**, or the *AI Assistant* tab of the side panel. The line under the panel's tabs says which model answers you, for example "Claude Sonnet 5.5".
 
