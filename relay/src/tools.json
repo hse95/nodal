@@ -1,0 +1,385 @@
+{
+ "instructions": "Nodal is a structural analysis app that is open in the user's browser. These tools build, change and solve the model on its canvas, live. modeling_guide describes the components, units and supports; it is useful before building a model. All values come from Nodal's solver, through get_results.",
+ "tools": [
+  {
+   "name": "modeling_guide",
+   "title": "Modeling guide",
+   "description": "Reference for modeling in Nodal, in the units of the open project: conventions for geometry, supports and loads, which analysis answers which question, recipes for common structures, and every component with its ports. Returns about 50,000 characters.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Modeling guide",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "list_component_types",
+   "title": "List component types",
+   "description": "List component types with their category and one-line description. Optionally filter by category or by a search word. Use describe_components for ports and settings.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "category": {
+      "type": "string"
+     },
+     "query": {
+      "type": "string"
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "List component types",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "describe_components",
+   "title": "Describe components",
+   "description": "Full details of up to 12 component types: description, inputs (name, type, unit, default, required), outputs and settings.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "types": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 12
+     }
+    },
+    "required": [
+     "types"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Describe components",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "get_graph",
+   "title": "Read the canvas",
+   "description": "The current canvas: components (id, type, label, position, values of unwired inputs, settings) and wires.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Read the canvas",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "add_components",
+   "title": "Add components",
+   "description": "Add one or more components (up to 80) in the order given. Each item works like this. Add one component. `inputs` sets its inputs: a constant (number, text, true/false, or \"x, y, z\" for a point or vector), a list of constants as an array, or a wire given as {\"from\": id or label, \"output\": name}, or an array of wires. `output` may be left out when only one output fits. `settings` sets component settings such as a slider's min, max and value. Give every component a `label` of its own: later calls, also in the same step, can refer to it by that label.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "components": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 80,
+      "items": {
+       "type": "object",
+       "properties": {
+        "type": {
+         "type": "string"
+        },
+        "label": {
+         "type": "string"
+        },
+        "inputs": {
+         "type": "object"
+        },
+        "settings": {
+         "type": "object"
+        },
+        "position": {
+         "type": "object",
+         "properties": {
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "x",
+          "y"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "type"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "components"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Add components",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "set_parameter",
+   "title": "Set a value",
+   "description": "Set one input constant or one setting of an existing component. `name` is an input port name or a setting name; \"label\" renames the component.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Component id, or its label if no other component has that label"
+     },
+     "name": {
+      "type": "string"
+     },
+     "value": {}
+    },
+    "required": [
+     "id",
+     "name",
+     "value"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Set a value",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "connect",
+   "title": "Connect components",
+   "description": "Wire an output of one component to an input of another. By default the new wire replaces what was connected to that input; set add=true to keep the existing wires (for inputs that collect several sources, such as Assemble Model).",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "from_id": {
+      "type": "string",
+      "description": "Component id, or its label if no other component has that label"
+     },
+     "output": {
+      "type": "string"
+     },
+     "to_id": {
+      "type": "string",
+      "description": "Component id, or its label if no other component has that label"
+     },
+     "input": {
+      "type": "string"
+     },
+     "add": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "from_id",
+     "output",
+     "to_id",
+     "input"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Connect components",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "disconnect",
+   "title": "Remove a wire",
+   "description": "Remove the wire(s) into one input. Give from_id and output to remove only that wire.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "to_id": {
+      "type": "string",
+      "description": "Component id, or its label if no other component has that label"
+     },
+     "input": {
+      "type": "string"
+     },
+     "from_id": {
+      "type": "string",
+      "description": "Component id, or its label if no other component has that label"
+     },
+     "output": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "to_id",
+     "input"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Remove a wire",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "delete_component",
+   "title": "Delete a component",
+   "description": "Delete a component and its wires.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Component id, or its label if no other component has that label"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Delete a component",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "arrange",
+   "title": "Tidy the layout",
+   "description": "Tidy the layout left to right in data-flow order. With no ids, arranges everything.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "ids": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Tidy the layout",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "run_analysis",
+   "title": "Solve the model",
+   "description": "Solve the graph (including the structural analysis) and report the state of every component that has an error or a warning.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Solve the model",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "get_results",
+   "title": "Read results",
+   "description": "Read values computed by Nodal, with units. With an id: the outputs of that component (tables with their first rows; for an analysis, the largest displacement, member forces by element ID, reactions). Without an id: a summary of every analysis on the canvas. Ask for the component that answers the question.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Component id, or its label if no other component has that label"
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Read results",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "load_template",
+   "title": "Add a template",
+   "description": "Add a ready-made group of components to the canvas, in the units of the project. Call with no name to list the templates.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Add a template",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "load_example",
+   "title": "Open an example",
+   "description": "Replace the WHOLE canvas (and its units) with a ready-made example model. Call with no name to list the examples.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Open an example",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "openWorldHint": false
+   }
+  }
+ ]
+}
