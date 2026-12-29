@@ -538,8 +538,12 @@ export class SceneBuilder {
    * A node that is held only sideways gets a short bar along each held direction instead, which keeps
    * models with many such restraints readable.
    */
-  private supports(m: FEModel, size: number): void {
-    for (const h of floorOutlines(m)) this.floor(h.map(p => mul(p, 1 / this.u.len.f)));
+  private supports(m: FEModel, size: number, move?: Mover): void {
+    floorOutlines(m).forEach((h, i) => {
+      // The corners of a floor are nodes on it, so in an animation each corner moves with its node.
+      const d = m.diaphragms![i], on = [d.master, ...d.slaves];
+      this.floor(h.map(p => mul(p, 1 / this.u.len.f)), move, h.map(p => on.find(n => m.nodes[3 * n] === p.x && m.nodes[3 * n + 1] === p.y) ?? d.master));
+    });
     const many = m.supports.length > 24, s = size * (many ? 0.011 : 0.026);
     // Direction from each supported node into the structure, so that a fixed support sits behind the member end.
     const into = new Map<number, V3>();
@@ -558,15 +562,17 @@ export class SceneBuilder {
     }
   }
   /** A rigid floor: a light plate with its outline. */
-  private floor(pts: V3[]): void {
+  private floor(pts: V3[], move?: Mover, nodes?: number[]): void {
     for (const p of pts) this.track(p);
     if (pts.length > 2) {
-      const pos: number[] = [], tri = THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p.x, p.y)), []);
-      for (const t of tri) for (const i of t) pos.push(pts[i].x, pts[i].y, pts[i].z);
+      const pos: number[] = [], at: number[] = [], tri = THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p.x, p.y)), []);
+      for (const t of tri) for (const i of t) { pos.push(pts[i].x, pts[i].y, pts[i].z); at.push(i); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: C.support, side: THREE.DoubleSide, transparent: true, opacity: 0.12, depthWrite: false })); o.renderOrder = 1; o.userData.annotation = true; this.group.add(o);
+      if (move && nodes) this.follow(o, pos, move, (i, U) => U(nodes[at[i]]));
     }
-    this.lines(pts.flatMap((p, i) => { const q = pts[(i + 1) % pts.length]; return [p.x, p.y, p.z, q.x, q.y, q.z]; }), C.support);
+    const seg = pts.flatMap((p, i) => { const q = pts[(i + 1) % pts.length]; return [p.x, p.y, p.z, q.x, q.y, q.z]; }), edge = this.lines(seg, C.support);
+    if (move && nodes) this.follow(edge, seg, move, (i, U) => U(nodes[(i >> 1) + (i & 1) === pts.length ? 0 : (i >> 1) + (i & 1)]));
   }
   private supportSymbol(p: V3, fix: boolean[], spring: boolean, d: V3, s0: number, simple: boolean, member = 0): void {
     const s = Math.max(s0, member * 0.75);
@@ -833,7 +839,7 @@ export class SceneBuilder {
       if (solidVals && range && cr) { const un = ['disp', 'ux', 'uy', 'uz'].includes(o.contour) ? this.u.dim : this.u.stress; this.legend = { title: SOLID_QUANTITIES[o.contour as SolidQuantity], min: range.lo / un.f, max: range.hi / un.f, unit: un.label }; }
     }
     this.annotate(() => {
-      if (o.supports !== false) this.supports(m, size);
+      if (o.supports !== false) this.supports(m, size, move);
       if (o.loads && cr && !mode) this.loads(m, Math.min(o.caseIndex, m.cases.length - 1), size, o.values);
       if (cr && diagram) this.diagrams(m, cr, o.diagram, size, o.values);
       if (cr && o.reactions) this.reactions(m, cr, size, o.values);
