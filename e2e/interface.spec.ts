@@ -42,23 +42,30 @@ test('the ribbon shows names where they fit, without cutting one off, and never 
   }
 });
 
-test('resting on a ribbon group opens it with full names, shrinks the others, and leaves the icon under the pointer in place', async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 760 });
-  await page.goto('/?example=quick-truss'); await ready(page);
-  await page.locator('.rb-tabs button[role="tab"]', { hasText: /^Structure$/ }).click(); await page.waitForTimeout(150);
-  const btn = page.locator('.rb-btn[data-id="fe.sec.rect"]'), before = (await btn.boundingBox())!;
-  await expect(btn).not.toHaveClass(/named/);
-  await page.mouse.move(before.x + 13, before.y + 12); await page.waitForTimeout(500);
-  await expect(btn).toHaveClass(/named/); await expect(btn).toContainText('Rectangular Section');
-  const after = (await btn.boundingBox())!; expect(Math.abs(after.x - before.x)).toBeLessThan(1.5); expect(Math.abs(after.y - before.y)).toBeLessThan(1.5);
-  expect(await page.locator('.rb-group:not(.open) .rb-btn.named').count()).toBe(0);
-  const group = page.locator('.rb-group.open'); expect(await group.locator('.rb-btn:not(.named)').count()).toBe(0);
-  // Names pushed past the edge of the window slide in when the pointer goes there.
-  await page.mouse.move(40, before.y + 12, { steps: 4 }); await page.waitForTimeout(400);
-  expect((await group.boundingBox())!.x).toBeGreaterThanOrEqual(0);
-  // Leaving the ribbon closes the group.
-  await page.mouse.move(500, 500); await page.waitForTimeout(700);
-  await expect(page.locator('.rb-group.open')).toHaveCount(0); await expect(btn).not.toHaveClass(/named/);
+test('resting on a ribbon group shows its full names in a panel below, and nothing in the ribbon moves', async ({ page }) => {
+  for (const w of [1100, 1280, 1536]) {
+    await page.setViewportSize({ width: w, height: 760 });
+    await page.goto('/?example=quick-truss'); await ready(page);
+    await page.locator('.rb-tabs button[role="tab"]', { hasText: /^Structure$/ }).click(); await page.waitForTimeout(150);
+    const places = () => page.locator('.rb-body .rb-btn').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width].map(Math.round).join(); })), before = await places();
+    const panel = page.locator('.rb-panel'), body = (await page.locator('.rb-body').boundingBox())!;
+    for (const [id, group, text] of [['fe.sec.rect', 'Materials and sections', 'Hollow Rectangular Section'], ['fe.beam', 'Elements', 'Rigid Offsets']]) {
+      await page.locator(`.rb-body .rb-btn[data-id="${id}"]`).hover();
+      if (await page.evaluate(g => [...document.querySelectorAll(`.rb-body .rb-group[data-group="${g}"] .rb-btn`)].every(b => b.classList.contains('named')), group)) continue;   // all names are in the ribbon already
+      await expect(panel).toBeVisible(); await expect(panel).toContainText(text); await expect(panel.locator('.rb-btn.at')).toHaveAttribute('data-id', id);
+      expect(await places(), `${w} px, ${group}`).toEqual(before);
+      const b = (await panel.boundingBox())!; expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(w); expect(Math.abs(b.y - body.y - body.height)).toBeLessThan(2);
+      expect(await panel.locator('.rb-btn').evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
+    }
+  }
+  // The pointer can go into the panel, and a click there adds the component and closes the panel.
+  await page.locator('.rb-body .rb-btn[data-id="fe.sec.tube"]').hover(); const item = page.locator('.rb-panel .rb-btn[data-id="fe.sec.pipe"], .rb-panel .rb-btn[data-id="fe.sec.rect"]').first();
+  await item.hover(); await page.waitForTimeout(500); await expect(item).toBeVisible();
+  const n = await page.locator('.canvas .node').count(); await item.click(); await expect(page.locator('.canvas .node')).toHaveCount(n + 1);
+  await expect(page.locator('.rb-panel')).toHaveCount(0);
+  // Leaving the ribbon closes the panel.
+  await page.mouse.move(500, 600); await page.locator('.rb-body .rb-btn[data-id="fe.sec.tube"]').hover(); await expect(page.locator('.rb-panel')).toBeVisible();
+  await page.mouse.move(500, 600); await expect(page.locator('.rb-panel')).toHaveCount(0);
 });
 
 test('a tooltip names every icon: under the ribbon, next to the 3D toolbar, and for the keyboard', async ({ page }) => {
@@ -67,8 +74,9 @@ test('a tooltip names every icon: under the ribbon, next to the 3D toolbar, and 
   await page.locator('.rb-tabs button[role="tab"]', { hasText: 'Analysis' }).click();
   await page.locator('.rb-btn[aria-label="Second-Order Analysis"]').hover();
   const tip = page.locator('.rb-tip');
-  await expect(tip).toContainText('Second-Order Analysis');
-  expect((await tip.boundingBox())!.y).toBeGreaterThanOrEqual(body.y + body.height);
+  const about = page.locator('.rb-tip, .rb-about');                  // the tooltip, or the panel where not all names fit
+  await expect(about).toContainText('Second-Order Analysis');
+  expect((await about.boundingBox())!.y).toBeGreaterThanOrEqual(body.y + body.height);
   const loads = page.locator('.v-results button', { hasText: 'Loads' });
   await loads.hover(); await expect(tip).toContainText('Loads');
   await page.mouse.move(700, 600); await expect(tip).toHaveCount(0);

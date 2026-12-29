@@ -56,6 +56,8 @@ Open [Nodal](https://hse95.github.io/nodal/) in Safari and add it to the Home Sc
 
 ## Recent versions
 
+**0.16.2**: a ribbon that stays still; resting on a group opens a panel with its full names.
+
 **0.16.1**: supports always stand straight and reactions are drawn as X, Y and Z components.
 
 **0.16.0**: buildings, steel and concrete member design, moving loads and prestress, yielding members with dampers and isolators, solids, construction stages with creep, a new ribbon and tour, and corrections to second-order results ([known issues](docs/known-issues.md)).

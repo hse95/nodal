@@ -31,7 +31,7 @@ import { cancelSolver, autoCores } from './workers';
 import { TYPE_COLORS } from '../core/types';
 import { formatValue } from '../core/graph';
 
-export const VERSION = '0.16.1';
+export const VERSION = '0.16.2';
 
 /** Geometry currently shown in the 3D view, for the export commands. */
 function visibleGeometry(): GeometrySet {

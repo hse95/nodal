@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.2 (2026-12-29)
+
+- The ribbon stays still. Resting the pointer on a group opens a panel below it with every full name and a description; before, the group grew inside the ribbon, the other groups shrank and slid aside, and names ran off the edge.
+- On smaller screens all tabs of the ribbon fit, and groups name whole columns.
+
 ## 0.16.1 (2026-12-28)
 
 - A fixed support always stands straight in the 3D view: a level footing under a column, an upright wall behind a beam. It leaned where a brace or a second member met the column at the support. Only the drawing was wrong; the analysis never used this direction.

@@ -180,7 +180,7 @@ test('the ribbon has every component under its tab, can be searched and can be h
   // Hovering explains a component.
   await tab('Structure').click();
   await page.locator('.rb-btn[aria-label="Beam"]').hover();
-  await expect(page.locator('.rb-tip')).toContainText('Beam');
+  await expect(page.locator('.rb-tip, .rb-about')).toContainText('Beam');
   // Search across all tabs.
   await page.locator('.rb-search').fill('buckl');
   await expect(page.locator('.rb-body .rb-btn.wide').first()).toContainText('Buckling Analysis');
