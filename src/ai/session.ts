@@ -12,6 +12,7 @@ import type { StructureForm } from './basic/form';
 import { buildFromForm } from './basic/build';
 import { isNewRequest, carryLoads, cannotShow } from './basic/correct';
 import { formChanges, KIND_LABEL } from './basic/describe';
+import { advanced } from './basic/advanced';
 import { phone, setLastForm } from '../ui/phoneMode';
 import { runTurn } from './agent';
 import type { Block, ImageBlock, Message, Reply, Request, Usage, ApiError } from './client';
@@ -184,7 +185,7 @@ export async function sendBasic(read: Read, correct: Correct, how: { reading: st
     setShown(produce(s => { s.push({ role: 'user', text, images: images.map(i => i.url), actions: [] }); s.push({ role: 'assistant', text: '', images: [], actions: [], error: 'The basic mode builds in SI units (m, kN). Switch Units to SI, then send your message again.' }); }));
     setDraftValue(''); setPending([]); scroll(); void persistNow(); return;
   }
-  const cannot = how.outside?.(text) ?? (fresh ? null : cannotShow(shown[prev].form!, text));
+  const cannot = how.outside?.(text) ?? advanced(text) ?? (fresh ? null : cannotShow(shown[prev].form!, text));
   if (cannot) {
     setShown(produce(s => { s.push({ role: 'user', text, images: images.map(i => i.url), actions: [] }); s.push({ role: 'assistant', text: cannot, images: [], actions: [] }); }));
     setDraftValue(''); setPending([]); scroll(); void persistNow(); return;
