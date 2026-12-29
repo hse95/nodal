@@ -13,7 +13,7 @@
  *
  * Strain energy U = ½ pᵀ K p with p = [ū, θ̄₁, θ̄₂] and K the linear beam stiffness (Euler–Bernoulli or
  * Timoshenko, with rotational end releases condensed out). The internal force is the exact gradient of U with
- * respect to nodal translations and spins (derived in the theory manual, section 8.2); the tangent is the
+ * respect to nodal translations and spins (derived in the theory manual, section 8.1); the tangent is the
  * derivative of that force, taken by central differences and made symmetric. Rigid end offsets rotate with
  * their nodes.
  */

@@ -25,7 +25,7 @@ rhino3dm is the MIT-licensed JavaScript/WebAssembly build of the openNURBS toolk
 | Package or data | Use | License |
 |---|---|---|
 | three.js example modules (RoomEnvironment, EffectComposer, GTAOPass, OutputPass, GLTFExporter) | Lighting, ambient occlusion, glTF export | MIT |
-| AISC shape dimensions and properties (W and rectangular HSS), values of the AISC Shapes Database v15.0 as distributed with the steelpy package | The AISC Shape component and the AISC 360 check | steelpy: Apache-2.0. The values are published by the American Institute of Steel Construction; check them against the current Steel Construction Manual. |
+| AISC shape dimensions and properties: W and rectangular HSS (from version 0.5.0), S, M, HP, C, MC, WT, MT, ST, L, round HSS and pipe (from version 0.16.0). Values of the AISC Shapes Database as distributed with the [steelpy](https://pypi.org/project/steelpy/) package 1.1.1, which names version 16.0 of the database and the 16th edition of the Manual | AISC Shape, Steel Design and the steel checks | steelpy: Apache-2.0 (its `license.txt` is the plain text of the Apache License 2.0, a copy of which is at <https://www.apache.org/licenses/LICENSE-2.0>; there is no NOTICE file). Only numbers were taken, no code; they are stored in another form in `src/data/aisc.ts` and `src/data/aisc-more.ts`, without Pipe20XS. The tests compare them with formulas for the dimensions. The values are published by the American Institute of Steel Construction; check them against the current Steel Construction Manual. |
 
 ## Loaded at run time from its own site, not shipped
 
@@ -52,7 +52,7 @@ No new packages are shipped with the app in 0.7.0.
 
 ## Algorithms re-implemented from the literature
 
-No third-party source code was copied. The following were written for Nodal from the cited publications: sparse LDLᵀ factorization after T. A. Davis (2005); NURBS algorithms after Piegl & Tiller (1997); the MITC4, DKT and incompatible-mode elements after their original papers. Full references are in `docs/theory-manual.md`; the co-rotational beam after Crisfield (1990) and Battini & Pacoste (2002); the event-to-event plastic hinge analysis after Jennings & Majid (1965).
+No third-party source code was copied. The following were written for Nodal from the cited publications: sparse LDLᵀ factorization after T. A. Davis (2005); NURBS algorithms after Piegl & Tiller (1997); the MITC4, DKT and incompatible-mode elements after their original papers. Full references are in `docs/theory-manual.md`; the co-rotational beam after Crisfield (1990) and Battini & Pacoste (2002); the event-to-event plastic hinge analysis after Jennings & Majid (1965); the solid elements, fiber elements, links, creep solution and moving loads of 0.16.0 after the papers named in their sections.
 
 Nodal does not contain code, documentation, icons or branding from Grasshopper, Rhino, Karamba3D, Kangaroo, SAP2000, ETABS, OpenSees or any other product. Component names and descriptions are Nodal's own.
 
@@ -60,4 +60,4 @@ Nodal does not contain code, documentation, icons or branding from Grasshopper, 
 
 | Tool | Licence | Used by |
 |---|---|---|
-| OpenSeesPy 3.8 | Free for research, education and internal use; commercial redistribution of software that imports it needs a licence from its authors (see its LICENSE.md) | `scripts/crosscheck/opensees_two_storey.py` only, run by hand to produce `tests/fixtures/opensees-two-storey.json`. It is not a dependency of Nodal, not installed by `npm`, not used by the app, the build or CI, and not shipped. The fixture holds only the computed numbers. |
+| OpenSeesPy 3.8 | Free for research, education and internal use; commercial redistribution of software that imports it needs a licence from its authors (see its LICENSE.md) | the Python scripts in `scripts/crosscheck` only, run by hand to produce the numbers stored in `tests/fixtures/opensees-*.json`, `tests/fixtures/nonlinear-opensees.json` and the benchmarks B56 and B86. It is not a dependency of Nodal, not installed by `npm`, not used by the app, the build or CI, and not shipped. The stored files hold only computed numbers. |

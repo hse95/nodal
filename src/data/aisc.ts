@@ -1,7 +1,7 @@
 /**
  * Dimensions and properties of AISC wide-flange (W) and rectangular HSS shapes, in US customary units
- * (inches, lb/ft). The values are those of the AISC Shapes Database v15.0, taken from the tables shipped
- * with the steelpy package (Apache-2.0); see THIRD_PARTY_LICENSES.md. Check them against the current
+ * (inches, lb/ft). The values are those of the AISC Shapes Database v16.0, taken from the tables shipped
+ * with the steelpy package (1.1.1, Apache-2.0); see THIRD_PARTY_LICENSES.md. Check them against the current
  * AISC Steel Construction Manual before relying on them.
  *
  * W:   name, weight, A, d, bf, tw, tf, Ix, Zx, Sx, rx, Iy, Zy, Sy, ry, J, Cw, rts, ho, k

@@ -9,7 +9,7 @@ Parametric modeling and structural analysis in your browser. Free and open sourc
 Place components on a canvas, wire them together, and drag a slider: the geometry, the structural model and the results update together.
 
 > [!IMPORTANT]
-> Nodal is for exploration, teaching and early-stage design. Check every result independently before using it for real design.
+> Nodal is for exploration, teaching and early-stage design. Check every result independently before using it for real design. It does not replace the judgment of a licensed engineer.
 
 ## AI Assistant: from a sketch to a solved model
 
@@ -19,9 +19,9 @@ Describe a structure, or attach a hand sketch or a photo of a problem. The assis
 
 [![Claude reads a hand sketch of a two-storey frame, builds it from components, runs the analysis and reports the moments and reactions](docs/media/ai-claude.gif)](docs/media/ai-claude.gif)
 
-- Builds anything Nodal can model: 2D and 3D frames, trusses, cables, shells, loads, analyses and result views. It reads hand sketches, photos and textbook figures, states its assumptions, and quotes numbers only from the solver.
+- Builds almost anything Nodal can model: 2D and 3D frames, trusses, cables, shells, loads, analyses and result views. It reads hand sketches, photos and textbook figures, states its assumptions, and quotes numbers only from the solver.
 - Above, it read [this sketch](docs/demo/sketch-frame.png), built the frame from 25 components, ran the analysis and checked equilibrium, in about 45 s.
-- Needs an Anthropic API key from [console.anthropic.com](https://console.anthropic.com). Usage is billed to your Anthropic account. The key stays in your browser and is sent only to Anthropic.
+- Needs an Anthropic API key from the [Claude Console](https://platform.claude.com/settings/keys); the tour in the app shows the steps. Usage is billed to your Anthropic account. The key stays in your browser and is sent only to Anthropic.
 
 ### Gemini Nano, free on your computer
 
@@ -44,15 +44,19 @@ Open [Nodal](https://hse95.github.io/nodal/) in Safari and add it to the Home Sc
 
 ## What it does
 
-- **Model**: 290+ components for geometry, data trees, meshes, form-finding, optimization and scripting.
-- **Analyze**: frames, trusses, cables, springs and shells. Linear, second-order, buckling, modal, geometrically nonlinear, pushover, response spectrum, time history and influence lines.
+- **Model**: 350 components for geometry, data trees, meshes, structures, form-finding, optimization and scripting.
+- **Analyze**: frames, trusses, cables, springs, shells and solids. Linear, second-order, buckling, modal, large displacements, pushover, response spectrum, time history, influence lines, and construction stages with creep.
+- **Buildings**: rigid floors, ASCE 7 seismic and wind loads, story drift.
+- **Bridges**: AASHTO HL-93 moving loads and prestressing tendons.
+- **Design**: steel members by AISC 360-22 with the direct analysis method, concrete beams and columns by ACI 318-19.
+- **Research and teaching**: yielding members with fiber sections, dampers and isolators, in cyclic and time history analysis.
 - **Report**: a calculation report as a PDF, with the model, loads, results, diagrams and every step of the code checks.
-- **Check**: 46 benchmarks against closed-form and published solutions, run in the app and in every test.
 - **Share**: a link that carries the model, an embed mode for course pages, and offline use as an installed app.
 - **AI Assistant** (optional): see [above](#ai-assistant-from-a-sketch-to-a-solved-model). Autosave keeps your work and the conversation in the browser.
 
-
 ## Recent versions
+
+**0.16.0**: buildings, steel and concrete member design, moving loads and prestress, yielding members with dampers and isolators, solids, construction stages with creep, a new ribbon and tour, and corrections to second-order results ([known issues](docs/known-issues.md)).
 
 **0.15.0**: a calculation report as a PDF, influence lines, and a fix for reactions at supports in rotated axes.
 
@@ -80,16 +84,16 @@ Full list: [CHANGELOG](CHANGELOG.md).
 
 ## Verification
 
-All 46 benchmarks pass. Each shows the reference value, the computed value, the error and the tolerance in the app's Verification panel and in the [verification report](docs/verification-report.md). A second, independent solver cross-checks the main one on random frames and trusses in every test run.
+All 110 benchmarks pass. Most compare with closed-form solutions, the others with published values or OpenSees; each shows its source, error and tolerance in the app and in the [verification report](docs/verification-report.md). A second solver checks the main one on random frames and trusses in every test run. Rigid floors, response spectrum, direct analysis, moving loads, solids and the nonlinear analyses were also compared with OpenSees. The theory of the buildings, bridge, solids and member design packages was reviewed by separate AI agents, not by the ones that wrote it. The nonlinear analyses are for research and teaching and were not compared with laboratory tests. Errors found in released versions are listed in [known issues](docs/known-issues.md). None of this replaces the judgment of a licensed engineer.
 
 ## Limits
 
-- **Not a design program.** Code checks (AISC 360, ACI 318, ASCE 7 combinations) cover single members only. The utilization on the model is a simplified stress ratio.
-- **Nonlinear analysis is limited.** Frames follow large displacements with small strains, and shells stay linear. Pushover is nonlinear static analysis for teaching and early design, not an ASCE 41 evaluation. Response spectrum and time history results are not a code-compliant seismic design check.
+- **Not a complete design program.** The checks cover members, not connections, detailing or seismic provisions. Lateral-torsional buckling is found by the member checks only, not by the analyses.
+- **Nonlinear analysis is limited.** Frames follow large displacements with small strains; shells and solids stay linear. Pushover and nonlinear time history are not an ASCE 41 evaluation.
 - **Not a CAD kernel.** No trimmed surfaces, STEP or IGES.
 - **Size.** About 50,000 degrees of freedom solve in 1 to 3 s. In Chrome the WebAssembly solver reaches about 800,000 degrees of freedom (4 GB memory limit); larger models use a slower fallback.
 
-Details: [theory manual](docs/theory-manual.md#13-known-limitations).
+Details: [theory manual](docs/theory-manual.md#16-known-limitations).
 
 ## Privacy
 
@@ -102,13 +106,13 @@ git clone https://github.com/hse95/nodal.git
 cd nodal
 npm install
 npm run dev        # development server
-npm test           # unit tests and all 46 benchmarks
+npm test           # unit tests and all 110 benchmarks
 npm run test:ui    # browser tests
 ```
 
 ## Documentation
 
-[User guide](docs/user-guide.md) · [Theory manual](docs/theory-manual.md) · [Verification report](docs/verification-report.md) · [Component reference](docs/component-reference.md) · [Guide for Grasshopper users](docs/grasshopper.md)
+[User guide](docs/user-guide.md) · [Theory manual](docs/theory-manual.md) · [Verification report](docs/verification-report.md) · [Known issues](docs/known-issues.md) · [Component reference](docs/component-reference.md) · [Guide for Grasshopper users](docs/grasshopper.md)
 
 ## Credits
 

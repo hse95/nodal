@@ -1,0 +1,62 @@
+# Known issues
+
+Errors found in released versions of Nodal that affect results, and limits that can surprise a user. The web app is always the newest version, and an installed copy updates itself when it is online, so a project that you open again is solved with the corrections. The version is shown under Help → About. A saved report or picture shows the results of the version that made it. If you used a result listed here, open the project again and compare.
+
+To report an error, open an issue at [github.com/hse95/nodal](https://github.com/hse95/nodal/issues) with the project file.
+
+## Errors in released versions
+
+### Fixed in 0.16.0
+
+| Versions | What was wrong | Affected results | Not affected | How it was found |
+|---|---|---|---|---|
+| 0.1.0 to 0.15.0 | **Moments inside elements in second-order results** left out the axial force times the deflection. The free tip of a cantilever with an axial load showed a moment NΔ instead of zero | Second-Order Analysis: bending moments inside elements and at their far ends, and everything read from them (diagrams, utilization, envelopes, checks fed by them) | Displacements, reactions, moments at the start of each element; linear static results | While the member checks were written. Benchmark B77 now covers it |
+| 0.6.0 to 0.15.0 | **Diagrams of pushover results with P-Δ** left out the same term. One example: 45 kN·m at the free tip of a cantilever of one element instead of zero, with 97 kN·m at its base | Moments inside elements in Pushover Analysis with *P-Delta* on | End moments, plastic hinges, the capacity curve; pushover without P-Δ | Independent review for 0.16.0 |
+| 0.1.0 to 0.15.0 | **Open sections buckled too early.** The geometric stiffness had a twist term without the warping stiffness that belongs to it, so members of open sections became unstable in torsion at far too low a load (89 MPa for a W16x36 at every length) | Buckling factors and "not stable" messages of Second-Order Analysis and Buckling Analysis, and of Pushover Analysis with P-Δ (from 0.6.0), for frame members of open sections in compression | Linear static, modal and dynamic results | Independent review for 0.16.0. Torsional buckling is now left to the member checks |
+| 0.1.0 to 0.15.0 | **Force Envelope dropped combinations** of second-order results: it skipped as many of them as the model has load cases | Force Envelope connected to a Second-Order Analysis of a model with combinations: the envelope could miss the governing one | Force Envelope of linear static results | While the member checks were written |
+| 0.6.0 to 0.15.0 | **Support settlements leaked into the dynamic response.** Prescribed support displacements were added to every mode | Response Spectrum and Time History of models with a Support Displacement | Models without prescribed displacements | Independent review for 0.16.0 |
+| 0.1.0 to 0.15.0 | **Reactions of shells in second-order results** left out the part of the geometric stiffness, so they did not balance the loads | Reactions of Second-Order Analysis in models with shells | Displacements; models without shells | Independent review for 0.16.0 |
+| 0.1.0 to 0.15.0 | **Slack braces in second-order analysis.** Tension-only, compression-only and cable members acted as two-way bars, with a message. This was a stated limit, but it could make an X-braced frame look stiffer and share its shear between both diagonals | Second-Order Analysis of models with such members | Linear Static, which always took slack members out | Independent review for 0.16.0 |
+| 0.1.0 to 0.15.0 | **Drawn deflection of members with released ends** left out a part: 20 % too small at midspan of a pin-ended beam of one element | The drawn deflected shape between nodes | Nodal displacements, forces | Independent review for 0.16.0 |
+| 0.1.0 to 0.15.0 | **False equilibrium error of 100 %** for a model moved only by imposed displacements whose forces add up to zero | The equilibrium message | The results themselves | Independent review for 0.16.0 |
+| 0.5.0 to 0.15.0 | HSS names with mixed fractions (HSS3-1/2x3-1/2x1/4) and W6x8.5 were not found | AISC Shape gave an error | Every other shape | While the member checks were written |
+| 0.5.0 to 0.15.0 | The documentation named version 15.0 of the AISC Shapes Database as the source of the W and HSS shapes. The package from which they were taken (steelpy 1.1.1) names version 16.0 | Documentation only | The values | While the license notes were checked |
+
+<!-- crosscheck -->
+
+### Fixed in 0.15.0
+
+| Versions | What was wrong | Affected results | Not affected | How it was found |
+|---|---|---|---|---|
+| 0.1.0 to 0.14.0 | **Members that end on a support in rotated axes that can move** had wrong end forces | Member end forces and reactions at supports with a rotated *Plane* and a free direction | Displacements; models without rotated supports. The equilibrium check gave a warning | By the tests of the influence lines. Benchmark B46 now covers it |
+
+### Earlier versions
+
+| Versions | What was wrong | Affected results | Fixed in |
+|---|---|---|---|
+| 0.1.0 to 0.5.1 | Frame members stayed geometrically linear in the Nonlinear Analysis | Large displacements of frames | 0.6.0 (co-rotational frames) |
+| Up to 0.12.0 | Loads on the bottom chord of a truss were drawn inside the verticals and could not be seen | The picture only; the loads were in the analysis | 0.13.0 |
+| 0.10.0 | A timber or concrete structure requested from Gemini Nano was built in steel, with a note | Models built by the assistant with Gemini Nano | 0.11.0 |
+| 0.10.0 and 0.11.0 | "One end fixed, the other pinned" was read by Gemini Nano's basic mode as two pins | Models built by the assistant with Gemini Nano | 0.12.0 |
+
+The AI assistant can still misread a request or a sketch. Check the model before you use its results.
+
+## Open limits that can surprise
+
+The complete list is in the [theory manual, Section 16](theory-manual.md#16-known-limitations). These are the ones most likely to matter without being noticed:
+
+- **Torsional and lateral-torsional buckling** are not found by any frame analysis. Only the member checks (Steel Design, Steel Member Check, AISC 360 Check) cover them, and only for the shapes they support.
+- **The utilization** in the Result View is a stress ratio without buckling, unless the result comes from a design component.
+- **Buckling Analysis** treats tension-only, compression-only and cable members as ordinary bars.
+- **K = 1 with a linear result** is not safe for columns of unbraced frames and cantilevers. Steel Design warns; use Direct Analysis.
+- **Second-order analysis with one element per member** underestimates member curvature effects. Use four or more.
+- **Channels, tees and angles**: twist from the offset of the shear center is not computed, and angles bend about axes parallel to their legs in the analysis.
+- **Prestress** cannot be combined with an analysis that uses the geometric stiffness; it stops with an error.
+- **A beam or shell that ends on a solid is hinged there**, because solids have no rotations. A message says so.
+- **Stresses at inner corners, point loads and point supports of solids** grow without limit as the mesh is refined.
+- **A softening fiber section** gives results that depend on the element length and the number of integration points. The app warns.
+- **The nonlinear time history has no error control of the time step.** Run it again with half the step.
+- **The nonlinear analyses were not compared with laboratory tests.**
+- **Time history values in Story Results** are taken at the stored times only. Set *Frames* to the number of steps to catch every peak.
+- **ASCE 7 and AASHTO**: the texts of the standards could not be opened. The constants come from secondary sources, and a few could not be confirmed; the theory manual names them (Sections 16.5 and 16.7).
+- **Creep and shrinkage** are averages. Measured values scatter by 20 to 30 % or more around both models. Shells and solids do not creep.
