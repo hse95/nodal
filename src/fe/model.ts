@@ -316,6 +316,12 @@ export class NodeMerger {
 }
 
 const p3 = (a: V3): string => `(${+a.x.toFixed(3)}, ${+a.y.toFixed(3)}, ${+a.z.toFixed(3)})`;
+/** Where the closest node is, for the messages about supports and loads that miss the model. */
+function nearestHint(coords: number[], p: V3): string {
+  let bd = Infinity, b = -1;
+  for (let i = 0; i < coords.length / 3; i++) { const d = Math.hypot(coords[3 * i] - p.x, coords[3 * i + 1] - p.y, coords[3 * i + 2] - p.z); if (d < bd) { bd = d; b = i; } }
+  return b < 0 ? '' : ` The nearest node is at ${p3(v(coords[3 * b], coords[3 * b + 1], coords[3 * b + 2]))} (coordinates in m).`;
+}
 
 /** Assemble geometry-level parts into a node/element model, merging coincident nodes within `tol`. */
 export function buildModel(elements: ElementPart[], supports: (SupportPart | DiaphragmPart)[], loads: LoadPart[], tol = 1e-4, g = G_STANDARD): FEModel {
@@ -368,7 +374,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
   for (const s of supports) {
     if (s.kind === 'diaphragm') continue;          // after the supports
     const node = merger.find(s.p, false);
-    if (node < 0) { warnings.push(`A support at ${p3(s.p)} does not touch any node of the model and was ignored. Move it onto an element end or increase the merge tolerance.`); continue; }
+    if (node < 0) { warnings.push(`A support at ${p3(s.p)} does not touch any node of the model and was ignored. Move it onto an element end or increase the merge tolerance.${nearestHint(merger.coords, s.p)}`); continue; }
     const existing = fsup.find(x => x.node === node);
     const axes = s.axes ? [s.axes.x.x, s.axes.x.y, s.axes.x.z, s.axes.y.x, s.axes.y.y, s.axes.y.z, s.axes.z.x, s.axes.z.y, s.axes.z.z] : null;
     if (existing) {
@@ -418,7 +424,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
           let bd = Infinity;
           for (let i = 0; i < merger.coords.length / 3; i++) { const d = Math.hypot(merger.coords[3 * i] - l.p.x, merger.coords[3 * i + 1] - l.p.y, merger.coords[3 * i + 2] - l.p.z); if (d < bd) { bd = d; node = i; } }
         }
-        if (node < 0) warnings.push(`A point load at ${p3(l.p)} does not touch any node and was ignored.`);
+        if (node < 0) warnings.push(`A point load at ${p3(l.p)} does not touch any node and was ignored.${nearestHint(merger.coords, l.p)}`);
         else fl.push({ lc, t: 'node', node, f: [l.f.x, l.f.y, l.f.z, l.m.x, l.m.y, l.m.z] });
         break;
       }

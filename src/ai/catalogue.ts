@@ -11,23 +11,35 @@ import template from './system-prompt.md?raw';
 export const BLOCKED_TYPES = new Set(['script.js', 'cluster', 'cluster.in', 'cluster.out']);
 export const isBlocked = (type: string): boolean => BLOCKED_TYPES.has(type) || type.startsWith('cluster');
 
-const port = (p: PortSpec, input: boolean): string => `${p.name}:${p.type}${p.access === 'list' ? '[]' : p.access === 'tree' ? '{}' : ''}${input && p.default === undefined && !p.optional ? '*' : ''}`;
+/** "Name:type"; a number has no type, because most ports are numbers. */
+const port = (p: PortSpec, input: boolean): string => `${p.name}${p.type === 'number' ? '' : ':' + p.type}${p.access === 'list' ? '[]' : p.access === 'tree' ? '{}' : ''}${input && p.default === undefined && !p.optional ? '*' : ''}`;
 /** The first sentence of a description, at most about 110 characters. */
-export function shortDesc(desc: string): string {
+export function shortDesc(desc: string, max = 110): string {
   const first = (desc.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? desc).trim();
-  if (first.length <= 110) return first.replace(/[.!?]$/, '');
-  const cut = first.slice(0, 107), at = cut.lastIndexOf(' ');
-  return (at > 60 ? cut.slice(0, at) : cut).replace(/[,;:]$/, '') + '…';
+  if (first.length <= max) return first.replace(/[.!?]$/, '');
+  const cut = first.slice(0, max - 3), at = cut.lastIndexOf(' ');
+  return (at > max / 2 ? cut.slice(0, at) : cut).replace(/[,;:]$/, '') + '…';
 }
 export function catalogueLine(d: ComponentDef): string {
   return `\`${d.id}\` ${d.name}: ${shortDesc(d.desc)}. ${d.inputs.map(p => port(p, true)).join(', ') || '(no inputs)'} -> ${d.outputs.map(p => port(p, false)).join(', ') || '(no outputs)'}`;
 }
+/**
+ * The prompt is sent with every request (cached, but not free), so only what a structural model usually needs is listed
+ * with its ports. The rest is named; `describe_components` gives the details when they are wanted.
+ */
+export const LISTED_IN_FULL = new Set(['param.slider', 'param.panel', 'math.expr', 'math.series', 'math.neg', 'math.div', 'math.bounds', 'vec.point', 'vec.vector', 'crv.line', 'crv.polyline', 'crv.explode', 'crv.divide', 'crv.ends', 'list.item', 'list.cullindex', 'srf.plane', 'mesh.naked', 'xform.move', 'disp.plot']);
+/** Structure components that are seldom wanted, or that a newer one replaces. */
+export const NAMED_ONLY = new Set(['fe.sec.table', 'fe.sec.generic', 'fe.offset', 'fe.load.mesh', 'fe.check.aisc', 'fe.check.aci', 'fe.res.deformed', 'fe.res.modes', 'fe.res.table', 'fe.benchmark', 'fe.benchmark.check', 'fe.fiber.custom', 'fe.link.general', 'fe.solid', 'fe.solid.loft', 'fe.creep.curve', 'fe.creep.rate', 'fe.capacity', 'fe.sizing', 'fe.nonlinear', 'fe.res.axial', 'fe.moving.step']);
+const inFull = (d: ComponentDef): boolean => (d.category === 'Structure' ? !NAMED_ONLY.has(d.id) : LISTED_IN_FULL.has(d.id));
 /** Categories in the order a structural model is usually built; any other category follows. */
 const ORDER = ['Structure', 'Params', 'Math', 'Vector', 'Curve', 'Lists', 'Trees', 'Surface', 'Mesh', 'Transform', 'Display', 'Form-Finding', 'Optimization', 'Environment', 'Script'];
 export function buildCatalogue(reg: Registry = registry): string {
   const defs = reg.all().filter(d => !isBlocked(d.id)), cats = [...new Set(defs.map(d => d.category))];
   cats.sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b));
-  return cats.map(c => { const list = defs.filter(d => d.category === c); return `## ${c} (${list.length})\n${list.map(catalogueLine).join('\n')}`; }).join('\n\n');
+  return cats.map(c => {
+    const list = defs.filter(d => d.category === c), full = list.filter(inFull), rest = list.filter(d => !inFull(d));
+    return `## ${c} (${list.length})\n${[...full.map(catalogueLine), ...(rest.length ? [`${full.length ? 'Also: ' : ''}${rest.map(d => `\`${d.id}\` ${d.name}`).join(', ')}`] : [])].join('\n')}`;
+  }).join('\n\n');
 }
 /** The unit conventions, read from the unit tables the components themselves use. */
 export function unitsText(units: 'SI' | 'US'): string {

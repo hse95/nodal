@@ -3,7 +3,11 @@ import '../src/components';
 import { Engine, emptyProject, registry } from '../src/core/graph';
 import type { ProjectFile } from '../src/core/types';
 import { GraphHost, TOOL_DEFS, executeTool, arrangeGraph } from '../src/ai/tools';
-import { buildCatalogue, buildSystemPrompt, catalogueLine, isBlocked } from '../src/ai/catalogue';
+import { LISTED_IN_FULL, NAMED_ONLY, buildCatalogue, buildSystemPrompt, catalogueLine, isBlocked } from '../src/ai/catalogue';
+import promptText from '../src/ai/system-prompt.md?raw';
+import { advanced, ADVANCED_NAMES } from '../src/ai/basic/advanced';
+import { graphInUS } from '../src/templates/units';
+import { EXAMPLES } from '../src/examples';
 import { runTurn, LIMITS } from '../src/ai/agent';
 import { ApiError, Reply, Request, send, retry, API_URL } from '../src/ai/client';
 import { parseMarkdown } from '../src/ai/markdown';
@@ -44,18 +48,26 @@ async function buildBeam(h: GraphHost, L = 6, w = 20) {
 }
 
 describe('assistant: system prompt', () => {
-  it('lists every component of the registry except the blocked ones, and only those', () => {
-    const cat = buildCatalogue(), lines = cat.split('\n').filter(l => l.startsWith('`'));
+  it('names every component of the registry except the blocked ones, and only those', () => {
+    const cat = buildCatalogue(), named = [...cat.matchAll(/`([a-z]+(?:\.[a-z0-9]+)+)` /g)].map(m => m[1]);
     const allowed = registry.all().filter(d => !isBlocked(d.id));
-    expect(lines.length).toBe(allowed.length);
-    for (const d of allowed) expect(cat).toContain('`' + d.id + '` ' + d.name + ': ');
+    expect(named.length).toBe(allowed.length); expect(new Set(named)).toEqual(new Set(allowed.map(d => d.id)));
+    for (const d of allowed) expect(cat).toContain('`' + d.id + '` ' + d.name);
     expect(cat).not.toContain('`script.js`');
     // Grouped by category, Structure first, each heading with its count.
     expect(cat.startsWith('## Structure (')).toBe(true);
     for (const c of new Set(allowed.map(d => d.category))) expect(cat).toContain(`## ${c} (${allowed.filter(d => d.category === c).length})`);
-    // One line per component: name, what it does, inputs -> outputs.
+    // What a structural model usually needs has a line with its ports: name, what it does, inputs -> outputs.
     expect(catalogueLine(registry.get('fe.beam')!)).toMatch(/^`fe\.beam` Beam: Turns curves into frame \(beam-column\) elements.*\. Curve:curve\*, Section:section\*.* -> Elements:element\[\]$/);
-    for (const l of lines) expect(l.length, l).toBeLessThan(600);
+    const full = cat.split('\n').filter(l => / -> /.test(l)); expect(full.length).toBeGreaterThan(90);
+    for (const l of full) expect(l.length, l).toBeLessThan(600);
+    for (const id of [...LISTED_IN_FULL, ...NAMED_ONLY]) expect(registry.get(id), id).toBeTruthy();
+    for (const id of LISTED_IN_FULL) expect(full.some(l => l.startsWith('`' + id + '` ')), id).toBe(true);
+  });
+  it('stays small enough to send with every request', () => {
+    // About 15,000 tokens. It was 64,700 characters before the catalogue was shortened (December 2026).
+    for (const u of ['SI', 'US'] as const) expect(buildSystemPrompt(u).length).toBeLessThan(52000);
+    expect(JSON.stringify(TOOL_DEFS).length).toBeLessThan(6500);
   });
   it('states the units from the unit tables and keeps the hand-written rules', () => {
     const si = buildSystemPrompt('SI'), us = buildSystemPrompt('US');
@@ -67,6 +79,37 @@ describe('assistant: system prompt', () => {
     for (const [id, ports] of [['fe.load.line', ['Load', 'IDs']], ['fe.load.point', ['Point', 'Force']], ['fe.support', ['Point', 'Conditions']], ['fe.beam', ['Curve', 'Section', 'Material', 'Size', 'ID']], ['fe.assemble', ['Elements', 'Supports', 'Loads']], ['fe.res.envelope', ['Result', 'Force']]] as [string, string[]][]) for (const q of ports) expect(registry.get(id)!.inputs.some(x => x.name === q), `${id}.${q}`).toBe(true);
     for (const t of TEMPLATES) expect(si, 'template ' + t.id).toContain('`' + t.id + '`');
     expect(si).not.toContain('{{');
+  });
+  it('recipes name only real components, ports, settings, templates and examples', () => {
+    const rules = promptText.slice(0, promptText.indexOf('# Component catalogue'));
+    const known = new Set([...TEMPLATES.map(x => x.id), ...EXAMPLES.map(x => x.id), ...TOOL_DEFS.map(x => x.name), 'inputs', 'id', 'Conditions', 'Name:type'.toLowerCase(), 'fixed']);
+    const ids = [...rules.matchAll(/`([a-z]+(?:\.[a-z0-9]+)+)`/g)].map(m => m[1]);
+    expect(new Set(ids).size).toBeGreaterThan(60);
+    for (const id of ids) expect(registry.get(id) && !isBlocked(id), id).toBeTruthy();
+    // Every other word in backticks is a tool, a template, an example or a support code.
+    for (const m of rules.matchAll(/`([a-z][a-z0-9_-]*)`/g)) if (!known.has(m[1])) expect(m[1], m[1]).toMatch(/^(u[xyz]|r[xyz])$/);
+    // `id`[Output]
+    let outputs = 0;
+    for (const m of rules.matchAll(/`([a-z]+(?:\.[a-z0-9]+)+)`(?: \([^()]*\))?\[([A-Z][^\]]*)\]/g)) { outputs++; expect(registry.get(m[1])!.outputs.map(p => p.name), `${m[1]}[${m[2]}]`).toContain(m[2]); }
+    expect(outputs).toBeGreaterThan(9);
+    const anyOutput = new Set(registry.all().flatMap(d => d.outputs.map(p => p.name)));
+    for (const m of rules.matchAll(/(?<!`)\[([A-Z][A-Za-z -]*)\]/g)) expect(anyOutput.has(m[1]), `[${m[1]}]`).toBe(true);
+    // `id` (Input = value, setting = value, Input, …): the names in the brackets that follow a component, without what is nested in them.
+    let inputs = 0;
+    for (const m of rules.matchAll(/`([a-z]+(?:\.[a-z0-9]+)+)` \(/g)) {
+      const from = m.index! + m[0].length; let depth = 1, i = from, flat = '', quoted = false;
+      for (; depth > 0 && i < rules.length; i++) { const c = rules[i]; if (c === '"') quoted = !quoted; if (!quoted && /[([]/.test(c)) depth++; if (!quoted && /[)\]]/.test(c)) depth--; if (depth === 1 && !quoted && !/[)\]"]/.test(c)) flat += c; }
+      const d = registry.get(m[1])!, names = [...d.inputs.map(p => p.name), ...Object.keys(d.state ?? {}), ...(d.id === 'fe.material' ? ['setting index'] : [])];
+      for (const part of flat.split(/[,;]/)) {
+        const name = /^([A-Z][A-Za-z0-9 -]*?|[a-zA-Z]{1,3})(?: =.*)?$/s.exec(part.trim())?.[1]; if (!name) continue;
+        inputs++; expect(names.map(x => x.toLowerCase()), `${m[1]} (${name})`).toContain(name.replace(/ (positive|negative) .*/, '').toLowerCase());
+      }
+    }
+    expect(inputs).toBeGreaterThan(120);
+    for (const x of ['fe.tendon', 'fe.nlhistory', 'fe.design.steel', 'fe.design.concrete', 'fe.load.seismic', 'fe.load.wind', 'fe.moving', 'fe.staged', 'fe.solid.box', 'fe.fiber.mk', 'fe.link.isolator', 'fe.check.column']) expect(ids, x).toContain(x);
+  });
+  it('keeps the limits: no verdict that something is safe, nonlinear results for research, an engineer checks', () => {
+    for (const rule of ['Never call a structure safe', 'a licensed engineer must check it', 'cannot be judged from here', 'for research and teaching', 'Not covered', 'replaces the whole canvas']) expect(promptText).toContain(rule);
   });
   it('declares a schema for every tool', () => {
     for (const t of TOOL_DEFS) { expect(t.description.length).toBeGreaterThan(20); expect((t.input_schema as any).type).toBe('object'); }
@@ -182,6 +225,150 @@ describe('assistant: building and reading results', () => {
     const g = { nodes: ['a', 'b', 'c', 'd'].map((id, i) => ({ id, type: 'math.add', x: 500 - i * 10, y: 0, state: {}, consts: {} })), wires: [{ id: '1', from: 'a', out: 0, to: 'b', inp: 0 }, { id: '2', from: 'a', out: 0, to: 'c', inp: 0 }, { id: '3', from: 'b', out: 0, to: 'd', inp: 0 }, { id: '4', from: 'c', out: 0, to: 'd', inp: 1 }], groups: [] };
     const pos = arrangeGraph(g as any);
     expect(pos.get('a')!.x).toBeLessThan(pos.get('b')!.x); expect(pos.get('b')!.x).toBe(pos.get('c')!.x); expect(pos.get('b')!.y).not.toBe(pos.get('c')!.y); expect(pos.get('d')!.x).toBeGreaterThan(pos.get('c')!.x);
+  });
+});
+
+// ---- what the assistant is told about results, and how it refers to components ------------------------
+/** Several add_component calls in one step: every component refers to the earlier ones by label. */
+async function build(h: GraphHost, list: [string, string, Record<string, unknown>?, Record<string, unknown>?][]) {
+  for (const [label, type, inputs, settings] of list) await add(h, type, { label, ...(inputs ? { inputs } : {}), ...(settings ? { settings } : {}) });
+}
+const from = (label: string, output?: string) => ({ from: label, ...(output ? { output } : {}) });
+const results = async (h: GraphHost, id: string) => { const r = await call(h, 'get_results', { id }); expect(r.error, JSON.stringify(r)).toBeUndefined(); return r.outputs; };
+/** One bay, two stories in space, with floors, loads and two directions of earthquake; US units. */
+async function building(h: GraphHost) {
+  await build(h, [
+    ['Frame', 'fe.gen.frame', { 'Bays X': 2, 'Bays Y': 1, Stories: 2, 'Bay X': 30, 'Bay Y': 30, Height: 13 }],
+    ['Steel', 'fe.material', undefined, { index: 2 }], ['Column shape', 'fe.sec.aisc', { Name: 'W14x90' }], ['Beam shape', 'fe.sec.aisc', { Name: 'W24x76' }],
+    ['Columns', 'fe.beam', { Curve: from('Frame', 'Columns'), Section: from('Column shape', 'Section'), Material: from('Steel'), ID: 'col' }],
+    ['Beams', 'fe.beam', { Curve: [from('Frame', 'Beams X'), from('Frame', 'Beams Y')], Section: from('Beam shape', 'Section'), Material: from('Steel'), ID: 'beam' }],
+    ['Bases', 'fe.support', { Point: from('Frame', 'Bases'), Conditions: 'fixed' }], ['Floors', 'fe.diaphragm', { Levels: [13, 26] }],
+    ['Dead', 'fe.load.line', { Load: '0, 0, -1', IDs: 'beam', Case: 'D' }], ['Live', 'fe.load.line', { Load: '0, 0, -0.5', IDs: 'beam', Case: 'L' }], ['Mass', 'fe.masssource', { Cases: 'D', 'Include Self': false }],
+    ['Model', 'fe.assemble', { Elements: [from('Columns'), from('Beams')], Supports: [from('Bases'), from('Floors')], Loads: [from('Dead'), from('Mass')] }],
+    ['Seismic', 'fe.load.seismic', { Model: from('Model', 'Model'), SDS: 1, SD1: 0.6, R: 8, Case: 'Ex' }],
+    ['With seismic', 'fe.addloads', { Model: from('Model', 'Model'), Loads: from('Seismic', 'Loads') }], ['Static', 'fe.static', { Model: from('With seismic', 'Model') }],
+    ['Drift', 'fe.story', { Result: from('Static', 'Result'), Case: 'Ex', Direction: 'x', Cd: 5.5 }],
+  ]);
+}
+describe('assistant: labels, lists and units', () => {
+  it('refers to a component by its label, and says when a label is missing or used twice', async () => {
+    const t = makeHost();
+    await add(t.host, 'vec.point', { label: 'Right end', inputs: { X: 6 } });
+    const line = await add(t.host, 'crv.line', { label: 'Axis', inputs: { A: '0, 0, 0', B: { from: 'right end' } } });
+    expect(t.state.p.graph.wires[0].to).toBe(line);
+    expect((await call(t.host, 'add_component', { type: 'fe.beam', inputs: { Curve: { from: 'Axxis' } } })).error).toMatch(/no component with id or label "Axxis"\. Did you mean "Axis"\?/);
+    const again = await call(t.host, 'add_component', { type: 'vec.point', label: 'Right end' });
+    expect(again.note).toMatch(/also used by/);
+    expect((await call(t.host, 'set_parameter', { id: 'Right end', name: 'X', value: 7 })).error).toMatch(/2 components are called "Right end"/);
+    expect((await call(t.host, 'delete_component', { id: again.id })).ok).toBe(true);
+    expect((await call(t.host, 'disconnect', { to_id: 'Axis', input: 'B', from_id: 'Right end' })).removed).toBe(1);
+  });
+  it('takes lists: as constants of a list input, and through a Panel for an input that takes one value', async () => {
+    const t = makeHost();
+    const s = await add(t.host, 'fe.design.member', { inputs: { IDs: 'beam, girder', Braces: '0.25, 0.5; 0.75' } }), n = t.state.p.graph.nodes.find(x => x.id === s)!;
+    expect(n.consts.IDs).toEqual(['beam', 'girder']); expect(n.consts.Braces.map(Number)).toEqual([0.25, 0.5, 0.75]);
+    const r = await call(t.host, 'add_component', { type: 'fe.support', label: 'Bases', inputs: { Point: ['0, 0, 0', [6, 0, 0], '12, 0, 0'], Conditions: 'fixed' } });
+    expect(r.panels.length).toBe(1);
+    await call(t.host, 'run_analysis', {});
+    expect(t.host.engine.outputs(r.id)[0].allItems().length).toBe(3);
+    expect(t.state.p.graph.nodes.find(x => x.type === 'param.panel')!.state.text).toBe('0, 0, 0\n6, 0, 0\n12, 0, 0');
+    // Three numbers are one point, not a list.
+    const b = await add(t.host, 'crv.line', { inputs: { A: [0, 0, 0], B: [1, 2, 3] } }); expect(t.state.p.graph.nodes.find(x => x.id === b)!.consts.B).toBe('1, 2, 3');
+    expect((await call(t.host, 'add_component', { type: 'fe.diaphragm', inputs: { Levels: [3, 'roof'] } })).error).toMatch(/expects number/);
+    expect((await call(t.host, 'set_parameter', { id: b, name: 'A', value: ['0,0,0', '1,0,0'] })).error).toMatch(/takes one value.*Panel/);
+  });
+  it('suggests the closest component, port and setting', async () => {
+    const t = makeHost();
+    expect((await call(t.host, 'add_component', { type: 'fe.damper' })).error).toMatch(/fe\.link\.damper/);
+    expect((await call(t.host, 'add_component', { type: 'fe.seismic' })).error).toMatch(/fe\.load\.seismic/);
+    expect((await call(t.host, 'add_component', { type: 'fe.beam', inputs: { Curves: 1 } })).error).toMatch(/Did you mean "Curve"\?/);
+    expect((await call(t.host, 'add_component', { type: 'fe.tendon', inputs: { Eccentricities: [0, 1] } })).error).toMatch(/Did you mean "Eccentricity"\?/);
+  });
+  it('warns in a US project about defaults sized for SI, also in the descriptions', async () => {
+    const us = makeHost('US'), si = makeHost();
+    const r = await call(us.host, 'add_component', { type: 'fe.check.column', inputs: { b: 20, h: 20, fy: 60 } });
+    expect(r.check).toMatch(/fc = 28 ksi/); expect(r.check).not.toMatch(/fy =/);
+    expect((await call(si.host, 'add_component', { type: 'fe.check.column' })).check).toBeUndefined();
+    const d = (await call(us.host, 'describe_components', { types: ['fe.check.column'] })).components[0].inputs.find((p: any) => p.name === 'fy');
+    expect(d.unit).toBe('ksi'); expect(d.default).toMatch(/420 \(an SI size: always set it, in ksi\)/);
+    const near = await call(us.host, 'add_component', { type: 'fe.sec.i', inputs: { Depth: 12, Width: 6.5, Web: 0.23, Flange: 0.38 } }); expect(near.check).toBeUndefined();
+  });
+  it('gives every template in US units, with the same structure behind the numbers', async () => {
+    const t = makeHost('US');
+    const r = await call(t.host, 'load_template', { name: 'beam-simple' });
+    expect(r.components.filter((c: any) => c.type === 'param.slider').map((c: any) => [c.label, c.value])).toEqual([['Span [ft]', 20], ['Load [kip/ft]', 0.7]]);
+    await call(t.host, 'run_analysis', {});
+    const c = (await call(t.host, 'get_results', {})).results[0].result.cases[0], EI = 210e9 * iSection(300, 150, 7.1, 10.7);
+    expect(c.member_forces.My.max).toBeCloseTo(0.7 * 20 ** 2 / 8, 3);
+    const w = 0.7 * 14593.9029, L = 20 * 0.3048; expect(Math.abs(c.max_displacement.value / (5 * w * L ** 4 / (384 * EI) / 0.0254) - 1)).toBeLessThan(0.01);
+    for (const x of TEMPLATES) {
+      const g = graphInUS(x.build().project.graph), labels = g.nodes.map(n => n.label ?? '').join(' ');
+      expect(labels, x.id).not.toMatch(/\[(m|mm|kN|kN\/m|kPa|kN m|MPa)\]/);
+      for (const n of g.nodes) if (n.type === 'param.slider') { const s = n.state as any; expect(s.value >= s.min && s.value <= s.max && s.step > 0, `${x.id} ${n.label}`).toBe(true); }
+      const u = makeHost('US'); await call(u.host, 'load_template', { name: x.id }); expect((await call(u.host, 'run_analysis', {})).errors, x.id).toBe(0);
+    }
+  });
+  it('names the units and the sliders of an example it opens, and what only waits for an error', async () => {
+    const t = makeHost('US'), r = await call(t.host, 'load_example', { name: 'five-story' });
+    expect(r.units).toBe('SI'); expect(r.note).toMatch(/SI units/); expect(r.sliders.length).toBeGreaterThan(0);
+    const u = makeHost(), ids = await buildBeam(u.host);
+    await call(u.host, 'delete_component', { id: ids.pin }); await call(u.host, 'delete_component', { id: ids.roller });
+    const run = await call(u.host, 'run_analysis', {}); expect(run.issues.every((x: any) => !/has no data/.test(x.messages.join())) || !run.waiting).toBeTruthy();
+  });
+  it('says where the nearest node is when a support misses the model', async () => {
+    const t = makeHost(), ids = await buildBeam(t.host); await call(t.host, 'set_parameter', { id: ids.pin, name: 'Point', value: '0.4, 0, 0' });
+    expect(JSON.stringify((await call(t.host, 'run_analysis', {})).issues)).toMatch(/A support at \(0\.4, 0, 0\) does not touch any node.*The nearest node is at \(0(\.\d+)?, 0, 0\)/);
+  });
+});
+describe('assistant: summaries of the new kinds of results', () => {
+  it('stories, seismic loads and steel design: units, tables, governing cases, member IDs', async () => {
+    const t = makeHost('US'), h = t.host; await building(h);
+    expect((await call(h, 'run_analysis', {})).status).toBe('ok');
+    const e = await results(h, 'Seismic'), V = e['Base Shear [kip]'];
+    // Cs = SDS/(R/Ie) with Ta = 0.028·26^0.8 = 0.379 s; W = 1 kip/ft on 2 floors.
+    const W = 2 * (4 * 30 + 3 * 30), Ta = 0.028 * 26 ** 0.8; expect(V).toBeCloseTo(W * Math.min(1 / 8, 0.6 / Ta / 8), 1);
+    expect(e.Loads).toBe('2 items'); expect(e.Table.rows.length).toBe(2);
+    const d = await results(h, 'Drift'); expect(d.Table.head.join()).toMatch(/Drift.*\[in\]/); expect(typeof d['Max Ratio']).toBe('number'); expect(JSON.stringify(d).length).toBeLessThan(1500);
+    const s = (await results(h, 'Static')).Result; expect(Object.keys(s.cases[1].member_forces_by_id)).toEqual(['col', 'beam']); expect(s.cases[1].reaction_sum[0]).toBeCloseTo(-V, 1);
+    expect(s.cases[0].member_forces_by_id.beam.My.min_at).toMatch(/^[\d.]+, [\d.]+, (13|26)$/);
+    // Steel design with notional loads: more than four combinations are told as an envelope with the governing case.
+    await build(h, [['Combos', 'fe.load.asce7', { D: 'D', L: 'L', E: 'Ex' }], ['Notional', 'fe.load.notional', { Loads: [from('Dead'), from('Live'), from('Seismic', 'Loads'), from('Combos', 'Combinations')] }],
+      ['Design model', 'fe.assemble', { Elements: [from('Columns'), from('Beams')], Supports: [from('Bases'), from('Floors')], Loads: from('Notional', 'Loads') }], ['Direct', 'fe.direct', { Model: from('Design model', 'Model') }],
+      ['Bracing', 'fe.design.member', { IDs: 'beam', Lb: 0 }], ['Check', 'fe.design.steel', { Result: from('Direct', 'Result'), Settings: from('Bracing') }]]);
+    expect((await call(h, 'run_analysis', {})).errors).toBe(0);
+    const r = (await results(h, 'Direct')).Result; expect(r.case_names.length).toBeGreaterThan(8); expect(r.cases).toBeUndefined();
+    expect(r.envelope.over).toMatch(/combinations/); expect(r.case_names).toContain(r.envelope.member_forces_by_id.col.N.min_case);
+    const c = await results(h, 'Check'); expect(typeof c.Ratio).toBe('number'); expect(c.Result).toMatch(/ratio of every member/); expect(c.Table.rows.length).toBe(8); expect(c.Table.more_rows).toBeGreaterThan(0);
+    expect(c.Calculations[0].rows.length).toBeGreaterThan(2); expect(JSON.stringify(c).length).toBeLessThan(4500);
+  });
+  it('nonlinear history with dampers, solids and stages: short, with what governs and the note on research', async () => {
+    const t = makeHost(), h = t.host;
+    await build(h, [
+      ['Columns', 'crv.line', { A: ['0, 0, 0', '6, 0, 0'], B: ['0, 0, 3.5', '6, 0, 3.5'] }], ['Beam line', 'crv.line', { A: '0, 0, 3.5', B: '6, 0, 3.5' }], ['Diagonal', 'crv.line', { A: '0, 0, 0', B: '6, 0, 3.5' }], ['Shape', 'fe.sec.aisc', { Name: 'W10x49' }],
+      ['Members', 'fe.beam', { Curve: [from('Columns'), from('Beam line')], Section: from('Shape', 'Section'), ID: 'frame' }], ['Damper', 'fe.link.damper', { Curve: from('Diagonal'), C: 100, ID: 'damper' }], ['Mass', 'fe.mass', { Point: ['0, 0, 3.5', '6, 0, 3.5'], Mass: 20000 }],
+      ['Bases', 'fe.support', { Point: ['0, 0, 0', '6, 0, 0'], Conditions: 'fixed' }], ['Plane', 'fe.support', { Point: ['0, 0, 3.5', '6, 0, 3.5'], Conditions: 'uy rx rz' }],
+      ['Model', 'fe.assemble', { Elements: [from('Members'), from('Damper'), from('Mass')], Supports: [from('Bases'), from('Plane')] }], ['Motion', 'fe.nlmotion', { PGA: 0.3, Duration: 4 }],
+      ['History', 'fe.nlhistory', { Model: from('Model', 'Model'), 'Ground X': from('Motion', 'Record'), Monitor: '0, 0, 3.5' }],
+      ['Block', 'fe.solid.box', { Size: '1, 1, 2', Nx: 2, Ny: 2, Nz: 4 }], ['Foot', 'fe.solid.face', { Elements: from('Block'), Point: '0.5, 0.5, 0' }], ['Held', 'fe.support', { Point: from('Foot', 'Points'), Conditions: 'fixed' }], ['Press', 'fe.solid.load', { Point: '0.5, 0.5, 2', Pressure: 1000 }],
+      ['Solid model', 'fe.assemble', { Elements: from('Block'), Supports: from('Held'), Loads: from('Press') }], ['Solid static', 'fe.static', { Model: from('Solid model', 'Model') }],
+    ]);
+    expect((await call(h, 'run_analysis', {})).errors).toBe(0);
+    const o = await results(h, 'History'), r = o.Result;
+    expect(r.analysis).toBe('nonlinear history'); expect(r.time_history.peak_displacement).toBeCloseTo(o.Peak, 3); expect(r.links[0]).toMatchObject({ id: 'damper', count: 1 }); expect(r.links[0].directions[0].peak_force).toBeGreaterThan(0);
+    expect(r.note).toMatch(/research and teaching/); expect(o.Time.count).toBe(401); expect(JSON.stringify(o).length).toBeLessThan(3500);
+    const s = (await results(h, 'Solid static')).Result; expect(s.cases[0].reaction_sum[2]).toBeCloseTo(1000, 3); expect(s.cases[0].solids.largest_compression_s3).toBeLessThan(-0.9); expect(JSON.stringify(s).length).toBeLessThan(1500);
+    const v = makeHost(); await call(v.host, 'load_example', { name: 'staged-girder' }); await call(v.host, 'run_analysis', {});
+    const id = v.state.p.graph.nodes.find(n => n.type === 'fe.staged')!.id, st = await results(v.host, id);
+    expect(st.Result.stages.length).toBe(6); expect(st.Result.stages[5].case).toMatch(/end \(day/); expect(st.Result.stages[5].member_forces.My.min).toBeLessThan(0); expect(JSON.stringify(st).length).toBeLessThan(6000);
+  });
+});
+describe('assistant: what the basic modes refuse', () => {
+  it('points to Claude and to an example or component that exists, and never judges safety', () => {
+    for (const [text, says] of [['3 story 2 bay frame with viscous dampers in an earthquake', /dampers/], ['two-span beam 30 m under HL-93', /moving loads/], ['what W shape do I need for a 12 m beam', /design code/], ['check all steel members of a 2 bay frame by AISC', /design code/], ['pushover of a 2 story frame', /pushover/], ['post-tensioned beam 20 m', /prestress/], ['two span beam made continuous with creep', /creep/], ['deep beam in solid elements 4 m', /solid elements/], ['2 story frame under earthquake', /earthquake/], ['base isolated 3-story frame', /isolation/], ['is my 3 m cantilever balcony safe?', /licensed structural engineer/]] as [string, RegExp][]) {
+      expect(advanced(text), text).toMatch(says); if (!/balcony/.test(text)) expect(advanced(text), text).toMatch(/Claude/);
+    }
+    for (const text of ['6 m beam, 20 kN/m', 'Two-bay, two-story frame, 6 m bays, 3.5 m stories, 20 kN/m on the beams.', 'frame 1 bay 3 stories, seismic load of 30 kN at the roof', 'frame with a wind load of 12 kN at the eaves', 'steel truss 24 m, 8 panels, 50 kN at the nodes']) expect(advanced(text), text).toBeNull();
+    for (const n of ADVANCED_NAMES) expect(n.startsWith('component:') ? registry.all().some(d => d.name === n.slice(10)) : EXAMPLES.some(x => x.title === n), n).toBe(true);
   });
 });
 

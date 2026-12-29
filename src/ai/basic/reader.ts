@@ -7,6 +7,7 @@
 import { completeForm, PointLoad, StructureForm } from './form';
 import { applyPhrases, carryLoads, guardForm } from './correct';
 import { refineForm, toSI } from './refine';
+import { advanced } from './advanced';
 
 const WORDS: Record<string, string> = { single: '1', one: '1', two: '2', double: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', twelve: '12' };
 const NUM = String.raw`(\d+(?:\.\d+)?)`;
@@ -25,6 +26,7 @@ const OUT = /\b(slabs?|domes?|shells?|arch(?:es)?|vaults?|tanks?|towers?|walls?|
  * right, so the reader refuses: a load that varies or covers part of a span, a moment, unequal spans or bays, a column.
  */
 export function outside(text: string): string | null {
+  const more = advanced(text); if (more) return more;
   const t = normalize(text), no = (what: string) => `The free reader cannot build ${what}. Build the rest here and add it in Graph, or choose Claude in Settings.`;
   if (/\b(triangular|trapezoidal|linearly varying|varying|parabolic|hydrostatic)\b/.test(t)) return no('a load that varies along the beam');
   if (/\bkn\/m\b[^.;]*\b(?:over|on|along|for|from)\s+(?:the\s+)?(?:first|last|left|right|half|middle|part|\d+(?:\.\d+)?\s*(?:m\s*)?(?:to|and|-)\s*\d)|\bpartial(?:ly)?\b|\bhalf (?:of )?the (?:span|beam|length)\b/.test(t)) return no('a load over part of a span');
