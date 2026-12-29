@@ -1,0 +1,119 @@
+{
+  "id": "B83",
+  "number": 83,
+  "group": "Member design",
+  "title": "Slender concrete column in a nonsway frame: moment magnification",
+  "description": "A 17 x 17 in. column with ten No. 9 bars, 525 kips and 105 kip-ft at its top. For the published column slenderness may be neglected; its stiffness, critical load and limits are compared with the published hand solution. A longer column with the same section is then compared with the equations of Section 6.6.4 written out here.",
+  "source": "StructurePoint, Slenderness Effects for Concrete Columns in Non-Sway Frame - Moment Magnification Method (ACI 318-19), structurepoint.org; ACI 318-19, Sections 6.2.5 and 6.6.4.",
+  "builder": "rcColumn",
+  "params": {
+    "b": 17,
+    "h": 17,
+    "ny": 5,
+    "nz": 2,
+    "Ab": 1.0,
+    "cover": 2.5,
+    "fc": 3000,
+    "fy": 60,
+    "P": 525,
+    "My": 105,
+    "bottom": 0,
+    "magnify": 1,
+    "lu": 120,
+    "k": 0.959,
+    "bd": 0.4,
+    "L": 10
+  },
+  "checks": [
+    {
+      "label": "Slenderness klu/r",
+      "quantity": "klr",
+      "tolerance": 0.001,
+      "unit": "",
+      "expected": {
+        "value": 23.45
+      }
+    },
+    {
+      "label": "Limit 34 + 12 M1/M2",
+      "quantity": "limit",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "value": 34
+      }
+    },
+    {
+      "label": "Effective stiffness (EI)eff",
+      "quantity": "EI",
+      "tex": "\\frac{0.2E_cI_g+E_sI_{se}}{1+\\beta_{dns}}",
+      "tolerance": 0.001,
+      "unit": "10⁶ kip·in²",
+      "expected": {
+        "value": 10.56
+      }
+    },
+    {
+      "label": "Critical load Pc",
+      "quantity": "Pc",
+      "tolerance": 0.001,
+      "unit": "kip",
+      "expected": {
+        "value": 7871
+      }
+    },
+    {
+      "label": "Design moment (not magnified)",
+      "quantity": "Mc",
+      "tolerance": 1e-06,
+      "unit": "kip·ft",
+      "expected": {
+        "value": 105
+      }
+    },
+    {
+      "label": "25 ft column: critical load",
+      "quantity": "Pc",
+      "tex": "\\frac{\\pi^2(EI)_{eff}}{(kl_u)^2}",
+      "tolerance": 1e-09,
+      "unit": "kip",
+      "expected": {
+        "formula": "pi^2*(0.2*57*sqrt(fc)*b*h^3/12+29000*10*Ab*(h/2-cover)^2)/(1+bd)/(k*lu)^2"
+      },
+      "params": {
+        "lu": 300,
+        "k": 1,
+        "L": 25
+      }
+    },
+    {
+      "label": "25 ft column: magnifier δ",
+      "quantity": "delta",
+      "tex": "\\frac{C_m}{1-P_u/0.75P_c}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "0.6/(1-P/(0.75*pi^2*(0.2*57*sqrt(fc)*b*h^3/12+29000*10*Ab*(h/2-cover)^2)/(1+bd)/(k*lu)^2))"
+      },
+      "params": {
+        "lu": 300,
+        "k": 1,
+        "L": 25
+      }
+    },
+    {
+      "label": "25 ft column: design moment",
+      "quantity": "Mc",
+      "tolerance": 1e-09,
+      "unit": "kip·ft",
+      "expected": {
+        "formula": "My*0.6/(1-P/(0.75*pi^2*(0.2*57*sqrt(fc)*b*h^3/12+29000*10*Ab*(h/2-cover)^2)/(1+bd)/(k*lu)^2))"
+      },
+      "params": {
+        "lu": 300,
+        "k": 1,
+        "L": 25
+      }
+    }
+  ]
+}

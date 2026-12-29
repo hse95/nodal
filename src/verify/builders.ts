@@ -10,7 +10,7 @@
  * All values are SI: N, m, Pa, kg.
  */
 import { v, V3 } from '../geom/vec';
-import { FEModel, Material, Section, buildModel, material, secGeneric, secCircle, secRect, ElementPart, SupportPart, LoadPart } from '../fe/model';
+import { FEModel, Material, Section, buildModel, material, secGeneric, secCircle, secRect, ElementPart, SupportPart, DiaphragmPart, LoadPart } from '../fe/model';
 import { beam, beamChain, support, pointLoad, lineLoad, tempLoad, gravityLoad, shell, pressureLoad } from '../fe/parts';
 import type { AnalysisOptions } from '../fe/analysis';
 import type { FEResult } from '../fe/system';
@@ -28,8 +28,8 @@ export interface Built {
 export type Builder = (p: Params) => Built;
 
 /** The parts (elements, supports, loads) the most recent builder call assembled, kept so that a benchmark can be rebuilt from components. */
-export let lastParts: { els: ElementPart[]; sups: SupportPart[]; loads: LoadPart[]; tol: number } | null = null;
-const mk = (els: ElementPart[], sups: SupportPart[], loads: LoadPart[], tol = 1e-6) => { lastParts = { els, sups, loads, tol }; return buildModel(els, sups, loads, tol); };
+export let lastParts: { els: ElementPart[]; sups: (SupportPart | DiaphragmPart)[]; loads: LoadPart[]; tol: number } | null = null;
+const mk = (els: ElementPart[], sups: (SupportPart | DiaphragmPart)[], loads: LoadPart[], tol = 1e-6) => { lastParts = { els, sups, loads, tol }; return buildModel(els, sups, loads, tol); };
 const uAt = (r: FEResult, p: V3, d: number, c = 0) => r.cases[c].u[6 * nearestNode(r.model, p) + d];
 const rAt = (r: FEResult, p: V3, d: number, c = 0) => r.cases[c].reactions[6 * nearestNode(r.model, p) + d];
 /** Internal force component k at global position x on a straight member along X built from equal elements. */

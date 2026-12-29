@@ -1,0 +1,53 @@
+{
+  "id": "B109",
+  "number": 109,
+  "group": "Creep and shrinkage",
+  "title": "Concrete and steel together, and restrained shrinkage",
+  "description": "A concrete column and steel beside it share a constant force for ten years. Creep and shrinkage move the force from the concrete to the steel. In a second model the concrete is held between rigid supports and shrinks: creep reduces the tension to (1 − e^−φ)/φ of the elastic value.",
+  "source": "Closed form for the rate-of-creep law, derived in the builder. The factor (1 − e^−φ)/φ is the one of the Portland Cement Association method (C. L. Freyermuth, PCI Journal 14(2), 1969).",
+  "builder": "creepComposite",
+  "params": {
+    "E": 30000000000.0,
+    "phi": 2.5,
+    "sh": 0.0003,
+    "As": 0.004,
+    "P": 1000000.0,
+    "days": 3650
+  },
+  "checks": [
+    {
+      "label": "Force in the concrete at the start",
+      "quantity": "start",
+      "tex": "-P\\frac{K_c}{K_s+K_c}",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "reference": "start"
+      }
+    },
+    {
+      "label": "Force in the concrete after ten years",
+      "quantity": "concrete",
+      "tex": "N_{c0}e^{-a\\varphi}+K_c\\frac{\\varepsilon_s}{\\varphi_\\infty}\\left(1-e^{-a\\varphi}\\right)",
+      "tolerance": 0.0003,
+      "unit": "N",
+      "expected": {
+        "reference": "concrete"
+      },
+      "note": "The trapezoidal rule has an error that falls with the square of the time step: here about 0.007 % with 24 steps per decade."
+    },
+    {
+      "label": "Shrinkage between rigid supports: force",
+      "quantity": "concrete",
+      "tex": "E A\\,\\varepsilon_s\\frac{1-e^{-\\varphi}}{\\varphi}",
+      "tolerance": 0.0003,
+      "params": {
+        "held": 1
+      },
+      "unit": "N",
+      "expected": {
+        "reference": "concrete"
+      }
+    }
+  ]
+}

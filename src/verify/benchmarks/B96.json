@@ -1,0 +1,61 @@
+{
+  "id": "B96",
+  "number": 96,
+  "group": "Prestressing",
+  "title": "Straight strand: elastic shortening, camber and equilibrium",
+  "description": "A straight strand at eccentricity e in a simple beam, transferred to the concrete all at once. The loss of steel stress is Ep times the strain of the concrete beside the strand under the reduced force. A lump-sum loss is taken off afterwards. The last check adds up all equivalent loads of a two-span tendon with friction, anchorage slip and exact geometry: a tendon cannot push the structure as a whole.",
+  "source": "Transformed equilibrium at transfer: P = Pj/(1 + (Ep/Ec)(Aps/A)(1 + e²A/I)); camber PeL²/(8EI). Derived for this benchmark.",
+  "builder": "ptTransfer",
+  "params": {
+    "L": 24,
+    "e": 0.5,
+    "P": 5000000,
+    "Ap": 0.004,
+    "Ep": 195000000000.0,
+    "A": 0.8,
+    "I": 0.1,
+    "E": 30000000000.0,
+    "lt": 150000000.0
+  },
+  "checks": [
+    {
+      "label": "Elastic shortening loss",
+      "quantity": "loss",
+      "tex": "f_{pj}\\left(1-\\frac{1}{1+n\\rho(1+e^2A/I)}\\right)",
+      "tolerance": 1e-10,
+      "unit": "Pa",
+      "expected": {
+        "formula": "P/Ap*(1-1/(1+Ep/E*Ap/A*(1+e^2*A/I)))"
+      }
+    },
+    {
+      "label": "Axial force in the beam",
+      "quantity": "force",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "P/(1+Ep/E*Ap/A*(1+e^2*A/I))-lt*Ap"
+      }
+    },
+    {
+      "label": "Camber",
+      "quantity": "camber",
+      "tex": "\\frac{PeL^2}{8EI}",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "formula": "(P/(1+Ep/E*Ap/A*(1+e^2*A/I))-lt*Ap)*e*L^2/(8*E*I)"
+      }
+    },
+    {
+      "label": "Sum of all forces / P and moments / PL",
+      "quantity": "sums",
+      "tolerance": 1e-12,
+      "abs": 1e-12,
+      "unit": "",
+      "expected": {
+        "value": 0
+      }
+    }
+  ]
+}

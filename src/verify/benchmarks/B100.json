@@ -1,0 +1,105 @@
+{
+  "id": "B100",
+  "number": 100,
+  "group": "Solid elements",
+  "title": "Slender, curved and twisted beams",
+  "description": "Beams of the standard test set of MacNeal and Harder, modeled with hexahedra: the straight cantilever 6 × 0.2 × 0.1 with six elements, the quarter ring with radii 4.12 and 4.32, and the beam of length 12 that is twisted by 90° from root to tip, whose elements are warped.",
+  "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, Table 3 (theoretical tip displacements). Quarter ring: elasticity solution for a curved bar bent by a force at the end (Timoshenko and Goodier, Theory of Elasticity, after Golovin), evaluated in the builder; MacNeal and Harder give 0.08734.",
+  "builder": "solidCantilever",
+  "params": {
+    "n": 6,
+    "dir": 2
+  },
+  "checks": [
+    {
+      "label": "Straight beam, force in the 0.2 deep plane",
+      "quantity": "tip",
+      "tolerance": 0.025,
+      "unit": "",
+      "expected": {
+        "value": 0.1081
+      },
+      "note": "Mesh of 6 × 1 × 1 elements, as in the paper; its reference value is that of beam theory, without the restraint of the clamped end."
+    },
+    {
+      "label": "Straight beam, force across it",
+      "quantity": "tip",
+      "tolerance": 0.03,
+      "params": {
+        "dir": 1
+      },
+      "unit": "",
+      "expected": {
+        "value": 0.4321
+      },
+      "note": "Mesh of 6 × 1 × 1 elements, as in the paper; its reference value is that of beam theory, without the restraint of the clamped end."
+    },
+    {
+      "label": "Straight beam, extension",
+      "quantity": "tip",
+      "tolerance": 0.015,
+      "params": {
+        "dir": 0
+      },
+      "unit": "",
+      "expected": {
+        "value": 3e-05
+      },
+      "note": "Mesh of 6 × 1 × 1 elements, as in the paper; its reference value is that of beam theory, without the restraint of the clamped end."
+    },
+    {
+      "label": "Quarter ring, 24 elements along the arc",
+      "quantity": "tip",
+      "tex": "\\frac{P\\pi(a^2+b^2)}{Et\\left[(a^2+b^2)\\ln\\frac{b}{a}-(b^2-a^2)\\right]}",
+      "tolerance": 0.01,
+      "params": {
+        "n": 24
+      },
+      "builder": "solidRing",
+      "unit": "",
+      "expected": {
+        "reference": "tip"
+      }
+    },
+    {
+      "label": "Twisted beam, force along the width",
+      "quantity": "tip",
+      "tolerance": 0.01,
+      "params": {
+        "n": 24,
+        "dir": 2
+      },
+      "builder": "solidTwisted",
+      "unit": "",
+      "expected": {
+        "value": 0.005424
+      }
+    },
+    {
+      "label": "Twisted beam, force along the depth",
+      "quantity": "tip",
+      "tolerance": 0.01,
+      "params": {
+        "n": 24,
+        "dir": 1
+      },
+      "builder": "solidTwisted",
+      "unit": "",
+      "expected": {
+        "value": 0.001754
+      }
+    }
+  ],
+  "convergence": {
+    "param": "n",
+    "values": [
+      3,
+      6,
+      12,
+      24,
+      48
+    ],
+    "check": 0,
+    "label": "Tip displacement of the straight beam"
+  }
+}

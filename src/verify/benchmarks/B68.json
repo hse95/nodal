@@ -1,0 +1,55 @@
+{
+  "id": "B68",
+  "number": 68,
+  "group": "Nonlinear",
+  "title": "Bilinear isolator: effective stiffness and energy per cycle",
+  "description": "A bilinear link (k = 10 MN/m, fy = 50 kN, post-yield ratio 0.1) is cycled at five times its yield displacement.",
+  "source": "Properties of a bilinear loop: k_eff = k2 + Q/D and E = 4Q(D − Dy), with Q the force at zero displacement; e.g. F. Naeim and J. M. Kelly, Design of Seismic Isolated Structures (1999).",
+  "builder": "nlLoop",
+  "params": {
+    "law": 2,
+    "r": 0.1,
+    "D": 5
+  },
+  "checks": [
+    {
+      "label": "Effective stiffness",
+      "quantity": "keff",
+      "tex": "k_2+\\frac{Q}{D}",
+      "expected": {
+        "formula": "r*1e7+(1-r)*5e4/(D*5e-3)"
+      },
+      "tolerance": 1e-09,
+      "unit": "N/m"
+    },
+    {
+      "label": "Energy per cycle",
+      "quantity": "energy",
+      "tex": "4Q(D-D_y)",
+      "expected": {
+        "formula": "4*(1-r)*5e4*(D-1)*5e-3"
+      },
+      "tolerance": 1e-09,
+      "unit": "J"
+    },
+    {
+      "label": "Force at zero displacement",
+      "quantity": "half",
+      "tex": "-Q",
+      "expected": {
+        "formula": "-(1-r)*5e4"
+      },
+      "tolerance": 1e-09,
+      "unit": "N"
+    },
+    {
+      "label": "Force at −D",
+      "quantity": "f2",
+      "expected": {
+        "formula": "-(r*1e7*D*5e-3+(1-r)*5e4)"
+      },
+      "tolerance": 1e-09,
+      "unit": "N"
+    }
+  ]
+}

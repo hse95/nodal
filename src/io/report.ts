@@ -11,6 +11,8 @@ import { unitSystem, UnitSystem } from '../fe/units';
 import { FEModel, FESupport, nodeXYZ, nodeCount, beamEnds, memberAxes } from '../fe/model';
 import type { FEResult, CaseResult } from '../fe/system';
 import * as post from '../fe/post';
+import { floorOutlines } from '../fe/mass';
+import { outerFacesOf, faceCorners, solidElementValue, SolidQuantity } from '../fe/solid';
 import { resultTable } from '../components/structure';
 import { n4 } from '../design/calc';
 import { V3, v, add, mul, unit, len, dist } from '../geom/vec';
@@ -26,7 +28,8 @@ export interface ReportSource { project: ProjectFile; outputs: (id: string) => D
 export interface ReportItem { id: string; name: string; result: FEResult }
 
 const INK: RGB = [0.12, 0.14, 0.18], MUTED: RGB = [0.4, 0.43, 0.48], LINE: RGB = [0.25, 0.3, 0.38], POS: RGB = [0.16, 0.42, 0.78], NEG: RGB = [0.8, 0.25, 0.2], POSF: RGB = [0.8, 0.88, 0.97], NEGF: RGB = [0.98, 0.85, 0.83], GOOD: RGB = [0.1, 0.45, 0.2], BAD: RGB = [0.72, 0.15, 0.12], SHELL: RGB = [0.93, 0.94, 0.96];
-const KIND: Record<FEResult['kind'], string> = { static: 'Linear static analysis', 'second-order': 'Second-order analysis', buckling: 'Linear buckling analysis', modal: 'Modal analysis', nonlinear: 'Nonlinear analysis (large displacements)', pushover: 'Pushover analysis', spectrum: 'Response spectrum analysis', history: 'Linear time history analysis' };
+const SOLID_TEX: Partial<Record<SolidQuantity, string>> = { sxx: '$\\sigma_x$', syy: '$\\sigma_y$', szz: '$\\sigma_z$', sxy: '$\\tau_{xy}$', syz: '$\\tau_{yz}$', szx: '$\\tau_{zx}$', vonMises: 'von Mises stress' };
+const KIND: Record<FEResult['kind'], string> = { static: 'Linear static analysis', 'second-order': 'Second-order analysis', buckling: 'Linear buckling analysis', modal: 'Modal analysis', nonlinear: 'Nonlinear analysis (large displacements)', pushover: 'Pushover analysis', spectrum: 'Response spectrum analysis', history: 'Linear time history analysis', staged: 'Staged construction analysis' };
 const FORCES = ['N', 'Vy', 'Vz', 'T', 'My', 'Mz'], FORCE_TEX = ['$N$', '$V_y$', '$V_z$', '$T$', '$M_y$', '$M_z$'];
 const items = (t?: DataTree): any[] => (t ? t.allItems() : []);
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -43,9 +46,15 @@ export function reportItems(s: ReportSource): ReportItem[] {
   }
   return out;
 }
+/** Components outside the code checks whose table carries a written-out calculation. */
+const CALCULATIONS = new Set(['fe.load.seismic', 'fe.load.wind', 'fe.story']);
 interface Named<T> { node: NodeData; name: string; value: T }
 export function reportChecks(s: ReportSource): Named<TableValue & { calc: CalcSheet }>[] {
-  return s.project.graph.nodes.filter(n => n.type.startsWith('fe.check.') && n.enabled !== false).flatMap(node => s.outputs(node.id).flatMap(items).filter(t => t?.k === 'table' && t.calc).map((value, i, all) => ({ node, name: (node.label || registry.get(node.type)!.name) + (all.length > 1 ? ` ${i + 1}` : ''), value })));
+  return s.project.graph.nodes.filter(n => (/^fe\.(check|design)\./.test(n.type) || CALCULATIONS.has(n.type)) && n.enabled !== false).flatMap(node => s.outputs(node.id).flatMap(items).filter(t => t?.k === 'table' && t.calc).map((value, i, all) => ({ node, name: (node.label || registry.get(node.type)!.name) + (node.type.startsWith('fe.design.') ? `: ${value.title}` : all.length > 1 ? ` ${i + 1}` : ''), value })));
+}
+/** Tables of all members from the design components. */
+export function reportDesigns(s: ReportSource): Named<TableValue>[] {
+  return s.project.graph.nodes.filter(n => n.type.startsWith('fe.design.') && n.enabled !== false).flatMap(node => s.outputs(node.id).flatMap(items).filter(t => t?.k === 'table' && t.design).map(value => ({ node, name: node.label || registry.get(node.type)!.name, value })));
 }
 interface Influence { s: number[]; y: number[]; info: string[]; title: string }
 export function reportInfluence(s: ReportSource): Named<Influence>[] {
@@ -66,7 +75,9 @@ function viewOf(m: FEModel, x: number, w: number, hMax: number, pad: number): (y
 }
 function structure(pdf: Pdf, m: FEModel, V: View, o: { labels?: boolean; faint?: boolean; supports?: Map<number, string> } = {}): void {
   const many = m.beams.length + m.shells.length > 1500;
+  if (!o.faint) for (const f of floorOutlines(m)) pdf.path([...f, f[0]].map(q => V.p(q)), f.length > 2 ? { fill: [0.93, 0.95, 0.98], stroke: [0.62, 0.7, 0.8], w: 0.4 } : { stroke: [0.62, 0.7, 0.8], w: 0.4 });
   for (const s of m.shells) pdf.path([...s.n, s.n[0]].map(n => V.p(nodeXYZ(m, n))), { fill: SHELL, stroke: [0.72, 0.75, 0.8], w: many ? 0.15 : 0.35 });
+  if (m.solids?.length) for (const s of outerFacesOf(m)) { const c = faceCorners(s.n); pdf.path([...c, c[0]].map(n => V.p(nodeXYZ(m, n))), { fill: SHELL, stroke: [0.72, 0.75, 0.8], w: 0.2 }); }
   for (const b of m.beams) { const [a, c] = beamEnds(m, b); pdf.path([V.p(a), V.p(c)], { stroke: o.faint ? [0.5, 0.54, 0.6] : LINE, w: o.faint ? 0.7 : b.type === 'beam' ? 1.5 : 1, dash: b.type === 'cable' ? [3, 2] : undefined }); }
   for (const s of m.springs ?? []) pdf.path([V.p(nodeXYZ(m, s.n[0])), V.p(nodeXYZ(m, s.n[1]))], { stroke: LINE, w: 0.8, dash: [1.5, 1.5] });
   if (nodeCount(m) <= 60 && !o.faint) for (let i = 0; i < nodeCount(m); i++) pdf.circle(...V.p(nodeXYZ(m, i)), 1.2, { fill: LINE });
@@ -154,6 +165,7 @@ function deflected(pdf: Pdf, m: FEModel, c: CaseResult, V: View): number {
   const raw = Math.min(26, V.h * 0.3) / V.k / max, e = 10 ** Math.floor(Math.log10(raw)), scale = [5, 2, 1].map(x => x * e).find(x => x <= raw) ?? e;
   const at = (n: number) => add(nodeXYZ(m, n), mul(v(c.u[6 * n], c.u[6 * n + 1], c.u[6 * n + 2]), scale));
   for (const s of m.shells) pdf.path([...s.n, s.n[0]].map(n => V.p(at(n))), { stroke: POS, w: 0.35 });
+  if (m.solids?.length) for (const s of outerFacesOf(m)) { const q = faceCorners(s.n); pdf.path([...q, q[0]].map(n => V.p(at(n))), { stroke: POS, w: 0.25 }); }
   m.beams.forEach((_b, i) => pdf.path(Array.from({ length: 11 }, (_, j) => V.p(post.memberDeflected(m, c, i, j / 10, scale))), { stroke: POS, w: 1.2 }));
   return scale;
 }
@@ -210,7 +222,7 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
     if (r.pushover) summary.push([`${name}: largest base shear`, `${F(Math.max(...r.pushover.steps.map(s => s.baseShear)))} ${u.force.label}`, '']);
     if (r.spectrum) summary.push([`${name}: base shear`, `${F(r.spectrum.baseShear)} ${u.force.label}`, r.spectrum.combination]);
   }
-  for (const c of checks) summary.push([`${c.name} (${c.value.calc.code})`, `ratio ${c.value.calc.ratio.toFixed(3)}, ${c.value.calc.ok ? 'OK' : 'not OK'}`, '']);
+  for (const c of checks) summary.push([`${c.name} (${c.value.calc.code})`, c.value.calc.result ?? `ratio ${c.value.calc.ratio.toFixed(3)}, ${c.value.calc.ok ? 'OK' : 'not OK'}`, '']);
   if (summary.length) { pdf.paragraph('Summary', { size: 12, bold: true, gap: 4 }); table(['Result', 'Value', 'Load case'], summary, [0.52, 0.28, 0.2]); }
   if (messages.length) { pdf.paragraph(messages.length === 1 ? 'Warning from the analysis' : 'Warnings from the analysis', { size: 10.5, bold: true, color: BAD, gap: 2 }); for (const t of messages) p(`• ${t}`, { gap: 2 }); pdf.y -= 4; }
   p(`Units are ${u.force.label} and ${u.len.label}; displacements and section sizes are in ${u.dim.label}. Axial force is positive in tension. $M_y$ is positive when the lower side of a member is in tension; diagrams of moment are drawn on the tension side.`, { size: 8.5, color: MUTED });
@@ -219,7 +231,7 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
   models.forEach(({ m, names, labels }, mi) => {
     const T = models.length > 1 ? `Model ${mi + 1} (${names.join(', ')})` : 'Model';
     h1(T);
-    p(`${plural(nodeCount(m), 'node')}${m.beams.length ? `, ${plural(m.beams.length, 'line element')}` : ''}${m.shells.length ? `, ${plural(m.shells.length, 'shell element')}` : ''}${(m.springs ?? []).length ? `, ${plural(m.springs.length, 'spring')}` : ''}${(m.masses ?? []).length ? `, ${plural(m.masses.length, 'point mass').replace('masss', 'masses')}` : ''}, ${plural(labels.size, 'support')}. Structural mass ${n4(post.modelMass(m) / u.mass.f)} ${u.mass.label}.`);
+    p(`${plural(nodeCount(m), 'node')}${m.beams.length ? `, ${plural(m.beams.length, 'line element')}` : ''}${m.shells.length ? `, ${plural(m.shells.length, 'shell element')}` : ''}${m.solids?.length ? `, ${plural(m.solids.length, 'solid element')}` : ''}${(m.springs ?? []).length ? `, ${plural(m.springs.length, 'spring')}` : ''}${(m.masses ?? []).length ? `, ${plural(m.masses.length, 'point mass').replace('masss', 'masses')}` : ''}, ${plural(labels.size, 'support')}. Structural mass ${n4(post.modelMass(m) / u.mass.f)} ${u.mass.label}.`);
     draw(m, 230, 26, V => { structure(pdf, m, V, { labels: true, supports: labels.size <= 40 ? labels : undefined }); return `${T}: ${V.plane}. ${[m.beams.length ? 'Blue names are member IDs' : '', labels.size && labels.size <= 40 ? 'S1, S2… are supports' : ''].filter(Boolean).join(', ')}`.trim().replace(/[^.]$/, '$&.'); });
     if (m.beams.length) {
       const g = new Map<string, { id: string; type: string; sec: string; mat: string; n: number; L: number }>();
@@ -229,7 +241,7 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
       table(['Section', `$A$ [${u.area.label}]`, `$I_y$ [${u.inertia.label}]`, `$I_z$ [${u.inertia.label}]`, `$J$ [${u.inertia.label}]`], used.map(i => { const s = m.sections[i]; return [s.name, n4(s.A / u.area.f), n4(s.Iy / u.inertia.f), n4(s.Iz / u.inertia.f), n4(s.J / u.inertia.f)]; }), [0.32, 0.17, 0.17, 0.17, 0.17], { align: right(5) });
     }
     if (m.shells.length) { const g = new Map<string, { id: string; t: number; mat: string; n: number }>(); m.shells.forEach(s => { const key = [s.id, s.t, s.mat].join('|'), x = g.get(key) ?? { id: s.id, t: s.t, mat: m.materials[s.mat].name, n: 0 }; x.n++; g.set(key, x); }); h2('Shells'); table(['ID', `Thickness [${u.dim.label}]`, 'Material', 'Elements'], [...g.values()].slice(0, 60).map(x => [x.id, D(x.t), x.mat, String(x.n)]), [0.25, 0.25, 0.3, 0.2], { align: ['left', 'right', 'left', 'right'] }); }
-    h2('Materials'); const mats = [...new Set([...m.beams.map(b => b.mat), ...m.shells.map(s => s.mat)])];
+    h2('Materials'); const mats = [...new Set([...m.beams.map(b => b.mat), ...m.shells.map(s => s.mat), ...(m.solids ?? []).map(s => s.mat)])];
     table(['Material', `$E$ [${u.stress.label}]`, '$\\nu$', `Density [${u.density.label}]`, `Strength [${u.stress.label}]`], mats.map(i => { const x = m.materials[i]; return [x.name, n4(x.E / u.stress.f), n4(x.nu), n4(x.rho / u.density.f), n4(x.fy / u.stress.f)]; }), [0.32, 0.17, 0.13, 0.19, 0.19], { align: right(5) });
     const vis = m.supports.filter(s => shown(m, s));
     if (vis.length) {
@@ -246,6 +258,8 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
       if (vis.some(s => s.axes)) p('Some supports act in rotated axes; their directions are those of the plane given to the support.', { size: 8.5, color: MUTED });
       if (vis.length < m.supports.length) p(`${plural(m.supports.length - vis.length, 'further restraint')} only hold${m.supports.length - vis.length === 1 ? 's' : ''} the flat model in its plane.`, { size: 8.5, color: MUTED });
     }
+    if (m.diaphragms?.length) p(`${plural(m.diaphragms.length, 'rigid diaphragm')}: ${m.diaphragms.slice(0, 30).map(d => `${d.name} at Z = ${Le(d.level)} ${u.len.label} (${plural(d.slaves.length + 1, 'node')})`).join('; ')}. The nodes of each move together in X, Y and in rotation about Z.`, { size: 9 });
+    if (m.massSource) p(`Mass source: ${[...(m.massSource.self ? ['element masses'] : []), ...((m.masses ?? []).length ? ['point masses'] : []), ...m.massSource.factors.map((f, i) => (f ? `${n4(f)} × the vertical loads of ${m.cases[i]}` : '')).filter(Boolean)].join(' + ')}${m.massSource.shift ? `, floor masses shifted by ${m.massSource.shift.map(x => `${n4(100 * x)} %`).join(' and ')} of the floor size in X and Y` : ''}.`, { size: 9 });
     // Loads.
     const loaded = m.cases.map((name, i) => ({ name, i, list: m.loads.filter(l => l.lc === i) })).filter(c => c.list.length);
     if (loaded.length) {
@@ -258,6 +272,8 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
           else if (l.t === 'line') { const same = l.w1.every((x, i) => Math.abs(x - l.w2[i]) < 1e-9 * (Math.abs(x) + 1)); put(`Line load ${vecOf(l.w1, u.lineLoad.f)}${same ? '' : ` to ${vecOf(l.w2, u.lineLoad.f)}`} ${u.lineLoad.label}${l.sys === 'local' ? ', member axes' : l.sys === 'projected' ? ', per projected length' : ''}`, m.beams[l.el].id); }
           else if (l.t === 'gravity') put(`Self-weight, ${vecOf(l.dir, 1)} g`, 'all elements');
           else if (l.t === 'temp') put(`Temperature ${n4(l.dT / u.temp.f)} ${u.temp.label}${l.gy || l.gz ? `, gradients ${n4(l.gy / u.tempGrad.f)}, ${n4(l.gz / u.tempGrad.f)} ${u.tempGrad.label}` : ''}`, m.beams[l.el].id);
+          else if (l.t === 'solidTemp') put(`Temperature ${n4(l.dT / u.temp.f)} ${u.temp.label}`, m.solids![l.el].id);
+          else if (l.t === 'face') put(`Pressure ${n4(l.p / u.pressure.f)} ${u.pressure.label}${l.dir ? ` along ${vecOf(l.dir, 1)}` : ' onto the surface'}${l.projected ? ', per projected area' : ''}`, `faces of ${m.solids![l.el].id}`);
           else put(`Area load ${n4(l.p / u.pressure.f)} ${u.pressure.label}${l.dir ? ` along ${vecOf(l.dir, 1)}` : ' normal to the surface'}${l.projected ? ', per projected area' : ''}`, m.shells[l.el].id);
         }
         const list = [...g.values()]; list.slice(0, 40).forEach((x, i) => rows.push([i ? '' : c.name, x.text, x.at.length > 6 ? `${x.at.slice(0, 5).join('; ')}; … (${x.n} in all)` : x.at.join('; ')])); if (list.length > 40) rows.push(['', `… and ${list.length - 40} more different loads`, '']);
@@ -271,15 +287,16 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
   // ---- results
   for (const { name, result: r } of all) {
     const m = r.model, cases = governs(r), labels = labelsOf(m), nl = r.kind === 'spectrum';
-    h1(name); p(`${KIND[r.kind]}${r.stats.freeDofs ? `, ${r.stats.freeDofs} equations` : ''}.${nl ? ' Values are envelopes of absolute values.' : ''}${r.notes.length ? ' ' + r.notes.join(' ') : ''}`);
+    h1(name); p(`${r.nl ? (r.nl.type === 'static' ? 'Nonlinear static analysis' : 'Nonlinear time history analysis') : KIND[r.kind]}${r.stats.freeDofs ? `, ${r.stats.freeDofs} equations` : ''}.${nl ? ' Values are envelopes of absolute values.' : ''}${r.notes.length ? ' ' + r.notes.join(' ') : ''}`);
     if (r.modes.length) { h2(r.kind === 'buckling' ? 'Buckling load factors' : 'Modes'); table(r.kind === 'buckling' ? ['Mode', 'Load factor'] : ['Mode', 'Frequency [Hz]', 'Period [s]'], r.modes.map((q, i) => (r.kind === 'buckling' ? [String(i + 1), n4(q.value)] : [String(i + 1), n4(q.value), n4(1 / q.value)])), r.kind === 'buckling' ? [0.3, 0.7] : [0.3, 0.35, 0.35], { align: right(3) }); }
     if (r.spectrum) { const t = resultTable(r, 0, 7, u); h2('Modal participation'); table(t[0].map(String), t.slice(1).map(x => x.map(q => (typeof q === 'number' ? n4(q) : q))), t[0].map(() => 1), { size: 7.5, align: right(9) }); }
     if (r.pushover) {
       const st = r.pushover.steps; h2('Capacity curve'); p(`Stopped because: ${r.pushover.stop}.`.replace('..', '.')); chart(pdf, st.map(s => s.disp / u.dim.f), st.map(s => s.baseShear / u.force.f), `Control displacement [${u.dim.label}]`, `Base shear [${u.force.label}]`); caption(`Capacity curve of ${name}.`);
       const t = resultTable(r, 0, 6, u); if (t.length > 1) { h2('Plastic hinges in the order they formed'); table(['Order', 'Element', 'End', 'Moment', 'Step', `$M_p$ [${u.moment.label}]`, `Yield moment [${u.moment.label}]`, 'Rotation [rad]'], t.slice(1, 81).map(x => [0, 1, 2, 3, 4, 5, 6, 8].map(i => (typeof x[i] === 'number' ? n4(x[i] as number) : String(x[i])))), [1, 1, 1, 1, 1, 1.4, 1.6, 1.4], { size: 8 }); }
     }
+    if (r.nl?.disp) { h2('Load–displacement curve'); p(`Ended because: ${r.nl.stop}.`); chart(pdf, r.nl.disp.map(x => x / u.dim.f), r.nl.shear!.map(x => x / u.force.f), `Control displacement [${u.dim.label}]`, `Lateral load [${u.force.label}]`); caption(`Load–displacement curve of ${name}.`); }
     if (r.history) { h2('Response at the monitored node'); chart(pdf, r.history.t, r.history.monitor.map(x => x / u.dim.f), 'Time [s]', `Displacement [${u.dim.label}]`); caption(`Response history of ${name}.`); }
-    const last = r.kind === 'pushover' || r.kind === 'history' ? cases.slice(-1) : cases;
+    const last = r.kind === 'pushover' || r.kind === 'history' || r.nl ? cases.slice(-1) : cases;
     if (!last.length) continue;
 
     // Displacements and equilibrium of every case.
@@ -321,19 +338,42 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
       const Q: [post.ShellQuantity, string, number, string][] = [['Nx', '$N_x$', u.forcePerLen.f, u.forcePerLen.label], ['Ny', '$N_y$', u.forcePerLen.f, u.forcePerLen.label], ['Nxy', '$N_{xy}$', u.forcePerLen.f, u.forcePerLen.label], ['Mx', '$M_x$', u.momentPerLen.f, u.momentPerLen.label], ['My', '$M_y$', u.momentPerLen.f, u.momentPerLen.label], ['Mxy', '$M_{xy}$', u.momentPerLen.f, u.momentPerLen.label], ['vonMises', 'von Mises stress, top', u.stress.f, u.stress.label]];
       table(['Quantity', 'Smallest', 'Case', 'Largest', 'Case'], Q.map(([q, label, f, un]) => { let a = { x: Infinity, c: '' }, b = { x: -Infinity, c: '' }; for (const c of last) for (let s = 0; s < m.shells.length; s++) { const x = post.shellElementValue(m, c, s, q, 'top'); if (x < a.x) a = { x, c: c.name }; if (x > b.x) b = { x, c: c.name }; } return [`${label} [${un}]`, n4(a.x / f), a.c, n4(b.x / f), b.c]; }), [0.28, 0.14, 0.22, 0.14, 0.22], { size: 8, align: ['left', 'right', 'left', 'right', 'left'] });
     }
+    if (m.solids?.length) {
+      h2('Stresses in the solids'); p('Smallest and largest mean stress of an element, over all cases, in global axes. Stresses at the surface can be higher.');
+      table(['Quantity', 'Smallest', 'Case', 'Largest', 'Case'], (['sxx', 'syy', 'szz', 'sxy', 'syz', 'szx', 'vonMises'] as SolidQuantity[]).map(q => { let a = { x: Infinity, c: '' }, b = { x: -Infinity, c: '' }; for (const c of last) if (c.solidS) for (let e = 0; e < m.solids!.length; e++) { const x = solidElementValue(m, c, e, q); if (x < a.x) a = { x, c: c.name }; if (x > b.x) b = { x, c: c.name }; } return [`${SOLID_TEX[q]} [${u.stress.label}]`, n4(a.x / u.stress.f), a.c, n4(b.x / u.stress.f), b.c]; }), [0.28, 0.14, 0.22, 0.14, 0.22], { size: 8, align: ['left', 'right', 'left', 'right', 'left'] });
+    }
   }
   if (!all.length && !lines.length && !checks.length) { h1('Analysis'); p('There is no analysis result on the canvas, or none was chosen for this report.'); }
 
   // ---- influence lines
   if (lines.length) { h1('Influence lines'); for (const l of lines) { pdf.room(190); p(l.value.title.replace(/\b([VTMRu])([xyz])\b/, '$$$1_$2$$'), { size: 10, bold: true, gap: 4 }); chart(pdf, l.value.s, l.value.y, `Position of the load along the path [${u.len.label}]`, /, in (.+)$/.exec(l.value.title)?.[1] ?? 'per unit load'); caption(`${l.name}. ${l.value.info[2] ?? ''}. The load is 1 ${u.force.label}.`); } }
 
+  // ---- design of all members
+  for (const { name, value: t } of reportDesigns(src)) {
+    h1(name); p(t.title ?? ''); const last = t.head.length - 1;
+    table(t.head, t.rows.slice(0, 400), t.widths ?? t.head.map(() => 1), { size: 8, mark: r => (r[last] === 'OK' ? GOOD : BAD) });
+    if (t.rows.length > 400) p(`The 400 members with the largest ratios are printed, of ${t.rows.length}.`);
+    if (t.foot) p(t.foot, { size: 8.5, color: MUTED });
+  }
+
   // ---- code checks
-  if (checks.length) {
-    h1('Code checks');
-    if (checks.length > 1) table(['Check', 'Code', 'Ratio', 'Result'], checks.map(c => [c.name, c.value.calc.code, c.value.calc.ratio.toFixed(3), c.value.calc.ok ? 'OK' : 'not OK']), [0.46, 0.24, 0.14, 0.16], { align: ['left', 'left', 'right', 'left'], mark: r => (r[3] === 'OK' ? GOOD : BAD) });
-    for (const { name, value } of checks) {
+  const loadCalcs = checks.filter(c => c.value.calc.result !== undefined), ratios = checks.filter(c => c.value.calc.result === undefined);
+  if (loadCalcs.length) {
+    h1('Loads by code');
+    for (const { name, value } of loadCalcs) {
       const c = value.calc; h2(`${name}, ${c.code}`); table(['Given', ''], c.given, [0.2, 0.8]);
       for (const s of c.steps) { pdf.room(56); pdf.paragraph(`${s.title} (${s.ref})`, { size: 9.5, bold: true, gap: 1 }); for (const t of s.lines) p(t, { size: 9, gap: 1.5 }); pdf.y -= 4; }
+      table(value.head, value.rows, value.head.map((_, i) => (i ? 0.8 / (value.head.length - 1) : 0.2)), { align: right(value.head.length) });
+      p(c.note, { size: 8.5, color: MUTED });
+    }
+  }
+  if (ratios.length) {
+    h1('Code checks');
+    if (ratios.length > 1) table(['Check', 'Code', 'Ratio', 'Result'], ratios.map(c => [c.name, c.value.calc.code, c.value.calc.ratio.toFixed(3), c.value.calc.ok ? 'OK' : 'not OK']), [0.46, 0.24, 0.14, 0.16], { align: ['left', 'left', 'right', 'left'], mark: r => (r[3] === 'OK' ? GOOD : BAD) });
+    for (const { node, name, value } of ratios) {
+      const c = value.calc; h2(`${name}, ${c.code}`); table(['Given', ''], c.given, [0.2, 0.8]);
+      for (const s of c.steps) { pdf.room(56); pdf.paragraph(`${s.title} (${s.ref})`, { size: 9.5, bold: true, gap: 1 }); for (const t of s.lines) p(t, { size: 9, gap: 1.5 }); pdf.y -= 4; }
+      if (node.type === 'fe.story') table(value.head, value.rows.map(r => r.map(x => (x === '✓' ? 'OK' : x === '✗' ? 'not OK' : x))), value.head.map((_, i) => (i ? 0.86 / (value.head.length - 1) : 0.14)), { align: right(value.head.length) });
       if (!c.steps.length) p('No required strength was given, so there is nothing to check.');
       pdf.room(24); pdf.paragraph(`Largest ratio ${c.ratio.toFixed(3)}: ${c.ok ? 'passes these checks.' : 'does not pass.'}`, { size: 10, bold: true, color: c.ok ? GOOD : BAD, gap: 2 }); p(c.note, { size: 8.5, color: MUTED });
     }

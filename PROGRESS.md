@@ -1,6 +1,26 @@
 # Progress
 
-Last updated 2026-12-26 (version 0.15.0). Written so that a new session can pick up from here.
+Last updated 2026-12-28 (version 0.16.0). Written so that a new session can pick up from here.
+
+## Version 0.16.0
+
+Five packages, corrections to earlier results, a new ribbon and tour (decisions 156–187). The theory is in the theory manual; the limits by topic in its Section 16; errors of released versions in `docs/known-issues.md`.
+
+| Package | Code | Benchmarks, tests |
+|---|---|---|
+| Buildings | `src/fe/constraints.ts` (exact constraints), `mass.ts`, `story.ts`, `lateral.ts`, `addloads.ts`, `src/design/asce7.ts`, `asce7-calc.ts`, `src/components/seismic.ts` | B47–B56; `story`, `seismic`, `seismic-review`, `asce7`, `constraints` |
+| Nonlinear analysis | `src/fe/uniaxial.ts`, `fiber.ts`, `links.ts`, `nonlinear.ts`, `src/components/nonlinear.ts` | B57–B72; `nonlinear-*` |
+| Member design | `src/design/shapes.ts`, `aisc360.ts`, `physical.ts`, `steel-frame.ts`, `direct.ts`, `column.ts`, `concrete-frame.ts`, `calc-members.ts`, `src/data/aisc-more.ts`, `src/components/members.ts` | B73–B86; `members-*` |
+| Moving loads, tendons | `src/fe/moving.ts`, `tendon.ts`, `src/components/bridge.ts` | B87–B96; `bridge*` |
+| Solids, stages, creep | `src/fe/solid.ts`, `staged.ts`, `creep.ts`, `src/components/solids.ts` | B97–B110; `solids`, `solids-view`, `staged` |
+
+The packages are tested together in `tests/merge-solids-story.test.ts`. Slack one-way members in second-order analysis: `solveSecondOrder`, `tests/second-order-braces.test.ts`. Ribbon: `open`, `over` and `settle` in `src/ui/Ribbon.tsx`, tabs in `STRUCTURE_TABS`. Tour: `src/ui/Tour.tsx` with `src/ui/assistantMode.ts`, `e2e/tour.spec.ts`. The OpenSees comparisons are run by hand from `scripts/crosscheck`; the stored numbers are in `tests/fixtures` and in the benchmarks B56 and B86.
+
+State of 0.16.0: 1,520 unit tests; 110 of 110 benchmarks (624 checks); 350 components; multi-core solving (`src/fe/parallel.ts`, `parallel-factor.ts`, `team.ts`, `fronts.ts`) and the OpenSees export (`src/io/opensees.ts`, `scripts/crosscheck`).
+
+Open: a message of Story Results still says that solids are not counted in story shears, but they are (`storyResults` in `src/fe/story.ts`). No comparison of the nonlinear analyses with laboratory tests. The texts of ASCE 7, AASHTO LRFD and EN 1992-1-1 could not be opened. A solver change that corrects a published result needs a row in `docs/known-issues.md`.
+
+Speed: solids, 10,240 hexahedra (34,680 equations) in 5.6 s with 344 MB of WebAssembly memory; a cube of 22 × 22 × 21 in 5.2 s, 392 MB; a bar of 100 × 10 × 10 in 4.6 s (Node, one of two shared cores). Nonlinear time history of a 5-story space frame with 54 nodes, 105 fiber elements, 50,400 fibers, 5 rigid floors, two ground motions and 2,000 steps: 8 s with the bilinear law, 43 s with the curved law. Moving loads: about 2 s for 180 path elements with 361 stations.
 
 ## Version 0.15.0
 
@@ -187,19 +207,20 @@ Interface:
 - **First load**: the main chunk grew by 117 kB (41 kB gzipped) over 0.5.1, mostly the new solver code (supernodal factorization, co-rotational element, pushover, dynamics) and benchmark builders. The solver is in the main chunk because the Verification panel and the benchmark components run it on the main thread; loading it on demand would need those to become asynchronous. The kernel bytes (13 kB) already load after the page.
 - **Co-rotational tangent**: symmetrized central differences of the exact forces (decision 88). An analytic consistent tangent would be faster per iteration.
 - **Pushover**: concentrated hinges only; the axial force interaction is applied when a hinge forms and then kept (decision 96); biaxial bending hinges are uncoupled.
-- **Dynamics**: one direction of ground motion at a time; Rayleigh damping only; base shear of a time history excludes damping forces (decision 110).
+- **Dynamics** (linear analyses): one direction of ground motion at a time; Rayleigh damping only; base shear of a time history excludes damping forces (decision 110).
 - **Live checks after deploy** (2026-12-16, Chrome): the live site loads with an empty console, the counter request goes out once per load with the fixed fields only, and the visit appears at https://hse95-nodal.goatcounter.com. GoatCounter collects referrer, browser, screen size, country and sessions; region, language and individual page views are off. The account email still needs to be confirmed from GoatCounter's message.
 
 ## Known limitations of what is there
 
+The complete list is Section 16 of the theory manual.
+
 - Triangular shells have a constant-strain membrane: use quadrilaterals where possible.
 - Shell stresses are element-center values averaged at nodes; peaks at edges are underestimated on coarse meshes.
 - Shell loads are lumped to nodes; no shell temperature load; no line loads on shell edges.
-- No lateral–torsional buckling, no warping torsion, no shear-center offset for channels and angles.
-- Second-order analysis treats tension-/compression-only members as ordinary bars.
-- Modal mass comes from element density only.
+- No lateral–torsional buckling in the analyses (the member checks cover it), no warping torsion, no shear-center offset for channels, tees and angles.
+- Buckling analysis treats tension-/compression-only members as ordinary bars.
 - Curve offset does not trim self-intersections; fillet works on polylines; loft, sweep and surface offset are interpolated approximations.
-- The utilization is a simplified stress ratio; there are no design-code checks.
+- The utilization is a simplified stress ratio; the design components give code ratios.
 - Rotated supports are treated as global-axis supports for cable members in the nonlinear analysis.
 - The "duplicate elements" warning is the only guard against accidentally doubled geometry (it caught a doubled leg in the tower example during development).
 
@@ -219,7 +240,7 @@ Interface:
 - B-rep: add opencascade.js as a lazily loaded module behind `src/io/formats.ts` (STEP/IGES) and new surface components; keep it out of the first load.
 - Shells in large displacement: a co-rotational shell frame in `solveNonlinear` (`src/fe/analysis.ts`), following `src/fe/corot.ts`; benchmark with the large-deflection pinched hemisphere.
 - First load: move the solver behind a dynamic import (make `runBenchmark` and the benchmark components asynchronous).
-- Pushover: interaction surface followed after a hinge forms (iterate each segment), spread of plasticity, rotation capacity.
+- Pushover with hinges: interaction surface followed after a hinge forms (iterate each segment), rotation capacity. Spread of plasticity is in the nonlinear static analysis since 0.16.0.
 - A better membrane triangle (for example an Allman-type or ANDES element) in `src/fe/shell.ts`; benchmark B22 has a triangle row to compare against.
 
 ## Rules for changes

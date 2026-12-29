@@ -151,17 +151,18 @@ export function Canvas(): JSX.Element {
   const [menu, setMenu] = createSignal<null | { x: number; y: number; node: string | null; wire?: string; wx: number; wy: number }>(null);
   const [spaceDown, setSpaceDown] = createSignal(false);
 
-  const fit = (readable = false) => {
-    const ns = project.graph.nodes;
+  /** Fit the graph, or only some components (`ids`) with free space below them (`below`, in pixels). */
+  const fit = (readable = false, ids?: string[], below = 0) => {
+    const ns = ids?.length ? project.graph.nodes.filter(n => ids.includes(n.id)) : project.graph.nodes;
     if (!ns.length || !root) return;
     const L = layouts(), x0 = Math.min(...ns.map(n => n.x)), y0 = Math.min(...ns.map(n => n.y)), x1 = Math.max(...ns.map(n => n.x + (L.get(n.id)?.w ?? 150))), y1 = Math.max(...ns.map(n => n.y + (L.get(n.id)?.h ?? 60)));
-    const r = root.getBoundingClientRect(), exact = Math.min((r.width - 80) / Math.max(1, x1 - x0), (r.height - 80) / Math.max(1, y1 - y0));
+    const r = root.getBoundingClientRect(), exact = Math.min((r.width - 80) / Math.max(1, x1 - x0), (r.height - 80 - below) / Math.max(1, y1 - y0));
     // Never zoom out so far that labels become unreadable: large graphs start at their top-left corner instead.
     // (A project opens at no less than 70 % so that its text can be read; press F to see all of it.)
     const z = Math.min(1.1 * ui.textScale, Math.max(readable ? (phone() ? 0.85 : 0.7) * ui.textScale : 0.12, exact)), fits = exact >= z - 1e-9;
-    setUi({ zoom: z, panX: fits ? (r.width - (x1 - x0) * z) / 2 - x0 * z : 30 - x0 * z, panY: fits ? (r.height - (y1 - y0) * z) / 2 - y0 * z : 46 - y0 * z });
+    setUi({ zoom: z, panX: fits ? (r.width - (x1 - x0) * z) / 2 - x0 * z : 30 - x0 * z, panY: fits ? (r.height - below - (y1 - y0) * z) / 2 - y0 * z : 46 - y0 * z });
   };
-  const onFit = (e: Event) => fit(!(e as CustomEvent).detail?.all);
+  const onFit = (e: Event) => { const d = (e as CustomEvent).detail; fit(!d?.all, d?.ids, d?.below); };
   window.addEventListener('nodal:fit', onFit);
   onCleanup(() => window.removeEventListener('nodal:fit', onFit));
 
@@ -507,19 +508,21 @@ export function ChartBody(props: { n: NodeData; top: number }): JSX.Element {
     const outs = engine.outputs(props.n.id), xs = (outs[0]?.allItems() ?? []) as number[], ys = (outs[1]?.allItems() ?? []) as number[];
     const k = Math.min(xs.length, ys.length);
     if (k < 2) return null;
+    // An envelope (outputs Position, Max, Min) has a second line.
+    const low = registry.get(props.n.type)?.outputs[2]?.name === 'Min' ? (outs[2]?.allItems() ?? []).slice(0, k) as number[] : [];
     const W = 240, H = 120, pad = { l: 34, r: 6, t: 6, b: 18 };
-    const x0 = Math.min(0, ...xs.slice(0, k)), x1 = Math.max(...xs.slice(0, k)), y0 = Math.min(0, ...ys.slice(0, k)), y1 = Math.max(...ys.slice(0, k));
+    const x0 = Math.min(0, ...xs.slice(0, k)), x1 = Math.max(...xs.slice(0, k)), y0 = Math.min(0, ...ys.slice(0, k), ...low), y1 = Math.max(...ys.slice(0, k), ...(low.length ? [0] : []));
     const sx = (x: number) => pad.l + (x - x0) / ((x1 - x0) || 1) * (W - pad.l - pad.r), sy = (y: number) => H - pad.b - (y - y0) / ((y1 - y0) || 1) * (H - pad.t - pad.b);
     const pts = Array.from({ length: k }, (_, i) => [sx(xs[i]), sy(ys[i])]);
-    const list = ys.slice(0, k), peak = -y0 > y1 ? list.indexOf(y0) : list.indexOf(y1);
-    return { W, H, pad, y0, d: 'M' + pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' L'), pts, peak, x1, y1, sx, sy };
+    const list = ys.slice(0, k), peak = -y0 > y1 && !low.length ? list.indexOf(y0) : list.indexOf(Math.max(...list));
+    return { W, H, pad, y0, low: low.length ? 'M' + low.map((y, i) => `${sx(xs[i]).toFixed(1)},${sy(y).toFixed(1)}`).join(' L') : '', d: 'M' + pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' L'), pts, peak, x1, y1, sx, sy };
   });
   return <Show when={data()} fallback={<div class="widget below chart muted" style={{ top: props.top + 'px' }}>No result yet</div>}>{c =>
     <svg class="widget below chart" style={{ top: props.top + 'px' }} viewBox={`0 0 ${c().W} ${c().H}`} role="img" aria-label={registry.get(props.n.type)?.name ?? 'Chart'}>
       <line x1={c().pad.l} y1={c().sy(0)} x2={c().W - c().pad.r} y2={c().sy(0)} class="axis" /><line x1={c().pad.l} y1={c().pad.t} x2={c().pad.l} y2={c().H - c().pad.b} class="axis" />
       <text x={c().pad.l - 3} y={c().pad.t + 8} text-anchor="end">{formatValue(c().y1)}</text><text x={c().W - c().pad.r} y={c().H - 4} text-anchor="end">{formatValue(c().x1)}</text>
       <Show when={c().y0 < 0}><text x={c().pad.l - 3} y={c().H - c().pad.b} text-anchor="end">{formatValue(c().y0)}</text></Show>
-      <path d={c().d} class="curve" /><Show when={c().pts.length <= 40}><For each={c().pts}>{p => <circle cx={p[0]} cy={p[1]} r="1.6" />}</For></Show>
+      <path d={c().d} class="curve" /><Show when={c().low}><path d={c().low} class="curve" /></Show><Show when={c().pts.length <= 40 && !c().low}><For each={c().pts}>{p => <circle cx={p[0]} cy={p[1]} r="1.6" />}</For></Show>
       <circle cx={c().pts[c().peak][0]} cy={c().pts[c().peak][1]} r="3" class="peak" />
     </svg>}</Show>;
 }

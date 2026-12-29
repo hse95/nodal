@@ -75,7 +75,7 @@ export const GH_HABITS: [string, string][] = [
   ['Preview on or off, enable or disable', 'P toggles the preview of the selection; the right-click menu has Enable and Disable.'],
   ['Bake', 'There is no Rhino document. Use File → Export (3DM, OBJ, STL, DXF, glTF) to take geometry elsewhere, and Geometry From File to bring it in.'],
   ['Units come from the Rhino document', 'Units are a project setting (SI or US). Ports say which unit they expect; structural quantities are converted for you.'],
-  ['Structural analysis needs an add-on', 'It is built in: the Structure tab has materials, sections, elements, supports, loads, analyses and results.'],
+  ['Structural analysis needs an add-on', 'It is built in: the Structure, Loads, Analysis, Results and Design tabs have materials, sections, elements, supports, loads, analyses and results.'],
 ];
 export function aliasRows(): { known: string; nodal: string; tab: string }[] {
   const byName = new Map(registry.all().map(d => [d.name, d]));

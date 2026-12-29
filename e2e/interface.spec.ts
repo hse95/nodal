@@ -33,7 +33,7 @@ test('the ribbon shows names where they fit, without cutting one off, and never 
   const tabs = page.locator('.rb-tabs button[role="tab"]');
   for (const w of [1440, 1280]) {
     await page.setViewportSize({ width: w, height: 800 });
-    for (const t of ['Params', 'Math', 'Lists', 'Trees', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Tools']) {
+    for (const t of ['Params', 'Math', 'Data', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Loads', 'Analysis', 'Results', 'Design', 'Tools']) {
       await tabs.filter({ hasText: new RegExp('^' + t + '$') }).click(); await page.waitForTimeout(80);
       const r = await page.evaluate(() => { const b = document.querySelector<HTMLElement>('.rb-body')!; return { over: b.scrollWidth - b.clientWidth, named: b.querySelectorAll('.rb-btn.named').length, cut: [...b.querySelectorAll<HTMLElement>('.rb-btn.named')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent), rows: new Set([...b.querySelectorAll('.rb-btn')].map(e => Math.round(e.getBoundingClientRect().top))).size }; });
       expect(r.over, `${t} at ${w} px`).toBeLessThanOrEqual(1); expect(r.cut, t).toEqual([]); expect(r.rows, t).toBeLessThanOrEqual(3);
@@ -42,9 +42,29 @@ test('the ribbon shows names where they fit, without cutting one off, and never 
   }
 });
 
+test('resting on a ribbon group opens it with full names, shrinks the others, and leaves the icon under the pointer in place', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 760 });
+  await page.goto('/?example=quick-truss'); await ready(page);
+  await page.locator('.rb-tabs button[role="tab"]', { hasText: /^Structure$/ }).click(); await page.waitForTimeout(150);
+  const btn = page.locator('.rb-btn[data-id="fe.sec.rect"]'), before = (await btn.boundingBox())!;
+  await expect(btn).not.toHaveClass(/named/);
+  await page.mouse.move(before.x + 13, before.y + 12); await page.waitForTimeout(500);
+  await expect(btn).toHaveClass(/named/); await expect(btn).toContainText('Rectangular Section');
+  const after = (await btn.boundingBox())!; expect(Math.abs(after.x - before.x)).toBeLessThan(1.5); expect(Math.abs(after.y - before.y)).toBeLessThan(1.5);
+  expect(await page.locator('.rb-group:not(.open) .rb-btn.named').count()).toBe(0);
+  const group = page.locator('.rb-group.open'); expect(await group.locator('.rb-btn:not(.named)').count()).toBe(0);
+  // Names pushed past the edge of the window slide in when the pointer goes there.
+  await page.mouse.move(40, before.y + 12, { steps: 4 }); await page.waitForTimeout(400);
+  expect((await group.boundingBox())!.x).toBeGreaterThanOrEqual(0);
+  // Leaving the ribbon closes the group.
+  await page.mouse.move(500, 500); await page.waitForTimeout(700);
+  await expect(page.locator('.rb-group.open')).toHaveCount(0); await expect(btn).not.toHaveClass(/named/);
+});
+
 test('a tooltip names every icon: under the ribbon, next to the 3D toolbar, and for the keyboard', async ({ page }) => {
   await page.goto('/?example=quick-truss'); await ready(page);
   const body = (await page.locator('.rb-body').boundingBox())!;
+  await page.locator('.rb-tabs button[role="tab"]', { hasText: 'Analysis' }).click();
   await page.locator('.rb-btn[aria-label="Second-Order Analysis"]').hover();
   const tip = page.locator('.rb-tip');
   await expect(tip).toContainText('Second-Order Analysis');

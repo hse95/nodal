@@ -1,0 +1,229 @@
+{
+  "id": "B73",
+  "number": 73,
+  "group": "Member design",
+  "title": "Steel columns: flexural, flexural-torsional and local buckling (AISC examples)",
+  "description": "Pinned columns of different shapes under axial compression. Each model is solved and designed like any other model; the available strength is the axial force over the ratio that Steel Design reports. The cases cover a W-shape with different unbraced lengths, double angles with connectors (E6), tees with flexural-torsional buckling (E4), rectangular HSS and a single angle with slender elements (E7), a pipe, and two welded I-shapes.",
+  "source": "AISC, Companion to the Steel Construction Manual, Volume 1: Design Examples, v15.1 (free download, aisc.org), Examples E.1D, E.2, E.3, E.5 to E.11 and E.14. The clauses are the same in AISC 360-16 and 360-22.",
+  "builder": "steelMember",
+  "params": {
+    "s": 1,
+    "L": 30,
+    "Fy": 50,
+    "P": -10,
+    "ky": 0.5,
+    "n": 4
+  },
+  "checks": [
+    {
+      "label": "E.1D W14x90, Lcx = 30 ft, Lcy = 15 ft: LRFD",
+      "quantity": "Pc",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 927
+      },
+      "note": "The published values are rounded to three figures at every step of the example, so the tolerance is 1 %."
+    },
+    {
+      "label": "E.1D W14x90: ASD",
+      "quantity": "Pc",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 617
+      },
+      "params": {
+        "asd": 1
+      }
+    },
+    {
+      "label": "E.5 2L4x3-1/2x3/8, 8 ft: elastic buckling stress",
+      "quantity": "Fe",
+      "tolerance": 0.01,
+      "unit": "ksi",
+      "expected": {
+        "value": 48.5
+      },
+      "params": {
+        "s": 2,
+        "L": 8,
+        "Fy": 36,
+        "ky": 1
+      }
+    },
+    {
+      "label": "E.5: LRFD",
+      "quantity": "Pc",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 128
+      },
+      "params": {
+        "s": 2,
+        "L": 8,
+        "Fy": 36,
+        "ky": 1
+      }
+    },
+    {
+      "label": "E.6 2L5x3x1/4, 8 ft, slender leg: LRFD",
+      "quantity": "Pc",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 67.5
+      },
+      "params": {
+        "s": 3,
+        "L": 8,
+        "Fy": 36,
+        "ky": 1
+      }
+    },
+    {
+      "label": "E.6: effective area",
+      "quantity": "Ae",
+      "tolerance": 0.01,
+      "unit": "in²",
+      "expected": {
+        "value": 3.66
+      },
+      "params": {
+        "s": 3,
+        "L": 8,
+        "Fy": 36,
+        "ky": 1
+      }
+    },
+    {
+      "label": "E.7 WT7x34, 20 ft: LRFD",
+      "quantity": "Pc",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 128
+      },
+      "params": {
+        "s": 4,
+        "L": 20,
+        "ky": 1
+      }
+    },
+    {
+      "label": "E.8 WT7x15, 20 ft, flexural-torsional: LRFD",
+      "quantity": "Pc",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 36.6
+      },
+      "params": {
+        "s": 5,
+        "L": 20,
+        "ky": 1
+      }
+    },
+    {
+      "label": "E.9 HSS12x10x3/8, 16 ft: LRFD",
+      "quantity": "Pc",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 556
+      },
+      "params": {
+        "s": 6,
+        "L": 16,
+        "ky": 1
+      }
+    },
+    {
+      "label": "E.10 HSS12x8x3/16, 24 ft, slender walls: LRFD",
+      "quantity": "Pc",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 151
+      },
+      "params": {
+        "s": 7,
+        "L": 24,
+        "ky": 1
+      }
+    },
+    {
+      "label": "E.10: effective area at 18 ft",
+      "quantity": "Ae",
+      "tolerance": 0.01,
+      "unit": "in²",
+      "expected": {
+        "value": 5.35
+      },
+      "params": {
+        "s": 7,
+        "L": 18,
+        "ky": 1
+      }
+    },
+    {
+      "label": "E.11 Pipe10STD, 30 ft: LRFD",
+      "quantity": "Pc",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 221
+      },
+      "params": {
+        "s": 8,
+        "L": 30,
+        "Fy": 35,
+        "ky": 1
+      }
+    },
+    {
+      "label": "E.14 L8x4x1/2, 5 ft: LRFD",
+      "quantity": "Pc",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 141
+      },
+      "params": {
+        "s": 9,
+        "L": 5,
+        "Fy": 36,
+        "ky": 1
+      }
+    },
+    {
+      "label": "E.2 welded I-shape with a slender web, 15 ft: LRFD",
+      "quantity": "Pc",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 500
+      },
+      "params": {
+        "s": -1,
+        "L": 15,
+        "ky": 1
+      }
+    },
+    {
+      "label": "E.3 welded I-shape with slender flanges, 15 ft: LRFD",
+      "quantity": "Pc",
+      "tolerance": 0.01,
+      "unit": "kip",
+      "expected": {
+        "value": 318
+      },
+      "params": {
+        "s": -2,
+        "L": 15,
+        "ky": 1
+      }
+    }
+  ]
+}

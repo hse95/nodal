@@ -9,7 +9,8 @@ import * as fm from '../fe/model';
 import { combo } from '../fe/parts';
 import { unitSystem, UnitSystem } from '../fe/units';
 import { steelCalc, concreteCalc } from '../design/calc';
-import { checkW, findHss, findW, metricName, WShape } from '../design/steel';
+import { checkW, findW, metricName, WShape } from '../design/steel';
+import { findShape, sectionOf } from '../design/shapes';
 import { checkBeam } from '../design/concrete';
 import { asce7, Edition } from '../design/combos';
 
@@ -23,15 +24,15 @@ export function wSection(s: WShape): fm.Section {
   const base = fm.secI(s.d * IN, s.bf * IN, s.tw * IN, s.tf * IN);
   return { ...base, name: s.name, A: s.A * IN ** 2, Iy: s.Ix * IN ** 4, Iz: s.Iy * IN ** 4, J: s.J * IN ** 4, Asz: s.d * s.tw * IN ** 2, Asy: 5 / 3 * s.bf * s.tf * IN ** 2, Zy: s.Zx * IN ** 3, Zz: s.Zy * IN ** 3, aisc: s } as fm.Section;
 }
-C('fe.sec.aisc', 'AISC Shape', 'AISC', 'Structure', 'A wide-flange (W) or rectangular HSS section from the AISC shapes table, by name: W12x26, the metric name W310x38.7, or HSS8x4x1/4. The tabulated area, moments of inertia and torsion constant are used.',
-  [txt('Name', 'Shape name, for example W12x26, W310x39 or HSS8x4x1/4', 'W12x26', { nick: 'N' })],
+C('fe.sec.aisc', 'AISC Shape', 'AISC', 'Structure', 'A steel section from the AISC shapes tables, by name: W12x26 (or the metric name W310x38.7), S12x35, M8x6.5, HP12x53, C10x20, MC10x22, WT7x34, MT5x4.5, ST6x25, L4x4x1/4, 2L4x3-1/2x3/8x3/4LLBB (double angle: gap, then long or short legs back to back), HSS8x4x1/4, HSS6.625x0.280, Pipe6STD (also XS and XXS). The tabulated area, moments of inertia and torsion constant are used. For tees and double angles the flange is on top; the analysis bends single angles about the axes of their legs and ignores the shear center offset of unsymmetric shapes.',
+  [txt('Name', 'Shape name, for example W12x26, W310x39, HSS8x4x1/4, L4x4x1/4 or WT7x34', 'W12x26', { nick: 'N' })],
   [P('Section', 'section', 'The cross-section', { nick: 'S' }), txt('Label', 'US and metric names', undefined, { nick: 'L' }), num('Weight', 'Weight per unit length', undefined, { nick: 'w', u: 'lineLoad' }), num('Zx', 'Plastic modulus about the strong axis', undefined, { nick: 'Zx' })],
   ([name], ctx) => {
     const u = U(ctx), w = findW(String(name));
     if (w) return [wSection(w), `${w.name} (${metricName(w)})`, w.W * 4.4482216152605 / 0.3048 / u.lineLoad.f, w.Zx * IN ** 3 / (u.dim.f ** 3)];
-    const h = findHss(String(name));
-    if (h) { const base = fm.secRectHollow(h.B * IN, h.Ht * IN, h.t * IN); return [{ ...base, name: h.name, A: h.A * IN ** 2, Iy: h.Ix * IN ** 4, Iz: h.Iy * IN ** 4, J: h.J * IN ** 4, Zy: h.Zx * IN ** 3, Zz: h.Zy * IN ** 3 }, h.name, h.W * 4.4482216152605 / 0.3048 / u.lineLoad.f, h.Zx * IN ** 3 / (u.dim.f ** 3)]; }
-    throw new Error(`"${name}" is not in the table. Use a name such as W12x26, W310x38.7 or HSS8x4x1/4.`);
+    const s = findShape(String(name));
+    if (s) return [sectionOf(s), s.name, s.W * 4.4482216152605 / 0.3048 / u.lineLoad.f, s.Zx * IN ** 3 / (u.dim.f ** 3)];
+    throw new Error(`"${name}" is not in the tables. Use a name such as W12x26, W310x38.7, C10x20, L4x4x1/4, WT7x34, HSS8x4x1/4, HSS6.625x0.280 or Pipe6STD.`);
   }, { noPreview: true, example: 'AISC Shape "W18x50" -> Section input of Beam' });
 
 C('fe.load.asce7', 'ASCE 7 Combinations', 'ASCE7', 'Structure', 'The basic load combinations of ASCE 7 for the load cases you name. Leave a name empty if that load does not occur. "Lr or S or R" gives one combination for each roof load present, and wind and earthquake are taken in both directions. E is the whole seismic load effect; include its vertical part yourself. Special combinations (flood, ice, overstrength, self-straining) are not generated.',
@@ -48,7 +49,7 @@ C('fe.check.aisc', 'AISC 360 Check', 'AISC360', 'Structure', 'Strength check of 
   [num('Ratio', 'Demand over capacity for combined axial force and bending (1 or less passes)', undefined, { nick: 'DCR' }), P('OK', 'boolean', 'True if every ratio is 1 or less'), num('Pc', 'Available compressive strength', undefined, { u: 'force' }), num('Pt', 'Available tensile yield strength', undefined, { u: 'force' }), num('Mcx', 'Available flexural strength, strong axis', undefined, { u: 'moment' }), num('Mcy', 'Available flexural strength, weak axis', undefined, { u: 'moment' }), num('Vc', 'Available shear strength', undefined, { u: 'force' }), P('Report', 'any', 'A table of the check for a Panel', { nick: 'R' })],
   ([sec, Fy, Lb, Lcx, Lcy, Cb, Pr, Mx, My, V, method], ctx) => {
     const s = (sec as any)?.aisc as WShape | undefined, u = U(ctx);
-    if (!s) throw new Error('This check needs a W shape from the AISC Shape component');
+    if (!s || !['I', undefined].includes((s as any).kind)) throw new Error('This check needs a W shape from the AISC Shape component. For other shapes use Steel Member Check.');
     const r = checkW(s, { Fy: Fy * u.stress.f / KSI, Lb: Lb * u.len.f / IN, Lcx: Lcx * u.len.f / IN, Lcy: Lcy * u.len.f / IN, Cb, Pr: Pr * u.force.f / KIP, Mrx: Mx * u.moment.f / KIPIN, Mry: My * u.moment.f / KIPIN, Vr: V * u.force.f / KIP, method: method === 1 ? 'ASD' : 'LRFD' });
     for (const n of r.notes) ctx.warn(n);
     const F = (kip: number) => kip * KIP / u.force.f, M = (kin: number) => kin * KIPIN / u.moment.f, Ln = (inch: number) => inch * IN / u.len.f, pct = (x: number) => x.toFixed(3);

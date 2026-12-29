@@ -1,0 +1,120 @@
+{
+  "id": "B93",
+  "number": 93,
+  "group": "Prestressing",
+  "title": "Friction, anchorage slip and elongation",
+  "description": "A parabolic tendon with curvature friction and wobble. With small angles the loss rate λ = 8μa/L² + K is constant, so the force, the slip zone, the force at the anchor after seating and the elongation have closed forms. A slip that reaches the far end, and the overlap of the slip zones of a tendon jacked from both ends, are included. The exact geometry is checked with the arc length of the parabola and its end slopes.",
+  "source": "Friction: P = Pj exp(−(μα + Kl)), AASHTO LRFD 5.9.3.2.2b. Slip: reverse friction with ∫(P − P′)dl = Δ Ep Aps; with constant λ this gives Pj(1 − e^(−λz))²/λ = Δ Ep Aps. All closed forms derived for this benchmark.",
+  "builder": "ptLosses",
+  "params": {
+    "L": 40,
+    "a": 0.8,
+    "P": 4000000,
+    "Ap": 0.0028,
+    "Ep": 195000000000.0,
+    "mu": 0.2,
+    "K": 0.0026,
+    "slip": 0.006,
+    "big": 0.05
+  },
+  "checks": [
+    {
+      "label": "Force at the far end",
+      "quantity": "end",
+      "tex": "P_j e^{-\\lambda L}",
+      "tolerance": 1e-11,
+      "unit": "N",
+      "expected": {
+        "formula": "P*exp(-(8*mu*a/L^2+K)*L)"
+      }
+    },
+    {
+      "label": "Axial force in the beam at the far end",
+      "quantity": "axialEnd",
+      "tex": "P_j e^{-\\lambda L}",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "P*exp(-(8*mu*a/L^2+K)*L)"
+      }
+    },
+    {
+      "label": "Elongation at jacking",
+      "quantity": "elongation",
+      "tex": "\\frac{P_j(1-e^{-\\lambda L})}{\\lambda E_pA_{ps}}",
+      "tolerance": 1e-10,
+      "unit": "m",
+      "expected": {
+        "formula": "P*(1-exp(-(8*mu*a/L^2+K)*L))/((8*mu*a/L^2+K)*Ep*Ap)"
+      }
+    },
+    {
+      "label": "Length of the slip zone",
+      "quantity": "zone",
+      "tex": "-\\frac{1}{\\lambda}\\ln\\left(1-\\sqrt{\\frac{\\Delta E_pA_{ps}\\lambda}{P_j}}\\right)",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "formula": "-ln(1-sqrt(slip*Ep*Ap*(8*mu*a/L^2+K)/P))/(8*mu*a/L^2+K)"
+      }
+    },
+    {
+      "label": "Force at the anchor after seating",
+      "quantity": "seated",
+      "tex": "P_j e^{-2\\lambda z}",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "P*(1-sqrt(slip*Ep*Ap*(8*mu*a/L^2+K)/P))^2"
+      }
+    },
+    {
+      "label": "Slip of 50 mm: force at the far end",
+      "quantity": "long",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "exp((8*mu*a/L^2+K)*L)*(P*(1-exp(-(8*mu*a/L^2+K)*L))/(8*mu*a/L^2+K)-big*Ep*Ap)*(8*mu*a/L^2+K)/(exp((8*mu*a/L^2+K)*L)-1)"
+      }
+    },
+    {
+      "label": "Jacked from both ends: force in the middle",
+      "quantity": "bothMid",
+      "tex": "P_j e^{-\\lambda L/2}",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "P*exp(-(8*mu*a/L^2+K)*L/2)"
+      }
+    },
+    {
+      "label": "Both ends, overlapping slip zones: force at the anchor",
+      "quantity": "bothEnd",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "formula": "(P*(1-exp(-(8*mu*a/L^2+K)*L/2))/(8*mu*a/L^2+K)-big*Ep*Ap)*(8*mu*a/L^2+K)/(exp((8*mu*a/L^2+K)*L/2)-1)"
+      }
+    },
+    {
+      "label": "Exact geometry: tendon length",
+      "quantity": "exactLength",
+      "tex": "\\tfrac{L}{2}\\sqrt{1+m^2}+\\tfrac{L^2}{8a}\\ln\\left(m+\\sqrt{1+m^2}\\right)",
+      "tolerance": 1e-10,
+      "unit": "m",
+      "expected": {
+        "formula": "L/2*sqrt(1+(4*a/L)^2)+L^2/(8*a)*ln(4*a/L+sqrt(1+(4*a/L)^2))"
+      }
+    },
+    {
+      "label": "Exact geometry: force at the far end",
+      "quantity": "exactEnd",
+      "tex": "P_j e^{-(2\\mu\\arctan m+Kl)}",
+      "tolerance": 1e-10,
+      "unit": "N",
+      "expected": {
+        "formula": "P*exp(-(2*mu*atan(4*a/L)+K*(L/2*sqrt(1+(4*a/L)^2)+L^2/(8*a)*ln(4*a/L+sqrt(1+(4*a/L)^2)))))"
+      }
+    }
+  ]
+}

@@ -1,14 +1,14 @@
 # Nodal theory manual
 
-This manual states what the solver computes, with the formulas, the sign conventions and the known limitations. The source files named in each section carry the same information as comments next to the code. Where an approximation is made, it is stated here.
+This manual states what the solver computes, with the formulas, the sign conventions and the known limitations. The source files named in each section carry the same information as comments next to the code. Where an approximation is made, it is stated here. Section 16 collects what is not covered. Errors found in released versions are listed in [known issues](known-issues.md).
 
 Internal units are SI throughout: N, m, kg, s, K (stresses in Pa, moments in N·m). Unit conversion happens only at component inputs and outputs (`src/fe/units.ts`).
 
-Contents: [1 Coordinates and degrees of freedom](#1-coordinates-and-degrees-of-freedom) · [2 Line elements](#2-line-elements) · [3 Shell elements](#3-shell-elements) · [4 Loads](#4-loads) · [5 Assembly, supports and solution](#5-assembly-supports-and-solution) · [6 Second-order and buckling](#6-second-order-analysis-and-buckling) · [7 Modal analysis](#7-modal-analysis) · [8 Nonlinear analysis](#8-geometrically-nonlinear-analysis) · [9 Results](#9-results-and-sign-conventions) · [10 Form-finding](#10-form-finding) · [11 Optimization](#11-optimization) · [12 Geometry kernel](#12-geometry-kernel) · [13 Known limitations](#13-known-limitations) · [References](#references)
+Contents: [1 Coordinates and degrees of freedom](#1-coordinates-and-degrees-of-freedom) · [2 Line elements](#2-line-elements) · [3 Shell and solid elements](#3-shell-and-solid-elements) · [4 Loads](#4-loads) · [5 Assembly, supports and solution](#5-assembly-supports-and-solution) · [6 Second-order and buckling](#6-second-order-analysis-and-buckling) · [7 Dynamics](#7-dynamics) · [8 Nonlinear analysis](#8-nonlinear-analysis) · [9 Results](#9-results-and-sign-conventions) · [10 Staged construction, creep and shrinkage](#10-staged-construction-creep-and-shrinkage) · [11 Member design](#11-member-design) · [12 Form-finding](#12-form-finding) · [13 Optimization](#13-optimization) · [14 Geometry kernel](#14-geometry-kernel) · [15 Verification](#15-verification) · [16 Known limitations](#16-known-limitations) · [References](#references)
 
 ## 1 Coordinates and degrees of freedom
 
-Global axes are right-handed with $Z$ up. Every node has six degrees of freedom $[u_x, u_y, u_z, \theta_x, \theta_y, \theta_z]$; rotations are right-handed rotation vectors and are assumed small in all analyses except the co-rotational bar of Section 8.
+Global axes are right-handed with $Z$ up. Every node has six degrees of freedom $[u_x, u_y, u_z, \theta_x, \theta_y, \theta_z]$; solid elements use the three translations only. Rotations are right-handed rotation vectors and are assumed small in all analyses except those with large displacements (Section 8).
 
 **Local axes of a line element** (`memberAxes` in `src/fe/model.ts`):
 
@@ -80,15 +80,21 @@ $$\mathbf{k}_{g,xy} = \frac{N}{30L}
 \text{sym.} & & & 4L^2
 \end{bmatrix},$$
 
-with the corresponding sign changes in the $x$–$z$ plane, and the twist term $N (I_y + I_z)/(A L)\,[1, -1; -1, 1]$. Truss members use the string stiffness $N/L$ in both transverse directions.
+with the corresponding sign changes in the $x$–$z$ plane. Truss members use the string stiffness $N/L$ in both transverse directions.
 
-*Approximation.* Shear deformation is not included in $\mathbf{k}_g$, so with Timoshenko members it is slightly inconsistent with $\mathbf{k}$; the effect vanishes with mesh refinement. Coupling terms from bending moments and torque (lateral–torsional buckling) are not included: Nodal finds flexural and uniform-torsion buckling of members and frames, not lateral–torsional buckling.
+**No torsional buckling.** The matrix holds bending and sway only. The twist term $N(I_y+I_z)/(AL)$ of a uniformly compressed member is right in theory, but only together with the warping stiffness: a doubly symmetric member buckles in torsion at
+
+$$N = \frac{A}{I_y+I_z}\left(GJ + \frac{\pi^2EC_w}{L^2}\right),$$
+
+and an element without a warping degree of freedom has only the first part. For a W16x36 that gives 89 MPa at every length. The term, which versions before 0.16.0 included, is therefore left out in second-order, buckling and pushover analysis; no benchmark depended on it. In OpenSees 3.8, with elastic and force-based beam elements and the linear, P-Delta and corotational transformations, the twist stiffness of a column does not change with its axial force either. Torsional, flexural-torsional and lateral-torsional buckling of members are not found by any frame analysis in Nodal. The results say so, and the member checks of Section 11.2 cover them (AISC 360, E4 and F2 to F10). This also holds for cruciform sections and angles, whose real torsional buckling the term did describe.
+
+*Approximation.* Shear deformation is not included in $\mathbf{k}_g$, so with Timoshenko members it is slightly inconsistent with $\mathbf{k}$; the effect vanishes with mesh refinement.
 
 ### 2.4 Mass
 
 Consistent mass uses the Hermite cubics for bending ($\rho A L/420$ times the usual $[156, 22L, 54, -13L; \dots]$ matrix), linear functions for axial and torsional motion ($\rho A L/6\,[2,1;1,2]$ and $\rho (I_y+I_z) L/6\,[2,1;1,2]$). Rotary inertia of the cross-section in bending is neglected. Lumped mass places $\rho A L/2$ on the translations of each node and $\rho (I_y+I_z)L/2$ on the twist.
 
-**Point masses** (component Point Mass) add a mass $m$ to the three translations of a node and, optionally, rotational inertias $I_X, I_Y, I_Z$ about global axes to its rotations (turned into the axes of a rotated support where there is one). They add mass only, not weight: a load for their weight is added separately.
+**Point masses** (component Point Mass) add a mass $m$ to the three translations of a node and, optionally, rotational inertias $I_X, I_Y, I_Z$ about global axes to its rotations (turned into the axes of a rotated support where there is one). They add mass only, not weight: a load for their weight is added separately. Loads can also be turned into mass (Section 7.1).
 
 ### 2.5 Cross-section properties
 
@@ -100,11 +106,11 @@ Source: `src/fe/system.ts`. A spring joins two nodes with a stiffness $k_d$ for 
 
 $$\mathbf{K} = \begin{bmatrix}\mathbf{\Lambda}^{\mathsf T}\mathbf{k}\mathbf{\Lambda} & -\mathbf{\Lambda}^{\mathsf T}\mathbf{k}\mathbf{\Lambda}\\ -\mathbf{\Lambda}^{\mathsf T}\mathbf{k}\mathbf{\Lambda} & \mathbf{\Lambda}^{\mathsf T}\mathbf{k}\mathbf{\Lambda}\end{bmatrix}, \qquad \mathbf{k} = \operatorname{diag}(k_1,\dots,k_6).$$
 
-The reported spring force is $\mathbf{k}\,\mathbf{\Lambda}(\mathbf{u}_b - \mathbf{u}_a)$, tension positive. The rotational terms couple the rotations of the two nodes only; a spring does not transfer moment from a force acting across its length (it has no length in this sense). The two ends must be different nodes, so a connection spring is modeled with a short gap. Springs have no mass and no geometric stiffness, and stay linear (in fixed axes) in nonlinear analysis.
+The reported spring force is $\mathbf{k}\,\mathbf{\Lambda}(\mathbf{u}_b - \mathbf{u}_a)$, tension positive. The rotational terms couple the rotations of the two nodes only; a spring does not transfer moment from a force acting across its length (it has no length in this sense). The two ends must be different nodes, so a connection spring is modeled with a short gap. Springs have no mass and no geometric stiffness, and stay linear (in fixed axes) in nonlinear analysis. Nonlinear two-node links are described in Section 8.5.
 
-## 3 Shell elements
+## 3 Shell and solid elements
 
-Source: `src/fe/shell.ts`. Shells are flat elements: a membrane part and a plate-bending part are formed in the element plane and superposed, then rotated into global axes. Six degrees of freedom per node are kept, with the rotation about the normal (the drilling rotation) given stiffness as described below.
+Source: `src/fe/shell.ts` for shells (Sections 3.1 to 3.5), `src/fe/solid.ts` for solids (Section 3.6). Shells are flat elements: a membrane part and a plate-bending part are formed in the element plane and superposed, then rotated into global axes. Six degrees of freedom per node are kept, with the rotation about the normal (the drilling rotation) given stiffness as described below.
 
 ### 3.1 Membrane
 
@@ -156,24 +162,111 @@ $$\mathbf{K}_g = \int_A \mathbf{G}^{\mathsf T}\begin{bmatrix}N_x & N_{xy}\\ N_{x
 
 using the membrane forces at the element center.
 
-### 3.5 What to expect
+### 3.5 What to expect from shells
 
 Measured against the standard benchmarks (see the verification report for the tables and convergence plots): Scordelis–Lo roof 0.2 % from the reference with 16 × 16 quadrilaterals; pinched cylinder 1.1 % with 32 × 32; pinched hemisphere 0.07 % with 16 × 16; thin square plates within 0.1 % with 16 × 16. Triangles need roughly twice the mesh density for membrane-dominated problems.
 
+### 3.6 Solid elements
+
+Source: `src/fe/solid.ts`. Solids have three translations per node and no rotations. Strains and stresses are ordered $xx, yy, zz, xy, yz, zx$ in global axes; shear strains are engineering strains. The material is isotropic with $E$ and $\nu$. The shear modulus of the material is not used; a message says so when it differs from $E/(2(1+\nu))$ by more than 2 %.
+
+With the gradients $\mathbf{g}_a$ of the shape functions and the Lamé constants $\lambda = \dfrac{E\nu}{(1+\nu)(1-2\nu)}$ and $\mu = \dfrac{E}{2(1+\nu)}$, the $3\times3$ block of the stiffness between nodes $a$ and $b$ is
+
+$$\mathbf{K}_{ab} = \int \left[ \lambda\,\mathbf{g}_a\mathbf{g}_b^{\mathsf T} + \mu\,\mathbf{g}_b\mathbf{g}_a^{\mathsf T} + \mu\,(\mathbf{g}_a\cdot\mathbf{g}_b)\,\mathbf{I} \right]\mathrm{d}V .$$
+
+**8-node hexahedron.** Trilinear shape functions plus the incompatible modes $1-\xi^2$, $1-\eta^2$, $1-\zeta^2$ for each displacement component (Wilson et al. 1973), treated as extra nodes with the gradients
+
+$$\hat{\mathbf{g}}_k = \frac{\det\mathbf{J}_0}{\det\mathbf{J}}\,\mathbf{J}_0^{-1}\,\nabla_\xi M_k ,$$
+
+where $\mathbf{J}_0$ is the Jacobian at the center of the element (Taylor, Beresford & Wilson 1976), as for the membrane of Section 3.1. Their integral over the $2\times2\times2$ Gauss points is zero for any shape, which is the condition for passing the patch test. The nine internal parameters are eliminated in the element. For a parallelepiped this equals the enhanced assumed strain element with nine parameters (Simo & Rifai 1990). Pure bending, with its anticlastic curvature, is exact with one element over the depth.
+
+**6-node wedge.** Linear triangle times linear thickness, $3\times2$ integration points, with the mode $1-\zeta^2$ only. It bends correctly through its thickness and does not depend on the numbering of the triangle. In the plane of the triangle it has constant strain.
+
+**Tetrahedra.** Four nodes with constant strain, or ten nodes, quadratic, with four integration points. The 4-node element gives a warning because it is much too stiff in bending.
+
+**Stresses** are computed at the integration points, including the internal modes, and extrapolated to the nodes with the linear functions through these points. Nodal values are averaged over the elements of one material that meet at the node; there is no averaging across two materials. Principal and von Mises stresses are computed from the averaged components.
+
+**Mass and loads.** Mass is consistent ($3\times3\times3$ points for hexahedra, conical product rules for the others, exact for straight edges) or lumped by row sums; the 10-node tetrahedron uses the scaled diagonal of Hinton, Rock & Zienkiewicz (1976). Body force and pressure use the consistent nodal forces $\int N_a\mathbf{b}\,\mathrm{d}V$ and $\int N_a\,p\,\mathbf{n}\,\mathrm{d}A$. Temperature is a free strain $\alpha\Delta T$ in all three directions.
+
+**Geometric stiffness**, for buckling and second-order analysis: $\mathbf{K}^\sigma_{ab} = \int (\nabla N_a \cdot \boldsymbol\sigma\,\nabla N_b)\,\mathbf{I}\,\mathrm{d}V$, with the stresses at the integration points and the compatible shape functions only.
+
+**Element shape.** The Jacobian is checked at the integration points. Elements given in the mirrored order are turned around, with a message. An element whose Jacobian changes sign is refused; one with a corner angle of 180° or more is accepted with a warning. Elements of the same shape and material share one set of matrices.
+
+Verification: B97 (patch test on strongly distorted meshes, all four elements), B98 (bar under its own weight), B99 (pure bending), B100 (straight, curved and twisted beams of MacNeal and Harder 1985), B101 (thick cylinder at $\nu = 0.3$ and $0.4999$), B102 (frequencies with consistent and lumped mass), B103 (buckling about both axes, with Engesser's shear correction), B104 (temperature). Unit tests add six zero eigenvalues, independence of the numbering and of the global axes, load and mass resultants, face selection, two materials, a second-order column, and a member embedded in a solid against its closed form. Section 15.3 has the comparison with OpenSees.
+
 ## 4 Loads
+
+### 4.1 Load types
 
 Source: `buildLoads` in `src/fe/system.ts`.
 
 - **Nodal forces and moments**, in global axes.
 - **Member loads** varying linearly from $\mathbf{w}_1$ to $\mathbf{w}_2$: global, local, or global per unit *projected* length (the intensity is multiplied by $\sin\varphi$, $\varphi$ being the angle between the member and the load direction). Equivalent nodal loads are $\int \mathbf{N}^{\mathsf T}\mathbf{w}\,\mathrm{d}x$ with the element's own (Timoshenko) shape functions, integrated by four-point Gauss quadrature, which is exact. On truss members transverse loads are simply shared between the two nodes.
-- **Self-weight**: $\rho A g$ per unit length on line elements and $\rho t g$ per unit area on shells, times the user's direction vector (default $(0,0,-1)$). $g = 9.80665\ \mathrm{m/s^2}$.
-- **Temperature** on line elements. A uniform change $\Delta T$ gives equivalent end forces $\mp EA\alpha\Delta T$. Gradients $g_z = \partial T/\partial z$ and $g_y$ give end moments $\mp E I_y \alpha g_z$ and $\pm E I_z \alpha g_y$ (the warmer face lengthens). Shell temperature loads are not implemented.
-- **Pressure on shells**: along the element normal, or along a given direction per unit surface area, or per unit projected area. It is lumped to the nodes with the integral of each shape function (tributary areas), without consistent nodal moments.
+- **Self-weight**: $\rho A g$ per unit length on line elements and $\rho t g$ per unit area on shells and $\rho g$ per unit volume in solids, times the user's direction vector (default $(0,0,-1)$). $g = 9.80665\ \mathrm{m/s^2}$.
+- **Temperature** on line elements. A uniform change $\Delta T$ gives equivalent end forces $\mp EA\alpha\Delta T$. Gradients $g_z = \partial T/\partial z$ and $g_y$ give end moments $\mp E I_y \alpha g_z$ and $\pm E I_z \alpha g_y$ (the warmer face lengthens). Solids take a uniform change of temperature. Shell temperature loads are not implemented.
+- **Pressure on shells**: along the element normal, or along a given direction per unit surface area, or per unit projected area. It is lumped to the nodes with the integral of each shape function (tributary areas), without consistent nodal moments. Pressure on a face of a solid body uses the consistent nodal forces of Section 3.6.
 - **Mesh loads**: a pressure on a separate load mesh is converted to point loads at the mesh vertices (tributary areas), each applied to the nearest structural node.
 - **Prescribed support displacements** enter the right-hand side as $-\mathbf{K}_{fc}\mathbf{u}_c$.
 - **Cable pretension** $P_0$ and an unstressed-length factor $\lambda_0$ (unstressed length / drawn length) enter linear analyses as an initial force $P_0 + EA(1/\lambda_0 - 1)$.
 
 Load cases are solved separately and combined linearly with the factors of each combination. With tension- or compression-only members superposition is not valid, and every case and combination is solved on its own (Section 5.3).
+
+### 4.2 Equivalent lateral forces (ASCE 7, Section 12.8)
+
+Source: `src/design/asce7.ts`, `src/fe/lateral.ts`. Used by the component ASCE 7 Seismic Load; the seismic weight $W$ of every level comes from the masses of the model (Section 7.1). The base shear is $V = C_sW$ with
+
+$$C_s = \frac{S_{DS}}{R/I_e} \le \begin{cases}\dfrac{S_{D1}}{T\,(R/I_e)} & T \le T_L\\[2ex] \dfrac{S_{D1}T_L}{T^2\,(R/I_e)} & T > T_L\end{cases}, \qquad C_s \ge 0.044\,S_{DS}I_e \ge 0.01,$$
+
+and, for $S_1 \ge 0.6\,g$, $C_s \ge 0.5S_1/(R/I_e)$ (ASCE 7-16 Eqs. 12.8-1 to 12.8-6). The approximate period is $T_a = C_th_n^x$ (Eq. 12.8-7, Table 12.8-2), and a computed period is limited to $C_uT_a$ (Table 12.8-1). The vertical distribution is
+
+$$C_{vx} = \frac{w_xh_x^k}{\sum_i w_ih_i^k}, \qquad k = 1\ (T \le 0.5\ \mathrm{s}),\quad 2\ (T \ge 2.5\ \mathrm{s}),\quad\text{linear between}$$
+
+(Eqs. 12.8-11 and 12.8-12). Accidental torsion is $M_{ta} = F_x\cdot0.05B\cdot A_x$ (Section 12.8.4.2). For ASCE 7-22 this is its two-period form ("Method 2"). Calculation sheets cite sections, not equation numbers, for 7-22, because some equations were renumbered and the text of the Standard was not available to check them.
+
+Forces on a rigid floor are applied at its master node as a force and a moment, which is statically equivalent and therefore exact. The site coefficients of ASCE 7-16 are those of Tables 11.4-1 and 11.4-2 and Section 11.4.8 as in Supplement 3 (2021). The component Spectrum Scale Factor scales the forces of a response spectrum analysis to 100 % of $V$ (Section 12.9.1.4).
+
+Verification: B50 (accidental torsion and $A_x$), B52 (period limit, $C_s$, $C_{vx}$ and story shears of a 4-story and an 8-story building in NIST TN 1863-1; all forces agree after rounding to 1 kip, the precision of the report).
+
+### 4.3 Wind loads (ASCE 7, Chapter 27)
+
+Source: `src/design/asce7.ts`, `src/fe/lateral.ts`. The component ASCE 7 Wind Load uses the directional procedure for rigid rectangular buildings. The velocity pressure exposure coefficient is $K_z = c\,(z/z_g)^{2/\alpha}$ for $z \ge 15$ ft, with
+
+| Edition | $c$ | Exposure B: $\alpha$, $z_g$ | Exposure C | Exposure D |
+|---|---|---|---|---|
+| 7-16 | 2.01 | 7.0, 1,200 ft | 9.5, 900 ft | 11.5, 700 ft |
+| 7-22 | 2.41 | 7.5, 3,280 ft | 9.8, 2,460 ft | 11.5, 1,935 ft |
+
+In 7-16, $q_z = 0.00256\,K_zK_{zt}K_dK_eV^2$ (psf, mph; the factor is 0.613 in N/m² and m/s). In 7-22 the directionality factor is in the pressure instead: $p = qK_dGC_p - q_iK_d(GC_{pi})$. Wall coefficients: $C_p = 0.8$ windward; $-0.5$, $-0.3$, $-0.2$ leeward for $L/B \le 1$, $= 2$, $\ge 4$, linear between; $-0.7$ on side walls. The force on a floor is $B\int(p_w-p_l)\,\mathrm{d}z$ over the strip between the mid-heights of the stories, with the integral of $K_z$ in closed form, and at least 16 psf on the strip.
+
+Load cases (Figure 27.3-8): 1, 100 %; 2, 75 % with $M_T = 0.75(P_W+P_L)Be$ and $e = \pm0.15B$; 3, 75 % in both directions; 4, 56.3 % in both directions with both torsions. The pressure follows $K_z$ continuously; the common hand method uses steps, so totals differ slightly from step tables. The minimum load is applied floor by floor, which is on the safe side of applying it as a separate load case.
+
+Verification: B55 (integral of $K_z$ by Simpson's rule; $K_z$, $q_z$, wall pressures, base shear and moment against published examples). The largest error of B55, 0.5 %, comes from the rounding of the published values.
+
+### 4.4 Prestressing tendons as loads
+
+Source: `src/fe/tendon.ts`. A tendon $\mathbf{T}(s)$ with force $P$ and unit tangent $\mathbf{t}$ acts on the concrete with $+P\mathbf{t}$ at the first anchor, $-P\mathbf{t}$ at the last one, and $\mathrm{d}(P\mathbf{t})/\mathrm{d}s$ in between (radial pressure $P\kappa$ and friction $\mathrm{d}P/\mathrm{d}s$). On any stretch the resultant is $\Delta(P\mathbf{t})$ and its moment about $O$ is $\Delta[(\mathbf{T}-O)\times P\mathbf{t}]$. Each element gets the linear line load in local $y$ and $z$ and the uniform axial load that have exactly this resultant and moment, and each node gets the jump of $P\mathbf{t}$ there. The sum of all loads is therefore zero for every profile, and the section forces of the tendon at every node are exact:
+
+$$N = -P\cos\theta, \qquad V = \pm P\sin\theta, \qquad M = -P\cos\theta\,e .$$
+
+**Small angles.** By default the geometry is exact. The option *Small Angles* sets $\cos\theta = 1$, $\sin\theta = \tan\theta = e'$ and $\mathrm{d}s = \mathrm{d}x$, which gives the textbook load $w = 8Pa/L^2$ (Lin 1963). For $a/L = 1/40$ the slope at the anchor is 0.1, and the small-angle form overstates the axial force there by 0.5 % and the camber by 0.06 %.
+
+**Profile.** Inner control points are low and high points in turn, with a level tangent. Between a low and a high point with the height difference $h$ and the distance $l$, two parabolas meet at the distance $\lambda$ from the high point with a common tangent; their heights are $h(l-\lambda)/l$ and $h\lambda/l$. $\lambda$ is $\beta$ times the distance between the points on both sides of the low point.
+
+**Friction** (AASHTO LRFD 5.9.3.2.2b): $P = P_je^{-\varphi}$ with $\varphi = \mu\alpha + Kl$, where $\alpha = \int\kappa\,\mathrm{d}l$ in space plus all kinks, and $l$ is the length along the tendon. When both ends are jacked, the larger force governs.
+
+**Anchorage slip** $\Delta$. With reverse friction, $P' = P_je^{\varphi-2\varphi_z}$ in the slip zone, whose end $z$ follows from
+
+$$\int_0^{z}(P-P')\,\mathrm{d}l = \Delta\,E_pA_{ps} .$$
+
+If the zone reaches a dead end, $P' = ce^{\varphi}$ with $c$ from the same condition over the whole length. If the zones of two jacked ends meet, the meeting point does not move: both slip conditions and the continuity of the force give the point and the two force levels.
+
+**Elastic shortening** (share $f$): $\Delta\sigma = fE_p\,\overline{\varepsilon_c}$, with the mean concrete strain beside the tendon under the reduced force, $\varepsilon_c = \dfrac{P}{E_c}\left(\dfrac1A+\dfrac{e^2}{I}\right)$. Self-weight is not included in $\varepsilon_c$, which makes the loss a little larger. **Long-term losses** are a given lump sum.
+
+**Secondary moment.** $M_2 = M - M_1$, with $M_1 = -P\cos\theta\,e$ from the tendon alone and $M$ from the frame analysis. It comes from the support reactions and is linear between supports. For a tendon raised or lowered over an inner support without a change of its shape in the spans, $M$ stays the same (linear transformation, Lin & Burns 1981).
+
+**No geometric stiffness.** As external loads the tendon forces would act like a compression $P$. A tendon inside the member follows its deflection, so its tension cancels the geometric stiffness of that compression. The tendon loads carry a mark, and second-order, buckling, nonlinear (except with small displacements), pushover with P-Δ and staged analysis with P-Delta stop with an error when a chosen load set contains them.
+
+Verification: B92 (load balancing, exact anchor components), B93 (friction, slip zones at one end, over the full length and overlapping, elongation), B94 (secondary moment, concordant tendon, linear transformation), B95 (profile with inflection points, harped tendon), B96 (elastic shortening, camber, equilibrium of all loads). Unit tests add tendons in space, on arches and along members drawn backward, and the friction factor (0.907) and slip length (94.37 ft) of an example in Caltrans Bridge Design Practice; the slip length agrees within 3 %, because the example takes friction as a straight line.
 
 ## 5 Assembly, supports and solution
 
@@ -195,7 +288,15 @@ The stiffness matrix is stored as the upper triangle in compressed-column form. 
 
 The factorization is $\mathbf{K} = \mathbf{L}\mathbf{D}\mathbf{L}^{\mathsf T}$ without pivoting. From version 0.6 it is **supernodal** (`src/fe/supernodal.ts`): consecutive columns whose patterns below the diagonal are the same (at least the free DOFs of one node, and whole chains of nodes near the top of the elimination tree; Liu, Ng and Peyton 1993) form a supernode, stored as one dense, row-major panel. Each panel is factorized in blocks of 48 columns (dense $\mathbf{L}\mathbf{D}\mathbf{L}^{\mathsf T}$ of the diagonal block, then a triangular solve for the rows below), and its contribution $\mathbf{L}_b\mathbf{D}\mathbf{L}_b^{\mathsf T}$ is subtracted from the panels of the later supernodes that own those rows (right-looking; Ng and Peyton 1993). The columns are eliminated in exactly the order of the up-looking factorization of versions 0.1 to 0.5 (Davis 2005), which is kept in `src/fe/sparse.ts` as the reference, so the pivots, the zero-pivot test and the inertia are the same; only the order of the additions differs.
 
-The numeric part runs in **WebAssembly** with 128-bit SIMD (`src/fe/kernel/kernel.c`, compiled with Clang); the same steps in TypeScript serve as a fallback if WebAssembly cannot be loaded or the factor does not fit in its memory, and the reference factorization can also be chosen (Solver menu). All three are run on every benchmark and on the 55 random models of the cross-check. WebAssembly memory is 32-bit, so a factor can use at most 4 GB; the solver is single-threaded. All load cases reuse one factorization.
+The numeric part runs in **WebAssembly** with 128-bit SIMD (`src/fe/kernel/kernel.c`, compiled with Clang); the same steps in TypeScript serve as a fallback if WebAssembly cannot be loaded or the factor does not fit in its memory, and the reference factorization can also be chosen (Solver menu). All three are run on every benchmark and on the 55 random models of the cross-check. WebAssembly memory is 32-bit, so a factor can use at most 4 GB. All load cases reuse one factorization.
+
+**Multifrontal kernel** (from version 0.16). The WebAssembly kernel is multifrontal (Duff and Reid 1983; Liu 1992). Each group of columns with nearly the same pattern (a relaxed supernode, Ashcraft and Grimes 1989) is a *front*: a dense matrix over its own $c$ equations (1) and the $m$ later equations they are coupled to (2). A front collects its entries of $\mathbf{K}$ and the update matrices of its children, then
+
+$$\mathbf{F}_{11} = \mathbf{L}_{11}\mathbf{D}\mathbf{L}_{11}^{\mathsf T},\qquad \mathbf{L}_{21} = \mathbf{F}_{21}\mathbf{L}_{11}^{-\mathsf T}\mathbf{D}^{-1},\qquad \mathbf{U} = \mathbf{F}_{22}-\mathbf{L}_{21}\mathbf{D}\mathbf{L}_{21}^{\mathsf T},$$
+
+and $\mathbf{U}$ goes to the parent front. There is no pivoting; zero pivots and the inertia are found as before.
+
+**Several processor cores.** Analyses that do not depend on each other run side by side. Within one analysis, the load sets of second-order, nonlinear and tension- or compression-only analyses are shared, and so is the factorization of a large matrix: subtrees of the elimination tree need nothing from outside and are dealt out to the workers (Geist and Ng 1989), and each large front near the top is divided by block columns over a group of workers. Every entry of a front receives the same operations in the same order whichever worker holds it, so **the results are the same to the last bit for any number of cores**. Work is shared only when the predicted gain is larger than the cost: a factorization from about 1 to 2.5 Gflop. On two cores the factorization alone ran 1.6 to 1.8 times as fast, whole analyses in Chrome 1.2 to 1.6 times. The first large solve gains little, because the workers have to start. More than two cores were not measured. Modal, buckling, spectrum and time history analyses share only their factorization; the pushover shares nothing.
 
 $\mathbf{L}\mathbf{D}\mathbf{L}^{\mathsf T}$ is used instead of Cholesky so that indefinite matrices can be factorized and the number of negative pivots is available (Sylvester's law of inertia); the second-order and nonlinear analyses use it as a stability check.
 
@@ -207,41 +308,96 @@ $\mathbf{L}\mathbf{D}\mathbf{L}^{\mathsf T}$ is used instead of Cholesky so that
 
 ### 5.3 Tension-only, compression-only and cable members
 
-These are solved by an active-set iteration: solve; compute the axial force each such member would carry; switch off (stiffness factor $10^{-9}$) the members whose force has the wrong sign and switch on those that would now be loaded correctly; repeat until the set does not change (at most 60 iterations). Slack members carry no pretension.
+These are solved by an active-set iteration: solve; compute the axial force each such member would carry; switch off (stiffness factor $10^{-9}$) the members whose force has the wrong sign and switch on those that would now be loaded correctly; repeat until the set does not change (at most 60 iterations). Slack members carry no pretension. Section 6.1 describes the same procedure for second-order analysis.
+
+### 5.4 Rigid diaphragms
+
+Source: `src/fe/constraints.ts`. All nodes of a rigid floor move together in plan. With the master node $m$, a floor node $s$ at the offset $\mathbf{d} = (d_x, d_y)$ from it, and the rotation $\psi$ of the floor about $Z$,
+
+$$u_{x,s} = u_{x,m} - d_y\psi, \qquad u_{y,s} = u_{y,m} + d_x\psi, \qquad \theta_{z,s} = \psi .$$
+
+The constraint is eliminated exactly from the equations, $\mathbf{K}' = \mathbf{T}^{\mathsf T}\mathbf{K}\mathbf{T}$ and $\mathbf{f}' = \mathbf{T}^{\mathsf T}\mathbf{f}$; there is no stiff spring and no penalty factor. All matrices (elastic, geometric, mass, tangent) pass through the same $\mathbf{T}$, so the floor is rigid in every analysis. The nodes still move up and down and tilt freely. Members and shells that lie within a floor add nothing to its motion in plan, so a floor that nothing holds is found and reported. Supports may hold a floor in its plane; their reactions are recovered from the balance of the floor.
+
+**Geometric stiffness of the floor.** A floor node moves on a circle about the master, $\mathrm{d}^2(u_x, u_y)/\mathrm{d}\psi^2 = -(d_x, d_y)$. With $\mathbf{r}$ the internal minus the external force at the floor nodes, the second derivative of the potential energy with respect to $\psi$ is
+
+$$k_\psi = -\sum\left(r_xd_x + r_yd_y\right).$$
+
+It is added in second-order, buckling and pushover (P-Δ) analysis and in the tangent of the nonlinear analysis. It is the counterpart of the axial force in flexible floor beams, which a rigid floor takes out of the beams. Two opposite forces $F$ at the distance $d$ that press a floor together make it buckle at $Fd = k_\theta$ (B54).
+
+**Large rotations.** In the analysis of Section 8.1 the constraint is rewritten for the present angle $\psi$ before every evaluation: with $\mathbf{D} = \mathbf{R}(\psi)\,\mathbf{d}$,
+
+$$u_{x,s} = u_{x,m} + D_x - d_x, \qquad u_{y,s} = u_{y,m} + D_y - d_y,$$
+
+with the coefficients $-D_y$ and $D_x$, and $k_\psi$ with $\mathbf{D}$ in place of $\mathbf{d}$. This is exact for any $\psi$ (B53 turns a floor by 60°). A floor turns by at most 0.5 rad per iteration.
+
+Verification: B47 to B51 and B56 with rigid floors in static, modal and spectrum analysis; B51 (P-Δ amplification $1/(1-\theta)$ through the floor); B53; B54.
 
 ## 6 Second-order analysis and buckling
 
 Source: `solveSecondOrder`, `solveBuckling`, `subspaceIteration` in `src/fe/analysis.ts`.
 
-**Second-order analysis.** For each load set,
+### 6.1 Second-order analysis
+
+For each load set,
 
 $$\left[\mathbf{K} + \mathbf{K}_g(\mathbf{N}^{(i)})\right]\mathbf{u}^{(i+1)} = \mathbf{P},$$
 
-starting from the linear solution, with $\mathbf{N}^{(i)}$ the member axial forces and shell membrane forces of the previous iterate, until $\lVert\mathbf{u}^{(i+1)}-\mathbf{u}^{(i)}\rVert \le 10^{-8}\lVert\mathbf{u}^{(i+1)}\rVert$. Because $\mathbf{K}_g$ is the consistent matrix it represents both the sway effect (P-Δ) and the member-curvature effect (P-δ); the latter needs a few elements per member (benchmark B20 uses 8 and matches the exact beam-column solution to $3\times10^{-5}$ %). Member end forces include $\mathbf{k}_g\mathbf{d}$. If the tangent matrix is not positive definite the load set is at or above the elastic critical load and the analysis says so.
+starting from the linear solution, with $\mathbf{N}^{(i)}$ the member axial forces, the shell membrane forces and the stresses of solids of the previous iterate, until $\lVert\mathbf{u}^{(i+1)}-\mathbf{u}^{(i)}\rVert \le 10^{-8}\lVert\mathbf{u}^{(i+1)}\rVert$. Because $\mathbf{K}_g$ is the consistent matrix it represents both the sway effect (P-Δ) and the member-curvature effect (P-δ); the latter needs a few elements per member (benchmark B20 uses 8 and matches the exact beam-column solution to $3\times10^{-5}$ %). Member end forces and the reactions of shells and solids include the part of $\mathbf{K}_g\mathbf{u}$. If the tangent matrix is not positive definite the load set is at or above the elastic critical load and the analysis says so.
 
-*Limitation.* The loads keep their direction (no follower forces), and the geometry is not updated; this is a second-order theory for small rotations, not a large-displacement analysis.
+**Tension-only, compression-only and cable members.** Each load set finds its own set of active members, as in the static analysis (Section 5.3): the second-order iteration runs for a given set, then the sign of every one-way member is checked, slack members are taken out, and the solution is repeated until the set does not change (at most 60 passes). A test with an X-braced bay compares the result with the model without the slack diagonal. The direct analysis method (Section 11.3) uses the same procedure.
 
-**Linear buckling.** A linear static solution for the reference load set gives $\mathbf{N}_{ref}$; then
+### 6.2 Section moments inside elements
+
+In a second-order analysis the end forces of an element are in equilibrium on its deflected shape. The section moments inside it are therefore
+
+$$M_y(x) = M_{y,lin}(x) + N\,[w(x) - w(0)], \qquad M_z(x) = M_{z,lin}(x) + N\,[v(x) - v(0)],$$
+
+with $M_{lin}$ from the end forces and the distributed load (Section 9), and $N$ positive in tension. Single elements with released ends keep a small moment at the hinge, because their geometric stiffness is condensed with the elastic shape: in a strongly compressed beam 4 % of the span moment with one element, 1 % with two, 0.15 % with four. Benchmark B77 compares the moments along a member with the exact beam-column and with the printed values of AISC 360-22 Commentary Figure C-C2.2.
+
+In a pushover with P-Δ (Section 8.2) the gravity stage is first-order, and the geometric stiffness of the gravity forces $N_g$ acts during the push. There the added term is $N_g$ times the change of deflection since the start of the push.
+
+Versions before 0.16.0 left these terms out; see [known issues](known-issues.md).
+
+### 6.3 Linear buckling
+
+A linear static solution for the reference load set gives $\mathbf{N}_{ref}$; then
 
 $$\left[\mathbf{K} + \lambda\,\mathbf{K}_g(\mathbf{N}_{ref})\right]\boldsymbol\phi = \mathbf{0}.$$
 
-The smallest positive $\lambda$ are found by subspace iteration (Bathe 1996, section 11.6) on $\mathbf{K}^{-1}(-\mathbf{K}_g)$, with a block of $\min(2p, p+8)$ vectors, Gram–Schmidt orthonormalization and an exact solution of the projected problem (Cholesky reduction and Jacobi rotations), until the first $p$ eigenvalues change by less than $10^{-10}$ relative.
+The smallest positive $\lambda$ are found by subspace iteration (Bathe 1996, section 11.6) on $\mathbf{K}^{-1}(-\mathbf{K}_g)$, with a block of $\min(2p, p+8)$ vectors, Gram–Schmidt orthonormalization and an exact solution of the projected problem (Cholesky reduction and Jacobi rotations), until the first $p$ eigenvalues change by less than $10^{-10}$ relative. Tension-only, compression-only and cable members act as ordinary two-way bars here, with a message, because the eigenvalue problem is linear.
+
+**Members in tension** give negative eigenvalues, which slow the iteration down and can hide a positive one. The result is checked by Sylvester's law of inertia: the number of negative pivots of $\mathbf{K}+s\mathbf{K}_g$ is the number of factors in $0<\lambda<s$. If the check fails, the shifted problem $(\mathbf{K}+s\mathbf{K}_g)\boldsymbol\phi = \mu\,\mathbf{K}\boldsymbol\phi$ with $\mu = 1-s/\lambda$ and $0<s<\lambda_1$ is solved, whose eigenvalues are all positive and whose smallest ones belong to the smallest buckling factors (Grimes, Lewis and Simon 1994).
+
 
 ## 7 Dynamics
 
-### 7.1 Modal analysis
+### 7.1 Mass and modal analysis
 
-$\mathbf{K}\boldsymbol\phi = \omega^2\mathbf{M}\boldsymbol\phi$ is solved by the same subspace iteration. Frequencies are reported in Hz ($f = \omega/2\pi$) with the periods. Mode shapes are scaled to a largest translation of one. The mass comes from the density of the elements and from point masses (Section 2.4). There is no component that converts loads to mass; add the mass of superimposed dead load as point masses.
+$\mathbf{K}\boldsymbol\phi = \omega^2\mathbf{M}\boldsymbol\phi$ is solved by the same subspace iteration. Frequencies are reported in Hz ($f = \omega/2\pi$) with the periods. Mode shapes are scaled to a largest translation of one. The mass comes from the density of the elements, from point masses (Section 2.4) and from a mass source.
+
+**Mass source** (`src/fe/mass.ts`). Loads become mass: at every node $m = \sum_i f_i\,(\text{downward load of case } i)/g$, with a factor $f_i$ for each named load case. The mass of the elements is added unless it is switched off, which is needed when one of the cases already contains the self-weight.
+
+**Shift of floor masses** (accidental torsion in dynamic analysis). Moving the mass of a rigid floor by $\mathbf{e} = (e_x, e_y)$ adds, at the master node,
+
+$$\Delta M(u_x,\psi) = -\sum m\,e_y, \qquad \Delta M(u_y,\psi) = \sum m\,e_x, \qquad \Delta M(\psi,\psi) = \sum m\left[(d_x+e_x)^2 + (d_y+e_y)^2 - d_x^2 - d_y^2\right].$$
+
+Where masses at single nodes are needed (mass patterns, seismic weight), they are read from the lumped mass matrix of the same model without the rigid floors.
+
+Verification: B18 and B19 (modes of beams), B33 (point masses), B47 (eccentric rigid floor: coupled periods, effective mass, mass source), B48 (all periods of a five-story shear building), B102 (solids).
 
 ### 7.2 Response spectrum analysis
 
 Source: `solveSpectrum` in `src/fe/dynamics.ts`. Not a code-compliant seismic design check.
 
-The lowest $p$ modes are found as in Section 7.1. With $\mathbf{r}$ the rigid-body unit translation in the direction of the ground motion (in the axes of each node), each mode has the participation factor and effective mass
+The lowest $p$ modes are found as in Section 7.1. With $\mathbf{r}$ the rigid-body unit translation in the direction of the ground motion (in the axes of each node), the ground motion loads the free nodes with $-\mathbf{q}\,a_g$, where
 
-$$\Gamma_n = \frac{\boldsymbol\phi_n^{\mathsf T}\mathbf{M}\mathbf{r}}{\boldsymbol\phi_n^{\mathsf T}\mathbf{M}\boldsymbol\phi_n}, \qquad M_n^* = \frac{(\boldsymbol\phi_n^{\mathsf T}\mathbf{M}\mathbf{r})^2}{\boldsymbol\phi_n^{\mathsf T}\mathbf{M}\boldsymbol\phi_n},$$
+$$\mathbf{q} = \mathbf{M}_{ff}\mathbf{r}_f+\mathbf{M}_{fs}\mathbf{r}_s .$$
 
-and the peak modal response is the static response to the displacements $\mathbf{u}_n = \Gamma_n\boldsymbol\phi_n A_n/\omega_n^2$, with $A_n = S_a(T_n)\,g$ times an optional scale factor; its base shear is $V_n = M_n^* A_n$. The total mass is $\mathbf{r}^{\mathsf T}\mathbf{M}\mathbf{r}$ over the free degrees of freedom (mass at supports does not move). A message is given when the modes used carry less than 90 % of it.
+The second part is the mass that a consistent mass matrix puts between the free nodes $f$ and the supported nodes $s$ (Chopra 2017, structures under support excitation). It is zero for lumped masses. Each mode has the participation factor and effective mass
+
+$$\Gamma_n = \frac{\boldsymbol\phi_n^{\mathsf T}\mathbf{q}}{\boldsymbol\phi_n^{\mathsf T}\mathbf{M}\boldsymbol\phi_n}, \qquad M_n^* = \frac{(\boldsymbol\phi_n^{\mathsf T}\mathbf{q})^2}{\boldsymbol\phi_n^{\mathsf T}\mathbf{M}\boldsymbol\phi_n},$$
+
+and the peak modal response is the static response to the displacements $\mathbf{u}_n = \Gamma_n\boldsymbol\phi_n A_n/\omega_n^2$, with $A_n = S_a(T_n)\,g$ times an optional scale factor; its base shear is the sum of the elastic support forces, $V_n = \Gamma_n A_n\,\mathbf{r}_f^{\mathsf T}\mathbf{M}_{ff}\boldsymbol\phi_n$, which is $M_n^* A_n$ for lumped masses. The total mass is $\mathbf{q}^{\mathsf T}\mathbf{M}_{ff}^{-1}\mathbf{q}$, the sum of the effective masses of all modes (mass at supports does not move). Prescribed support movements do not enter. A message is given when the modes used carry less than 90 % of it.
 
 Spectrum: the two-period design spectrum of ASCE 7-16 Section 11.4.6,
 
@@ -255,21 +411,25 @@ $$\rho_{ij} = \frac{8\zeta^2(1+\beta)\beta^{3/2}}{(1-\beta^2)^2 + 4\zeta^2\beta(
 
 The combined case holds absolute values (an envelope): each value is the combination of that quantity alone, so the values are not one equilibrium state and have no sign; the view draws no deformed shape for it. Each mode is also kept as a case with its signed response.
 
+**Rigid floors.** The load vector is $\mathbf{q}$ with $\mathbf{r} = 1$ on every translation in the direction of the motion. If a support on a floor makes it turn about a point, $\mathbf{r}$ is not a motion of the reduced equations of Section 5.4. Therefore $\mathbf{q}$ is formed on all degrees of freedom and reduced with $\mathbf{T}^{\mathsf T}$. A support that holds a floor in its plane carries the inertia of the floor. The same holds for the time history, where such a support also carries the damping forces: its reaction is the resultant of internal, inertia and damping forces on all floor nodes.
+
 ### 7.3 Linear time history analysis
 
 Source: `solveHistory` in `src/fe/dynamics.ts`. Not a code-compliant seismic design check.
 
-$\mathbf{M}\ddot{\mathbf{u}} + \mathbf{C}\dot{\mathbf{u}} + \mathbf{K}\mathbf{u} = \mathbf{p}(t)$ with $\mathbf{p}(t) = -\mathbf{M}\mathbf{r}\,a_g(t)$ for a ground acceleration (relative displacements), or $\mathbf{p}(t) = f(t)\,\mathbf{P}$ for a load set $\mathbf{P}$ scaled by the record. The record is linear between its points. Rayleigh damping $\mathbf{C} = a_0\mathbf{M} + a_1\mathbf{K}$ gives the ratio $\zeta$ at two periods $T_a$, $T_b$: $a_0 = 2\zeta\omega_a\omega_b/(\omega_a+\omega_b)$, $a_1 = 2\zeta/(\omega_a+\omega_b)$. By default these are the periods of the two modes (of the twelve lowest) that respond most to the input: largest effective mass in the direction of a ground motion, or largest $(\boldsymbol\phi^{\mathsf T}\mathbf{P})^2/\boldsymbol\phi^{\mathsf T}\mathbf{M}\boldsymbol\phi$ for a load.
+$\mathbf{M}\ddot{\mathbf{u}} + \mathbf{C}\dot{\mathbf{u}} + \mathbf{K}\mathbf{u} = \mathbf{p}(t)$ with $\mathbf{p}(t) = -\mathbf{q}\,a_g(t)$ for a ground acceleration (relative displacements; $\mathbf{q}$ from Section 7.2), or $\mathbf{p}(t) = f(t)\,\mathbf{P}$ for a load set $\mathbf{P}$ scaled by the record. The record is linear between its points. Rayleigh damping $\mathbf{C} = a_0\mathbf{M} + a_1\mathbf{K}$ gives the ratio $\zeta$ at two periods $T_a$, $T_b$: $a_0 = 2\zeta\omega_a\omega_b/(\omega_a+\omega_b)$, $a_1 = 2\zeta/(\omega_a+\omega_b)$. By default these are the periods of the two modes (of the twelve lowest) that respond most to the input: largest effective mass in the direction of a ground motion, or largest $(\boldsymbol\phi^{\mathsf T}\mathbf{P})^2/\boldsymbol\phi^{\mathsf T}\mathbf{M}\boldsymbol\phi$ for a load.
 
 Integration: Newmark's average acceleration method ($\gamma = 1/2$, $\beta = 1/4$; Newmark 1959), unconditionally stable and without numerical damping, with a constant step $\Delta t$ and one factorization of $\mathbf{K} + (2/\Delta t)\mathbf{C} + (4/\Delta t^2)\mathbf{M}$. Its period error is about $(\omega\Delta t)^2/12$; a message is given when $\Delta t$ exceeds a tenth of $T_a$. The analysis starts at rest in static equilibrium with the first value of the record ($\mathbf{K}\mathbf{u}_0 = \mathbf{p}(t_0)$, $\dot{\mathbf{u}}_0 = \ddot{\mathbf{u}}_0 = 0$), which also makes it well defined for degrees of freedom without mass; a free vibration therefore starts from a load at $t_0$ that the record removes. A step in the record inside the first time step acts as a ramp over that step.
 
-Output at every step: the displacement of a monitored node and the base shear, taken as the resultant of the elastic forces $\mathbf{r}^{\mathsf T}\mathbf{K}\mathbf{u}$ in the direction (damping forces not included). The full state (member forces by static recovery from the displacements, with the member loads of a load set at that time) is kept at the peak of the monitored response and at a number of frames spaced by a whole number of steps, for the view and its animation.
+Output at every step: the displacement of a monitored node and the base shear, $V = \mathbf{r}^{\mathsf T}\left[\mathbf{p}-\mathbf{M}\ddot{\mathbf{u}}-\mathbf{C}\dot{\mathbf{u}}\right]$, the sum of the elastic support forces in the direction of motion. When no support holds a rigid floor in its plane, this equals $\mathbf{r}^{\mathsf T}\mathbf{K}\mathbf{u}$ by the equation of motion; damping forces that go directly into the supports are not included. The full state (member forces by static recovery from the displacements, with the member loads of a load set at that time) is kept at the peak of the monitored response and at a number of frames spaced by a whole number of steps, for the view and its animation.
 
-*Limitations of 7.2 and 7.3.* Linear elastic only; one horizontal component at a time (combine directions yourself); no accidental torsion, no scaling to the equivalent lateral force base shear, no P-Δ; damping by Rayleigh only; inertia forces on members are lumped at the nodes when member forces are recovered.
+Section 16.5 lists the limitations of 7.2 and 7.3. Accidental torsion is available as a load (Section 4.2) or as a shift of the floor masses (Section 7.1), and the scale factor to the equivalent lateral force base shear comes from a component (Section 4.2).
 
-Verification: B33 (point masses), B39 (single-degree-of-freedom spectrum, ASCE 7-16 branches and a table), B40 (two-storey shear building, SRSS and CQC against the hand calculation), B41 (harmonic load, closed form within 0.1 %), B42 (damped free vibration, logarithmic decrement within 0.1 %).
+Verification: B39 (single-degree-of-freedom spectrum, ASCE 7-16 branches and a table), B40 (two-storey shear building, SRSS and CQC against the hand calculation), B41 (harmonic load, closed form within 0.1 %), B42 (damped free vibration, logarithmic decrement within 0.1 %), B47 to B49 and B56 (buildings with rigid floors).
 
 ## 8 Nonlinear analysis
+
+Four analyses: large displacements of elastic structures (8.1), pushover with plastic hinges (8.2), and nonlinear static (8.6) and nonlinear time history analysis (8.7) with fiber sections and links (8.3 to 8.5).
 
 ### 8.1 Large displacements
 
@@ -289,7 +449,7 @@ and the strain energy $U = \tfrac12\,\mathbf{p}^{\mathsf T}\mathbf{k}_7\,\mathbf
 
 The tangent stiffness is computed by central differences of these exact forces (steps $10^{-7}l_0$ and $10^{-7}$ rad) and its symmetric part is used. The exact tangent in spin variables is not symmetric away from equilibrium; the symmetric part keeps the $\mathbf{L}\mathbf{D}\mathbf{L}^{\mathsf T}$ factorization, costs some iterations near large rotations, and does not change the converged solution, which is set by the exact forces. In the undeformed state it equals the linear stiffness (unit test).
 
-*Limitations.* Strains stay small: the material is linear in the local deformations, so the formulation is accurate for large rotations of slender members, not for large stretching. Shear deformation is included only through $\mathbf{k}_7$. Warping and lateral–torsional coupling are not included (Section 2.3). Applied moments keep their direction in space; with rotations about more than one axis such moments do no conservative work, and the energy used by the line search is then approximate (plane problems are exact). Frame members with released translations (an axial release, for example) stay geometrically linear, with a note. Rotated supports are treated as supports in global axes for these members, with a message. **Shells and two-node springs stay geometrically linear in this analysis**, with a note.
+Rigid floors follow any rotation about $Z$ (Section 5.4). Shells, solids and two-node springs stay geometrically linear. Section 16.6 lists the limitations.
 
 Verification: B29 (a cantilever rolled into a full circle by an end moment), B30 (Lee's frame, NAFEMS NL7) and B31 (the Williams toggle against the exact elastica).
 
@@ -311,23 +471,98 @@ The first is the formula of the ASCE–WRC *Plastic Design in Steel* (ASCE Manua
 
 At a joint where every member end bending in one plane has yielded, releasing them all would leave the joint free to turn and the split of plastic rotation between the hinges undetermined. One of them (the last to form) is kept connected; it still carries its plastic moment by equilibrium of the joint and is drawn as a hinge, and the others take the plastic rotation.
 
-**Stages.** The gravity load set, if any, is applied first under load control from 0 to 1, with hinges forming as they reach yield (a mechanism here ends the analysis). Then the lateral pattern is increased under displacement control at the control node: with $\Delta\mathbf{u}$ the solution for the unit pattern and $\delta_c$ the control displacement it causes, a step $\Delta\delta$ of the control displacement changes the load factor by $\Delta\delta/\delta_c$. Patterns: *uniform* ($F_i = m_i$), *triangular* ($F_i = m_i z_i$, height above the lowest support), *mode* ($F_i = m_i\phi_i$ in the push direction, for the mode among the six lowest with the largest effective mass in that direction), or a load case or combination. The nodal masses $m_i$ are the lumped masses of the elements (density) and the point masses. Mass patterns are scaled so that their forces add up to 1 N, which makes the load factor the base shear; for a load-case pattern the base shear is the load factor times the pattern's resultant in the push direction.
+**Stages.** The gravity load set, if any, is applied first under load control from 0 to 1, with hinges forming as they reach yield (a mechanism here ends the analysis). Then the lateral pattern is increased under displacement control at the control node: with $\Delta\mathbf{u}$ the solution for the unit pattern and $\delta_c$ the control displacement it causes, a step $\Delta\delta$ of the control displacement changes the load factor by $\Delta\delta/\delta_c$. Patterns: *uniform* ($F_i = m_i$), *triangular* ($F_i = m_i z_i$, height above the lowest support), *mode* ($F_i = m_i\phi_i$ in the push direction, for the mode among the six lowest with the largest effective mass in that direction), or a load case or combination. The nodal masses $m_i$ are the lumped masses of the elements (density), the point masses and the mass source (Section 7.1). Mass patterns are scaled so that their forces add up to 1 N, which makes the load factor the base shear; for a load-case pattern the base shear is the load factor times the pattern's resultant in the push direction.
 
-**P-Δ (optional).** The geometric stiffness of the axial forces at the end of the gravity stage (Section 2.3) is added to the stiffness of every segment of the push, and the member forces include its contribution. The gravity stage itself is first-order. With P-Δ the tangent stiffness can become negative after a mechanism forms; displacement control follows the descending branch.
+**P-Δ (optional).** The geometric stiffness of the axial forces at the end of the gravity stage (Section 2.3) is added to the stiffness of every segment of the push, and the member forces include its contribution, also inside the elements (Section 6.2). For rigid floors $k_\psi$ of Section 5.4 is summed over the gravity stage and added. The gravity stage itself is first-order. With P-Δ the tangent stiffness can become negative after a mechanism forms; displacement control follows the descending branch.
 
 **Stopping.** The analysis stops at the target displacement of the control node, at a mechanism (a zero pivot in the factorization, or a control displacement $10^{10}$ times its first value), when the tangent stiffness $V_{unit}/\delta_c$ falls to the given fraction of the first segment's (0 by default, which stops where it reaches zero; a negative value follows a descending branch), or at the step limit.
 
 **Output.** Every event is a step with the full state (displacements, member forces, reactions), so the Result View can show any step; the capacity curve (base shear against control displacement, with the load factor and the tangent stiffness ratio), and each hinge with its event number, the step at which it formed, its yield moment, $N/P_y$ when it formed, its plastic rotation at every step, and the step at which it unloaded.
 
-*Limitations.* Concentrated hinges only (no spread of plasticity along a member, no shear or axial yielding, no strength degradation or rotation capacity); uncoupled bending hinges about $y$ and $z$; the interaction is applied at formation only; small displacements (P-Δ from gravity only); tension- and compression-only members and cables are ordinary bars; shells and springs stay elastic. It is not an evaluation to ASCE 41 or any other standard.
+Section 16.6 lists the limitations. It is not an evaluation to ASCE 41 or any other standard.
 
 Verification: B34 (fixed–fixed beam, $w_c = 16M_p/L^2$), B35 (propped cantilever, $w_c = (6+4\sqrt2)M_p/L^2$), B36 (portal frame, the three mechanisms), B37 (two-storey frame, the kinematic theorem evaluated exactly, and the whole capacity curve against OpenSeesPy within 0.2 %), B38 (hardening and both interaction formulas).
+
+### 8.3 Uniaxial laws
+
+Source: `src/fe/uniaxial.ts`. Used by the fiber sections of Section 8.4. Every fiber keeps a committed state, and a trial state is always computed from it, so iterations leave no trace. Tension is positive.
+
+- **Elastic.** $\sigma = E\varepsilon$.
+- **Bilinear with kinematic hardening.** $\sigma = \operatorname{clamp}\left(\sigma_c+E(\varepsilon-\varepsilon_c),\ bE\varepsilon-(1-b)f_y,\ bE\varepsilon+(1-b)f_y\right)$, with the committed point $(\varepsilon_c, \sigma_c)$; exact for any step.
+- **Giuffré–Menegotto–Pinto** (Menegotto & Pinto 1973; Filippou, Popov & Bertero 1983), without isotropic hardening:
+
+$$\sigma^* = b\varepsilon^* + \frac{(1-b)\,\varepsilon^*}{(1+|\varepsilon^*|^R)^{1/R}}, \quad \varepsilon^* = \frac{\varepsilon-\varepsilon_r}{\varepsilon_0-\varepsilon_r}, \quad \sigma^* = \frac{\sigma-\sigma_r}{\sigma_0-\sigma_r}, \quad R = R_0\left(1-\frac{c_{R1}\xi}{c_{R2}+\xi}\right), \quad \xi = \left|\frac{\varepsilon_m-\varepsilon_0}{\varepsilon_y}\right|,$$
+
+  with $R_0 = 20$, $c_{R1} = 0.925$, $c_{R2} = 0.15$. Every reversal, however small, starts a new curve, and the curve that was left is not resumed. The stress after a small unloading and reloading is therefore a little too high. The memory of four curves suggested in 1983 is not included.
+- **Concrete.** Kent–Scott–Park envelope (Kent & Park 1971; Scott, Park & Priestley 1982) without tension: with $\eta = \varepsilon/\varepsilon_{c0}$, $f_c(2\eta-\eta^2)$ up to $\varepsilon_{c0}$, a straight line to $(\varepsilon_{cu}, f_{cu})$, then constant. Unloading and reloading follow one straight line to the plastic strain of Karsan & Jirsa (1969), $\varepsilon_p/\varepsilon_{c0} = 0.145\eta^2+0.13\eta$ for $\eta < 2$, continued by $0.707(\eta-2)+0.834$; the line is not steeper than $2f_c/\varepsilon_{c0}$. Beyond $\varepsilon_{cu}$ the formula is still used with the largest strain reached, $\varepsilon_m$. OpenSees `Concrete01` stops the growth of $\varepsilon_p$ at $\varepsilon_{cu}$ (found by comparison: with that change both programs agree to $4\times10^{-5}$ %).
+- **Confined concrete.** Mander, Priestley & Park (1988):
+
+$$f_{cc} = f_c\left(-1.254+2.254\sqrt{1+\frac{7.94f_l'}{f_c}}-\frac{2f_l'}{f_c}\right), \qquad \varepsilon_{cc} = \varepsilon_{c0}\left[1+5\left(\frac{f_{cc}}{f_c}-1\right)\right].$$
+
+  With different pressures in the two directions the smaller one is used, which is on the safe side. $\varepsilon_{cu} = 0.004+1.4\rho_sf_{yh}\varepsilon_{su}/f_{cc}$ (Priestley, Seible & Calvi 1996). The law above is used with $f_{cc}$ for $f_c$, $\varepsilon_{cc}$ for $\varepsilon_{c0}$, and the stress of Mander's curve at $\varepsilon_{cu}$ for $f_{cu}$. It then starts with the slope $2f_{cc}/\varepsilon_{cc}$, not with $E_c$.
+
+Verification: B57 (steel laws along a cyclic path), B58 (concrete envelope, unloading, plastic strain).
+
+### 8.4 Fiber sections and force-based elements
+
+Source: `src/fe/fiber.ts`.
+
+**Section.** $\varepsilon = \varepsilon_0+z\kappa_y-y\kappa_z$, and $N = \sum\sigma A$, $M_y = \sum z\sigma A$, $M_z = -\sum y\sigma A$. Rectangular parts are divided into cells with $2\times2$ fibers at the Gauss points, so $A$, $I_y$ and $I_z$ are exact for any number of cells, and the plastic moment is exact when the neutral axis lies on a cell boundary. Circular parts are rings of fibers at the radius $\sqrt{(r_1^2+r_2^2)/2}$. Fillets of rolled W shapes are added at their centroid when the tabulated area is larger than that of the outline. In reinforced sections the concrete displaced by a bar is taken out. Shear and torsion are elastic and uncoupled from the fibers. Sections with only elastic and bilinear laws are not swept fiber by fiber while the strain change stays below the smallest distance to yield; the result is the same.
+
+**Moment–curvature.** Constant $N$, prescribed curvature about the chosen axis, zero moment about the perpendicular axis. First yield is steel at $f_y/E$ or concrete at its peak strain. The idealized yield point is that of a bilinear curve through the first-yield point with the same area up to the ultimate point.
+
+**Force-based element** (Spacone, Filippou & Taucer 1996; Neuenhofer & Filippou 1997). On the simply supported basic system with the end forces $\mathbf{q}$ the section forces are $\mathbf{s}(\xi) = \mathbf{b}(\xi)\mathbf{q}+\mathbf{s}_p(\xi)$, exact for linearly varying member loads. Compatibility is
+
+$$\mathbf{v} = \sum_i w_iL\,\mathbf{b}_i^{\mathsf T}\mathbf{e}_i + \text{elastic shear} + \text{free thermal deformation}$$
+
+over Gauss–Lobatto points, with the section deformations $\mathbf{e}$. For given $\mathbf{v}$, Newton's method on $(\mathbf{q}, \mathbf{e})$ keeps compatibility at each iteration and drives $\mathbf{s}(\mathbf{e})-\mathbf{b}\mathbf{q}-\mathbf{s}_p$ below $10^{-8}$ of the section capacity; the element stiffness is the inverse of the flexibility. If this fails, the deformation is approached in 4, 16 or 64 parts, and then the global step is cut. When all fibers of a section yield, the pivots of its tangent are held at $10^{-5}$ of the elastic value; this changes the tangent only, not the equilibrium. Rigid offsets are included. End releases of rotations and of the axial force set the basic force to zero; released end shears are rejected with a message.
+
+**Localization.** A softening section concentrates the deformation in one integration point, and the result depends on the length that the point stands for, $w_1L$ ($0.05L$ for five points, $L/6$ for three). Choose the element length and the number of points so that $w_1L$ is a realistic plastic hinge length. The app warns when a section softens.
+
+Verification: B59 (moment–curvature and plastic moment of a rectangle and an I shape), B60 (spread of plasticity and collapse of a cantilever), B61 (collapse loads by plastic limit analysis), B62 (reinforced concrete section), B71 (P-Δ with axial force–moment interaction after yield).
+
+### 8.5 Links
+
+Source: `src/fe/links.ts`. A link joins two nodes and has its own law in each of the six directions of its axes ($x$ along the line). The shear deformation is measured at mid-length, so a shear force $V$ is balanced by end moments $VL/2$. Linear analyses use the initial stiffness of linear, bilinear, Bouc–Wen and friction laws; gaps, hooks and dampers carry nothing there. In static analyses dampers and dashpots carry no force.
+
+- **Damper**, $F = C|v|^\alpha\operatorname{sgn}v$ in series with a spring $k$: $\dot F = k\left[v-\operatorname{sgn}(F)(|F|/C)^{1/\alpha}\right]$. The velocity varies linearly in a step, which is exactly Newmark's average acceleration. The equation is integrated by an L-stable two-stage diagonally implicit Runge–Kutta method (Alexander 1977) with step doubling and error control; the derivative $\partial F/\partial v$ is carried along. Without a spring $F = C|v|^\alpha\operatorname{sgn}v$, linear below $10^{-6}$ m/s.
+- **Bouc–Wen** (Wen 1976), $\beta = \gamma = 1/2$: $f = rkd+(1-r)f_yz$, $\mathrm{d}z/\mathrm{d}x = 1-|z|^n$ on loading and 1 on unloading, $x = kd/f_y$. In both shear directions $\mathbf{z}' = \mathbf{u}'-\mathbf{z}|\mathbf{z}|^{n-2}\langle\mathbf{z}\cdot\mathbf{u}'\rangle$, where $\langle\cdot\rangle$ keeps positive values only. This is the isotropic form of the model of Park, Wen & Ang (1986); their own form depends slightly on the direction of the axes.
+- **Friction pendulum**: $\mathbf{f} = \dfrac{N}{R}\mathbf{u}+\mathbf{f}_\mu$, $|\mathbf{f}_\mu|\le\mu N$, with a sticking stiffness and radial return; $N$ is the current compression. There is no tension: the bearing lifts off and then has no shear force.
+- **Gap, hook, bilinear, linear with dashpot.**
+
+**P-Δ of links.** Two rigid arms of $L/2$ with a spring between them. The axial force works on $d_x+\theta\,d_{shear}+\frac L4(\theta_a^2+\theta_b^2)$, which gives a symmetric geometric matrix and shares the moment $P\Delta$ equally between both ends. In a friction pendulum this moment acts on the side of the concave plate; that is not modeled.
+
+Verification: B64 (viscous damper in free vibration, order of convergence 2.00), B65 (energy per cycle for $\alpha$ = 0.3, 0.5, 1 and 2; Maxwell model), B66 (Bouc–Wen loops), B67 (friction pendulum), B68 (bilinear isolator), B69 (pounding), B70 (biaxial isolator on an L-shaped path).
+
+### 8.6 Nonlinear static analysis
+
+Source: `solveNLStatic` in `src/fe/nonlinear.ts`. Frame elements with a fiber section, links and one-way bars are nonlinear; every other element keeps its linear stiffness. Elastic members use the matrices of the linear analyses, so both agree when nothing yields. Nonlinear results depend on modeling choices. The analysis is for research and teaching; it is not a code evaluation.
+
+**Geometry** (also for Section 8.7), one of three:
+
+- *Small displacements.*
+- *P-Δ.* Fiber elements and one-way bars use $N/L$ times the chord offset (subdivide a member for P-δ: with one element the elastic buckling load of a cantilever is 22 % too high, with four 2 %, and a pin-ended column of one fiber element cannot buckle); elastic members use the consistent geometric stiffness with their current axial force, as in Section 6.1.
+- *Large displacements.* The co-rotational frame of Section 8.1 carries the fiber element or the elastic one; trusses and cables use their current chord. The tangent is the exact material part plus the geometric part by central differences.
+
+**Procedure.** Gravity, pretension and settlements come first (0 to 1), then load control or displacement control through one or more targets. Displacement control solves $\mathbf{K}\,\mathrm{d}\mathbf{x}-\mathbf{P}\,\mathrm{d}\lambda = \mathbf{r}$ with $\mathbf{c}^{\mathsf T}\mathrm{d}\mathbf{x} = g$, where $\sigma\mathbf{c}\mathbf{c}^{\mathsf T}$ is added on both sides so that a plastic mechanism does not make the matrix singular. The tangent is symmetric throughout: the coupling of friction with the axial force, and of $N$ with P-Δ, is left out of it, which costs iterations but not accuracy. A step that fails is halved, down to 1/4096 of the increment; then the analysis stops and says where.
+
+**Stability.** Newton's method also finds equilibrium states above a buckling load. The tangent stiffness is therefore checked after the gravity stage and in the static analysis: a negative pivot gives the message that the state is not stable. Under displacement control the held displacement is included, so an ordinary falling branch gives no message. The message can come one step late. With large rotations and biaxial bending one element per member is not enough: at a drift of 0.1 the lateral load of a test column was 45 % too high with one elastic element and 5 % with four.
+
+### 8.7 Nonlinear time history
+
+Source: `solveNLHistory` in `src/fe/nonlinear.ts`. The elements and the geometry are those of Section 8.6. Up to three ground motions act at once, or a load set scaled by a record. The integration is Newmark's method ($\gamma = 1/2$, $\beta = 1/4$) or that of Hilber, Hughes & Taylor (1977) ($-1/3\le\alpha\le0$, $\gamma = 1/2-\alpha$, $\beta = (1-\alpha)^2/4$) with Newton iterations. Old factors are kept while they still reduce the unbalance tenfold per iteration. Two rows of a record with the same time are a jump: $\mathbf{M}\Delta\mathbf{a} = \Delta\mathbf{P}$. The mass is lumped by default; consistent mass is an option.
+
+**Rayleigh damping** is $\mathbf{C} = a_0\mathbf{M}+a_1\mathbf{K}_d$, with $\mathbf{K}_d$ the material tangent at the last converged step, without links and without geometric stiffness. Damping proportional to the *initial* stiffness is available but not recommended: when a member yields, its elastic rate of deformation turns into plastic rate, and $a_1\mathbf{K}_0\dot{\mathbf{u}}$ keeps growing with it. The damping forces are then no longer in balance with a force the member can carry (Charney 2008). Links are left out because their stiffness would add damping at the isolation level that the devices do not have. The mass-proportional part $a_0\mathbf{M}$ still acts there: with the automatic periods the isolated mode is one of the two and gets nearly the full ratio $\zeta$ on top of the damping of the bearings. For isolated structures use a small ratio.
+
+**Energy balance** from the start of the record, by the trapezoidal rule: input (work of $-\mathbf{M}\mathbf{r}\ddot u_g$ and of all loads, on displacements relative to the ground) = kinetic + Rayleigh damping + members + links + strain. Member and link work come from the section and link states, the input from the nodal displacements, so the error checks the state determination. It does not measure the error of the time step. With the Hilber–Hughes–Taylor method it contains the numerical dissipation.
+
+Verification of 8.6 and 8.7: B63 (elastic–plastic oscillator under a half-sine pulse), B64 to B72. Unit tests add equality with the linear static, second-order and time history analyses when nothing yields ($10^{-8}$ or better, with releases, offsets, settlement, temperature, rigid floors, mass source and Rayleigh damping); equality with the analysis of Section 8.1; the elastica; snap-through; a pendulum released from 60°; rotation of the model in plan with fibers, isolators, dampers and floors ($2\times10^{-5}$); tangents against finite differences; dampers for $\alpha$ from 0.2 to 2 against a fine integration; uplift of a rocking block; tension-only bracing; softening. Section 15.3 has the comparison with OpenSees. **The nonlinear analyses were not compared with laboratory tests.** The PEER/UW column database could not be reached from the build machine, and no data were digitized.
 
 ## 9 Results and sign conventions
 
 Source: `src/fe/beam.ts` (`sectionForces`), `src/fe/post.ts`.
 
-**Member forces** at a distance $x$ from the start follow from equilibrium of the piece $[0, x]$, using the end forces $\mathbf{q}$ and the distributed load. They are therefore exact along the member for a linear analysis, including between nodes. Reported components:
+**Member forces** at a distance $x$ from the start follow from equilibrium of the piece $[0, x]$, using the end forces $\mathbf{q}$ and the distributed load. They are therefore exact along the member for a linear analysis, including between nodes. In second-order results the axial force acts on the deflection as well (Section 6.2). Reported components:
 
 | Symbol | Meaning | Positive when |
 |---|---|---|
@@ -339,7 +574,7 @@ Source: `src/fe/beam.ts` (`sectionForces`), `src/fe/post.ts`.
 
 With these conventions $\mathrm{d}M_y/\mathrm{d}x = -V_z$ and $\mathrm{d}M_z/\mathrm{d}x = -V_y$. Moment diagrams are drawn on the tension side.
 
-**Deflected shape.** Between nodes the displayed member axis is the shape-function interpolation of the end displacements plus, for members without bending releases, the fixed-end particular solution for a linearly varying load (Euler–Bernoulli), $w_p = \dfrac{L^4\xi^2(1-\xi)^2}{120EI}\left[(3-\xi)q_1 + (2+\xi)q_2\right]$. For Timoshenko members and members with releases the displayed curve between nodes is an approximation; nodal values are not affected.
+**Deflected shape.** Between nodes the displayed member axis is the shape-function interpolation of the end displacements (those of released ends included) plus the fixed-end particular solution for a linearly varying load (Euler–Bernoulli), $w_p = \dfrac{L^4\xi^2(1-\xi)^2}{120EI}\left[(3-\xi)q_1 + (2+\xi)q_2\right]$. For Timoshenko members the displayed curve between nodes is an approximation; nodal values are not affected.
 
 **Shell results** are evaluated at the element center in local axes: membrane forces $N_x, N_y, N_{xy}$ (per unit width, tension positive), moments $M_x, M_y, M_{xy}$ ($M_x > 0$ puts the top, $+z$, surface in tension), shears $Q_x, Q_y$ (quadrilaterals only). Surface stresses are $\sigma = N/t \pm 6M/t^2$; principal values and von Mises stress follow from them. Contours average the center values of the elements meeting at each node. Averaging smooths real jumps (at folds, thickness changes and supports) and does not extrapolate to the element corners, so peak values at edges are underestimated on coarse meshes.
 
@@ -347,7 +582,7 @@ With these conventions $\mathrm{d}M_y/\mathrm{d}x = -V_z$ and $\mathrm{d}M_z/\ma
 
 $$\frac{1}{f_y}\left(\frac{|N|}{A} + \frac{|M_y|}{W_y} + \frac{|M_z|}{W_z}\right).$$
 
-It is an elastic stress ratio. It ignores member buckling, lateral–torsional buckling, shear, torsion, net sections and every code factor. **It is not a design-code check**, and the app labels it "simplified" wherever it appears. Section sizing (`src/fe/sizing.ts`) uses the same ratio.
+It is an elastic stress ratio. It ignores member buckling, lateral–torsional buckling, shear, torsion, net sections and every code factor. The design components of Section 11 give the ratios of a code check instead. **It is not a design-code check**, and the app labels it "simplified" wherever it appears. Section sizing (`src/fe/sizing.ts`) uses the same ratio.
 
 ### 9.1 Influence lines
 
@@ -359,7 +594,159 @@ The frame members of the path are divided at the load positions, and the member 
 
 Benchmarks B43 to B45 compare the lines with exact expressions for a simple beam, a two-span beam and a Pratt truss. A test compares every kind of response of a space frame with ordinary solutions, one for each load position.
 
-## 10 Form-finding
+### 9.2 Moving loads
+
+Source: `src/fe/moving.ts`.
+
+**Influence lines as exact cubics.** With $\mathbf{K}\mathbf{y} = \mathbf{a}$ as in Section 9.1, the influence ordinate of a load of 1 in direction $\mathbf{d}$ is $\eta(s) = \mathbf{y}^{\mathsf T}\mathbf{F}(s)$. For a load at $\xi$ inside a frame element, $\mathbf{F} = \mathbf{B}^{\mathsf T}\mathbf{f}(\xi)$, and the fixed-end vector $\mathbf{f}$ holds the shape functions of the element (with the shear parameter $\Phi$ for shear deformation), so $\eta$ is a cubic in $\xi$. In the element that carries the response, the load adds its own fixed-end part. With the released directions $c$ condensed, the end forces from the load alone are
+
+$$\mathbf{q}_0 = -\left(\mathbf{I}-\mathbf{k}_{\cdot c}\mathbf{k}_{cc}^{-1}\mathbf{S}_c\right)\mathbf{f}(\xi),$$
+
+and a load before the section adds its resultant on the piece $[0, x]$. Deflections inside a loaded element use the deflection of the beam with both ends held. The influence line is stored as cubic pieces with breaks at supports, joints, releases, bends and at the section. No element is divided for it, and one factorization serves all responses.
+
+**Extreme of a train of axles.** For axles $P_i$ at the offsets $o_i$, the effect $R(x) = \sum P_i\,\eta(x+o_i)$ is a cubic between the positions where an axle stands on a break. Its extreme is at one of these positions (from the left or the right where $\eta$ jumps) or at a root of the quadratic $R'(x) = 0$. All of them are evaluated, for both directions of travel. No step size enters.
+
+**One variable spacing** $v\in[v_0, v_1]$ divides the axles into two groups, $R = G_1(x_1)+G_2(x_2)$. At the extreme either $v$ is at a limit, or both groups are at a local maximum of their own. The pairs of local maxima with an admissible spacing are searched with a sliding window. The combination of two trucks is the same problem, with $v\ge50$ ft between the trucks.
+
+**Axles that reduce the effect** are left out by replacing $\eta$ with $\max(0, \pm\eta)$, whose extra breaks are the zeros of $\eta$. This is done for HL-93 and, by default, for user-defined vehicles; the fatigue truck always keeps all axles. **Lane load:** $w\int\max(0, \pm\eta)\,\mathrm{d}s$, integrated exactly.
+
+**AASHTO LRFD live load HL-93** (3.6.1.2, 3.6.1.3, 3.6.2): the design truck (8, 32, 32 kip at 14 ft and 14 to 30 ft) or the tandem (25, 25 kip at 4 ft), each times $(1+IM)$ with $IM = 0.33$, plus the lane load of 0.64 kip/ft without $IM$. For negative moment between the points of contraflexure under a uniform load on all spans, and for reactions at interior supports: 90 % of two trucks (rear spacing 14 ft, at least 50 ft between the rear axle of the first and the front axle of the second) plus 90 % of the lane load. Whether a section lies between the points of contraflexure is read from the sign of $\int\eta\,\mathrm{d}s$ over the whole path; hogging is recognized from the direction of the load in local axes, so turned sections are covered. Fatigue truck (3.6.1.4): rear spacing 30 ft, $IM = 0.15$. Deflection (3.6.1.3.2): the larger of the truck alone, or 25 % of it with the lane load. SI projects use the rounded values of the SI edition: 35, 145, 145 kN; 4.3 m, 4.3 to 9.0 m; 110 kN at 1.2 m; 9.3 kN/m; 15 m; 9.0 m.
+
+**Largest value along the member.** Between stations, the envelope is searched by golden section next to every local maximum within 10 % of the largest one. In a simple beam this finds the section of the absolute maximum moment.
+
+Verification: B87 (absolute maximum moment, section and shear under truck and tandem), B88 (truck or tandem with lane load on 40, 100 and 200 ft against Caltrans Bridge Design Memo 4.7, Table 4.7.2, to the last printed digit), B89 (single axle; variable spacing at and away from its limits; reversal), B90 (patterned lane load on two spans), B91 (three spans with the complete HL-93, against a brute-force search on influence ordinates written by hand). Formula checks agree to $10^{-11}$ or better, except positions of flat maxima (about $10^{-8}$). B91 lies above its search by at most $5\times10^{-8}$, as it must. Unit tests compare the influence cubics with Section 9.1 for all responses of a space frame, the returned load cases with static analyses, and random broken cubics with brute force. Section 15.3 has the comparison with OpenSees.
+
+### 9.3 Story results
+
+Source: `src/fe/story.ts`. Levels are the rigid floors, or the heights given, or every height with a horizontal member. Mass and vertical load between two levels go to them by the lever rule.
+
+- **Floor motion:** plane rigid motion of the nodes of the level (exact for a rigid floor; otherwise the mass-weighted mean and the least-squares rotation).
+- **Drift at the center of mass:** motion of level $x$ at its center of mass minus the motion of the level below at the same point in plan (ASCE 7 Section 12.8.6 allows this projection). **Edge drift:** the largest difference between nodes that stand straight above each other.
+- **Story shear:** horizontal force in all members, shells, springs, links and solids cut just below the level, from their end or nodal forces, not from the applied loads. It is therefore also right for spectrum and time history results and for buildings held by other supports. **Overturning moment:** moment of all loads (and inertia forces) above the cut about the bottom of the story, at the center of mass in plan.
+- **Stiffness** $K = V/\Delta$. **Stability coefficient** $\theta = P_x\Delta I_e/(V_xh_{sx}C_d) = P_x\Delta_e/(V_xh_{sx})$ (ASCE 7-16 Eq. 12.8-16), limit $0.5/(\beta C_d)\le0.25$ (Eq. 12.8-17). In a second-order result $\theta_2 = \theta_1/(1-\theta_1)$.
+- **Response spectrum:** each quantity is formed in every mode with its sign and then combined by the SRSS or CQC rule of the analysis. **Time history:** the largest value over the stored times.
+- **Torsional amplification** $A_x = (\delta_{max}/1.2\delta_{avg})^2$, $1\le A_x\le3$ (Eq. 12.8-14), with $\delta_{avg}$ the mean of the two edges.
+
+Verification: B47, B48 (five-story shear building: SRSS shears, drifts, overturning), B49 (drift combined over the modes, not subtracted), B50, B51 (stability coefficient), and B56 (L-shaped three-story frame against OpenSees). Unit tests add balance of loads and story forces, rotation of the building in plan, a floor pinned at a corner, undamped step motion, an eccentric mass, a pushover of two frames against one, separate towers, trusses held only by the floor, and a cut through a solid wall and a column.
+
+## 10 Staged construction, creep and shrinkage
+
+### 10.1 Staged construction
+
+Source: `src/fe/staged.ts`. At the start of a stage elements and supports are placed or taken away and loads are put on or off in one instant; then time passes. Every step solves for the increment from the forces that are out of balance on the structure in place,
+
+$$\bar{\mathbf{K}}\,\Delta\mathbf{u} = \mathbf{F} - \sum_e \mathbf{B}_e^{\mathsf T}\mathbf{s}_e ,$$
+
+so what is taken away hands its forces to the rest without special treatment, and errors do not add up. The strain of an element comes from $\mathbf{u}-\mathbf{u}_0$, where $\mathbf{u}_0$ is the displacement of its nodes when it was placed: new elements are free of stress. A support that is added holds its node where it is at that moment.
+
+New nodes start with zero displacement (drawn position). With the option *Tangent* they start where the new elements carry the movement of the old nodes without strain, found by a static solution of the new elements alone. The option changes the displacements that are reported. In linear analysis it does not change any force.
+
+Within one stage the new elements take part in carrying the forces released by what is removed. A stage of zero days in between separates the two.
+
+**P-Delta** adds the geometric stiffness of the line elements for their current axial forces, iterated in every step.
+
+Verification: B105 (spans joined after the dead load; prop removed; prop added), B106 (column shortening story by story, tangent option, force transfer on removal). Unit tests compare one stage with the linear static result for a model with every kind of element.
+
+### 10.2 Creep and shrinkage
+
+Source: `src/fe/creep.ts`. Linear aging viscoelasticity: $\varepsilon(t) = \int J(t,t')\,\mathrm{d}\sigma(t')+\varepsilon_{sh}(t)$, with the compliance function $J$. For a member of one material the stiffness is proportional to $E$. With $\mathbf{k}$ the stiffness for the modulus at 28 days and $\mathbf{s}$ the end forces without the fixed-end part of the member loads,
+
+$$\mathbf{k}\,\mathbf{d}(t) = \int E_{28}\,J(t,t')\,\mathrm{d}\mathbf{s}(t')+\mathbf{k}\,\mathbf{d}_{free}(t)$$
+
+holds for every component of $\mathbf{s}$ (correspondence principle). The integral over the whole history is taken with the trapezoidal rule (Bažant 1972). With $\bar J_{n,i} = \tfrac12E_{28}\left[J(t_n,t_i)+J(t_n,t_{i-1})\right]$,
+
+$$\Delta\mathbf{s}_n = \frac{1}{\bar J_{n,n}}\left[\mathbf{k}\,\Delta\mathbf{d}_n-\sum_{i<n}(\bar J_{n,i}-\bar J_{n-1,i})\,\Delta\mathbf{s}_i-\mathbf{k}\,\Delta\mathbf{d}_{free,n}\right].$$
+
+A change of load is a step of zero length and enters exactly. Time steps grow in geometric progression from 0.01 day, by default with 12 steps per factor of ten. Shrinkage and temperature are free strains. The full history is kept, instead of a Kelvin or Maxwell chain, so there is no fitting error; the cost grows with the square of the number of steps.
+
+**Error of the time steps.** It falls with the square of the time step when $J$ is smooth (rate of creep). With ACI 209R-92 and EN 1992-1-1, whose creep rate has no limit at the moment of loading, it falls more slowly, with an order of about 1.3. With the default 12 steps it was 0.2 % for relaxation and up to 0.8 % for the force in a small member beside a stiffer one, compared with independent solutions; with 96 steps it was 0.05 %.
+
+**ACI 209R-92**, as printed in ACI 209.2R-08, Appendix A.1:
+
+$$J = \frac{1+\varphi}{E_c(t')}, \quad \varphi = 2.35\,\gamma_c\,\frac{(t-t')^{0.6}}{10+(t-t')^{0.6}}, \quad E_c(t) = E_{28}\sqrt{\frac{t}{a+bt}}, \quad \varepsilon_{sh} = 780\cdot10^{-6}\,\gamma_{sh}\,\frac{t-t_c}{f+t-t_c},$$
+
+with $f$ = 35 days (moist curing) or 55 days (steam), and the correction factors for age, humidity, size, slump, fines, air and cement. The modulus of the material replaces the formula for $E_{28}$.
+
+**EN 1992-1-1:2004**, 3.1.3, 3.1.4 and Annex B: $J = 1/E_{cm}(t')+\varphi(t,t')/(1.05\,E_{cm})$; creep by (B.1) to (B.9), drying shrinkage by (3.9), (3.10), (B.11), (B.12) and Table 3.3, autogenous shrinkage by (3.11) to (3.13), modulus by (3.5).
+
+**Rate of creep** (Dischinger 1937): $J = [1+\varphi(t)-\varphi(t')]/E$, $\varphi(t) = \varphi_\infty(1-e^{-t/\tau})$. It is not a code model; it has closed-form solutions.
+
+The notional size $h_0 = 2A/u$ is taken from the outline of the section, including the inside of hollow sections, unless it is given; $V/S = h_0/2$.
+
+**Sources.** ACI 209.2R-08 (Appendices A.1 and C.1) was read. EN 1992-1-1 itself could not be opened. Its formulas were checked through every intermediate value of the SOFiSTiK example DCE-EN18 (cement class N, $f_{cm}$ = 43 MPa, $h_0$ = 500 mm), example A1 of *Composite Structures according to Eurocode 4: Worked Examples* (class N, $f_{cm}$ = 28 MPa: $\varphi(90, 28)$ = 1.55), and the expected values in the tests of the open-source package structuralcodes of fib (class R, $f_{cm}$ = 43 MPa: $\varphi$ = 2.567, $\varepsilon$ = $6.560\cdot10^{-4}$; class N, $f_{cm}$ = 28 MPa: $\varphi$ = 3.748).
+
+Verification: B107 (functions of both models, through the solver), B108 (creep moment of spans made continuous, $M_0(1-e^{-\varphi})$, and second-order convergence in time), B109 (concrete with steel under creep and shrinkage; restrained shrinkage), B110 (relaxation with both code models against a separate solution of the integral equation; creep buckling). Unit tests add both theorems of linear viscoelasticity with the code models, the estimate with the aging coefficient (Trost, Bažant; within 10 %) and members of different age. Staged construction and creep were not compared with another program.
+
+## 11 Member design
+
+Source: `src/design/`. The checks report strengths and ratios of members. They are not a substitute for an engineer's check. One function per strength writes its own calculation steps, so the report cannot show other numbers than those used. A shape or clause that is not covered counts as "not OK", never as a pass.
+
+### 11.1 Physical members
+
+Source: `src/design/physical.ts`. The pieces of a subdivided member are one member. Elements that meet end to end in one line, with the same ID, type, section, material and orientation, are also one member when nothing else (element, support, release) is at the joint. Internal forces are read at 20 or more stations, on both sides of every node, and where a shear force passes through zero, so the largest moment is found exactly under linear loads.
+
+A joint where only the next piece of the line is connected (another ID or shape, a hinge, or the next chord of a curve, up to a change of direction of 45°) braces nothing. Members that meet at such joints get the length of the whole line as their unbraced and effective length, with $C_b = 1$, and the program says so. A joint with other members or a support ends a member. If the line goes on straight past it, the joint counts as a brace, and the program says that too.
+
+Otherwise the unbraced length is the length of the whole member unless brace points or lengths are given. The moment gradient factor of each unbraced segment is computed from its own moments (AISC 360, Equation F1-1):
+
+$$C_b = \frac{12.5\,M_{max}}{2.5\,M_{max}+3M_A+4M_B+3M_C},$$
+
+and is 1 for a segment that ends at the free tip of a cantilever.
+
+### 11.2 Steel strengths
+
+Source: `src/design/aisc360.ts`, in kips and inches, with $E$ = 29,000 ksi and $G$ = 11,200 ksi as in the Specification; LRFD and ASD, by AISC 360-22 or 360-16.
+
+| Limit state | Sections | Shapes |
+|---|---|---|
+| Tension yielding; rupture when $A_e$ and $F_u$ are given | D2 | all |
+| Flexural buckling | E3 | all |
+| Torsional and flexural-torsional buckling | E4 | I (when $L_{cz} > L_{cy}$), welded I, C, WT, 2L; L when $b/t > 0.71\sqrt{E/F_y}$ (cubic E4-4) |
+| Angles loaded through one leg | E5 | L |
+| Connector spacing | E6.1(b), E6.2 | 2L |
+| Slender elements | E7 | all |
+| Strong-axis bending | F2, F3; F4 and F5 for noncompact and slender webs | I, welded I; C by F2 (compact only) |
+| Weak-axis bending | F6 | I, welded I, C; tees and 2L with the guidance of Commentary F9 |
+| HSS | F7 (with lateral-torsional buckling), F8 | rectangular, round, pipe |
+| Tees and double angles in the plane of symmetry | F9 | WT, MT, ST, 2L |
+| Single angles about the principal axes | F10 | L |
+| Shear | G2.1 (no tension field action), G3 to G6 | all |
+| Torsion | H3.1, H3.2 | HSS and pipe |
+| Combined forces | H1.1, H1.2; H2 at the toes and the heel for single angles; H3.2 for HSS with torsion | all |
+
+**From 360-16 to 360-22.** For these limit states the texts of both editions differ as follows: the coefficient of Equation F6-4 (critical stress of slender flanges in minor-axis bending) is 0.70 instead of 0.69; Equation H3-6 is written with both bending terms and the larger of the two shear ratios; Chapter E uses $F_n$ for $F_{cr}$. The other changes listed in the preface of the 2022 Specification (E4 for bracing offset from the shear center, F13.1 for bolt holes, tension field action in end panels in G2) are outside the covered limit states. The list was compiled from machine-read text of the two documents, because AISC's own comparison document could not be opened. A reader with access to it should confirm that nothing is missing.
+
+**Round shapes** use the resultants of the two moments and of the two shears. The torsional constant of round HSS is $C = 2J/D$, the tabulated value, which is up to 5 % less than the $\pi(D-t)^2t/2$ of the User Note. **Single angles:** $\beta_w = \dfrac{1}{I_w}\displaystyle\int z(w^2+z^2)\,\mathrm{d}A-2z_0$ is integrated exactly over the two legs; it agrees with Commentary Table C-F10.1 within 2 %.
+
+Verification: B73 (compression), B74 (flexure, with $C_b$ from the analysis), B75 (combined forces, a biaxial single angle, recognition of a member), B76 (shear and torsion), B85 (lightest shape), all against the AISC design examples. The examples were read as text extracted from the PDF files; values that were garbled there were not used. They are printed for 360-16 (v15.1); the first-semester examples v16.0 give the same strengths for 360-22 where both have the example.
+
+### 11.3 Direct analysis method and notional loads
+
+Source: `src/design/direct.ts`. AISC 360, Chapter C: every combination is solved by the second-order analysis of Section 6.1 with $0.8E$ and $0.8G$. Where $\alpha P_r > 0.5P_{ns}$ the bending stiffness of the element is also multiplied by
+
+$$\tau_b = 4\,\frac{\alpha P_r}{P_{ns}}\left(1-\frac{\alpha P_r}{P_{ns}}\right),$$
+
+and that combination is solved again until $\tau_b$ settles. $P_{ns}$ is $F_yA_g$, or $F_yA_e$ with slender elements. For ASD the analysis runs under 1.6 times the combinations and the results are divided by 1.6. Members are designed with $K = 1$. Torsional buckling is not part of the analysis (Section 2.3); it is covered by the member strength (E4). The displacements belong to the reduced stiffness; Steel Design hands on the model with its full stiffness.
+
+**Notional loads** (C2.2b): each gravity load gets a lateral companion of 0.002 times its vertical part at the same place, in companion load cases, and each gravity combination is replaced by one per direction with the same factors. Then $N_i = 0.002\,\alpha Y_i$ holds in every combination.
+
+Verification: B78 (exact cantilever beam-column, with $\tau_b$, LRFD and ASD), B79 (notional loads and combinations), B86 (analysis and design of a whole frame against OpenSees and an independent check in Python; stored numbers).
+
+### 11.4 Concrete columns and beams
+
+Source: `src/design/column.ts`, `src/design/concrete-frame.ts`, in pounds and inches, by ACI 318-19.
+
+**Columns.** For a neutral axis at the depth $c$ with its compression side in the direction $\theta$, the strain is 0.003 at the most compressed point. The concrete carries $0.85f_c'$ over the depth $a = \beta_1c$ measured perpendicular to the neutral axis; the bars are elastic-plastic, and the concrete they displace inside the block is subtracted. The area and the first moments of the block are exact (clipped polygon, circular segment). $\phi$ follows Table 21.2.2 from the strain of the extreme bar, and $\phi P_{n,max}$ Table 22.4.2.1.
+
+The ratio is taken along the line from zero through $(P_u, M_{uy}, M_{uz})$, that is, at constant eccentricity and not at constant axial force. $\phi$ scales force and moments together, so for each $\theta$ one depth $c$ has the eccentricity of the demand, and one $\theta$ has the direction of its moment; both are found by bisection. No approximation from uniaxial curves (Bresler) is used. Because displaced concrete comes or goes at once when the edge of the block passes a bar, two neutral axes can fit the same demand; their strengths differ by up to 0.6 %.
+
+**Slenderness of nonsway columns:** 6.2.5.1 and 6.6.4, with $(EI)_{eff} = (0.2E_cI_g+E_sI_{se})/(1+\beta_{dns})$, $C_m = 0.6-0.4M_1/M_2$ (1 with transverse loads or when $M_{2,min}$ governs), and the minimum moment about one axis at a time. Round columns are magnified by their resultant moment. **Shear with axial force:** Table 22.5.5.1, $\rho_w$ from the bars beyond two thirds of the depth, $d = 0.8D$ for round sections, and Section 22.5.1.11 for shear in two directions.
+
+**Beams** use the flexure and shear check of the component ACI 318 Beam Check at both faces, the required steel by the closed form for a rectangular stress block (doubly reinforced beyond the tension-controlled limit), and 9.6.1, 9.6.3.1, 9.7.6.2.2 and 22.5.1.2.
+
+Verification: B80 and B81 (tied and spiral columns, seven control points each), B82 (biaxial bending with an inclined neutral axis) and B83 (moment magnification) against StructurePoint examples; B84 (beam steel, bending, shear, stirrups) against closed forms. Section 15.2 describes the independent second implementation.
+
+## 12 Form-finding
 
 Source: `src/geom/formfind.ts`.
 
@@ -371,71 +758,375 @@ and likewise for $y$ and $z$. One sparse factorization serves the three coordina
 
 **Dynamic relaxation with kinetic damping** (Barnes 1999). Each node has a fictitious mass $m_i = 0.55\sum_j \left(EA_j/l_{0j} + |T_j|/l_j\right)$ over the lines meeting at it, which keeps the explicit integration with unit time step stable. Velocities are updated from the residual forces; when the total kinetic energy falls, the nodes are moved back half a step and all velocities are reset to zero. Iteration stops when the largest residual is below the tolerance times the largest force. Lines are linear springs with rest length $l_0$ (a factor of the drawn length, or a target length), optionally tension-only; free nodes may also be tied to their starting positions by a spring.
 
-## 11 Optimization
+## 13 Optimization
 
 **Evolutionary optimizer** (`src/core/optimize.ts`): real-coded genetic algorithm with binary tournament selection, blend crossover (BLX with a 25 % overshoot), Gaussian mutation (standard deviation 10 % of each range), elitism, and an optional Hooke–Jeeves pattern search from the best individual. Evaluated designs are cached. It is a heuristic: it does not guarantee a global optimum, and results depend on the seed.
 
 **Section sizing** (`src/fe/sizing.ts`): members are grouped by element ID; each pass gives every group the lightest candidate whose utilization (Section 9) is at most the target under the current forces, re-analyses, and repeats until no group changes. In statically indeterminate structures the result can depend on the starting point and need not be the global minimum weight.
 
-## 12 Geometry kernel
+## 14 Geometry kernel
 
 Source: `src/geom`. Curves are lines, polylines, circular arcs, rational B-splines (NURBS) and chains of these. Surfaces are untrimmed NURBS patches. NURBS evaluation, knot insertion and global interpolation follow Piegl & Tiller (1997). Exact: arcs and circles as rational quadratics, extrusions, surfaces of revolution, iso-curves, sub-curves. Approximate (built by interpolating sampled points, or by sampling): loft, sweep, surface from points, surface offset, curve offset of free-form curves, curve–curve intersection, closest point, surface morph. Solids are closed meshes; booleans use the Manifold library.
 
-## 13 Known limitations
+## 15 Verification
 
-- No B-rep kernel: no trimmed surfaces, no solid fillets or shelling, no STEP or IGES. Solids are meshes.
-- Shells and two-node springs are geometrically linear in the nonlinear analysis; frames follow large rotations with small strains (Section 8).
-- Material nonlinearity only through concentrated plastic hinges at frame-element ends in the pushover analysis (Section 8.2).
-- No lateral–torsional or warping-torsion effects in line elements (uniform torsion only); no shear-center offset for channels and angles.
-- Triangular shells use a constant-strain membrane; prefer quadrilaterals.
-- Shell loads are lumped to nodes; shell temperature loads and line loads on shell edges are not implemented.
-- Shell stresses are center values averaged at nodes.
-- Modal, response spectrum and time history analyses use element mass and point masses; loads are not converted to mass. The dynamic analyses are linear and are not code-compliant seismic design checks (Section 7).
-- Second-order analysis treats tension-/compression-only members as ordinary bars.
-- The utilization is a simplified stress ratio, not a code check. The code checks cover single members only: W shapes by AISC 360-16 and rectangular concrete beams by ACI 318-19. Connections, torsion, detailing and serviceability are not checked.
-- Performance: the factorization is a single-threaded supernodal kernel in WebAssembly (Section 5.2). Measured times and the largest model that fits in a browser are in `PROGRESS.md` and the README.
+### 15.1 What is checked, and against what
+
+- **Benchmarks.** Every benchmark compares results of the solver with reference values, mostly closed-form solutions evaluated from the benchmark's own parameters, otherwise published values, independent numerical solutions or stored OpenSees results. The [verification report](verification-report.md) lists each one with its source, error and tolerance. All benchmarks run on the three factorization kernels in every test run and can be run in the app. Every benchmark is also rebuilt from ordinary components and solved again.
+- **Independent reference solver** (`src/ref/refsolver.ts`), which shares no code with the main solver: 55 random space frames and trusses in every test run.
+- **OpenSees** (Section 15.3). The comparisons were run by hand with the scripts in `scripts/crosscheck`; the stored numbers are checked in the tests where a fixture or a benchmark exists.
+- **Independent review** (Section 15.2).
+
+### 15.2 Independent review of the packages of 0.16.0
+
+The theory and code of each new package were reviewed by an agent other than its author. The reviews used separate implementations and hand solutions where that was practical. The cases that failed before a correction are kept as tests (`tests/nonlinear-review.test.ts`, `seismic-review.test.ts`, `bridge-review.test.ts`, `members-review.test.ts`, and cases in `solids.test.ts` and `staged.test.ts`).
+
+- **Moving loads:** a separate frame solver with a brute-force search in Python for 13 bridges (472 extremes: odd spans, unequal elements, a grade of 14 %, a frame with columns, elastic supports, trains longer than the bridge, variable spacing inside the vehicle, patterned lane load on five spans). Largest difference $4.4\times10^{-6}$ of the peak, from the grid of the search.
+- **Tendons:** nine tendons against a numerical integration of friction and slip and the force method: tendon force within $3\times10^{-6}$ (steep profile; $6\times10^{-7}$ otherwise), secondary moment converging with the element size.
+- **Member design:** a second implementation of AISC 360 Chapters D to H and of ACI 318-19 (22.2 to 22.5, 6.6.4) in Python, compared on 5,200 random steel checks over all shape families, 189 beams and beam-columns from the analysis to the governing ratio, and 420 random columns. The strengths agree to $10^{-13}$ or better, except single angles ($2\times10^{-4}$ from the integration of $\beta_w$, and the safe-side choice listed in Section 16.8).
+- **Buildings:** free floors, dropped loads, supports out of line by rounding, second-order shear in shell walls, and reactions of supports that hold a floor in dynamic analyses.
+- **Nonlinear analyses:** about 30 separate cases. The steel and concrete laws against a second implementation under random cycles ($4\times10^{-15}$); the damper against an exact integration ($8\times10^{-7}$); tangents against finite differences; a biaxially bent concrete column and a skew channel against OpenSees ($10^{-8}$); P-Δ of bearings against exact statics ($2\times10^{-4}$ at 0.007 rad) and against the buckling load of a rigid column on a bearing. No wrong formula was found. Three errors in messages and load input were corrected: equilibrium above the buckling load was not reported, a softening warning could be lost, and a jump in a record could be smeared over one step by rounding.
+- **Solids and stages:** second-order reactions of shells and solids, the order of support stages, the equilibrium error after unloading, and published values for EN 1992-1-1.
+
+Unit tests of the member design package add every shape against formulas for its dimensions, all W shapes against the earlier check, equations of E4, E5, F5 and F9 written out, continuity at the limits, signs and symmetry, columns against a section cut into a million cells and against a brute-force search over neutral axes, and members independent of subdivision, direction and rotation.
+
+A review does not prove that a program is free of errors. Errors found later are listed in [known issues](known-issues.md).
+
+### 15.3 Comparison with OpenSees
+
+Version 3.8 (openseespy).
+
+**Plastic hinges.** The capacity curve of a two-storey frame (B37) agrees within 0.2 %.
+
+**Building** (`opensees_seismic.py`, B56). L-shaped three-story frame with rigid floors: static analysis, six periods, CQC. Largest relative difference $4\times10^{-12}$.
+
+**Direct analysis** (`opensees_direct_analysis.py`, B86). Plane frame: roof sway 16.6697 mm in Nodal against 16.6687 mm; base moments 13.991, 55.664 and 85.446 kN·m against 13.989, 55.667 and 85.447; largest ratios 0.61052 and 0.91925 against 0.61053 and 0.91925.
+
+**Moving loads** (`opensees_moving.py`). Girder of 100 + 140 + 100 ft in 1 ft elements, 681 analyses, all axle positions on the 1 ft grid, spacings 14 to 30 ft:
+
+| | OpenSees, 1 ft grid | Nodal |
+|---|---|---|
+| Largest moment at 170 ft | 2729.079 kip ft | 2729.079 kip ft |
+| Pier moment | −2768.367 kip ft | −2768.415 kip ft |
+| Pier reaction | 224.5907 kip | 224.5908 kip |
+| Uplift at the abutment | −19.0585 kip | −19.0585 kip |
+
+The envelope is never below the stepped result. At 69 sections the differences are below 1.5 kip ft; they come from the 1 ft grid.
+
+**Solids** (`opensees_solids.py`). On a distorted block of 144 tetrahedra the 4-node element agrees to 12 digits. The 10-node element agrees to 12 digits after division by 6: openseespy returns displacements six times larger, because this element has one sixth of its stiffness there. This was shown without Nodal: a unit cube of six such elements stretched by $\varepsilon$ gives the reaction $EA\varepsilon/6$ in openseespy, and $EA\varepsilon$, the exact value, with its 4-node element. A cantilever block in shear with hexahedra (deflection in 10⁻⁴ m):
+
+| Mesh | Nodal | SSPbrick | bbarBrick | stdBrick |
+|---|---|---|---|---|
+| 16 × 4 × 4 | 1.05648 | 1.05652 | 1.05200 | 1.02646 |
+| 32 × 8 × 8 | 1.05995 | 1.05995 | 1.05867 | 1.05210 |
+| 48 × 12 × 12 | 1.06078 | 1.06078 | 1.06020 | 1.05722 |
+
+**Nonlinear analyses** (`nonlinear_export.mts`, `nonlinear_opensees.py`). Largest difference over the whole curve in % of the peak, and root mean square (RMS):
+
+| Case | Peak difference | Largest | RMS |
+|---|---|---|---|
+| RC column, cyclic, small displacements | 0.0002 % | 0.64 % | 0.12 % |
+| RC column, cyclic, P-Δ | 0.0000 % | 0.72 % | 0.14 % |
+| The same two with OpenSees' rule for $\varepsilon_p$ beyond $\varepsilon_{cu}$ (Section 8.3) | 0.0000 % | 4e-5 % | 1e-5 % |
+| Steel portal, cyclic, P-Δ | 0.0000 % | 2e-5 % | < 1e-5 % |
+| Two-story fiber frame, time history, 3 % Rayleigh damping | 0.0000 % | 3e-5 % | 1e-5 % |
+| The same with P-Δ, undamped | 0.0000 % | 3e-5 % | 1e-5 % |
+| Two-story frame with nonlinear dampers: displacement / force | 0.0000 % | < 1e-5 / 3e-5 % | 1e-5 % |
+| Bearing, motion along a line at 45° | 0.002 % | 0.22 % | 0.08 % |
+| Bearing, two different motions: displacement X / Y | 0.30 / 0.09 % | 0.58 / 0.69 % | 0.25 / 0.30 % |
+| Bearing, two different motions, against SciPy with the equation of Section 8.5 | 0.002 / 0.02 % | 0.017 / 0.025 % | 0.010 % |
+| Example frame with dampers, P-Δ, 2 % Rayleigh damping | 0.02 % | 0.30 % | 0.12 % |
+
+For two different motions OpenSees uses the axis-dependent form of the biaxial law. In the last row OpenSees includes the geometric stiffness in the Rayleigh term; without damping the bare frame agrees to $10^{-5}$ %.
+
+**Random models** (`run.ts`, `analyses.ts`, `shells.ts`). A seeded generator draws frames, trusses and plates with releases, rigid offsets, rotated and moving supports, springs, links, rigid floors, cables, temperature and line loads. Nodal writes each model as an OpenSeesPy script with its own export (File > Export structural model), and OpenSees solves the script. Displacements, reactions, end forces, spring forces, frequencies and mode shapes are compared number by number. The error is the largest difference divided by the largest value of the same kind in the structure.
+
+| Comparison | Models | Result |
+|---|---|---|
+| Static and modal | 2,500 | 2,239 agree within $10^{-6}$ (7,794 load sets, 9,620 modes); 257 are unstable, and both programs say so; 4 have a load where nothing is stiff, and the export refuses them; none differ |
+| Second-order | 250 | all agree, worst $3\times10^{-9}$ |
+| Buckling, first 3 factors of each load set | 250 | all agree, worst $6\times10^{-6}$ |
+| Time history, 200 steps | 250 | all agree, worst $5\times10^{-10}$ |
+| Response spectrum, SRSS and CQC | 250 | all agree, forces $1.0\times10^{-5}$ |
+| Shells, three meshes | 5 | plates on the same mesh $10^{-11}$; extrapolated: wall 0.015 %, cylindrical roof 0.26 % |
+
+Limits of this comparison: shells are not in the random static models, because the two programs have different membrane elements. Spectra use lumped masses, because the participation factors of OpenSees leave out $\mathbf{M}_{fs}$; the consistent case is checked against the closed form of the uniform cantilever. Frequencies are not compared where a release frees a translation or the twist of a member end: Nodal condenses the mass of that end, which made the first frequency of a test frame 14 to 20 % different with one element per member and $10^{-6}$ with 16. Second-order and buckling cover frames without shear deformation, releases, bars, temperature and axial line loads. OpenSees keeps a rigid floor flat with linear equations, so the forces on it get no lever arm when it turns; Nodal includes that effect (B54), and it is switched off for this comparison only. The largest random model has 65 members: this tests the formulation, not the size. The export uses the member axes of Nodal, so an error in the axes would show on both sides; the axes have their own tests.
+
+Creep, construction stages, prestress and concrete design were not compared with OpenSees.
+
+
+## 16 Known limitations
+
+This section lists what the program does not do or does only approximately, by topic. Errors of released versions are in [known issues](known-issues.md).
+
+### 16.1 General
+
+- The results are for exploration, teaching, research and early-stage design. They are not a substitute for the judgment of a licensed engineer.
+- Linear analyses are linear elastic with small displacements. Member and shell properties are constant along an element; there are no tapered elements.
+- No B-rep kernel: no trimmed surfaces, no solid fillets or shelling, no STEP or IGES.
+- Size and speed: the factorization runs in WebAssembly with at most 4 GB for the factor (Section 5.2). Measured times and the largest model that fits in a browser are in `PROGRESS.md` and the README.
+
+### 16.2 Line elements
+
+- No warping torsion (uniform torsion only) and no shear-center offset for channels, tees and angles: twist and torsion caused by that offset are not computed.
+- Angles bend about axes parallel to their legs, without the product of inertia. The steel checks use the principal axes, the analysis does not.
+- **Torsional, flexural-torsional and lateral-torsional buckling are not found** by second-order, buckling, direct or pushover analysis, only by the member checks (Section 2.3). Cruciform and other sections without a check have no torsional check at all.
+- The geometric stiffness leaves out shear deformation, and it is a Guyan reduction at released ends (Sections 2.2 and 2.3). Use four or more elements per member in second-order analysis.
+- The drawn deflected shape between nodes is approximate for Timoshenko members.
+- Two-node springs are linear, have no mass and no geometric stiffness.
+
+### 16.3 Shells and solids
+
+Shells:
+
+- Triangles use a constant-strain membrane; prefer quadrilaterals.
+- Loads are lumped to nodes. Temperature loads on shells and line loads on shell edges are not implemented.
+- Stresses are center values averaged at nodes, so peaks at edges are underestimated on coarse meshes.
+- Linear elastic in every analysis, and geometrically linear in the nonlinear analyses.
+
+Solids:
+
+- Isotropic, linear elastic, small strains. No plasticity, cracking, contact or incompressible material ($\nu < 0.5$; checked up to 0.4999).
+- Trapezoidal elements in a slender beam lock: with six trapezoids along the beam of MacNeal and Harder the deflection is a small fraction of the exact one, as they report for other 8-node bricks. Rectangular elements do not have this problem. Keep elements near-rectangular where bending matters.
+- Wedges are stiff when they bend in the plane of the triangle; 4-node tetrahedra are stiff in all bending.
+- Hexahedra do not contain the quadratic field under self-weight exactly; the error falls with the square of the element size.
+- No automatic tetrahedral mesher and no mesh from an imported solid. Neighboring blocks must have matching nodes; there is no tie between different meshes.
+- Members and shells share only translations with solids. There is no rigid link or embedding constraint; a member that ends on a solid is hinged there. Continue the member into the solid to pass a moment. A member held by nodes of the solid a distance $a$ apart still turns at its end by $Ma/(3EI)$ with one element inside.
+- The stress at a re-entrant corner, a point load or a point support has no limit as the mesh is refined.
+- Not in pushover (refused). Geometrically linear in the nonlinear analyses (a note says so). Solid Results does not give principal and von Mises stresses of a response spectrum combination; the view shows them with a remark.
+- The geometric stiffness ignores the incompatible modes; it converges with refinement.
+- Temperature is uniform in each element; there are no gradients and no heat flow.
+- Material names, sections and code checks do not apply to solids. The simplified utilization covers line elements only.
+
+### 16.4 Stability and one-way members
+
+- Second-order analysis is for small rotations; loads keep their direction, and the geometry is not updated.
+- Buckling analysis treats tension-only, compression-only and cable members as ordinary bars, with a message.
+- Response spectrum, modal and linear time history analysis, influence lines, moving loads, pushover and staged construction also treat them as ordinary bars. Static, second-order, direct and the nonlinear analyses follow them.
+
+### 16.5 Buildings, seismic and wind loads
+
+Rigid diaphragms and masses:
+
+- Diaphragms are horizontal, rigid in plane and free out of plane. No semi-rigid diaphragms and no diaphragm forces (chords, collectors, $F_{px}$).
+- With large displacements, a floor held by supports in its plane must also be held against rotation, else the analysis stops with a message. The floor stays level. Its rotation about $Z$ and the finite tilts of its nodes are combined by spins, which is exact for a floor that turns while its nodes tilt little.
+- Influence lines and moving-load envelopes of in-plane reactions of supports on a rigid floor are not available (error). Supports with rotated axes and prescribed movements in the plane of a floor are refused.
+- Two supports that fix the same direction and are less than a millionth of the floor size out of line count as in line. Further out of line they lock the rotation of a rigid floor, as the exact constraint demands, with very large opposite reactions.
+- Reactions of more supports in the plane of a floor than statics needs are shared by a least-squares rule; only their resultant is exact.
+- The accidental shift moves the lumped masses at the floor nodes; the mass of column parts between floors stays.
+
+Linear dynamics:
+
+- Response spectrum and linear time history take one direction of ground motion at a time and have no P-Δ. Damping is of the Rayleigh type (time history). Inertia forces on members are lumped at the nodes when member forces are recovered.
+- Prescribed support movements (settlements) are left out of the response spectrum and time history.
+- They are not code-compliant seismic design checks by themselves.
+
+Story results:
+
+- Not for the large-displacement analysis. Time history values are taken at stored times only. $A_x$ and the edge ratio are given only for single static cases.
+- Drift checks use one direction at a time. ASCE 7-22 also asks for $\beta \ge 1.25/\Omega_0$ and sets $\theta_{max} \ge 0.1$; neither is applied.
+- Several separate rigid floors at one level (towers on a common model) are one story: $V$, $K$ and $\theta$ are sums and the drift at the center of mass is an average (a note says so). Where an outline leaves nodes of the level outside the floor, the drift at the center of mass is the mean motion of all nodes of the level, not that of the rigid floor alone.
+- The forces of solids in a story cut leave out the effect of temperature.
+
+Equivalent lateral forces:
+
+- Not covered: the limits on the use of the procedure (Table 12.6-1), redundancy $\rho$, $E_v$, overstrength, orthogonal 100/30 combination, irregularity checks, the two-stage procedure, soil–structure interaction, the cap on $S_{DS}$ of 12.8.1.3, period formulas 12.8-8 to 12.8-10, and the multi-period form (Method 1) of 7-22. Whether snow, partitions or storage live load belong to $W$ is the user's choice in Mass Source.
+- Site coefficients: 7-16 only; of the exceptions in 11.4.8 only the 50 % increase of $S_{M1}$ is available.
+
+Wind:
+
+- Rigid buildings only (the gust factor $G$ is an input; there is no calculation for flexible ones), rectangular plan, flat roof, walls only (no roof uplift or parapets), no low-rise torsion exemption, no escarpment calculation for $K_{zt}$, one floor per level when rigid floors are used. Open buildings are refused.
+
+Sources: the text of ASCE 7 itself could not be opened. Constants were checked against secondary sources:
+
+- ASCE 7-16 Supplement 3 (sbcc.wa.gov): Tables 11.4-1 and 11.4-2, Section 11.4.8. S. K. Ghosh Associates: $F_a$, $F_v$.
+- ideCAD help: Tables 12.8-1 and 12.12-1, the exponent $k$, $C_u$, $A_x$ and its limits. IISEE/BRI: Table 12.8-2 (ft values). Bentley RAM help: $C_t$ and $x$ for buckling-restrained frames. ICC, "Method 1 vs Method 2": minimum $C_s$ and the two-period form in 7-22. NIST TN 1863-1: results of the procedure.
+- Dlubal KB 001877: $\theta_{max}$, also its 7-22 lower bound of 0.1. Tekla help: $A_x$ and its limits.
+- Wind: prose-eng.com and Tekla help (7-22 constants of $K_z$, $K_d$); ICC slides and SkyCiv ($\alpha$, $z_g$ of both editions, $K_e$); Dlubal KB 002021 and a reproduction of ASCE 7-10 Figure 27.4-8 (load cases and pressures); Bentley and Dlubal KB 002021 ($e = 0.15B$, 75 %, 56.3 %); ASCE Collaborate, quoting 7-10 Section 27.4.7 (16 psf); a published wind example ($-0.7$ on side walls, and $-0.34$ leeward at $L/B = 1.8$, which fits $-0.3$ at $L/B = 2$).
+- **Not confirmed in any source that could be opened:** leeward $C_p = -0.2$ for $L/B \ge 4$; $GC_{pi} = 0.18$ for partially open buildings; linear interpolation of $C_u$ between the rows of Table 12.8-1; $F_a \ge 1.2$ for the default Site Class D; that 7-22 keeps 100 % scaling of the modal base shear and Table 12.12-1.
+
+### 16.6 Nonlinear analysis
+
+Large-displacement analysis (Section 8.1):
+
+- Strains stay small: the material is linear in the local deformations, so the formulation is accurate for large rotations of slender members, not for large stretching. Shear deformation is included only through $\mathbf{k}_7$.
+- Applied moments keep their direction in space. With rotations about more than one axis such moments do no conservative work, and the energy used by the line search is then approximate (plane problems are exact).
+- Frame members with released translations (an axial release, for example) stay geometrically linear, with a note. Rotated supports are treated as supports in global axes for these members, with a message. Shells, solids and two-node springs stay geometrically linear, with a note.
+- The iteration can stop converging well below the buckling load for slender columns, with or without rigid floors; it then gives a message.
+
+Pushover with plastic hinges (Section 8.2):
+
+- Concentrated hinges only: no spread of plasticity along a member, no shear or axial yielding, no strength degradation or rotation capacity. Uncoupled bending hinges about $y$ and $z$. The axial force interaction is applied when a hinge forms and is then kept.
+- Small displacements; P-Δ from gravity only, and the gravity stage is first-order. Tension-only, compression-only and cable members are ordinary bars. Shells and springs stay elastic.
+- It is not an evaluation to ASCE 41 or any other standard.
+
+Nonlinear static and time history analysis (Sections 8.3 to 8.7), for research and teaching:
+
+- Not modeled: bond slip, bar buckling and fracture, low-cycle fatigue, shear failure, shear–flexure interaction, warping, local buckling, residual stresses, concrete tension, creep, isotropic hardening of steel, strength degradation of links, temperature or velocity effects in bearings, velocity-dependent friction, vertical motion of a pendulum bearing.
+- Shells, solids and two-node springs stay linear. Shell membrane forces cause no P-Δ effect.
+- Trusses do not yield; use a bilinear link for a buckling-restrained brace.
+- Channel and angle fibers include the coupling of both axes, but not the offset of the shear center.
+- The hinges of the Plastic Hinges component are ignored here, with a message.
+- The result of a softening section depends on the element length and the number of integration points (Section 8.4).
+- No arc-length method in the nonlinear static analysis: snap-back of the control displacement cannot be followed.
+- No error control of the time step; time steps are cut only when Newton's method fails. Run again with half the step.
+- With large displacements, member loads keep their direction, rigid diaphragms and the rotational inertia follow small rotations, and links keep their initial axes.
+- Horizontal ground motion is the same at all supports.
+- Section histories are kept for the 12 most strained sections (from the end sections only in larger models) and link loops for 60 links, at most 4,000 points each.
+- The consistent-mass ground load is $-\mathbf{M}_{ff}\mathbf{r}\,\ddot u_g$ as in the linear time history: the coupling $\mathbf{M}_{fs}$ to the supports is neglected in both. It vanishes with lumped mass and with mesh refinement.
+- Not compared with laboratory tests.
+
+### 16.7 Moving loads and prestress
+
+Moving loads:
+
+- Linear structures and one line of members. No transverse distribution, no influence surfaces, no centrifugal or braking force, no wheel lines.
+- Not enforced: that the two trucks stand in adjacent spans (AASHTO LRFD). The envelope takes the worst position with at least 50 ft between them, which is the same or on the safe side.
+- The two-truck combination for reactions applies to supports whose nearest path point is more than 1 % of the path length from the path ends. For a pier modeled with columns, moments and axial forces in the columns do not get it.
+- The multiple presence factor is never applied by itself, and must not be used with the fatigue truck. The optional pair of tandems for negative moment in the AASHTO commentary is not included.
+- No permit trucks, no design lane of other codes, no pedestrian load, no tire contact area. Load combinations of the envelope with dead load must be made by the user.
+- Concurrent forces are given for the governing position only (moment with shear, and the other way round).
+- Wheels that govern exactly at a jump (shear at a support) are placed 0.02 % of the path length inside in the returned load case, so its value is slightly smaller than the envelope.
+- Rotations are not available. The time grows with elements × stations: about 2 s for 180 path elements with 361 stations on the build machine.
+
+Tendons:
+
+- **No prestress in analyses with geometric stiffness** (Section 4.4): they stop with an error. Second-order effects of the other loads on a prestressed member must be run without the tendon and combined by the user. External tendons between deviators are not modeled.
+- Loads only: no tendon stiffness, no bond, no stress increase under load, no strength or crack check, no time-dependent analysis (creep, shrinkage and relaxation are one given number).
+- Elastic shortening uses the prestress alone and one average for the tendon.
+- A tendon given as a curve needs straight members. With eccentricities, cranked or curved members work, but the tendon follows the chords of the elements.
+- Friction at an eccentricity is a distributed moment. Line loads follow it exactly only from node to node, so secondary moments depend slightly on the mesh when friction or exact geometry is on. At the default size (a twentieth of the tendon length) the secondary moment was off by 0.16 % in a two-span test, by up to 0.09 % in a review of two- and three-span girders with usual profiles, and by 0.8 % for a very steep profile (sag 1.2 m in spans of 10 and 12 m); the error falls about with the square of the element size. Without friction and with small angles there is no such error.
+- Members along a tendon must have their local $z$ axes on the same side. A vertical member drawn downward has its $z$ axis opposite to one drawn upward; the component stops with an error when the two meet.
+- Anchors cannot sit at released member ends. Tendons do not pass their force through hinges.
+- Fiber stresses: gross elastic section, bending about local $y$ only.
+
+Sources: the text of the AASHTO LRFD specification could not be opened. The truck, tandem, lane, 90 % and 50 ft values were confirmed in secondary sources (Caltrans BDM 4.7, Louisiana DOTD LADV-11 development report, University of Maryland course notes), and so were the SI values 15 m, 145 kN and 4.3 m of the two-truck rule (Bentley CONSPAN help). That axles which do not contribute are neglected is stated in Caltrans Bridge Design Practice, chapter 3 (October 2022). **Not checked in a primary source:** the 25 % deflection rule, the placement of the two trucks in adjacent spans, the friction coefficient range 0.15 to 0.25, and the SI value 9.0 m.
+
+### 16.8 Member design
+
+Steel:
+
+- Not covered: connections, block shear and holes (rupture only with a given $A_e$), concentrated forces on webs and flanges (J10), tension field action, stiffeners, composite members (Chapter I), torsion of open sections (reported when it is more than 5 % of the available shear stress), H1.3, fatigue, seismic provisions (AISC 341), serviceability.
+- E4 for bracing offset from the shear center (new in 360-22) is not covered.
+- No $R_m$ factor and no destabilizing loads above the shear center for lateral-torsional buckling. The increase of $C_b$ by axial tension (H1.2) is not used; this is on the safe side.
+- Tapered members, unequal flanges, crane girders, HSS with slender webs in flexure and noncompact channels are not covered (the last two are reported as such).
+- Tees and double angles in minor-axis bending follow the Commentary, not the Specification.
+- An angle bar in a truss is treated as concentrically loaded unless Section E5 is chosen; eccentric end moments are not added.
+- $E$ = 29,000 ksi is always used in the strengths. The $E$ of the material in the model affects only the analysis.
+- Shapes from the Tube, I Section, Channel or Angle components carry no design data and are listed as not checked. Metric names exist for W shapes only. Pipe20XS is left out, because its tabulated area does not agree with its wall thickness by 3.3 % in the source.
+- With a linear result $K = 1$ is used, which is not safe for columns of unbraced frames and cantilevers; there is a warning.
+- Local buckling of unequal angles about the minor axis uses the long leg with the section modulus of the farther toe. This is on the safe side, by up to about 40 % of that strength.
+- Built-up girders beyond the limits of Section F13.2 without stiffeners ($h/t_w$ above 260 or $0.40E/F_y$, web area above 10 times the flange area) are reported as not covered.
+- The numbers of the equations for lateral-torsional buckling of HSS (F7-10 to F7-13) are those of 360-16 and the first printing of 360-22; the errata of January 2025 renumber them F7-8 to F7-11.
+- The older component AISC 360 Check covers single W shapes by 360-16.
+
+Concrete:
+
+- Not covered: T-sections, beams with axial tension, torsion above the threshold (reported), two-way slabs, walls, joints, bar spacing, laps and development, crack control, deflection, Chapter 18, prestress, lightweight concrete, limits of high-strength bars that depend on $f_c'$.
+- Slenderness from a linear analysis is for nonsway frames only; the program does not decide whether a frame is nonsway. Sway frames need a second-order analysis with reduced stiffness set by the user. The limit of 1.4 on second-order over first-order moments (6.2.5.3) is not checked.
+- Beam shear is taken at the node, not at $d$ from the support; this is on the safe side. Compression steel is not counted in the strength of given beams.
+- $f_y$ above 80 ksi is limited only in $P_o$; bars above 100 ksi are refused (Table 20.2.2.4(a)).
+
+The utilization of Section 9 is a simplified stress ratio, not a code check.
+
+### 16.9 Staged construction, creep and shrinkage
+
+Stages:
+
+- Linear elastic or linear viscoelastic. Cables, tension-only and compression-only members act as ordinary bars; nonlinear links use their elastic stiffness. Plastic hinges and fiber sections are ignored.
+- Tendon loads can be used as constant external loads when P-Delta is off; with P-Delta they are refused. Loss of prestress by creep, shrinkage and relaxation is not followed.
+- No change of the section of a member, no camber or launching. Moving a support means removing one and adding another.
+- A temperature load that is on also acts on elements placed later, in full. If they are placed at the new temperature already, give the load the IDs of the older elements only.
+- An element can be placed once and removed once, and so can a support; a support that is removed first and set later is refused. Model a prop that comes back as bars with different IDs. A support is added or removed as a whole, not by direction: put a temporary tie on another node.
+- P-Delta covers line elements only, not shells or solids.
+- Inside a member, the deflected line between the nodes uses the elastic deflection of the member load. Nodal values are exact; use several elements per member to see creep deflections inside it.
+- Mass, modal and buckling analysis of a single stage are not available.
+
+Creep and shrinkage:
+
+- Line elements only. Shells and solids of a creeping material stay elastic (a message says so). Every member needs one material; model composite sections as separate members side by side.
+- Uncracked concrete, no tension stiffening, no reinforcement inside the section. Creep is proportional to stress; a warning appears above $0.40f_c$ (ACI) or $0.45f_{ck}$ (EN), measured with the strength of the material.
+- Shear and torsion creep with the same function as bending and axial force (constant Poisson's ratio).
+- Uniform shrinkage over the section: no curvature from one-sided drying or from reinforcement.
+- ACI 209R-92: standard time functions ($\psi$ = 0.6, $d$ = 10, $f$ = 35 or 55), with the size in the correction factors. The minimum shrinkage values of the guide are not applied. The age function of the guide holds from 7 days (moist) or 1 to 3 days (steam) on; younger ages are extrapolated.
+- EN 1992-1-1: no temperature correction of the age (B.10), no silica fume classes, no nonlinear creep (3.7). Cement class S follows the formulas, but was not compared with a published number.
+- The results are averages. Measured creep and shrinkage scatter by 20 to 30 % or more around both models.
 
 ## References
 
+The full source of each benchmark is given in the verification report. The curved steel law of Section 8.3 is that of M. Menegotto and P. E. Pinto (1973), and the rate-of-creep law of Section 10.2 that of F. Dischinger (1937). ACI 209.2R-08, MacNeal & Harder (1985) and Freyermuth (1969) were opened while Sections 3.6 and 10.2 were written. The other journal papers of these two sections were not; they are cited for the method, and no number here comes from them.
+
+- ACI Committee 209 (2008). *Guide for Modeling and Calculating Shrinkage and Creep in Hardened Concrete*, ACI 209.2R-08.
+- ACI Committee 318 (2019). *Building Code Requirements for Structural Concrete*, ACI 318-19.
+- AISC (2016, 2022). *Specification for Structural Steel Buildings*, ANSI/AISC 360-16 and 360-22.
+- AISC. *Companion to the Steel Construction Manual, Volume 1: Design Examples*, v15.1, and *First Semester Design Examples*, v16.0.
+- Alexander, R. (1977). Diagonally implicit Runge–Kutta methods for stiff O.D.E.'s. *SIAM Journal on Numerical Analysis* 14.
 - ASCE (2017). *Minimum Design Loads and Associated Criteria for Buildings and Other Structures*, ASCE/SEI 7-16. American Society of Civil Engineers.
 - ASCE–WRC (1971). *Plastic Design in Steel: A Guide and Commentary*, 2nd ed. ASCE Manual 41. American Society of Civil Engineers.
+- Ashcraft, C., & Grimes, R. (1989). The influence of relaxed supernode partitions on the multifrontal method. *ACM Transactions on Mathematical Software*, 15(4).
 - Barnes, M. R. (1999). Form finding and analysis of tension structures by dynamic relaxation. *International Journal of Space Structures* 14(2), 89–104.
-- Bathe, K. J. (1996). *Finite Element Procedures*. Prentice Hall.
 - Bathe, K. J. & Dvorkin, E. N. (1985). A four-node plate bending element based on Mindlin/Reissner plate theory and a mixed interpolation. *International Journal for Numerical Methods in Engineering* 21, 367–383.
+- Bathe, K. J. (1996). *Finite Element Procedures*. Prentice Hall.
 - Batoz, J. L., Bathe, K. J. & Ho, L. W. (1980). A study of three-node triangular plate bending elements. *International Journal for Numerical Methods in Engineering* 15, 1771–1812.
 - Battini, J.-M. & Pacoste, C. (2002). Co-rotational beam elements with warping effects in instability problems. *Computer Methods in Applied Mechanics and Engineering* 191, 1755–1789.
+- Bažant, Z. P. (1972). Numerical determination of long-range stress history from strain history in concrete. *Materials and Structures* 5, 135–141.
 - Belytschko, T., Stolarski, H., Liu, W. K., Carpenter, N. & Ong, J. S. J. (1985). Stress projection for membrane and shear locking in shell finite elements. *Computer Methods in Applied Mechanics and Engineering* 51, 221–258.
+- Charney, F. A. (2008). Unintended consequences of modeling damping in structures. *Journal of Structural Engineering* 134(4).
 - Chopra, A. K. (2017). *Dynamics of Structures: Theory and Applications to Earthquake Engineering*, 5th ed. Pearson.
 - Crisfield, M. A. (1981). A fast incremental/iterative solution procedure that handles "snap-through". *Computers & Structures* 13, 55–62.
 - Crisfield, M. A. (1990). A consistent co-rotational formulation for non-linear, three-dimensional, beam-elements. *Computer Methods in Applied Mechanics and Engineering* 81, 131–150.
 - Davis, T. A. (2005). Algorithm 849: a concise sparse Cholesky factorization package. *ACM Transactions on Mathematical Software* 31(4), 587–591.
 - Der Kiureghian, A. (1981). A response spectrum method for random vibration analysis of MDF systems. *Earthquake Engineering and Structural Dynamics* 9(5), 419–435.
+- Duff, I. S., & Reid, J. K. (1983). The multifrontal solution of indefinite sparse symmetric linear equations. *ACM Transactions on Mathematical Software*, 9(3).
 - Dvorkin, E. N. & Bathe, K. J. (1984). A continuum mechanics based four-node shell element for general nonlinear analysis. *Engineering Computations* 1, 77–88.
+- EN 1992-1-1:2004. *Eurocode 2: Design of concrete structures, Part 1-1*.
+- Filippou, F. C., Popov, E. P. & Bertero, V. V. (1983). Report UCB/EERC-83/19. University of California, Berkeley.
+- Freyermuth, C. L. (1969). Design of continuous highway bridges with precast, prestressed concrete girders. *Journal of the Prestressed Concrete Institute* 14(2).
 - Friedman, Z. & Kosmatka, J. B. (1993). An improved two-node Timoshenko beam finite element. *Computers & Structures* 47, 473–481.
+- Geist, A., & Ng, E. (1989). Task scheduling for parallel sparse Cholesky factorization. *International Journal of Parallel Programming*, 18(4).
 - George, A. (1973). Nested dissection of a regular finite element mesh. *SIAM Journal on Numerical Analysis*, 10(2), 345–363.
 - George, A., and Liu, J. W. H. (1981). *Computer Solution of Large Sparse Positive Definite Systems*. Prentice-Hall.
+- Grimes, R. G., Lewis, J. G., & Simon, H. D. (1994). A shifted block Lanczos algorithm for solving sparse symmetric generalized eigenproblems. *SIAM Journal on Matrix Analysis and Applications*, 15(1).
+- Hilber, H. M., Hughes, T. J. R. & Taylor, R. L. (1977). Improved numerical dissipation for time integration algorithms in structural dynamics. *Earthquake Engineering and Structural Dynamics* 5.
+- Hinton, E., Rock, T. & Zienkiewicz, O. C. (1976). A note on mass lumping and related processes in the finite element method. *Earthquake Engineering and Structural Dynamics* 4, 245–249.
 - Hooke, R. & Jeeves, T. A. (1961). "Direct search" solution of numerical and statistical problems. *Journal of the ACM* 8, 212–229.
 - Horne, M. R. (1979). *Plastic Theory of Structures*, 2nd ed. Pergamon.
 - Hughes, T. J. R. & Brezzi, F. (1989). On drilling degrees of freedom. *Computer Methods in Applied Mechanics and Engineering* 72, 105–121.
 - Irvine, H. M. (1981). *Cable Structures*. MIT Press.
 - Jennings, A. & Majid, K. (1965). An elastic-plastic analysis by computer for framed structures loaded up to collapse. *The Structural Engineer* 43(12).
 - Jirásek, M., La Malfa Ribolla, E. & Horák, M. (2021). Efficient finite difference formulation of a geometrically nonlinear beam element. *International Journal for Numerical Methods in Engineering*; arXiv:2104.09262.
+- Karsan, I. D. & Jirsa, J. O. (1969). Behavior of concrete under compressive loadings. *Journal of the Structural Division (ASCE)* 95.
+- Kent, D. C. & Park, R. (1971). Flexural members with confined concrete. *Journal of the Structural Division (ASCE)* 97.
 - Krysl, P. & Chen, J.-S. (2022). Benchmarking computational shell models. *Archives of Computational Methods in Engineering*.
 - Lee, S.-L., Manuel, F. S. & Rossow, E. C. (1968). Large deflections and stability of elastic frames. *Journal of the Engineering Mechanics Division (ASCE)* 94(2), 521–548.
+- Lin, T. Y. & Burns, N. H. (1981). *Design of Prestressed Concrete Structures*, 3rd ed.
+- Lin, T. Y. (1963). Load-balancing method for design and analysis of prestressed concrete structures. *ACI Journal* 60.
+- Liu, J. W. H. (1992). The multifrontal method for sparse matrix solution: theory and practice. *SIAM Review*, 34(1).
 - Liu, J. W. H., Ng, E. G., and Peyton, B. W. (1993). On finding supernodes for sparse matrix computations. *SIAM Journal on Matrix Analysis and Applications*, 14(1), 242–252.
-- MacNeal, R. H. (1978). A simple quadrilateral shell element. *Computers & Structures* 8, 175–183.
 - MacNeal, R. H. & Harder, R. L. (1985). A proposed standard set of problems to test finite element accuracy. *Finite Elements in Analysis and Design* 1, 3–20.
+- MacNeal, R. H. (1978). A simple quadrilateral shell element. *Computers & Structures* 8, 175–183.
+- Mander, J. B., Priestley, M. J. N. & Park, R. (1988). Theoretical stress–strain model for confined concrete. *Journal of Structural Engineering* 114(8).
 - McGuire, W., Gallagher, R. H. & Ziemian, R. D. (2000). *Matrix Structural Analysis*, 2nd ed. Wiley.
 - NAFEMS (1989). *NAFEMS Non-Linear Benchmarks*, Publication NNB, Rev. 1.
-- Neal, B. G. (1977). *The Plastic Methods of Structural Analysis*, 3rd ed. Chapman & Hall.
 - Neal, B. G. & Symonds, P. S. (1952). The rapid calculation of the plastic collapse load for a framed structure. *Proceedings of the Institution of Civil Engineers* 1(2), 58–71.
+- Neal, B. G. (1977). *The Plastic Methods of Structural Analysis*, 3rd ed. Chapman & Hall.
+- Neuenhofer, A. & Filippou, F. C. (1997). Evaluation of nonlinear frame finite-element models. *Journal of Structural Engineering* 123(7).
 - Newmark, N. M. (1959). A method of computation for structural dynamics. *Journal of the Engineering Mechanics Division (ASCE)* 85(EM3), 67–94.
 - Ng, E. G., and Peyton, B. W. (1993). Block sparse Cholesky algorithms on advanced uniprocessor computers. *SIAM Journal on Scientific Computing*, 14(5), 1034–1056.
+- NIST (2015). TN 1863-1, Harris, J. L. & Speicher, M. S., *Assessment of First Generation Performance-Based Seismic Design Methods for New Steel Buildings, Volume 1*.
+- Park, Y. J., Wen, Y. K. & Ang, A. H.-S. (1986). Random vibration of hysteretic systems under bi-directional ground motions. *Earthquake Engineering and Structural Dynamics* 14.
 - Piegl, L. & Tiller, W. (1997). *The NURBS Book*, 2nd ed. Springer.
+- Priestley, M. J. N., Seible, F. & Calvi, G. M. (1996). *Seismic Design and Retrofit of Bridges*. Wiley.
 - Przemieniecki, J. S. (1968). *Theory of Matrix Structural Analysis*. McGraw-Hill.
 - Schek, H.-J. (1974). The force density method for form finding and computation of general networks. *Computer Methods in Applied Mechanics and Engineering* 3, 115–134.
+- Scott, B. D., Park, R. & Priestley, M. J. N. (1982). Stress–strain behavior of concrete confined by overlapping hoops at low and high strain rates. *ACI Journal*.
+- Simo, J. C. & Rifai, M. S. (1990). A class of mixed assumed strain methods and the method of incompatible modes. *International Journal for Numerical Methods in Engineering* 29, 1595–1638.
+- Spacone, E., Filippou, F. C. & Taucer, F. F. (1996). Fibre beam-column model for non-linear analysis of R/C frames: Part I. Formulation. *Earthquake Engineering and Structural Dynamics* 25.
+- StructurePoint. Interaction diagram and slenderness examples for ACI 318-19 (structurepoint.org).
 - Taylor, R. L., Beresford, P. J. & Wilson, E. L. (1976). A non-conforming element for stress analysis. *International Journal for Numerical Methods in Engineering* 10, 1211–1219.
 - Timoshenko, S. P. & Gere, J. M. (1961). *Theory of Elastic Stability*, 2nd ed. McGraw-Hill.
+- Timoshenko, S. P. & Goodier, J. N. *Theory of Elasticity*. McGraw-Hill.
 - Timoshenko, S. P. & Woinowsky-Krieger, S. (1959). *Theory of Plates and Shells*, 2nd ed. McGraw-Hill.
+- Wen, Y. K. (1976). Method for random vibration of hysteretic systems. *Journal of the Engineering Mechanics Division (ASCE)* 102.
 - Williams, F. W. (1964). An approach to the non-linear behaviour of the members of a rigid jointed plane framework with finite deflections. *Quarterly Journal of Mechanics and Applied Mathematics* 17(4), 451–469.
 - Wilson, E. L., Taylor, R. L., Doherty, W. P. & Ghaboussi, J. (1973). Incompatible displacement models. In *Numerical and Computer Methods in Structural Mechanics*, Academic Press, 43–57.

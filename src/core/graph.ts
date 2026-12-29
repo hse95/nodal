@@ -156,6 +156,8 @@ export function formatValue(val: any): string {
 // ---- evaluation -------------------------------------------------------------
 interface CacheEntry { sig: string; outputs: DataTree[]; version: number; status: NodeStatus; inputs: (DataTree | null)[] }
 
+/** Most items of one component that are solved at the same time. */
+const SIDE_BY_SIDE = 16;
 export class Engine {
   private cache = new Map<string, CacheEntry>();
   private versionCounter = 1;
@@ -168,6 +170,8 @@ export class Engine {
   onProgress: ((nodeId: string | null) => void) | null = null;
   /** Values injected into cluster input nodes when this engine evaluates a subgraph. */
   clusterInputs: Record<string, DataTree> | null = null;
+  /** For an engine that evaluates a subgraph: whether the run it belongs to has been abandoned. */
+  private outerCancelled: (() => boolean) | null = null;
 
   constructor(private reg: Registry = registry) {}
 
@@ -225,7 +229,11 @@ export class Engine {
     }
     for (const id of [...this.cache.keys()]) if (!byId.has(id)) this.cache.delete(id);
 
-    for (const id of order) {
+    // Every node starts as soon as the nodes that feed it are done, so analyses that do not depend on each other run
+    // side by side (each in its own solver worker, see ui/workers.ts). Everything else is synchronous and runs in order.
+    const tasks = new Map<string, Promise<void>>(), active = new Set<string>();
+    const solveOne = async (id: string): Promise<void> => {
+      for (const w of incoming.get(id) ?? []) await tasks.get(w.from);
       if (token !== this.runToken) return;
       const node = byId.get(id)!, def = this.reg.get(node.type);
       const ws = incoming.get(id) ?? [];
@@ -234,19 +242,24 @@ export class Engine {
         node.type === 'cluster' ? project.clusters[node.state.clusterId] ?? 0 : 0,
         node.type === 'cluster.in' && this.clusterInputs ? this.versionCounter : 0]);
       const cached = this.cache.get(id);
-      if (cached && cached.sig === sig) continue;
+      if (cached && cached.sig === sig) return;
       if (!def) {
         this.cache.set(id, { sig, outputs: [], version: this.versionCounter++, inputs: [], status: { state: 'error', messages: [`Unknown component type "${node.type}". It may come from a newer version of Nodal.`], ms: 0 } });
-        continue;
+        return;
       }
-      this.onProgress?.(id);
+      active.add(id); this.onProgress?.(id);
       const t0 = performance.now();
       const entry = await this.solveNode(node, def, ws, project, token);
       entry.sig = sig; entry.status.ms = performance.now() - t0;
+      active.delete(id);
       if (token !== this.runToken) return;           // result belongs to an abandoned run
       this.cache.set(id, entry);
-    }
-    this.onProgress?.(null);
+      if (active.size) this.onProgress?.([...active][0]);
+    };
+    for (const id of order) tasks.set(id, solveOne(id));
+    // Also when a run is abandoned, wait until everything it started has come back.
+    for (const r of await Promise.allSettled(tasks.values())) if (r.status === 'rejected') throw r.reason;
+    if (token === this.runToken) this.onProgress?.(null);
   }
 
   private async solveNode(node: NodeData, def: ComponentDef, wires: WireData[], project: ProjectFile, token: number): Promise<CacheEntry> {
@@ -296,10 +309,10 @@ export class Engine {
     const ctx: SolveContext = {
       node, project, units: project.units,
       warn: (m) => { if (!messages.includes(m)) messages.push(m); },
-      cancelled: () => token !== this.runToken,
+      cancelled: () => token !== this.runToken || !!this.outerCancelled?.(),
       runSubgraph: async (graph: GraphDoc, inputs: Record<string, DataTree>) => {
         const sub = new Engine(this.reg);
-        sub.clusterInputs = inputs;
+        sub.clusterInputs = inputs; sub.outerCancelled = ctx.cancelled;
         await sub.runOnce({ ...project, graph });
         const out: Record<string, DataTree> = {};
         for (const n of graph.nodes) {
@@ -326,24 +339,39 @@ export class Engine {
         for (const { path, lists } of matched) {
           const itemSlots = active.map((i, k) => (inPorts[i].access === 'item' ? k : -1)).filter(k => k >= 0);
           const combos = itemSlots.length ? matchIndices(itemSlots.map(k => lists[k].length), mode) : [[]];
-          for (let it = 0; it < combos.length; it++) {
-            const args: any[] = inPorts.map(() => undefined);
-            active.forEach((i, k) => {
-              const slot = itemSlots.indexOf(k);
-              args[i] = slot >= 0 ? lists[k][combos[it][slot]] : lists[k];
-            });
-            const res = await def.solve(args, ctx);
-            outPorts.forEach((port, o) => {
-              const r = res[o];
-              if (r === undefined || r === null) return;
-              if (port.access === 'list') {
-                // A list produced once per item gets its own sub-branch {path;i} so results stay separable.
-                const p = hasItemIn ? [...path, it] : path;
-                outputs[o].add(p, Array.isArray(r) ? r.filter(x => x !== undefined && x !== null) : [r]);
-              } else outputs[o].add(path, [r]);
-            });
-            if (token !== this.runToken) return mk('pending', empty(), trees);
-          }
+          const put = (it: number, res: any[]) => outPorts.forEach((port, o) => {
+            const r = res[o];
+            if (r === undefined || r === null) return;
+            if (port.access === 'list') {
+              // A list produced once per item gets its own sub-branch {path;i} so results stay separable.
+              const p = hasItemIn ? [...path, it] : path;
+              outputs[o].add(p, Array.isArray(r) ? r.filter(x => x !== undefined && x !== null) : [r]);
+            } else outputs[o].add(path, [r]);
+          });
+          // Items whose solve is asynchronous (analyses) run side by side, a limited number at a time; their results and
+          // warnings are taken in the order of the items.
+          const running: { it: number; res: Promise<any[]>; warnings: string[] }[] = [];
+          let failed = false;
+          const say = (warnings: string[]) => { for (const m of warnings) ctx.warn(m); };
+          const finishFirst = async () => { const r = running.shift()!; let res: any[]; try { res = await r.res; } finally { say(r.warnings); } put(r.it, res); };
+          const finishAll = async () => { while (running.length) await finishFirst(); };
+          try {
+            for (let it = 0; it < combos.length; it++) {
+              const args: any[] = inPorts.map(() => undefined);
+              active.forEach((i, k) => {
+                const slot = itemSlots.indexOf(k);
+                args[i] = slot >= 0 ? lists[k][combos[it][slot]] : lists[k];
+              });
+              const warnings: string[] = [];
+              let res: any[] | Promise<any[]>;
+              try { res = def.solve(args, { ...ctx, warn: m => { warnings.push(m); }, cancelled: () => failed || ctx.cancelled() }); } catch (e) { await finishAll(); say(warnings); throw e; }
+              if (res instanceof Promise) { res.catch(() => undefined); running.push({ it, res, warnings }); if (running.length >= SIDE_BY_SIDE) await finishFirst(); }
+              else { await finishAll(); say(warnings); put(it, res); }
+              if (token !== this.runToken) { failed = true; await Promise.allSettled(running.map(r => r.res)); return mk('pending', empty(), trees); }
+            }
+            await finishAll();
+          } catch (e) { failed = true; await Promise.allSettled(running.map(r => r.res)); throw e; }
+          if (token !== this.runToken) return mk('pending', empty(), trees);
         }
       } else outputs = empty();
       return mk(messages.length ? 'warning' : 'ok', outputs, trees);

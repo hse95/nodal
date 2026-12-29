@@ -6,7 +6,7 @@ import { AI_TOOLTIP } from './AiIcon';
 import { forgetOpenRouter } from '../ai/key';
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, JSX, lazy, Suspense } from 'solid-js';
 import { phone } from './phoneMode';
-import { project, mutate, ui, setUi, setSide, openProject, saveProjectFile, pickFile, migrate, toast, download, engine, runTick, dirty, solvingNode, selection, setSelection, undo, redo, unwrap, registry, portsOf, loadAutosave, scheduleAutosave, restoreAutosavedLayout, clearAutosave, saveState, toastAction, startFreshChat, addNode, TEXT_SCALES, setTextScale, stepTextScale, COMP_LABELS, setCompLabels, spreadOut, setKernel } from './store';
+import { project, mutate, ui, setUi, setSide, openProject, saveProjectFile, pickFile, migrate, toast, download, engine, runTick, dirty, solvingNode, selection, setSelection, undo, redo, unwrap, registry, portsOf, loadAutosave, scheduleAutosave, restoreAutosavedLayout, clearAutosave, saveState, toastAction, startFreshChat, addNode, TEXT_SCALES, setTextScale, stepTextScale, COMP_LABELS, setCompLabels, spreadOut, setKernel, setCores } from './store';
 import { KERNEL_NAMES, Kernel } from '../fe/factor';
 import { emptyProject } from '../core/graph';
 import type { ProjectFile } from '../core/types';
@@ -15,6 +15,7 @@ import { SidePanel } from './SidePanel';
 import { ReportDialog, ShareDialog, GrasshopperDialog } from './Dialogs';
 import { sharedCode, decodeProject } from './share';
 import { Ribbon } from './Ribbon';
+import { Tour, startTour } from './Tour';
 import { UiIcon } from './UiIcon';
 import { TipLayer } from './Tip';
 import { benchmarkAsComponents } from '../verify/explode';
@@ -26,11 +27,11 @@ import { EXAMPLES } from '../examples';
 import { BENCHMARKS } from '../verify/load';
 import { runBenchmark, BenchmarkResult, fmtSci } from '../verify/runner';
 import { collect, exportSTL, exportOBJ, exportDXF, exportGLTF, export3dm, toCSV, importFile, GeometrySet } from '../io/formats';
-import { cancelSolver } from './workers';
+import { cancelSolver, autoCores } from './workers';
 import { TYPE_COLORS } from '../core/types';
 import { formatValue } from '../core/graph';
 
-export const VERSION = '0.15.0';
+export const VERSION = '0.16.0';
 
 /** Geometry currently shown in the 3D view, for the export commands. */
 function visibleGeometry(): GeometrySet {
@@ -86,6 +87,10 @@ async function importGeometry(): Promise<void> {
 }
 async function exportAs(kind: string): Promise<void> {
   try {
+    if (kind === 'opensees') {
+      const { openSeesScript, modelToExport } = await import('../io/opensees'), { model, name } = modelToExport(unwrap(project), id => engine.outputs(id), selection());
+      download('nodal-opensees.py', openSeesScript(model, { name }), 'text/x-python'); toast('OpenSees script saved. Its header says how to run it and what it writes.', 6000); return;
+    }
     const set = visibleGeometry();
     if (['stl', 'obj', 'dxf', 'gltf', '3dm'].includes(kind) && !set.meshes.length && !set.curves.length && !set.points.length) { toast('There is no previewed geometry to export. Turn on Preview for the components you want.'); return; }
     if (kind === 'stl') { if (!set.meshes.length) { toast('STL needs meshes or surfaces; only curves and points are visible.'); return; } download('nodal.stl', exportSTL(set.meshes)); }
@@ -117,7 +122,6 @@ export function openExample(id: string): void {
   setSelection([]);
 }
 
-// ---- first-run tour --------------------------------------------------------------------
 /** Open a verification benchmark: as its single component, or rebuilt from ordinary components. */
 export function openBenchmark(id: string, asComponents: boolean): void {
   if (!asComponents) { openExample('bench-' + id.toLowerCase()); return; }
@@ -126,27 +130,13 @@ export function openBenchmark(id: string, asComponents: boolean): void {
   try { openProject(benchmarkAsComponents(def)); setUi('dialog', null); setSelection([]); } catch (e) { toast((e as Error).message); }
 }
 
-const TOUR: { title: string; text: string; keys: string[] }[] = [
-  { title: 'Welcome to Nodal', text: 'Nodal is a canvas of components joined by wires. Data flows from left to right, and the 3D view updates as you go. This short tour builds a small truss in five steps. You can skip it at any time.', keys: [] },
-  { title: 'Geometry from sliders', text: 'Two sliders set the span and the height. Three points are built from them, and three lines join the points. To add components yourself, pick them from the ribbon at the top, or double-click the canvas and type a name.', keys: ['span', 'height', 'half', 'A', 'B', 'C', 'l1', 'l2', 'l3'] },
-  { title: 'Structural elements', text: 'A Tube Section and a Truss component turn the three lines into bars. Element components always need a curve and a cross-section; the material defaults to steel.', keys: ['sec', 'truss'] },
-  { title: 'Supports and a load', text: 'Supports and loads are placed by position: each one attaches to the node at its point. Here a pin, a roller, and a 10 kN load at the apex. Because the truss is flat, the apex is also held against moving out of its plane.', keys: ['sA', 'sB', 'sC', 'load', 'neg', 'F', 'pl'] },
-  { title: 'Assemble and analyze', text: 'Assemble Model joins everything at shared nodes and checks the model. Linear Static solves it in a background worker and reports an equilibrium check.', keys: ['model', 'static'] },
-  { title: 'Results', text: 'Result View draws the deformed shape and the axial forces; the panel lists them: −7.07 kN in the rafters and +5.00 kN in the tie. Now drag the Height slider and watch the forces change. Click any bar in the 3D view to read its results.', keys: ['view', 'axial', 'panel'] },
-];
-function showTourStep(step: number): void {
-  const ex = EXAMPLES.find(e => e.id === 'quick-truss')!.build().project;
-  const keep = new Set(TOUR.slice(0, step + 1).flatMap(s => s.keys).map(k => 'ex_' + k));
-  const p: ProjectFile = { ...ex, name: 'My first truss', graph: { nodes: ex.graph.nodes.filter(n => keep.has(n.id)), wires: ex.graph.wires.filter(w => keep.has(w.from) && keep.has(w.to)), groups: [] } };
-  openProject(p);
-}
-/** What a visitor sees when there is no saved work: the tour the first time, then the quick-start truss. */
-function startState(): void { if (phone()) { openExample('quick-truss'); return; } if (!localStorage.getItem('nodal.tourDone')) startTour(); else openExample('quick-truss'); }
-export function startTour(): void { setUi('tour', 0); openProject(emptyProject('My first truss')); }
-function endTour(): void { try { localStorage.setItem('nodal.tourDone', '1'); } catch { /* ignore */ } setUi('tour', -1); }
+/** What a visitor sees when there is no saved work: the tour the first time, then the quick-start building. */
+function startState(): void { if (phone()) { openExample('quick-frame'); return; } if (!localStorage.getItem('nodal.tourDone')) startTour(); else openExample('quick-frame'); }
 
 const PhoneApp = lazy(() => import('./phone/PhoneApp'));
 
+/** Choices of the Solver menu: automatic, then 1, 2, 4, ... and all cores of this computer. */
+const coreChoices = [0, 1, ...[2, 4, 6, 8, 12, 16].filter(n => n < (navigator.hardwareConcurrency || 1)), ...((navigator.hardwareConcurrency || 1) > 1 ? [navigator.hardwareConcurrency] : [])];
 export function App(): JSX.Element {
   const [menu, setMenu] = createSignal<string | null>(null);
   let main!: HTMLDivElement;
@@ -235,6 +225,8 @@ export function App(): JSX.Element {
             <div class="menu-title">Export geometry in view</div>
             <Item label="STL (meshes)" onClick={() => void exportAs('stl')} /><Item label="OBJ" onClick={() => void exportAs('obj')} /><Item label="glTF" onClick={() => void exportAs('gltf')} /><Item label="3DM" onClick={() => void exportAs('3dm')} /><Item label="DXF" onClick={() => void exportAs('dxf')} />
             <Item label="STEP / IGES (not available yet)" onClick={() => void exportAs('step')} /><hr />
+            <div class="menu-title">Export structural model</div>
+            <Item label="OpenSees script (.py)" title="The model of the selected or only Assemble Model component, with its load cases and a modal analysis, for OpenSeesPy" onClick={() => void exportAs('opensees')} /><hr />
             <div class="menu-title">Export data and images</div>
             <Item label="CSV of the selected component" onClick={() => void exportAs('csv')} /><Item label="3D view as PNG" onClick={() => void exportAs('png-view')} /><Item label="3D view as SVG" onClick={() => void exportAs('svg-view')} /><Item label="Canvas as PNG" onClick={() => void exportAs('png-canvas')} /><Item label="Canvas as SVG" onClick={() => void exportAs('svg-canvas')} />
           </Menu>
@@ -243,6 +235,9 @@ export function App(): JSX.Element {
             <div class="menu-title">Factorization kernel</div>
             <For each={['wasm', 'ts', 'reference'] as Kernel[]}>{k => <Choice on={ui.kernel === k} label={KERNEL_NAMES[k] + (k === 'wasm' ? ' (default)' : '')} onClick={() => setKernel(k)} />}</For>
             <div class="menu-note">All three give the same results to rounding error. WebAssembly is the fastest; the others are kept for comparison and as a fallback.</div>
+            <hr /><div class="menu-title">Processor cores</div>
+            <For each={coreChoices}>{n => <Choice on={ui.cores === n} label={n === 0 ? `Automatic (${autoCores()})` : n === 1 ? '1 (no sharing)' : String(n)} onClick={() => setCores(n)} />}</For>
+            <div class="menu-note">Analyses that do not depend on each other run at the same time, and large ones are shared between cores. The results are exactly the same.</div>
           </Menu>
           <Menu name="units" label={`Units: ${project.units}`}>
             <Choice on={project.units === 'SI'} label={'SI: kN, m, MPa (sections in mm)'} onClick={() => mutate(p => { p.units = 'SI'; })} />
@@ -294,12 +289,7 @@ export function App(): JSX.Element {
       <TipLayer />
       <Show when={ui.toast}><div class="toast" role="alert">{ui.toast}<Show when={toastAction()}>{a => <button class="toast-act" onClick={() => a().run()}>{a().label}</button>}</Show></div></Show>
       <Dialogs />
-      <Show when={ui.tour >= 0}><div class="tour" role="dialog" aria-label="Tour">
-        <Show when={ui.tour > 0}><div class="tour-step">Step {ui.tour} of {TOUR.length - 1}</div></Show><h3>{TOUR[ui.tour].title}</h3><p>{TOUR[ui.tour].text}</p>
-        <div class="row"><button class="link" onClick={() => { endTour(); if (ui.tour < 0 && !project.graph.nodes.length) openExample('quick-truss'); }}>{ui.tour === TOUR.length - 1 ? 'Close' : 'Skip the tour'}</button><div class="spacer" />
-          <Show when={ui.tour > 0}><button onClick={() => { setUi('tour', ui.tour - 1); showTourStep(ui.tour); }}>Back</button></Show>
-          <Show when={ui.tour < TOUR.length - 1} fallback={<button class="primary" onClick={endTour}>Done</button>}><button class="primary" onClick={() => { setUi('tour', ui.tour + 1); showTourStep(ui.tour); }}>{ui.tour === 0 ? 'Start' : 'Next'}</button></Show></div>
-      </div></Show>
+      <Show when={ui.tour >= 0}><Tour open={openExample} /></Show>
     </div></Show>
   );
 }

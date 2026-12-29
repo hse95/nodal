@@ -1,0 +1,46 @@
+{
+  "id": "B70",
+  "number": 70,
+  "group": "Nonlinear",
+  "title": "Biaxial isolator on an L-shaped path",
+  "description": "The coupled Bouc–Wen bearing (n = 2) is moved 1.2 yield displacements along X and then 1.5 along Y by two ground motions at once. While it moves along Y the force along X decays: zx = tanh(x)/cosh(y), zy = tanh(y).",
+  "source": "Isotropic form of the model of Y. J. Park, Y. K. Wen and A. H.-S. Ang (1986); closed form derived from z′ = u′ − z(z·u′) on straight paths.",
+  "builder": "nlBiaxial",
+  "params": {
+    "x": 1.2,
+    "y": 1.5
+  },
+  "checks": [
+    {
+      "label": "Force along X at the corner",
+      "quantity": "corner",
+      "tex": "rkx+(1-r)f_y\\tanh x",
+      "expected": {
+        "reference": "corner"
+      },
+      "tolerance": 3e-05,
+      "unit": "N",
+      "note": "The drive is 100,000 times stiffer than the bearing, not rigid"
+    },
+    {
+      "label": "Force along X at the end",
+      "quantity": "fx",
+      "tex": "rkx+(1-r)f_y\\frac{\\tanh x}{\\cosh y}",
+      "expected": {
+        "reference": "fx"
+      },
+      "tolerance": 3e-05,
+      "unit": "N"
+    },
+    {
+      "label": "Force along Y at the end",
+      "quantity": "fy",
+      "tex": "rky+(1-r)f_y\\tanh y",
+      "expected": {
+        "reference": "fy"
+      },
+      "tolerance": 3e-05,
+      "unit": "N"
+    }
+  ]
+}

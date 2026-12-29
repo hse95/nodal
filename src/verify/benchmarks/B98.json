@@ -1,0 +1,97 @@
+{
+  "id": "B98",
+  "number": 98,
+  "group": "Solid elements",
+  "title": "Bar hanging under its own weight",
+  "description": "A square bar held at its top. The stress grows linearly from zero at the lower end, and the cross-sections become slightly curved. The nodes of the top face get the exact displacements, so that the exact solution applies everywhere. Checked with 10-node tetrahedra, which contain the exact field, and with a finer mesh of hexahedra.",
+  "source": "S. P. Timoshenko and J. N. Goodier, Theory of Elasticity: stretching of a prismatical bar by its own weight. The displacements in the builder were checked by substitution into the equations of elasticity.",
+  "builder": "solidHanging",
+  "params": {
+    "a": 1,
+    "L": 3,
+    "E": 30000000000.0,
+    "nu": 0.2,
+    "rho": 2500,
+    "n": 4
+  },
+  "checks": [
+    {
+      "label": "Displacement of the lower end, on the axis",
+      "quantity": "bottom",
+      "tex": "-\\frac{\\rho g L^2}{2E}",
+      "tolerance": 1e-09,
+      "params": {
+        "type": 10,
+        "n": 2
+      },
+      "unit": "m",
+      "expected": {
+        "formula": "-rho*9.80665*L^2/(2*E)"
+      },
+      "note": "Round-off only: the exact field is in the element."
+    },
+    {
+      "label": "Displacement of a lower corner",
+      "quantity": "corner",
+      "tex": "\\frac{\\rho g}{2E}\\left[\\nu(x^2+y^2)-L^2\\right]",
+      "tolerance": 1e-09,
+      "params": {
+        "type": 10,
+        "n": 2
+      },
+      "unit": "m",
+      "expected": {
+        "formula": "rho*9.80665/(2*E)*(nu*a^2/2-L^2)"
+      }
+    },
+    {
+      "label": "Lateral displacement at half height",
+      "quantity": "side",
+      "tex": "-\\frac{\\nu\\rho g x z}{E}",
+      "tolerance": 1e-09,
+      "params": {
+        "type": 10,
+        "n": 2
+      },
+      "unit": "m",
+      "expected": {
+        "formula": "-nu*rho*9.80665*a*L/(4*E)"
+      }
+    },
+    {
+      "label": "Displacement of the lower end, hexahedra",
+      "quantity": "bottom",
+      "tolerance": 0.001,
+      "unit": "m",
+      "expected": {
+        "formula": "-rho*9.80665*L^2/(2*E)"
+      },
+      "note": "Hexahedra hold the quadratic field only in part under a body force; the error falls with the square of the element size."
+    },
+    {
+      "label": "Largest error of σz in any element, relative to the largest stress, 10-node tetrahedra",
+      "quantity": "stress",
+      "tex": "\\sigma_z=\\rho g z",
+      "tolerance": 1e-09,
+      "abs": 1e-09,
+      "unit": "",
+      "expected": {
+        "value": 0
+      },
+      "params": {
+        "type": 10,
+        "n": 2
+      }
+    },
+    {
+      "label": "Reaction = weight of the bar",
+      "quantity": "reaction",
+      "tex": "\\rho g a^2 L",
+      "tolerance": 1e-10,
+      "unit": "N",
+      "expected": {
+        "formula": "rho*9.80665*a^2*L"
+      }
+    }
+  ]
+}

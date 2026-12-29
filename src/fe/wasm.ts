@@ -3,20 +3,23 @@
  *
  * One factorization lives in the kernel's memory at a time ("resident"). A new factorization reuses that
  * memory; if the previous factor has not been disposed it is first copied out to ordinary arrays, and its
- * later solves run in TypeScript (same panels, same answers). Single-threaded: no shared memory, so no
- * cross-origin isolation is needed.
+ * later solves run in TypeScript (same panels, same answers). No shared memory is used, so no
+ * cross-origin isolation is needed; a factorization on several cores (parallel-factor.ts) uses one kernel per worker.
  *
  * WebAssembly memory here is 32-bit, so it is limited to 4 GB (less on some browsers and phones). A model
  * whose factor does not fit raises an error that says so; the caller then falls back to TypeScript.
  */
 import type { SymCSC, Factor, FactorOptions } from './sparse';
-import { symbolic, solveTS, Symbolic } from './supernodal';
+import { fronts, solveFronts, Fronts } from './fronts';
 
-interface Exports {
+export interface Exports {
   memory: WebAssembly.Memory; __heap_base: WebAssembly.Global;
-  assemble(ns: number, first: number, rowPtr: number, rows: number, valPtr: number, lowPtr: number, lowRow: number, lowSrc: number, Ax: number, X: number, diag0: number, rel: number): void;
-  factor_range(s0: number, s1: number, first: number, rowPtr: number, rows: number, valPtr: number, sup: number, X: number, D: number, diag0: number, W: number, WD: number, rel: number, zp: number, counts: number, tol: number): void;
-  solve(ns: number, first: number, rowPtr: number, rows: number, valPtr: number, X: number, D: number, x: number, t: number, n: number): void;
+  factor_fronts(q0: number, q1: number, seq: number, nc: number, nm: number, col: number, x: number, cb: number, a0: number, apos: number, vals: number, kid0: number, kids: number,
+    rel0: number, rel: number, X: number, CB: number, D: number, diag0: number, tol: number, zp: number, counts: number): void;
+  factor_block(P: number, nr: number, w: number, D: number, diag0: number, j0: number, tol: number, zp: number, counts: number): void;
+  update_block(C: number, nr: number, w: number, g: number, L: number, K: number, Dk: number): void;
+  extend_add(S: number, b: number, m: number, rel: number, P: number, C: number, c: number, nr: number, at: number): void;
+  solve(ns: number, nc: number, nm: number, col: number, x: number, rel0: number, rows: number, X: number, D: number, xs: number, n: number, k: number, Y: number, maxRows: number): void;
 }
 let kernel: Exports | null = null;
 let loading: Promise<boolean> | null = null;
@@ -45,22 +48,31 @@ export const wasmFailure = (): string => failure;
 /** Size of the kernel's memory in bytes (it grows to the largest factor so far and is not returned). */
 export const wasmMemoryBytes = (): number => kernel?.memory.buffer.byteLength ?? 0;
 
+/** The kernel's functions and memory (null until it has loaded). */
+export const kernelExports = (): Exports | null => kernel;
+
 // ---- memory layout -----------------------------------------------------------------------
-interface Layout { bytes: number; i32: Record<string, number>; f64: Record<string, number> }
-function layout(sym: Symbolic, nnzA: number, base: number): Layout {
+/** Right-hand sides solved together. */
+export const RHS_BLOCK = 8;
+export interface Layout { bytes: number; at: Record<string, number> }
+function layout(F: Fronts, base: number): Layout {
   // Plain arithmetic, not bitwise operators: offsets go past 2 GB, where 32-bit bitwise operations turn negative.
   const align = (x: number) => Math.ceil(x / 16) * 16;
   let off = align(base);
-  const i32: Record<string, number> = {}, f64: Record<string, number> = {};
-  const take = (bytes: number) => { const at = off; off = align(off + bytes); return at; };
-  const { n, ns } = sym, W = Math.max(1, sym.maxBelow * sym.maxCols), WD = Math.max(1, sym.maxCols * sym.maxCols);
-  f64.X = take(8 * sym.stored); f64.Ax = take(8 * nnzA); f64.D = take(8 * n); f64.diag0 = take(8 * n); f64.W = take(8 * W); f64.WD = take(8 * WD);
-  f64.x = take(8 * n); f64.t = take(8 * Math.max(1, sym.maxCols));
-  i32.first = take(4 * (ns + 1)); i32.rowPtr = take(4 * (ns + 1)); i32.rows = take(4 * sym.rows.length); i32.valPtr = take(4 * (ns + 1)); i32.sup = take(4 * n);
-  i32.lowPtr = take(4 * (n + 1)); i32.lowRow = take(4 * nnzA); i32.lowSrc = take(4 * nnzA); i32.rel = take(4 * Math.max(n, sym.maxBelow, 1)); i32.zp = take(4 * Math.max(n, 1)); i32.counts = take(8);
-  return { bytes: off, i32, f64 };
+  const at: Record<string, number> = {}, take = (name: string, bytes: number) => { at[name] = off; off = align(off + bytes); };
+  const { n, nf } = F, nnz = F.apos.length;
+  for (const k of ['c', 'm', 'col', 'x', 'cb', 'seq'] as const) take(k, 4 * nf);
+  take('kid0', 4 * (nf + 1)); take('kids', 4 * F.kids.length); take('rel0', 4 * (nf + 1)); take('rows', 4 * F.rows.length); take('rel', 4 * F.rel.length); take('a0', 4 * (nf + 1)); take('apos', 4 * nnz);
+  take('zp', 4 * Math.max(n, 1)); take('counts', 8);
+  take('D', 8 * n); take('diag0', 8 * n); take('X', 8 * F.stored);
+  // The rest is needed only while factoring (matrix values and update matrices) or only while solving, in the same room.
+  // Everything from `vals` on is free for other use while factoring on several cores.
+  take('vals', 8 * nnz); take('CB', 8 * F.work);
+  const end = off;
+  off = at.vals; take('xs', 8 * n * RHS_BLOCK); take('Y', 8 * RHS_BLOCK * (F.maxRows + 2));
+  return { bytes: Math.max(off, end), at };
 }
-function ensureMemory(k: Exports, bytes: number): void {
+export function ensureMemory(k: Exports, bytes: number): void {
   const have = k.memory.buffer.byteLength;
   if (bytes <= have) return;
   const pages = Math.ceil((bytes - have) / 65536);
@@ -69,56 +81,77 @@ function ensureMemory(k: Exports, bytes: number): void {
 }
 export class WasmMemoryError extends Error {}
 
-interface State { sym: Symbolic; lay: Layout; disposed: boolean; spilled: { X: Float64Array; D: Float64Array } | null }
+interface State { F: Fronts; lay: Layout; disposed: boolean; spilled: { X: Float64Array; D: Float64Array } | null }
 let resident: State | null = null;
+/** The fronts whose index arrays are in the kernel's memory now (a refactorization with the same pattern does not copy them again). */
+let loaded: { F: Fronts; lay: Layout } | null = null;
 /** Move the resident factor out of the kernel's memory (if it is still in use) so the memory can be reused. */
-function evict(): void {
+export function evict(): void {
   const r = resident;
   if (!r || !kernel) return;
   if (!r.disposed && !r.spilled) {
     const buf = kernel.memory.buffer;
-    r.spilled = { X: new Float64Array(buf, r.lay.f64.X, r.sym.stored).slice(), D: new Float64Array(buf, r.lay.f64.D, r.sym.n).slice() };
+    r.spilled = { X: new Float64Array(buf, r.lay.at.X, r.F.stored).slice(), D: new Float64Array(buf, r.lay.at.D, r.F.n).slice() };
   }
   resident = null;
 }
+/** Say that the kernel's memory is used for something else from now on: nothing in it can be reused. */
+export function forgetLayout(): void { evict(); loaded = null; }
 
-/** Supernodal LDLᵀ with the WebAssembly kernel. Throws if the kernel is not loaded or the factor does not fit. */
+/** Put the index arrays of F in the kernel's memory (unless they are there already) and return where everything is. */
+export function loadFronts(k: Exports, F: Fronts): Layout {
+  evict();
+  if (loaded && loaded.F === F) return loaded.lay;
+  loaded = null;
+  const lay = layout(F, (k.__heap_base.value as number) || 65536);
+  ensureMemory(k, lay.bytes);
+  for (const name of ['c', 'm', 'col', 'x', 'cb', 'seq', 'kid0', 'kids', 'rel0', 'rows', 'rel', 'a0', 'apos'] as const) new Int32Array(k.memory.buffer, lay.at[name], F[name].length).set(F[name]);
+  loaded = { F, lay };
+  return lay;
+}
+
+/** Multifrontal LDLᵀ with the WebAssembly kernel. Throws if the kernel is not loaded or the factor does not fit. */
 export function factorWasm(A: SymCSC, opt: FactorOptions = {}): Factor {
   const k = kernel;
   if (!k) throw new Error('The WebAssembly kernel is not loaded');
-  const sym = symbolic(A), n = A.n, nnzA = A.rowIdx.length, tol = opt.tol ?? 1e-12;
-  evict();
-  const lay = layout(sym, nnzA, (k.__heap_base.value as number) || 65536);
-  ensureMemory(k, lay.bytes);
+  const F = fronts(A), { n, nf } = F, tol = opt.tol ?? 1e-12, lay = loadFronts(k, F), { at } = lay;
   const buf = k.memory.buffer;
-  const F = (name: string, len: number) => new Float64Array(buf, lay.f64[name], len), I = (name: string, len: number) => new Int32Array(buf, lay.i32[name], len);
-  F('X', sym.stored).fill(0); F('Ax', nnzA).set(A.val); F('diag0', n).fill(0);
-  I('first', sym.ns + 1).set(sym.first); I('rowPtr', sym.ns + 1).set(sym.rowPtr); I('rows', sym.rows.length).set(sym.rows);
-  I('valPtr', sym.ns + 1).set(sym.valPtr); I('sup', n).set(sym.sup);
-  I('lowPtr', n + 1).set(sym.lowPtr); I('lowRow', nnzA).set(sym.lowRow); I('lowSrc', nnzA).set(sym.lowSrc);
-  const counts = I('counts', 2); counts[0] = 0; counts[1] = 0;
-  const { i32: a, f64: d } = lay;
-  k.assemble(sym.ns, a.first, a.rowPtr, a.rows, a.valPtr, a.lowPtr, a.lowRow, a.lowSrc, d.Ax, d.X, d.diag0, a.rel);
-  // In slices, so that a cancelled analysis stops within a fraction of a second.
-  const step = 64;
-  for (let s0 = 0; s0 < sym.ns; s0 += step) {
+  const vals = new Float64Array(buf, at.vals, F.asrc.length), src = F.asrc, Ax = A.val;
+  for (let p = 0; p < src.length; p++) vals[p] = Ax[src[p]];
+  const diag0 = new Float64Array(buf, at.diag0, n);
+  for (let j = 0; j < n; j++) diag0[j] = F.dsrc[j] >= 0 ? Ax[F.dsrc[j]] : 0;
+  const counts = new Int32Array(buf, at.counts, 2); counts[0] = 0; counts[1] = 0;
+  // In slices of about 0.2 s, so that a cancelled analysis stops soon.
+  for (let q = 0; q < nf;) {
     if (opt.cancelled?.()) throw new Error('Analysis cancelled');
-    k.factor_range(s0, Math.min(sym.ns, s0 + step), a.first, a.rowPtr, a.rows, a.valPtr, a.sup, d.X, d.D, d.diag0, d.W, d.WD, a.rel, a.zp, a.counts, tol);
+    let q1 = q, work = 0;
+    while (q1 < nf && work < 2e9) work += F.flops[F.seq[q1++]];
+    k.factor_fronts(q, q1, at.seq, at.c, at.m, at.col, at.x, at.cb, at.a0, at.apos, at.vals, at.kid0, at.kids, at.rel0, at.rel, at.X, at.CB, at.D, at.diag0, tol, at.zp, at.counts);
+    q = q1;
   }
-  const nz = counts[0], zeroPivots = Array.from(I('zp', Math.max(nz, 0)).subarray(0, nz)), negativePivots = counts[1];
-  const st: State = { sym, lay, disposed: false, spilled: null };
+  const zeroPivots = Array.from(new Int32Array(buf, at.zp, counts[0])).sort((a, b) => a - b);
+  return residentFactor(k, F, lay, zeroPivots, counts[1], 'WebAssembly');
+}
+
+/** The factor whose values are now in the kernel's memory at `lay`. */
+export function residentFactor(k: Exports, F: Fronts, lay: Layout, zeroPivots: number[], negativePivots: number, name: string): Factor {
+  const { n, nf } = F, { at } = lay, st: State = { F, lay, disposed: false, spilled: null };
   resident = st;
-  const solve = (b: Float64Array): Float64Array => {
+  const solveMany = (bs: Float64Array[]): Float64Array[] => {
     if (st.disposed) throw new Error('This factorization has been released');
-    if (st.spilled || resident !== st || !kernel) return solveTS(sym, st.spilled!.X, st.spilled!.D, b);
-    const kb = kernel.memory.buffer, x = new Float64Array(kb, lay.f64.x, n);
-    x.set(b);
-    kernel.solve(sym.ns, a.first, a.rowPtr, a.rows, a.valPtr, d.X, d.D, d.x, d.t, n);
-    return x.slice();
+    if (st.spilled || resident !== st || !kernel) return bs.map(b => solveFronts(F, st.spilled!.X, st.spilled!.D, b));
+    const out: Float64Array[] = [];
+    for (let i = 0; i < bs.length; i += RHS_BLOCK) {
+      const part = bs.slice(i, i + RHS_BLOCK), xs = new Float64Array(kernel.memory.buffer, at.xs, n * part.length);
+      part.forEach((b, j) => xs.set(b, j * n));
+      kernel.solve(nf, at.c, at.m, at.col, at.x, at.rel0, at.rows, at.X, at.D, at.xs, n, part.length, at.Y, F.maxRows);
+      part.forEach((_, j) => out.push(xs.slice(j * n, (j + 1) * n)));
+    }
+    return out;
   };
-  const D = () => (st.spilled ? st.spilled.D : new Float64Array(k.memory.buffer, lay.f64.D, n).slice());
+  const D = () => (st.spilled ? st.spilled.D : new Float64Array(k.memory.buffer, at.D, n).slice());
   return {
-    n, get D() { return D(); }, zeroPivots, negativePivots, nnzL: sym.nnzL, kernel: 'WebAssembly', solve,
+    n, get D() { return D(); }, zeroPivots, negativePivots, nnzL: F.nnzL, kernel: name, solve: b => solveMany([b])[0], solveMany,
     dispose() { st.disposed = true; st.spilled = null; if (resident === st) resident = null; },
   };
 }

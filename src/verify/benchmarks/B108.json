@@ -1,0 +1,66 @@
+{
+  "id": "B108",
+  "number": 108,
+  "group": "Creep and shrinkage",
+  "title": "Creep moment in spans made continuous",
+  "description": "The two beams of B105 carry their dead load for 30 days before they are joined, and stay for ten years. Creep builds up a moment over the pier that approaches the moment of the continuous beam. For concrete of one age and the rate-of-creep law the exact result is M₀ (1 − e^−φ), with the creep φ that is still to come when the joint is made.",
+  "source": "F. Dischinger (1937); the factor 1 − e^−φ is the one of the Portland Cement Association method for precast girders made continuous (C. L. Freyermuth, PCI Journal 14(2), 1969). Derived in the builder.",
+  "builder": "stagedJoin",
+  "params": {
+    "L": 20,
+    "c": 1,
+    "g": 50000,
+    "q": 0,
+    "phi": 2,
+    "d1": 30,
+    "d2": 3650,
+    "E": 30000000000.0
+  },
+  "checks": [
+    {
+      "label": "Moment in the joint after ten years",
+      "quantity": "crept",
+      "tex": "M_0\\left(1-e^{-\\varphi}\\right)",
+      "tolerance": 0.0002,
+      "unit": "N·m",
+      "expected": {
+        "reference": "crept"
+      },
+      "note": "The trapezoidal rule has an error that falls with the square of the time step: here about 0.007 % with 24 steps per decade."
+    },
+    {
+      "label": "Same, with 96 steps per decade",
+      "quantity": "crept",
+      "tolerance": 1.2e-05,
+      "params": {
+        "k": 96
+      },
+      "unit": "N·m",
+      "expected": {
+        "reference": "crept"
+      }
+    },
+    {
+      "label": "Moment in the joint when it is placed",
+      "quantity": "joint",
+      "tolerance": 0.001,
+      "abs": 0.001,
+      "unit": "N·m",
+      "expected": {
+        "value": 0
+      }
+    }
+  ],
+  "convergence": {
+    "param": "k",
+    "values": [
+      6,
+      12,
+      24,
+      48,
+      96
+    ],
+    "check": 0,
+    "label": "Moment in the joint (k = time steps per decade)"
+  }
+}

@@ -1,0 +1,131 @@
+{
+  "id": "B77",
+  "number": 77,
+  "group": "Member design",
+  "title": "Second-order moments along a beam-column (AISC benchmark problem, Case 1)",
+  "description": "A simply supported W14x48 of 28 ft with a uniform load of 0.200 kip/ft and an axial compression P. The moments at midspan, at the quarter point and inside an element are compared with the exact solution of the beam-column, and with the values that the Commentary to AISC 360 prints for analyses without shear deformation. Inside an element the moment includes the axial force times the deflection.",
+  "source": "Exact solution of EI w″″ + P w″ = q with pinned ends (Timoshenko and Gere, Theory of Elastic Stability); printed values: AISC 360-22 Commentary, Figure C-C2.2, bracketed values.",
+  "builder": "beamColumn",
+  "params": {
+    "s": 22,
+    "L": 28,
+    "w": 0.2,
+    "P": 450,
+    "n": 4
+  },
+  "checks": [
+    {
+      "label": "Moment at midspan, P = 450 kips",
+      "quantity": "mid",
+      "tex": "M(x)=\\frac{w}{k^2}\\left(\\frac{\\cos k(L/2-x)}{\\cos kL/2}-1\\right)",
+      "tolerance": 0.0002,
+      "unit": "kip·in",
+      "expected": {
+        "reference": "mid"
+      },
+      "note": "The element uses the consistent geometric stiffness of a cubic, so the result converges to the exact one with the number of elements; four elements give errors below 0.02 %."
+    },
+    {
+      "label": "Moment at the quarter point",
+      "quantity": "quarter",
+      "tex": "M(x)=\\frac{w}{k^2}\\left(\\frac{\\cos k(L/2-x)}{\\cos kL/2}-1\\right)",
+      "tolerance": 0.0002,
+      "unit": "kip·in",
+      "expected": {
+        "reference": "quarter"
+      }
+    },
+    {
+      "label": "Moment inside an element, x = 0.3 L",
+      "quantity": "third",
+      "tex": "M(x)=\\frac{w}{k^2}\\left(\\frac{\\cos k(L/2-x)}{\\cos kL/2}-1\\right)",
+      "tolerance": 0.0002,
+      "unit": "kip·in",
+      "expected": {
+        "reference": "third"
+      }
+    },
+    {
+      "label": "Moment at the pinned end",
+      "quantity": "end",
+      "tolerance": 1e-06,
+      "abs": 1e-06,
+      "unit": "kip·in",
+      "expected": {
+        "value": 0
+      }
+    },
+    {
+      "label": "Deflection at midspan",
+      "quantity": "defl",
+      "tolerance": 0.0005,
+      "unit": "in",
+      "expected": {
+        "reference": "defl"
+      }
+    },
+    {
+      "label": "Printed moment, P = 450 kips",
+      "quantity": "mid",
+      "tolerance": 0.003,
+      "unit": "kip·in",
+      "expected": {
+        "value": 375
+      },
+      "note": "Printed to three figures."
+    },
+    {
+      "label": "Printed moment, P = 300 kips",
+      "quantity": "mid",
+      "tolerance": 0.003,
+      "unit": "kip·in",
+      "expected": {
+        "value": 313
+      },
+      "params": {
+        "P": 300
+      }
+    },
+    {
+      "label": "Printed moment, P = 150 kips",
+      "quantity": "mid",
+      "tolerance": 0.003,
+      "unit": "kip·in",
+      "expected": {
+        "value": 269
+      },
+      "params": {
+        "P": 150
+      }
+    },
+    {
+      "label": "Printed deflection, P = 450 kips",
+      "quantity": "defl",
+      "tolerance": 0.005,
+      "unit": "in",
+      "expected": {
+        "value": 0.311
+      }
+    },
+    {
+      "label": "Largest moment used by Steel Design",
+      "quantity": "design",
+      "tolerance": 0.0002,
+      "unit": "kip·in",
+      "expected": {
+        "reference": "mid"
+      }
+    }
+  ],
+  "convergence": {
+    "param": "n",
+    "values": [
+      2,
+      4,
+      8,
+      16
+    ],
+    "check": 0,
+    "label": "Moment at midspan"
+  }
+}

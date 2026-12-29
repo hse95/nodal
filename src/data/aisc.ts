@@ -1,7 +1,7 @@
 /**
  * Dimensions and properties of AISC wide-flange (W) and rectangular HSS shapes, in US customary units
- * (inches, lb/ft). The values are those of the AISC Shapes Database v15.0, taken from the tables shipped
- * with the steelpy package (Apache-2.0); see THIRD_PARTY_LICENSES.md. Check them against the current
+ * (inches, lb/ft). The values are those of the AISC Shapes Database v16.0, taken from the tables shipped
+ * with the steelpy package (1.1.1, Apache-2.0); see THIRD_PARTY_LICENSES.md. Check them against the current
  * AISC Steel Construction Manual before relying on them.
  *
  * W:   name, weight, A, d, bf, tw, tf, Ix, Zx, Sx, rx, Iy, Zy, Sy, ry, J, Cw, rts, ho, k
@@ -295,7 +295,7 @@ export const W_SHAPES: WRow[] = [
   ["W6x16",16.0,4.74,6.28,4.03,0.26,0.405,32.1,11.7,10.2,2.6,4.43,3.39,2.2,0.967,0.223,38.2,1.13,5.88,0.655],
   ["W6x12",12.0,3.55,6.03,4.0,0.23,0.28,22.1,8.3,7.31,2.49,2.99,2.32,1.5,0.918,0.0903,24.7,1.08,5.75,0.53],
   ["W6x9",9.0,2.68,5.9,3.94,0.17,0.215,16.4,6.23,5.56,2.47,2.2,1.72,1.11,0.905,0.0405,17.7,1.06,5.69,0.465],
-  ["W6x8_5",8.5,2.52,5.83,3.94,0.17,0.195,14.9,5.73,5.1,2.43,1.99,1.56,1.01,0.89,0.0333,15.8,1.05,5.64,0.445],
+  ["W6x8.5",8.5,2.52,5.83,3.94,0.17,0.195,14.9,5.73,5.1,2.43,1.99,1.56,1.01,0.89,0.0333,15.8,1.05,5.64,0.445],
   ["W5x19",19.0,5.56,5.15,5.03,0.27,0.43,26.3,11.6,10.2,2.17,9.13,5.53,3.63,1.28,0.316,50.9,1.45,4.72,0.73],
   ["W5x16",16.0,4.71,5.01,5.0,0.24,0.36,21.4,9.63,8.55,2.13,7.51,4.58,3.0,1.26,0.192,40.6,1.43,4.65,0.66],
   ["W4x13",13.0,3.83,4.16,4.06,0.28,0.345,11.3,6.28,5.46,1.72,3.86,2.92,1.9,1.0,0.151,14.0,1.16,3.82,0.595]

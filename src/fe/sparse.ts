@@ -65,21 +65,24 @@ export class SymCSC {
 
 /** Build an upper-triangle pattern from element equation lists (-1 entries are skipped). */
 export function buildPattern(n: number, elementEqs: Int32Array[]): SymCSC {
-  const cols: Set<number>[] = Array.from({ length: n }, () => new Set<number>());
-  for (let j = 0; j < n; j++) cols[j].add(j);
-  for (const eqs of elementEqs) {
-    for (let a = 0; a < eqs.length; a++) {
-      const i = eqs[a]; if (i < 0) continue;
-      for (let b = 0; b < eqs.length; b++) { const j = eqs[b]; if (j >= i) cols[j].add(i); }
-    }
+  // Elements at each equation.
+  const at = new Int32Array(n + 1);
+  for (const eqs of elementEqs) for (let a = 0; a < eqs.length; a++) if (eqs[a] >= 0) at[eqs[a] + 1]++;
+  for (let j = 0; j < n; j++) at[j + 1] += at[j];
+  const next = at.slice(0, n), els = new Int32Array(at[n]);
+  elementEqs.forEach((eqs, e) => { for (let a = 0; a < eqs.length; a++) if (eqs[a] >= 0) els[next[eqs[a]]++] = e; });
+  // Row by row, the columns at or beyond the diagonal. Taking the rows in order leaves every column sorted without sorting.
+  const mark = new Int32Array(n).fill(-1), colPtr = new Int32Array(n + 1), rowEnd = new Int32Array(n + 1);
+  let cols = new Int32Array(Math.max(16, 32 * n)), len = 0;
+  for (let i = 0; i < n; i++) {
+    const add = (j: number) => { if (len === cols.length) { const g = new Int32Array(2 * len); g.set(cols); cols = g; } mark[j] = i; cols[len++] = j; colPtr[j + 1]++; };
+    add(i);
+    for (let p = at[i]; p < at[i + 1]; p++) { const eqs = elementEqs[els[p]]; for (let b = 0; b < eqs.length; b++) { const j = eqs[b]; if (j > i && mark[j] !== i) add(j); } }
+    rowEnd[i + 1] = len;
   }
-  const colPtr = new Int32Array(n + 1);
-  for (let j = 0; j < n; j++) colPtr[j + 1] = colPtr[j] + cols[j].size;
-  const rowIdx = new Int32Array(colPtr[n]);
-  for (let j = 0; j < n; j++) {
-    const rows = Int32Array.from(cols[j]).sort();
-    rowIdx.set(rows, colPtr[j]);
-  }
+  for (let j = 0; j < n; j++) colPtr[j + 1] += colPtr[j];
+  const rowIdx = new Int32Array(len), fill = colPtr.slice(0, n);
+  for (let i = 0; i < n; i++) for (let p = rowEnd[i]; p < rowEnd[i + 1]; p++) rowIdx[fill[cols[p]]++] = i;
   return new SymCSC(n, colPtr, rowIdx);
 }
 
@@ -203,6 +206,8 @@ export interface Factor {
   negativePivots: number;
   nnzL: number;
   solve(b: Float64Array): Float64Array;
+  /** Several right-hand sides at once: the same numbers as one at a time, but faster (WebAssembly kernel only; use `solveAll`). */
+  solveMany?(bs: Float64Array[]): Float64Array[];
   /** Release the memory the factor holds (only the WebAssembly kernel needs this; the others leave it to the garbage collector). */
   dispose?(): void;
 }

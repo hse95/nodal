@@ -1,0 +1,113 @@
+{
+  "id": "B81",
+  "number": 81,
+  "group": "Member design",
+  "title": "Round concrete column with spirals: control points of the interaction diagram",
+  "description": "A column of 20 in. diameter with eight No. 10 bars and spirals (f′c = 5000 psi, fy = 60 ksi). Each published point of the design strength curve is applied as the load; the ratio must be 1.",
+  "source": "StructurePoint, Interaction Diagram - Circular Spiral Reinforced Concrete Column (ACI 318-19), hand solution (structurepoint.org).",
+  "builder": "rcColumn",
+  "params": {
+    "b": 0,
+    "h": 20,
+    "round": 1,
+    "ny": 8,
+    "Ab": 1.27,
+    "cover": 2.635,
+    "fc": 5000,
+    "fy": 60,
+    "spiral": 1,
+    "P": 984.48,
+    "My": 208.16
+  },
+  "checks": [
+    {
+      "label": "Zero stress in the tension steel",
+      "quantity": "ratio",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "note": "The bar positions of the example are rounded to 0.01 in."
+    },
+    {
+      "label": "Stress of 0.5 fy",
+      "quantity": "ratio",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "params": {
+        "P": 642.2,
+        "My": 281.43
+      }
+    },
+    {
+      "label": "Balanced point",
+      "quantity": "ratio",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "params": {
+        "P": 389.2,
+        "My": 305.8
+      }
+    },
+    {
+      "label": "Tension-controlled limit",
+      "quantity": "ratio",
+      "tolerance": 0.003,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "params": {
+        "P": 26.55,
+        "My": 295.31
+      }
+    },
+    {
+      "label": "Pure bending",
+      "quantity": "ratio",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "params": {
+        "P": 0,
+        "My": 288.09
+      }
+    },
+    {
+      "label": "Largest axial compression φPn,max",
+      "quantity": "ratio",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "params": {
+        "P": 1212.3,
+        "My": 0
+      }
+    },
+    {
+      "label": "The same moment about the other axis",
+      "quantity": "ratio",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "value": 1
+      },
+      "params": {
+        "P": 389.2,
+        "My": 0,
+        "Mz": 305.8
+      }
+    }
+  ]
+}

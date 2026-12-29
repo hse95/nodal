@@ -7,6 +7,7 @@ import { FEModel, nodeXYZ, nodeCount, beamEnds, sectionModuli } from './model';
 import type { FEResult, CaseResult } from './system';
 import { beamKinematics, sectionForces, localDeflection, BeamKin } from './beam';
 import { surfaceStress, principal2D, vonMises2D, shellGeometry } from './shell';
+import { solidVolume, solidX } from './solid';
 import { V3, v, dist, add, mul } from '../geom/vec';
 
 export function nearestNode(m: FEModel, p: V3): number {
@@ -32,8 +33,16 @@ export function kinOf(m: FEModel, e: number): BeamKin {
 }
 /** [N, Vy, Vz, T, My, Mz] at distance x along element e. */
 export function memberForces(m: FEModel, c: CaseResult, e: number, x: number): number[] {
-  const L = kinOf(m, e).L;
-  return sectionForces(c.beamQ.subarray(12 * e, 12 * e + 12), Array.from(c.beamW.subarray(6 * e, 6 * e + 3)), Array.from(c.beamW.subarray(6 * e + 3, 6 * e + 6)), L, x);
+  const kin = kinOf(m, e), L = kin.L, w1 = Array.from(c.beamW.subarray(6 * e, 6 * e + 3)), w2 = Array.from(c.beamW.subarray(6 * e + 3, 6 * e + 6));
+  const f = sectionForces(c.beamQ.subarray(12 * e, 12 * e + 12), w1, w2, L, x);
+  // Second order: the end forces are in equilibrium on the deflected element, so the moment at x also has N times the deflection since the start.
+  const N = c.axial?.[e] ?? 0;
+  if (N !== 0 && m.beams[e].type === 'beam') {
+    const b = m.beams[e], o = c.axialFrom, less = (a: Float64Array, z: Float64Array | undefined, i: number, k: number) => Array.from(a.subarray(i, i + k), (y, j) => y - (z ? z[i + j] : 0));
+    const d = less(c.beamD, o?.beamD, 12 * e, 12), p1 = less(c.beamW, o?.beamW, 6 * e, 3), p2 = less(c.beamW, o?.beamW, 6 * e + 3, 3), at = (xi: number) => localDeflection(kin, d, p1, p2, m.materials[b.mat], m.sections[b.sec], xi), a = at(0), q = at(x / L);
+    f[4] += N * (q[2] - a[2]); f[5] += N * (q[1] - a[1]);
+  }
+  return f;
 }
 /** Forces at n+1 equally spaced stations. */
 export function memberStations(m: FEModel, c: CaseResult, e: number, n = 10): { x: number[]; f: number[][] } {
@@ -76,11 +85,12 @@ export function maxDisplacement(c: CaseResult): { value: number; node: number } 
   for (let n = 0; n < c.u.length / 6; n++) { const d = Math.hypot(c.u[6 * n], c.u[6 * n + 1], c.u[6 * n + 2]); if (d > value) { value = d; node = n; } }
   return { value, node };
 }
-/** Total structural mass [kg] from line and shell elements. */
+/** Total structural mass [kg] from line, shell and solid elements. */
 export function modelMass(m: FEModel): number {
   let mass = 0;
   m.beams.forEach((b, e) => { mass += m.materials[b.mat].rho * m.sections[b.sec].A * kinOf(m, e).L; });
   for (const s of m.shells) mass += m.materials[s.mat].rho * s.t * shellGeometry(s.n.map(i => nodeXYZ(m, i))).area;
+  for (const s of m.solids ?? []) mass += m.materials[s.mat].rho * solidVolume(solidX(m, s));
   return mass;
 }
 

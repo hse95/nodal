@@ -1,0 +1,115 @@
+{
+  "id": "B89",
+  "number": 89,
+  "group": "Moving loads",
+  "title": "Own vehicles: single axle, variable spacing and reversal",
+  "description": "Two equal spans under one axle: the envelope must equal the extremes of the influence lines. Two equal axles with a variable spacing: when the spacing can reach 2L(1 − 1/√3) both axles stand at the peaks of the influence line of the support moment. With a spacing of at most L/2 the reference is a search on the influence line written out by hand. A vehicle with a light front axle on a simple span gives the same moment at sections a and L − a, but in opposite directions of travel.",
+  "source": "Three-moment equation: M_B = −s(L² − s²)/(4L²) for a load of 1 at s from the outer support. Moment under the load in the span: x(L − x)/L + (x/L) M_B. Derived in the builder.",
+  "builder": "mvUser",
+  "params": {
+    "L": 20,
+    "P": 100000,
+    "a": 6,
+    "s": 4
+  },
+  "checks": [
+    {
+      "label": "One axle: moment over the middle support / PL",
+      "quantity": "pier",
+      "tex": "-\\frac{1}{6\\sqrt{3}}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "-1/(6*sqrt(3))"
+      }
+    },
+    {
+      "label": "One axle: largest span moment / PL",
+      "quantity": "span",
+      "tex": "\\max\\left[x(1-x)-\\tfrac{1}{4}x^2(1-x^2)\\right]",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "reference": "span"
+      }
+    },
+    {
+      "label": "One axle: section of that moment / L",
+      "quantity": "spanAt",
+      "tolerance": 1e-05,
+      "unit": "",
+      "expected": {
+        "reference": "spanAt"
+      },
+      "note": "The position of a flat maximum is known to about the square root of the accuracy of its value."
+    },
+    {
+      "label": "Static moment of the model over the support / PL",
+      "quantity": "static",
+      "tex": "-\\frac{1}{6\\sqrt{3}}",
+      "tolerance": 1e-06,
+      "unit": "",
+      "expected": {
+        "formula": "-1/(6*sqrt(3))"
+      }
+    },
+    {
+      "label": "Variable spacing 0.2 L to 1.5 L: support moment / PL",
+      "quantity": "free",
+      "tex": "-\\frac{1}{3\\sqrt{3}}",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "formula": "-1/(3*sqrt(3))"
+      }
+    },
+    {
+      "label": "Governing spacing / L",
+      "quantity": "freeGap",
+      "tex": "2\\left(1-\\frac{1}{\\sqrt{3}}\\right)",
+      "tolerance": 1e-06,
+      "unit": "",
+      "expected": {
+        "formula": "2*(1-1/sqrt(3))"
+      }
+    },
+    {
+      "label": "Variable spacing 0.2 L to 0.5 L: support moment / PL",
+      "quantity": "limited",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "reference": "limited"
+      }
+    },
+    {
+      "label": "Uneven axles at a: moment / P",
+      "quantity": "forward",
+      "tex": "\\frac{4a(L-a)+a(L-a-s)}{L}",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "formula": "(4*a*(L-a)+a*(L-a-s))/L"
+      }
+    },
+    {
+      "label": "Uneven axles at L − a: moment / P",
+      "quantity": "reverse",
+      "tex": "\\frac{4a(L-a)+a(L-a-s)}{L}",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "formula": "(4*a*(L-a)+a*(L-a-s))/L"
+      }
+    },
+    {
+      "label": "Directions of travel are opposite",
+      "quantity": "turned",
+      "tolerance": 1e-12,
+      "unit": "",
+      "expected": {
+        "value": -1
+      }
+    }
+  ]
+}

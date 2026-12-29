@@ -1,0 +1,48 @@
+{
+  "id": "B61",
+  "number": 61,
+  "group": "Nonlinear",
+  "title": "Plastic collapse loads of a propped cantilever and of fixed portal frames",
+  "description": "Square bars, elastic–perfectly plastic, pushed under displacement control until the load stops growing. Propped cantilever with a central load, fixed portal with a sway load, and fixed portal with a sway load H and a central beam load 2H, where the combined mechanism governs.",
+  "source": "Plastic limit analysis (virtual work): 6Mp/L, 4Mp/L and H = 3Mp/L from HL + VL/2 = 6Mp with V = 2H (sway alone would need 4, the beam mechanism 4). See B. G. Neal, The Plastic Methods of Structural Analysis.",
+  "builder": "nlCollapse",
+  "params": {
+    "frame": 1
+  },
+  "checks": [
+    {
+      "label": "Propped cantilever, P L/Mp",
+      "quantity": "factor",
+      "tex": "\\frac{6M_p}{L}",
+      "expected": {
+        "value": 6
+      },
+      "tolerance": 0.001
+    },
+    {
+      "label": "Portal, sway mechanism, H L/Mp",
+      "quantity": "factor",
+      "tex": "\\frac{4M_p}{L}",
+      "expected": {
+        "value": 4
+      },
+      "tolerance": 0.001,
+      "params": {
+        "frame": 2
+      },
+      "note": "The axial forces lower the plastic moments by less than 0.1 %"
+    },
+    {
+      "label": "Portal, combined mechanism, H L/Mp",
+      "quantity": "factor",
+      "tex": "\\frac{3M_p}{L}",
+      "expected": {
+        "value": 3
+      },
+      "tolerance": 0.001,
+      "params": {
+        "frame": 3
+      }
+    }
+  ]
+}

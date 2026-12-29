@@ -13,7 +13,7 @@
  *
  * Strain energy U = ½ pᵀ K p with p = [ū, θ̄₁, θ̄₂] and K the linear beam stiffness (Euler–Bernoulli or
  * Timoshenko, with rotational end releases condensed out). The internal force is the exact gradient of U with
- * respect to nodal translations and spins (derived in the theory manual, section 8.2); the tangent is the
+ * respect to nodal translations and spins (derived in the theory manual, section 8.1); the tangent is the
  * derivative of that force, taken by central differences and made symmetric. Rigid end offsets rotate with
  * their nodes.
  */
@@ -77,8 +77,11 @@ export interface CorotState {
   f: number[];
 }
 
-/** Local deformations, energy and global nodal forces at the configuration x₁, x₂ (positions), R₁, R₂ (nodal rotations). */
-export function corotForces(el: CorotElement, x1: number[], x2: number[], R1: M3, R2: M3): CorotState {
+/**
+ * Local deformations, energy and global nodal forces at the configuration x₁, x₂ (positions), R₁, R₂ (nodal rotations).
+ * `law` replaces the elastic stiffness: it returns the forces [N, M₁, M₂] for the deformations p (fiber elements); the energy is then not meaningful.
+ */
+export function corotForces(el: CorotElement, x1: number[], x2: number[], R1: M3, R2: M3, law?: (p: number[]) => number[]): CorotState {
   const o1 = mv(R1, el.off[0]), o2 = mv(R2, el.off[1]);
   const p1 = [x1[0] + o1[0], x1[1] + o1[1], x1[2] + o1[2]], p2 = [x2[0] + o2[0], x2[1] + o2[1], x2[2] + o2[2]];
   const d = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]], ln = norm3(d), r1 = d.map(x => x / ln);
@@ -90,7 +93,7 @@ export function corotForces(el: CorotElement, x1: number[], x2: number[], R1: M3
   const Rr: M3 = [r1[0], r2[0], r3[0], r1[1], r2[1], r3[1], r1[2], r2[2], r3[2]];      // columns r1, r2, r3
   const th1 = logSO3(mtm(Rr, T1)), th2 = logSO3(mtm(Rr, T2));
   const p = [ln - el.l0, ...th1, ...th2];
-  const s = el.K7.map(row => row.reduce((acc, k, j) => acc + k * p[j], 0));
+  const s = law ? law(p) : el.K7.map(row => row.reduce((acc, k, j) => acc + k * p[j], 0));
   let energy = 0; for (let i = 0; i < 7; i++) energy += 0.5 * p[i] * s[i];
   // Moments conjugate to the local spins: m̃ᵢ = J⁻ᵀ(θ̄ᵢ) mᵢ.
   const J1 = invJl(th1), J2 = invJl(th2);

@@ -37,6 +37,7 @@ export function MoreTab(p: { a: Actions }): JSX.Element {
       <Item icon="folder" label="Open a file" onClick={p.a.openFile} />
       <Item icon="image" label="Save a picture of the 3D view" onClick={savePicture} />
       <Item icon="box" label="Export or import geometry" go onClick={() => setList('export')} />
+      <Item icon="save" label="Export to OpenSees" note="The structural model as a Python script" onClick={() => p.a.exportAs('opensees')} />
     </div>
     <h3 class="ph-h">Settings</h3>
     <div class="ph-list">
@@ -50,7 +51,7 @@ export function MoreTab(p: { a: Actions }): JSX.Element {
     <h3 class="ph-h">Help</h3>
     <div class="ph-list">
       <Item icon="help" label="User guide" go onClick={web(doc + 'user-guide.md')} />
-      <Item icon="shield" label="Verification" note="46 benchmarks, solved on this phone" go onClick={dialog('verification')} />
+      <Item icon="shield" label="Verification" note="110 benchmarks, solved on this phone" go onClick={dialog('verification')} />
       <Item icon="page" label="Theory manual" go onClick={web(doc + 'theory-manual.md')} />
       <Item icon="info" label="About Nodal" value={p.a.version} go onClick={dialog('about')} />
     </div>

@@ -1,0 +1,65 @@
+{
+  "id": "B63",
+  "number": 63,
+  "group": "Nonlinear",
+  "title": "Elastic–plastic oscillator under a half-sine pulse",
+  "description": "One mass on an elastic–perfectly plastic spring (T = 1 s, yield force 10 kN) under a force pulse 15 sin(πt/0.6) kN of 0.6 s. The peak displacement, the displacement at 0.9 s, the permanent offset and the dissipated energy are compared with the exact solution, put together from the closed forms of the elastic and the yielding phases.",
+  "source": "Derived: each phase is a linear equation of motion with a closed solution; the times of yielding and of the return to the elastic branch are found by bisection. Maximum responses of this kind are charted in Biggs, Introduction to Structural Dynamics.",
+  "builder": "nlPulse",
+  "params": {
+    "fy": 10000,
+    "p0": 15,
+    "td": 0.6,
+    "steps": 400
+  },
+  "checks": [
+    {
+      "label": "Peak displacement",
+      "quantity": "peak",
+      "expected": {
+        "reference": "peak"
+      },
+      "tolerance": 0.0002,
+      "unit": "m",
+      "note": "Second-order error of the time integration"
+    },
+    {
+      "label": "Displacement at 0.9 s",
+      "quantity": "at1",
+      "expected": {
+        "reference": "at1"
+      },
+      "tolerance": 0.0002,
+      "unit": "m"
+    },
+    {
+      "label": "Permanent offset",
+      "quantity": "residual",
+      "expected": {
+        "reference": "residual"
+      },
+      "tolerance": 0.0002,
+      "unit": "m"
+    },
+    {
+      "label": "Energy dissipated in yielding",
+      "quantity": "dissipated",
+      "expected": {
+        "reference": "dissipated"
+      },
+      "tolerance": 0.0002,
+      "unit": "J"
+    }
+  ],
+  "convergence": {
+    "param": "steps",
+    "values": [
+      50,
+      100,
+      200,
+      400
+    ],
+    "check": 0,
+    "label": "Peak displacement against the number of time steps per period"
+  }
+}

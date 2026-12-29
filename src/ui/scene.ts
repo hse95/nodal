@@ -12,9 +12,13 @@ import { influenceBands, InfluenceBand } from '../fe/influence';
 import * as cv from '../geom/curve';
 import * as sf from '../geom/surface';
 import * as ms from '../geom/mesh';
-import { FEModel, nodeXYZ, nodeCount, beamEnds, memberAxes } from '../fe/model';
+import { FEModel, SolidPart, BeamPart, LinkLaw, buildModel, nodeXYZ, nodeCount, beamEnds, memberAxes } from '../fe/model';
+import { floorOutlines } from '../fe/mass';
+import { gaussLobatto } from '../fe/fiber';
 import type { FEResult, CaseResult } from '../fe/system';
 import * as post from '../fe/post';
+import { outerFacesOf, facePieces, faceCorners, solidFaces, solidSlots, solidNodalValues, SOLID_QUANTITIES, SolidQuantity } from '../fe/solid';
+import { stageView } from '../fe/staged';
 import { rampColor } from '../components/geometry';
 import { UnitSystem } from '../fe/units';
 import { fmtNum } from '../core/graph';
@@ -24,9 +28,11 @@ export interface Label { p: THREE.Vector3; text: string; cls: string; size?: num
 export interface Legend { title: string; min: number; max: number; unit: string }
 export interface ViewOptions { caseIndex: number; scale: number; deformed: boolean; undeformed: boolean; diagram: string; contour: string; layer: 'top' | 'mid' | 'bottom'; reactions: boolean; loads: boolean; supports: boolean; utilization: boolean; mode: number; animate: boolean; values: boolean; sections: boolean; localAxes: boolean; principal: boolean; nodes?: boolean }
 /** Vertex buffers that move with the animation factor: position = base + factor * delta. */
+/** Nodal offsets of the drawn shape (model units, scaled), and of every frame when a time history is played. */
+interface Mover { U: (n: number) => V3; frames: ((n: number) => V3)[] | null }
 interface Morph { array: Float32Array; touch: () => void; base: Float32Array; delta: Float32Array }
 
-const C = { ink: 0x2b3440, beam: 0x2f3b4a, truss: 0x2f6fd6, cable: 0x8a5a2b, shell: 0xb9c2cc, support: 0x2a9d8f, load: 0xd9730d, react: 0x7b2cbf, hi: 0x19c37d, pos: 0x2f6fd6, neg: 0xd1495b, ghost: 0x9aa4b1, spring: 0x0e7c86, mass: 0x5b3e96 };
+const C = { ink: 0x2b3440, beam: 0x2f3b4a, truss: 0x2f6fd6, cable: 0x8a5a2b, shell: 0xb9c2cc, solid: 0xbfc4c9, support: 0x2a9d8f, load: 0xd9730d, react: 0x7b2cbf, hi: 0x19c37d, pos: 0x2f6fd6, neg: 0xd1495b, ghost: 0x9aa4b1, spring: 0x0e7c86, mass: 0x5b3e96 };
 const DIAGRAM_INDEX: Record<string, number> = { N: 0, Vy: 1, Vz: 2, T: 3, My: 4, Mz: 5 };
 
 /** Line segments (pairs of points, flattened) of a zigzag spring symbol from a to b. */
@@ -38,6 +44,18 @@ function zigzag(a: V3, b: V3): number[] {
   pts.push(add(a, mul(d, 0.85)), b);
   const out: number[] = [];
   for (let i = 0; i + 1 < pts.length; i++) out.push(pts[i].x, pts[i].y, pts[i].z, pts[i + 1].x, pts[i + 1].y, pts[i + 1].z);
+  return out;
+}
+
+/** Line segments of a link symbol from a to b: dashpot (damper), layered block (isolator), two plates (gap, hook), otherwise a spring with end plates. */
+function linkSymbol(a: V3, b: V3, laws: (LinkLaw | null)[]): number[] {
+  const d = sub(b, a), L = len(d); if (!(L > 0)) return [];
+  const t = mul(d, 1 / L), ref = Math.abs(t.z) < 0.9 ? v(0, 0, 1) : v(1, 0, 0), n = unit(cross(t, ref)), has = (...k: string[]) => laws.some(l => l && k.includes(l.t)), out: number[] = [];
+  const at = (x: number, y: number) => add(add(a, mul(d, x)), mul(n, y * L)), seg = (x0: number, y0: number, x1: number, y1: number) => { const p = at(x0, y0), q = at(x1, y1); out.push(p.x, p.y, p.z, q.x, q.y, q.z); };
+  if (has('damper')) { const h = 0.06; seg(0, 0, 0.35, 0); seg(0.35, -h, 0.35, h); seg(0.35, h, 0.65, h); seg(0.35, -h, 0.65, -h); seg(0.5, -0.8 * h, 0.5, 0.8 * h); seg(0.5, 0, 1, 0); }
+  else if (has('boucwen', 'friction')) { const w = 0.6; for (const x of has('friction') ? [0, 0.4, 0.6, 1] : [0, 0.2, 0.4, 0.6, 0.8, 1]) seg(x, -w, x, w); seg(0, -w, 1, -w); seg(0, w, 1, w); if (has('friction')) seg(0.4, -w, 0.6, w); }
+  else if (has('gap', 'hook')) { const h = 0.08; seg(0, 0, 0.42, 0); seg(0.42, -h, 0.42, h); seg(0.58, -h, 0.58, h); seg(0.58, 0, 1, 0); }
+  else { const h = 0.08; seg(0, -h, 0, h); seg(1, -h, 1, h); out.push(...zigzag(a, b)); }
   return out;
 }
 
@@ -121,9 +139,12 @@ export class SceneBuilder {
   /** Time history frames: deflected-line offsets for each stored frame, played by the animation. */
   frameDeltas: Float32Array[] | null = null;
   private frameMorph: Morph | null = null;
+  /** Solid members and devices that move with the structure: `at(k)` gives the offsets of their vertices in frame k. */
+  private frameParts: { mo: Morph; at: (k: number) => Float32Array }[] = [];
+  private frameTotal = 0;
   frameNames: string[] = [];
   /** Show frame k of a time history (positions = base + frame offsets). */
-  setFrame(k: number): void { const mo = this.frameMorph, fr = this.frameDeltas?.[k]; if (!mo || !fr) return; const a = mo.array; for (let i = 0; i < a.length; i++) a[i] = mo.base[i] + fr[i]; mo.touch(); }
+  setFrame(k: number): void { if (this.stageGroups.length) { this.stageGroups.forEach((g, i) => { g.visible = i === k; }); return; } for (const q of this.frameParts) { const d = q.at(k), a = q.mo.array; for (let i = 0; i < a.length; i++) a[i] = q.mo.base[i] + d[i]; q.mo.touch(); } const mo = this.frameMorph, fr = this.frameDeltas?.[k]; if (!mo || !fr) return; const a = mo.array; for (let i = 0; i < a.length; i++) a[i] = mo.base[i] + fr[i]; mo.touch(); }
   /** Hinge markers of a pushover step, shown during the ramp once the deformation passes the step where each formed. */
   private hingeObjs: { obj: THREE.Object3D; at: number }[] = [];
   /** Objects that can be clicked, with the element index per primitive. */
@@ -136,8 +157,12 @@ export class SceneBuilder {
   /** Support symbols and arrow heads of everything drawn; built into one mesh by finish(). */
   private heads = new Batch(); private glyphs = new Batch();
   private shafts = new Map<number, number[]>();
+  /** Solid elements that are not in a model yet: drawn together, so that only their outer surface shows. */
+  private looseSolids: SolidPart[] = []; private looseHi = false; private looseBeams: BeamPart[] = [];
   /** Call once after the last draw: builds the batched symbols. */
   finish(): void {
+    if (this.looseBeams.length) { const list = this.looseBeams; this.looseBeams = []; if (list.length <= 1500) this.sectionSolids(buildModel(list, [], []), this.looseHi, ''); this.skin = false; }
+    if (this.looseSolids.length) { const list = this.looseSolids; this.looseSolids = []; try { this.solids(buildModel(list, [], []), '', { hi: this.looseHi }); } catch (e) { this.info.push((e as Error).message); } }
     for (const [color, seg] of this.shafts) { const g = new LineSegmentsGeometry(); g.setPositions(seg); this.group.add(new LineSegments2(g, new LineMaterial({ color, linewidth: 1.7 }))); }
     this.shafts.clear();
     if (!this.glyphs.empty) { const o = this.glyphs.build({ roughness: 0.85, metalness: 0 }); o.userData.shaded = true; o.name = 'supports'; this.group.add(o); this.glyphs = new Batch(); }
@@ -173,13 +198,13 @@ export class SceneBuilder {
     return o;
   }
   polyline(pts: V3[], color: number | string): void { const s: number[] = []; for (let i = 0; i + 1 < pts.length; i++) s.push(pts[i].x, pts[i].y, pts[i].z, pts[i + 1].x, pts[i + 1].y, pts[i + 1].z); if (s.length) this.lines(s, color); }
-  mesh(m: ms.Mesh, color: number | string, opt: { opacity?: number; edges?: boolean; colors?: Float32Array } = {}): THREE.Mesh {
+  mesh(m: ms.Mesh, color: number | string, opt: { opacity?: number; edges?: boolean; colors?: Float32Array; flat?: boolean } = {}): THREE.Mesh {
     const tri = ms.triangulate(m), g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(m.v, 3));
     g.setIndex(tri.f.flat());
     if (opt.colors) g.setAttribute('color', new THREE.BufferAttribute(opt.colors, 3));
     g.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ color: opt.colors ? 0xffffff : color, vertexColors: !!opt.colors, side: THREE.DoubleSide, roughness: 0.85, metalness: 0.02, transparent: (opt.opacity ?? 1) < 1, opacity: opt.opacity ?? 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const mat = new THREE.MeshStandardMaterial({ color: opt.colors ? 0xffffff : color, vertexColors: !!opt.colors, flatShading: !!opt.flat, side: THREE.DoubleSide, roughness: 0.85, metalness: 0.02, transparent: (opt.opacity ?? 1) < 1, opacity: opt.opacity ?? 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const o = new THREE.Mesh(g, mat);
     o.userData.shaded = true;
     for (let i = 0; i < m.v.length; i += 3) this.track(v(m.v[i], m.v[i + 1], m.v[i + 2]));
@@ -266,10 +291,10 @@ export class SceneBuilder {
       case 'styled': this.draw(g.g, hi, g.color, nodeId); return;
       case 'tag': this.label(g.p, g.text, 'tag', g.size, 4); this.track(g.p); return;
       case 'model': this.model(g as FEModel, { supports: true, loads: true, sections: true, caseIndex: 0, values: true, localAxes: false } as ViewOptions, hi, nodeId); return;
-      case 'result': this.result(g as FEResult, { caseIndex: 0, scale: -1, deformed: true, undeformed: true, diagram: 'none', contour: (g as FEResult).model.shells.length ? 'disp' : 'none', layer: 'top', reactions: true, loads: false, supports: true, utilization: false, mode: 0, animate: false, values: true, sections: false, localAxes: false, principal: false }, nodeId); return;
+      case 'result': this.result(g as FEResult, { caseIndex: 0, scale: -1, deformed: true, undeformed: true, diagram: 'none', contour: (g as FEResult).model.shells.length || (g as FEResult).model.solids?.length ? 'disp' : 'none', layer: 'top', reactions: true, loads: false, supports: true, utilization: !!(g as FEResult).design, mode: 0, animate: false, values: true, sections: false, localAxes: false, principal: false }, nodeId); return;
       case 'feview': this.result(g.result, g.opts, nodeId); return;
       case 'element': this.element(g, col); return;
-      case 'support': { const p = mul(g.p, 1 / this.u.len.f); this.track(p); this.annotate(() => this.supportSymbol(p, g.fix, !!g.spring, v(0, 0, 1), this.size * 0.03, false)); return; }
+      case 'support': if (g.kind === 'diaphragm') { if (g.outline) this.floor((g.outline as number[][]).map(q => mul(v(q[0], q[1], g.level), 1 / this.u.len.f))); return; } else { const p = mul(g.p, 1 / this.u.len.f); this.track(p); this.annotate(() => this.supportSymbol(p, g.fix, !!g.spring, v(0, 0, 1), this.size * 0.03, false)); return; }
       case 'load': if (g.kind === 'point') { const p = mul(g.p, 1 / this.u.len.f), mag = len(g.f); this.track(p); if (mag > 0) this.annotate(() => this.arrow(sub(p, mul(g.f, this.size * 0.09 / mag)), p, C.load)); else this.points([p], C.load, 8); } return;
     }
   }
@@ -294,9 +319,11 @@ export class SceneBuilder {
   }
   private element(e: any, col: number | string): void {
     const f = 1 / this.u.len.f;
-    if (e.kind === 'beam') this.polyline([mul(e.a, f), mul(e.b, f)], e.type === 'beam' ? col : e.type === 'cable' ? C.cable : C.truss);
+    if (e.kind === 'beam') { if (e.type !== 'cable') { this.looseBeams.push(e); if (col === C.hi) this.looseHi = true; } this.polyline([mul(e.a, f), mul(e.b, f)], e.type === 'beam' ? col : e.type === 'cable' ? C.cable : C.truss); }
     else if (e.kind === 'spring') { const a = mul(e.a, f), b = mul(e.b, f); this.track(a); this.track(b); this.lines(zigzag(a, b), C.spring); }
+    else if (e.kind === 'link') { const a = mul(e.a, f), b = mul(e.b, f); this.track(a); this.track(b); this.links([[a, b, e.laws]]); }
     else if (e.kind === 'mass') { const p = mul(e.p, f); this.track(p); this.points([p], C.mass, 13); }
+    else if (e.kind === 'solid') { this.looseSolids.push(e); if (col === C.hi) this.looseHi = true; for (const p of e.pts) this.track(mul(p, f)); }
     else this.mesh(ms.meshFromPointsFaces(e.pts.map((p: V3) => mul(p, f)), [e.pts.map((_: V3, i: number) => i)]), C.shell, { opacity: 0.9 });
   }
 
@@ -322,6 +349,7 @@ export class SceneBuilder {
       if (ghost) { const s: number[] = []; for (const [a, b] of ms.meshEdges(mesh)) s.push(mesh.v[3 * a], mesh.v[3 * a + 1], mesh.v[3 * a + 2], mesh.v[3 * b], mesh.v[3 * b + 1], mesh.v[3 * b + 2]); this.lines(s, C.ghost, 0.35); }
       else { const o3 = this.mesh(mesh, hi ? C.hi : C.shell, { opacity: 0.95 }); o3.userData.pick = { kind: 'shell', tri: this.triMap(mesh), nodeId }; this.pickables.push(o3); }
     }
+    if (m.solids?.length && !ghost) this.solids(m, nodeId, { hi });
     if (ghost) return;
     this.springsAndMasses(m);
     this.nodeDots(m, nodeId);
@@ -351,11 +379,41 @@ export class SceneBuilder {
     }
     if (sk) this.info.push(`${info.gravitySteps > 1 && step < info.gravitySteps ? 'Gravity stage' : `Step ${step} of ${r.cases.length - 1}`} · base shear ${fmtNum(sk.baseShear / this.u.force.f, 4)} ${this.u.force.label} · control displacement ${fmtNum(sk.disp / this.u.dim.f, 4)} ${this.u.dim.label} · ${shown.length} hinge${shown.length === 1 ? '' : 's'}${step === r.cases.length - 1 ? ` · ${info.stop}` : ''}`);
   }
-  /** Two-node springs as zigzag lines and point masses as large dots, at their undeformed positions. */
-  private springsAndMasses(m: FEModel): void {
+  /** Register a mesh or line set whose vertices move with the structure: `disp(i, U)` is the offset of vertex i for nodal offsets U. */
+  private follow(o: THREE.Mesh | THREE.LineSegments, base: number[], move: Mover, disp: (i: number, U: (n: number) => V3) => V3, main?: Float32Array): void {
+    const attr = o.geometry.getAttribute('position') as THREE.BufferAttribute, n = base.length / 3;
+    const offsets = (U: (n: number) => V3) => { const d = new Float32Array(3 * n); for (let i = 0; i < n; i++) { const q = disp(i, U); d[3 * i] = q.x; d[3 * i + 1] = q.y; d[3 * i + 2] = q.z; } return d; };
+    const mo: Morph = { array: attr.array as Float32Array, touch: () => { attr.needsUpdate = true; }, base: Float32Array.from(base), delta: main ?? offsets(move.U) };
+    o.frustumCulled = false; this.morphs.push(mo);
+    if (move.frames) { const cache = new Map<number, Float32Array>(); this.frameTotal = move.frames.length; this.frameParts.push({ mo, at: k => { let d = cache.get(k); if (!d) { d = offsets(move.frames![k]); if (cache.size * d.length < 4e7) cache.set(k, d); } return d; } }); }
+  }
+  /** Links: dampers as a cylinder with its rod, isolators as a stack of plates, sliders as a puck between two plates, the others as line symbols. */
+  private links(list: [V3, V3, (LinkLaw | null)[]][], ends?: [number, number][], move?: Mover): void {
+    const b = new Batch(), at0: number[] = [], seg: number[] = [], body = 0x2f8f9d, rod = 0xb9c4cc, plate = 0x4a5560;
+    list.forEach(([p, q, laws], li) => {
+      const d = sub(q, p), L = len(d), has = (...k: string[]) => laws.some(l => l && k.includes(l.t));
+      if (!(L > 0)) return;
+      if (!has('damper', 'boucwen', 'friction')) { seg.push(...linkSymbol(p, q, laws)); return; }
+      const t = mul(d, 1 / L), u = unit(cross(t, Math.abs(t.z) < 0.9 ? v(0, 0, 1) : v(1, 0, 0))), w = cross(t, u), at = (x: number) => add(p, mul(d, x)), cyl = (x0: number, x1: number, rad: number, color: number) => b.color(color).cylinder(at(x0), at(x1), mul(u, rad), mul(w, rad), 20);
+      if (has('damper')) { const R = Math.min(0.022 * L, 0.03 * this.size); cyl(0, 0.36, 0.38 * R, rod); cyl(0.36, 0.62, R, body); cyl(0.35, 0.375, 1.15 * R, plate); cyl(0.605, 0.63, 1.15 * R, plate); cyl(0.62, 1, 0.38 * R, rod); }
+      else if (has('friction')) { cyl(0, 0.35, 1.1 * L, plate); cyl(0.35, 0.65, 0.45 * L, body); cyl(0.65, 1, 1.1 * L, plate); }
+      else { for (let k = 0; k < 9; k++) cyl(k / 9, (k + 1) / 9, k === 0 || k === 8 ? 0.95 * L : k % 2 ? 0.8 * L : 0.76 * L, k === 0 || k === 8 ? plate : k % 2 ? body : 0x26343c); }
+      while (at0.length < b.pos.length / 3) at0.push(li);
+    });
+    if (!b.empty) {
+      const o = b.build({ metalness: 0.25, roughness: 0.5 }); this.group.add(o);
+      // Every vertex follows the straight line between the two moved ends.
+      if (move && ends) this.follow(o, b.pos, move, (i, U) => { const li = at0[i], [p, q] = list[li], [n1, n2] = ends[li], d = sub(q, p), x = ((b.pos[3 * i] - p.x) * d.x + (b.pos[3 * i + 1] - p.y) * d.y + (b.pos[3 * i + 2] - p.z) * d.z) / dot(d, d); return add(mul(U(n1), 1 - x), mul(U(n2), x)); });
+    }
+    if (seg.length) this.fat(seg, { color: C.spring, width: 2 });
+  }
+  /** Two-node springs as zigzag lines, links as symbols, point masses as large dots, and small dots at the integration points of fiber elements, at their undeformed positions. */
+  private springsAndMasses(m: FEModel, move?: Mover): void {
     const seg: number[] = [];
     for (const k of m.springs ?? []) seg.push(...zigzag(this.P(m, k.n[0]), this.P(m, k.n[1])));
+    if (m.links?.length) this.links(m.links.map(l => [this.P(m, l.n[0]), this.P(m, l.n[1]), l.laws]), m.links.map(l => l.n), move);
     if (seg.length) this.lines(seg, C.spring);
+    const ip = m.beams.filter(b => b.fiber); if (ip.length && ip.length <= 1000) this.points(ip.flatMap(b => { const [p, q] = beamEnds(m, b), f = 1 / this.u.len.f; return gaussLobatto(b.fiber!.nip).x.map(x => mul(add(p, mul(sub(q, p), x)), f)); }), C.spring, 4);
     if (m.masses?.length) this.points(m.masses.map(q => this.P(m, q.node)), C.mass, 13);
   }
   private nodeDots(m: FEModel, nodeId: string): void {
@@ -385,6 +443,34 @@ export class SceneBuilder {
     const [a, c] = beamEnds(m, b), R = memberAxes(a, c, b.ref, b.angle), dy = dir.x * R[3] + dir.y * R[4] + dir.z * R[5], dz = dir.x * R[6] + dir.y * R[7] + dir.z * R[8];
     let r = 0; for (const q of shape.outer) r = Math.max(r, q[0] * dy + q[1] * dz);
     return r;
+  }
+  /** Members as solids that follow the deflected shape: every member is cut into short pieces along its length. */
+  private movingSolids(m: FEModel, nodeId: string, move: Mover, seg: number, main: (e: number, i: number) => V3, colors?: (number | string)[]): void {
+    const f = 1 / this.u.len.f, batches = new Map<string, { batch: Batch; look: Look; at: number[] }>(), edges: number[] = [], eAt: number[] = [];
+    m.beams.forEach((b, e) => {
+      const shape = m.sections[b.sec].shape; if (!shape?.outer || b.type === 'cable') return;
+      const [a, c] = beamEnds(m, b), R = memberAxes(a, c, b.ref, b.angle), y = v(R[3], R[4], R[5]), z = v(R[6], R[7], R[8]), look = materialLook(m.materials[b.mat]);
+      let entry = batches.get(look.kind); if (!entry) { entry = { batch: new Batch(), look, at: [] }; batches.set(look.kind, entry); }
+      const { batch, at } = entry; batch.color(colors ? colors[e] : look.color);
+      for (const ring of [shape.outer, ...(shape.inner ? [shape.inner] : [])]) {
+        const n = ring.length, id: number[][] = [], P = (i: number, k: number) => { const t = i / seg, o = add(mul(y, ring[k][0]), mul(z, ring[k][1])); return mul(add(add(mul(a, 1 - t), mul(c, t)), o), f); };
+        for (let i = 0; i <= seg; i++) id.push(ring.map((_, k) => { at.push(e * (seg + 1) + i); return batch.vert(P(i, k)); }));
+        for (let k = 0; k < n; k++) {
+          const j = (k + 1) % n, h = (k + n - 1) % n, ax = ring[k][0] - ring[h][0], ay = ring[k][1] - ring[h][1], bx = ring[j][0] - ring[k][0], by = ring[j][1] - ring[k][1], sharp = Math.abs(ax * by - ay * bx) > 0.5 * Math.hypot(ax, ay) * Math.hypot(bx, by);
+          for (let i = 0; i < seg; i++) { batch.quad(id[i][k], id[i][j], id[i + 1][j], id[i + 1][k], e); if (sharp) for (const q of [i, i + 1]) { const p = P(q, k); edges.push(p.x, p.y, p.z); eAt.push(e * (seg + 1) + q); } }
+        }
+      }
+    });
+    // The current shape uses the deflected curve of the member; the frames of a record are straight between the nodes.
+    const straight = (at: number[]) => (i: number, U: (n: number) => V3) => { const e = Math.floor(at[i] / (seg + 1)), t = (at[i] % (seg + 1)) / seg, n = m.beams[e].n; return add(mul(U(n[0]), 1 - t), mul(U(n[1]), t)); };
+    const curve = (at: number[]) => { const d = new Float32Array(3 * at.length); at.forEach((q, i) => { const w = main(Math.floor(q / (seg + 1)), q % (seg + 1)); d[3 * i] = w.x; d[3 * i + 1] = w.y; d[3 * i + 2] = w.z; }); return d; };
+    for (const { batch, look, at } of batches.values()) {
+      if (batch.empty) continue;
+      const o = batch.build(colors ? { metalness: 0.05, roughness: 0.7 } : { metalness: look.metalness, roughness: look.roughness });
+      o.userData.shaded = true; o.userData.solid = true; o.userData.pick = { kind: 'beam', tri: batch.owner, nodeId }; this.pickables.push(o); this.group.add(o);
+      this.follow(o, batch.pos, move, straight(at), curve(at));
+    }
+    if (edges.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(edges, 3)); const o = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: this.dark ? 0x0d1116 : 0x2b3440, transparent: true, opacity: 0.45 })); this.group.add(o); this.follow(o, edges, move, straight(eAt), curve(eAt)); }
   }
   private sectionSolids(m: FEModel, hi: boolean, nodeId: string, colors?: (number | string)[]): void {
     if (!this.solid || !m.beams.length || m.beams.length > 4000) return;
@@ -453,6 +539,7 @@ export class SceneBuilder {
    * models with many such restraints readable.
    */
   private supports(m: FEModel, size: number): void {
+    for (const h of floorOutlines(m)) this.floor(h.map(p => mul(p, 1 / this.u.len.f)));
     const many = m.supports.length > 24, s = size * (many ? 0.011 : 0.026);
     // Direction from each supported node into the structure, so that a fixed support sits behind the member end.
     const into = new Map<number, V3>();
@@ -469,6 +556,17 @@ export class SceneBuilder {
       const sum = into.get(sp.node), d = sum && len(sum) > 0.5 ? unit(sum) : v(0, 0, 1);
       this.supportSymbol(this.P(m, sp.node), sp.fix, !!sp.spring, d, s, many, Math.min(half.get(sp.node) ?? 0, size * 0.12));
     }
+  }
+  /** A rigid floor: a light plate with its outline. */
+  private floor(pts: V3[]): void {
+    for (const p of pts) this.track(p);
+    if (pts.length > 2) {
+      const pos: number[] = [], tri = THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p.x, p.y)), []);
+      for (const t of tri) for (const i of t) pos.push(pts[i].x, pts[i].y, pts[i].z);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: C.support, side: THREE.DoubleSide, transparent: true, opacity: 0.12, depthWrite: false })); o.renderOrder = 1; o.userData.annotation = true; this.group.add(o);
+    }
+    this.lines(pts.flatMap((p, i) => { const q = pts[(i + 1) % pts.length]; return [p.x, p.y, p.z, q.x, q.y, q.z]; }), C.support);
   }
   private supportSymbol(p: V3, fix: boolean[], spring: boolean, d: V3, s0: number, simple: boolean, member = 0): void {
     const s = Math.max(s0, member * 0.75);
@@ -511,10 +609,10 @@ export class SceneBuilder {
   private loads(m: FEModel, lc: number, size: number, values: boolean): void {
     const f = 1 / this.u.len.f, caseIdx = Math.min(lc, m.cases.length - 1), list = m.loads.filter(l => l.lc === caseIdx);
     let maxP = 0, maxW = 0, maxQ = 0;
-    for (const l of list) { if (l.t === 'node') maxP = Math.max(maxP, Math.hypot(l.f[0], l.f[1], l.f[2])); if (l.t === 'line') maxW = Math.max(maxW, Math.hypot(...l.w1), Math.hypot(...l.w2)); if (l.t === 'pressure') maxQ = Math.max(maxQ, Math.abs(l.p)); }
+    for (const l of list) { if (l.t === 'node') maxP = Math.max(maxP, Math.hypot(l.f[0], l.f[1], l.f[2])); if (l.t === 'line') maxW = Math.max(maxW, Math.hypot(...l.w1), Math.hypot(...l.w2)); if (l.t === 'pressure' || l.t === 'face') maxQ = Math.max(maxQ, Math.abs(l.p)); }
     const band: number[] = [];
     const L = size * 0.09, lineLabels = new Map<string, { mid: V3; base: V3 }[]>(), pointLabels = new Map<string, { mid: V3; base: V3 }[]>();
-    let shown = 0, byNode: Map<number, number[]> | null = null;
+    let faceCount: number | undefined, faceIndex = 0, shown = 0, byNode: Map<number, number[]> | null = null;
     const atNode = () => { if (!byNode) { byNode = new Map(); if (this.skin) m.beams.forEach((b, e) => { for (const n of b.n) { const q = byNode!.get(n); if (q) q.push(e); else byNode!.set(n, [e]); } }); } return byNode; };
     // An arrow that comes in along a member would be hidden inside it (a load on the bottom chord, under a vertical):
     // it is drawn leaving the node on the other side instead, unless a member or a support is there too.
@@ -538,6 +636,13 @@ export class SceneBuilder {
         for (let i = 0; i < n; i++) { const p0 = feet[i], p1 = feet[i + 1]; for (const q of [p0, p1, tops[i + 1], p0, tops[i + 1], tops[i]]) band.push(q.x, q.y, q.z); }
         const w0 = Math.hypot(...l.w1), w1 = Math.hypot(...l.w2), text = (Math.abs(w0 - w1) < 1e-9 * Math.max(w0, w1, 1) ? fmtNum(w0 / this.u.lineLoad.f, 4) : `${fmtNum(w0 / this.u.lineLoad.f, 4)} to ${fmtNum(w1 / this.u.lineLoad.f, 4)}`) + ' ' + this.u.lineLoad.label;
         if (values && Math.max(w0, w1) > 0) { const mid = tops[n / 2], base = mul(add(a, c), 0.5 * f); const l2 = lineLabels.get(text); if (l2) l2.push({ mid, base }); else lineLabels.set(text, [{ mid, base }]); }
+      } else if (l.t === 'face') {
+        // A sample of the loaded faces, like the pressure on shells.
+        const nf = (faceCount ??= list.filter(q => q.t === 'face').length); if (faceIndex++ % Math.ceil(nf / 80)) continue;
+        const c = faceCorners(solidFaces(m.solids![l.el].n)[l.face]).map(n => this.P(m, n)), cen = mul(c.reduce((a, q) => add(a, q), v()), 1 / c.length);
+        const dir = l.dir ? unit(v(l.dir[0], l.dir[1], l.dir[2])) : mul(unit(cross(sub(c[1], c[0]), sub(c[2], c[0]))), -1), d = mul(dir, L * 0.45 * l.p / maxQ), into = l.p * dot(dir, unit(cross(sub(c[1], c[0]), sub(c[2], c[0])))) < 0;
+        if (into) this.arrow(sub(cen, d), cen, C.load, 0.3); else this.arrow(cen, add(cen, d), C.load, 0.3);
+        if (values && faceIndex === 1) this.label(into ? sub(cen, d) : add(cen, d), `${fmtNum(Math.abs(l.p) / this.u.pressure.f, 4)} ${this.u.pressure.label}`, 'load', undefined, 2);
       } else if (l.t === 'pressure' && shown < 1500) {
         const s = m.shells[l.el]; let cen = v(); for (const n of s.n) cen = add(cen, this.P(m, n)); cen = mul(cen, 1 / s.n.length);
         const p0 = this.P(m, s.n[0]), p1 = this.P(m, s.n[1]), p2 = this.P(m, s.n[2]);
@@ -557,8 +662,58 @@ export class SceneBuilder {
     if (list.some(l => l.t === 'gravity')) this.info.push('Self-weight is included in this load case.');
   }
 
+  /** The outer surface of the solids: colored by `vals` (one value per place of solidSlots) between lo and hi, and moved by the displacements U. */
+  private solids(m: FEModel, nodeId: string, o: { hi?: boolean; U?: Float64Array; scale?: number; vals?: Float64Array; lo?: number; top?: number }): void {
+    const f = 1 / this.u.len.f, faces = outerFacesOf(m), slots = solidSlots(m), at = new Map<number, number>(), used: number[] = [], owner: number[] = [], polys: number[][] = [], edges = new Set<string>(), seg: number[] = [];
+    const vert = (q: number) => { let i = at.get(q); if (i === undefined) { i = used.length; at.set(q, i); used.push(q); } return i; };
+    for (const fc of faces) {
+      const n = m.solids![fc.el].n, v2 = new Map(fc.n.map(k => [k, vert(slots.el[fc.el][n.indexOf(k)])]));
+      for (const p of facePieces(fc.n)) { polys.push(p.map(k => v2.get(k)!)); for (let k = 0; k < p.length - 2; k++) owner.push(fc.el); }
+      const c = faceCorners(fc.n); c.forEach((a, k) => { const b = c[(k + 1) % c.length]; edges.add(a < b ? `${v2.get(a)},${v2.get(b)}` : `${v2.get(b)},${v2.get(a)}`); });
+    }
+    const base = new Float32Array(3 * used.length), delta = new Float32Array(3 * used.length);
+    used.forEach((q, i) => { const n = slots.node[q]; for (let d = 0; d < 3; d++) { base[3 * i + d] = m.nodes[3 * n + d] * f; if (o.U) delta[3 * i + d] = o.U[6 * n + d] * (o.scale ?? 0) * f; } });
+    const pos = Array.from(base, (x, i) => x + delta[i]);
+    let colors: Float32Array | undefined;
+    if (o.vals) { colors = new Float32Array(3 * used.length); const col = new THREE.Color(), lo = o.lo!, hi = o.top!; used.forEach((q, i) => { col.set(rampColor(hi > lo ? (o.vals![q] - lo) / (hi - lo) : 0.5)); colors!.set([col.r, col.g, col.b], 3 * i); }); }
+    const o3 = this.mesh({ k: 'mesh', v: pos, f: polys }, o.hi ? C.hi : C.solid, { colors, edges: false, flat: !colors });
+    o3.userData.solid = true; if (nodeId) { o3.userData.pick = { kind: 'solid', tri: owner, nodeId }; this.pickables.push(o3); }
+    if (faces.length < 20000) { for (const e of edges) { const [a, b] = e.split(',').map(Number); seg.push(pos[3 * a], pos[3 * a + 1], pos[3 * a + 2], pos[3 * b], pos[3 * b + 1], pos[3 * b + 2]); } const e3 = this.lines(seg, this.dark ? 0x10141a : 0x3a4350, 0.35); e3.userData.edgeOf = o3; }
+    if (o.U) { const attr = o3.geometry.getAttribute('position') as THREE.BufferAttribute; this.morphs.push({ array: attr.array as Float32Array, touch: () => { attr.needsUpdate = true; }, base, delta }); }
+  }
+  /** Staged construction: groups with the structure at each moment, shown one after the other by the animation. */
+  private stageGroups: THREE.Group[] = [];
+  /** Number of frames of the animation, and how long each one is shown (ms). */
+  get frameCount(): number { return this.stageGroups.length || this.frameTotal || (this.frameDeltas?.length ?? 0); }
+  get frameTime(): number { return this.stageGroups.length ? 1100 : 50; }
+  /** A staged construction result: only the parts in place at the chosen moment, at one displacement scale for all moments. */
+  private staged(r: FEResult, o: ViewOptions, nodeId: string): void {
+    const m = r.model, nn = nodeCount(m), n = r.cases.length, ci = Math.min(Math.max(0, o.caseIndex), n - 1);
+    for (let i = 0; i < nn; i++) this.track(this.P(m, i));
+    let umax = 0; for (const c of r.cases) for (let i = 0; i < nn; i++) umax = Math.max(umax, Math.hypot(c.u[6 * i], c.u[6 * i + 1], c.u[6 * i + 2]));
+    const scale = o.scale > 0 ? o.scale : umax > 0 ? 0.05 * this.size * this.u.len.f / umax : -1;
+    const draw = (k: number, animate: boolean) => {
+      const from = this.pickables.length, v1 = stageView(r, k), lists: Record<string, number[]> = { beam: v1.beams, shell: v1.shells, solid: v1.solids };
+      this.result(v1.result, { ...o, caseIndex: 0, scale, animate: false, values: o.values && !animate }, nodeId);
+      for (const p of this.pickables.slice(from)) { const pk = p.userData.pick, l = lists[pk.kind]; if (!l) continue; for (const key of ['ids', 'tri']) if (pk[key]) pk[key] = pk[key].map((i: number) => (i >= 0 ? l[i] : i)); }
+    };
+    if (!o.animate || n < 2) { draw(ci, false); return; }
+    // At most 40 moments, evenly spread; every one is a complete drawing in its own group.
+    this.finish();
+    const all = this.group, show = Array.from({ length: Math.min(n, 40) }, (_, i) => Math.round(i * (n - 1) / (Math.min(n, 40) - 1)));
+    for (const k of show) {
+      const g = new THREE.Group(); this.group = g;
+      try { draw(k, true); this.finish(); } finally { this.group = all; }
+      g.visible = k === show[0]; all.add(g); this.stageGroups.push(g);
+    }
+    this.pickables = this.pickables.filter(p => !this.stageGroups.some(g => g.children.includes(p)));
+    this.info = [`Staged construction, ${show.length} moments from day ${fmtNum(r.staged!.cases[0].day, 4)} to day ${fmtNum(r.staged!.cases[n - 1].day, 4)}`];
+    this.animated = true;
+  }
+
   // ---- results -------------------------------------------------------------------------
   result(r: FEResult, o: ViewOptions, nodeId = ''): void {
+    if (r.staged) { this.staged(r, o, nodeId); return; }
     const m = r.model, f = 1 / this.u.len.f, nn = nodeCount(m);
     for (let i = 0; i < nn; i++) this.track(this.P(m, i));
     const size = this.size;
@@ -587,9 +742,12 @@ export class SceneBuilder {
       this.lines(seg, C.ghost, 0.35);
     }
 
-    this.springsAndMasses(m);
+    // While an animation plays, members with sections and devices move as solids instead of a dashed line.
+    const nodal = (u: ArrayLike<number>) => (n: number): V3 => mul(v(u[6 * n], u[6 * n + 1], u[6 * n + 2]), scale * f);
+    const move: Mover | undefined = this.animated && !nl && !this.ramp && o.sections && this.solid && m.beams.length + (m.links?.length ?? 0) <= 1200 ? { U: nodal(U), frames: frames ? frames.map(c => nodal(c.u)) : null } : undefined;
+    this.springsAndMasses(m, move);
     // Line elements: sampled deflected curves.
-    const nSeg = 8, util = o.utilization && cr ? m.beams.map((_, e) => post.memberUtilization(m, cr, e).util) : null;
+    const nSeg = 8, util = o.utilization && cr ? r.design?.util ?? m.beams.map((_, e) => post.memberUtilization(m, cr, e).util) : null;
     if (m.beams.length) {
       const base: number[] = [], delta: number[] = [], colors: number[] = [], ids: number[] = [], straight: number[] = [], straightColors: number[] = [];
       const col = new THREE.Color();
@@ -612,11 +770,14 @@ export class SceneBuilder {
       });
       const pos = new Float32Array(base.length);
       for (let i = 0; i < pos.length; i++) pos[i] = base[i] + delta[i];
-      const members = this.fat(straight, { colors: straightColors, width: 2.8 });
+      const members = move ? this.fat(straight, { color: C.ghost, width: 1.1, opacity: 0.6 }) : this.fat(straight, { colors: straightColors, width: 2.8 });
       members.userData.pick = { kind: 'beam', ids: m.beams.map((_, e) => e), nodeId }; this.pickables.push(members);
       this.skin = false;
-      if (o.sections) this.sectionSolids(m, false, nodeId, util || cr?.active ? m.beams.map((b, e) => (cr?.active && !cr.active[e] ? 0xb8bec7 : util ? rampColor(Math.min(1, util[e])) : materialColor(m.materials[b.mat]))) : undefined);
-      if (scale > 0) {
+      const curve: V3[][] = move ? m.beams.map((_, e) => Array.from({ length: nSeg + 1 }, (_, i) => { const k = 3 * (e * 2 * nSeg + (i === 0 ? 0 : 2 * i - 1)); return v(delta[k], delta[k + 1], delta[k + 2]); })) : [];
+      if (move) this.movingSolids(m, nodeId, move, nSeg, (e, i) => curve[e][i], util || cr?.active ? m.beams.map((b, e) => (cr?.active && !cr.active[e] ? 0xb8bec7 : util ? rampColor(Math.min(1, util[e])) : materialColor(m.materials[b.mat]))) : undefined);
+      else if (o.sections) this.sectionSolids(m, false, nodeId, util || cr?.active ? m.beams.map((b, e) => (cr?.active && !cr.active[e] ? 0xb8bec7 : util ? rampColor(Math.min(1, util[e])) : materialColor(m.materials[b.mat]))) : undefined);
+      if (frames) this.frameNames = frames.map(fc => fc.name);
+      if (scale > 0 && !move) {
         const o3 = this.fat(Array.from(pos), { color: this.dark ? 0x9fc0ff : 0x1d4ed8, width: 1.9, dash: size * 0.011, overlay: true });
         o3.frustumCulled = false;
         o3.userData.pick = { kind: 'beam', ids, nodeId }; this.pickables.push(o3);
@@ -629,21 +790,28 @@ export class SceneBuilder {
           this.frameNames = frames.map(fc => fc.name);
         }
       }
-      if (util) this.legend = { title: 'Utilization (stress-based, simplified)', min: 0, max: 1, unit: '' };
+      if (util) this.legend = { title: r.design?.title ?? 'Utilization (stress-based, simplified)', min: 0, max: 1, unit: '' };
     }
     if (r.pushover && cr) this.hingeMarks(m, r, Math.min(Math.max(0, o.caseIndex), r.cases.length - 1), cr, scale);
-    // Shells: deformed mesh, optionally colored by a result quantity.
+    // Solids and shells: deformed surface, optionally colored by a result quantity, on one scale when both have it.
+    let range: { lo: number; hi: number } | null = null, solidVals: Float64Array | null = null;
+    if (m.solids?.length && o.contour !== 'none' && o.contour in SOLID_QUANTITIES && (cr || mode)) {
+      solidVals = solidNodalValues(m, cr ?? { u: mode!.shape }, cr ? o.contour as SolidQuantity : 'disp');
+      range = { lo: Infinity, hi: -Infinity }; const sl = solidSlots(m); for (const fc of outerFacesOf(m)) { const n = m.solids[fc.el].n; for (const k of fc.n) { const x = solidVals[sl.el[fc.el][n.indexOf(k)]]; range.lo = Math.min(range.lo, x); range.hi = Math.max(range.hi, x); } }
+      if (envelope && ['vonMises', 's1', 's2', 's3'].includes(o.contour)) this.info.push('Principal and von Mises stresses of a combination of modes are made from envelopes of the components; they are not stresses of one state.');
+    }
     if (m.shells.length) {
       const base = new Float32Array(3 * nn), delta = new Float32Array(3 * nn);
       for (let i = 0; i < nn; i++) for (let d = 0; d < 3; d++) { base[3 * i + d] = m.nodes[3 * i + d] * f; delta[3 * i + d] = U[6 * i + d] * scale * f; }
       const pos = new Float32Array(3 * nn); for (let i = 0; i < pos.length; i++) pos[i] = base[i] + delta[i];
       const mesh: ms.Mesh = { k: 'mesh', v: Array.from(pos), f: m.shells.map(s => s.n) };
       let colors: Float32Array | undefined;
-      if (o.contour !== 'none' && (cr || mode)) {
+      if (o.contour !== 'none' && o.contour in CONTOUR_NAMES && (cr || mode)) {
         const q = o.contour as post.ShellQuantity;
         const vals = cr ? post.shellNodalValues(m, cr, q, o.layer) : Float64Array.from({ length: nn }, (_, i) => Math.hypot(U[6 * i], U[6 * i + 1], U[6 * i + 2]));
         const used = new Uint8Array(nn); for (const s of m.shells) for (const n of s.n) used[n] = 1;
-        let lo = Infinity, hi = -Infinity; for (let i = 0; i < nn; i++) if (used[i]) { lo = Math.min(lo, vals[i]); hi = Math.max(hi, vals[i]); }
+        let lo = range?.lo ?? Infinity, hi = range?.hi ?? -Infinity; for (let i = 0; i < nn; i++) if (used[i]) { lo = Math.min(lo, vals[i]); hi = Math.max(hi, vals[i]); }
+        range = { lo, hi };
         colors = new Float32Array(3 * nn); const col = new THREE.Color();
         for (let i = 0; i < nn; i++) { col.set(rampColor(hi > lo ? (vals[i] - lo) / (hi - lo) : 0.5)); colors[3 * i] = col.r; colors[3 * i + 1] = col.g; colors[3 * i + 2] = col.b; }
         const kind = ['disp', 'ux', 'uy', 'uz'].includes(q) ? 'dim' : ['vonMises', 's1', 's2'].includes(q) ? 'stress' : /^M/.test(q) ? 'momentPerLen' : 'forcePerLen';
@@ -659,6 +827,10 @@ export class SceneBuilder {
         m.shells.forEach((_, s) => { const pr = post.shellPrincipal(m, cr, s, o.layer), c = mul(pr.o, f); for (const [d, val] of [[pr.d1, pr.s1], [pr.d2, pr.s2]] as [V3, number][]) { const a = add(c, mul(d, h)), b = sub(c, mul(d, h)); (val >= 0 ? sp : sn).push(a.x, a.y, a.z, b.x, b.y, b.z); } });
         if (sp.length) this.lines(sp, C.pos); if (sn.length) this.lines(sn, C.neg);
       }
+    }
+    if (m.solids?.length) {
+      this.solids(m, nodeId, { U, scale, ...(solidVals && range ? { vals: solidVals, lo: range.lo, top: range.hi } : {}) });
+      if (solidVals && range && cr) { const un = ['disp', 'ux', 'uy', 'uz'].includes(o.contour) ? this.u.dim : this.u.stress; this.legend = { title: SOLID_QUANTITIES[o.contour as SolidQuantity], min: range.lo / un.f, max: range.hi / un.f, unit: un.label }; }
     }
     this.annotate(() => {
       if (o.supports !== false) this.supports(m, size);
@@ -797,6 +969,7 @@ export class SceneBuilder {
       const e = mul(d, 1 / L); away[i] = sub(away[i], e); away[j] = add(away[j], e); used[i] = used[j] = true;
     }
     for (const s of m.shells) for (const n of s.n) used[n] = true;
+    for (const s of outerFacesOf(m)) for (const n of s.n) used[n] = true;
     let c = v(); for (const p of P) c = add(c, p); c = mul(c, 1 / Math.max(1, nn));
     const supported = new Set(m.supports.map(s => s.node));
     for (let i = 0; i < nn; i++) {
@@ -818,3 +991,5 @@ export class SceneBuilder {
   dispose(): void { this.group.traverse(o => { const any = o as any; any.geometry?.dispose?.(); if (Array.isArray(any.material)) any.material.forEach((x: any) => x.dispose()); else any.material?.dispose?.(); }); }
 }
 export const CONTOUR_NAMES: Record<string, string> = { disp: 'Displacement', ux: 'Displacement X', uy: 'Displacement Y', uz: 'Displacement Z', vonMises: 'von Mises stress', s1: 'Principal stress 1', s2: 'Principal stress 2', N1: 'Principal membrane force 1', N2: 'Principal membrane force 2', Nx: 'Membrane force Nx', Ny: 'Membrane force Ny', Nxy: 'Membrane shear Nxy', M1: 'Principal moment 1', M2: 'Principal moment 2', Mx: 'Moment Mx', My: 'Moment My', Mxy: 'Twisting moment Mxy', Qx: 'Shear Qx', Qy: 'Shear Qy' };
+/** The contour quantities a model can show: shells, solids, or both. */
+export const contourNames = (m: FEModel): [string, string][] => Object.entries({ ...(m.shells.length ? CONTOUR_NAMES : {}), ...(m.solids?.length ? SOLID_QUANTITIES : {}) });

@@ -4,7 +4,9 @@
  * A real-coded genetic algorithm (tournament selection, blend crossover,
  * Gaussian mutation, elitism) with an optional pattern-search polish of the
  * best individual (Hooke & Jeeves 1961). The fitness function is asynchronous
- * because, in the app, evaluating one design means re-running the graph.
+ * because, in the app, evaluating one design means re-running the graph. The designs of one generation do not
+ * depend on each other; `fitnessMany` may evaluate them at the same time (null = not evaluated because the run was
+ * stopped). The random numbers and the order of the records are the same either way, and so is the result.
  */
 export interface Gene { min: number; max: number; integer?: boolean }
 export interface GAOptions {
@@ -15,7 +17,7 @@ export interface Evaluated { x: number[]; f: number; generation: number }
 export interface GAProgress { generation: number; best: Evaluated; mean: number; history: number[]; phase: 'evolution' | 'local search' }
 export interface GAResult { best: Evaluated; history: number[]; top: Evaluated[]; evaluations: number; stopped: boolean }
 
-export async function optimize(genes: Gene[], fitness: (x: number[]) => Promise<number>, opt: GAOptions = {}, onProgress?: (p: GAProgress) => void, shouldStop?: () => boolean): Promise<GAResult> {
+export async function optimize(genes: Gene[], fitness: (x: number[]) => Promise<number>, opt: GAOptions = {}, onProgress?: (p: GAProgress) => void, shouldStop?: () => boolean, fitnessMany?: (xs: number[][]) => Promise<(number | null)[]>): Promise<GAResult> {
   const pop = Math.max(4, opt.population ?? 24), gens = Math.max(1, opt.generations ?? 20), pm = opt.mutation ?? 0.15, pc = opt.crossover ?? 0.9, elite = Math.min(pop - 1, opt.elite ?? 2);
   const sign = opt.maximize ? -1 : 1;                    // internally always minimize sign*f
   let s = ((opt.seed ?? 1) * 2654435761) >>> 0;
@@ -24,18 +26,33 @@ export async function optimize(genes: Gene[], fitness: (x: number[]) => Promise<
   const fix = (x: number[]) => x.map((val, i) => { const g = genes[i]; let c = Math.min(g.max, Math.max(g.min, val)); if (g.integer) c = Math.round(c); return c; });
   const cache = new Map<string, number>(), all: Evaluated[] = [];
   let evaluations = 0, generation = 0;
-  const evalOne = async (x: number[]): Promise<number> => {
-    const key = x.map(q => q.toPrecision(12)).join(',');
-    const hit = cache.get(key);
-    if (hit !== undefined) return hit;
-    let f = await fitness(x);
+  const keyOf = (x: number[]) => x.map(q => q.toPrecision(12)).join(',');
+  const record = (key: string, x: number[], f: number): number => {
     if (!Number.isFinite(f)) f = sign * Infinity;        // failed designs are never selected
     evaluations++; cache.set(key, f); all.push({ x: [...x], f, generation });
     return f;
   };
+  const evalOne = async (x: number[]): Promise<number> => {
+    const key = keyOf(x);
+    const hit = cache.get(key);
+    if (hit !== undefined) return hit;
+    return record(key, x, await fitness(x));
+  };
+  /** Evaluate designs one after the other, or together. Shorter than xs if the run was stopped. */
+  const evalAll = async (xs: number[][]): Promise<{ x: number[]; f: number }[]> => {
+    if (fitnessMany) {
+      const fresh = new Map<string, number[]>();
+      for (const x of xs) { const key = keyOf(x); if (!cache.has(key)) fresh.set(key, x); }
+      const keys = [...fresh.keys()], fs = keys.length ? await fitnessMany([...fresh.values()]) : [];
+      keys.forEach((key, i) => { const f = fs[i]; if (f !== null) record(key, fresh.get(key)!, f); });
+      return xs.filter(x => cache.has(keyOf(x))).map(x => ({ x, f: cache.get(keyOf(x))! }));
+    }
+    const out: { x: number[]; f: number }[] = [];
+    for (const x of xs) { out.push({ x, f: await evalOne(x) }); if (shouldStop?.()) break; }
+    return out;
+  };
   const better = (a: number, b: number) => sign * a < sign * b;
-  let P: { x: number[]; f: number }[] = [];
-  for (let i = 0; i < pop; i++) { const x = fix(genes.map(g => g.min + rnd() * (g.max - g.min))); P.push({ x, f: await evalOne(x) }); if (shouldStop?.()) break; }
+  let P = await evalAll(Array.from({ length: pop }, () => fix(genes.map(g => g.min + rnd() * (g.max - g.min)))));
   const history: number[] = [];
   const report = (phase: GAProgress['phase']) => {
     P.sort((a, b) => sign * a.f - sign * b.f);
@@ -48,14 +65,15 @@ export async function optimize(genes: Gene[], fitness: (x: number[]) => Promise<
   for (generation = 1; generation <= gens && !stopped; generation++) {
     const pick = () => { const a = P[Math.floor(rnd() * P.length)], b = P[Math.floor(rnd() * P.length)]; return better(a.f, b.f) ? a : b; };
     const next = P.slice(0, elite).map(p => ({ ...p }));
-    while (next.length < pop) {
+    const born: number[][] = [];
+    while (next.length + born.length < pop) {
       const a = pick(), b = pick();
       let x = a.x.map((val, i) => { if (rnd() > pc) return val; const u = rnd() * 1.5 - 0.25; return val + u * (b.x[i] - val); });     // BLX-0.25
       x = x.map((val, i) => (rnd() < pm ? val + gauss() * 0.1 * (genes[i].max - genes[i].min) : val));
-      x = fix(x);
-      next.push({ x, f: await evalOne(x) });
-      if (shouldStop?.()) { stopped = true; break; }
+      born.push(fix(x));
     }
+    next.push(...await evalAll(born));
+    if (shouldStop?.()) stopped = true;
     P = next;
     report('evolution');
   }

@@ -16,13 +16,14 @@ import { GB, BLUE, GREEN, RED, PURPLE, ORANGE } from '../examples';
 import { tidy } from '../ui/untangle';
 import { registry } from '../core/graph';
 import type { ProjectFile } from '../core/types';
-import type { BeamPart, ShellPart, SpringPart, MassPart, SupportPart, LoadPart, Material, Section } from '../fe/model';
+import type { BeamPart, ShellPart, SpringPart, MassPart, SolidPart, LinkPart, SupportPart, DiaphragmPart, LoadPart, Material, Section } from '../fe/model';
 import { nodeXYZ } from '../fe/model';
 import { unitSystem } from '../fe/units';
 import { V3, v, sub, cross, unit, len } from '../geom/vec';
 import { BUILDERS, lastParts } from './builders';
 import type { BenchmarkDef } from './runner';
 import { BENCHMARKS } from './load';
+import { formatLink, formatUniaxial } from '../components/nonlinear';
 
 const DOF = ['ux', 'uy', 'uz', 'rx', 'ry', 'rz'];
 const num = (x: number): string => String(Object.is(x, -0) ? 0 : x);
@@ -51,8 +52,14 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
 
   // ---- materials and sections, one component each
   const mats = new Map<Material, string>(), secs = new Map<Section, string>(), geometryKeys: string[] = [], propertyKeys: string[] = [], elementKeys: string[] = [];
-  const matKey = (m: Material) => { let k = mats.get(m); if (!k) { k = place('fe.material.custom', 2, { consts: { Name: m.name, E: m.E / u.stress.f, Nu: m.nu, G: m.G / u.stress.f, Density: m.rho / u.density.f, Strength: m.fy / u.stress.f, Alpha: m.alpha / u.alpha.f } }); mats.set(m, k); propertyKeys.push(k); } return k; };
-  const secKey = (s: Section) => { let k = secs.get(s); if (!k) { k = place('fe.sec.generic', 2, { label: `Section: ${s.name}`, consts: { Name: s.name, A: s.A / u.area.f, Iy: s.Iy / u.inertia.f, Iz: s.Iz / u.inertia.f, J: s.J / u.inertia.f, Asy: s.Asy / u.area.f, Asz: s.Asz / u.area.f, ...(s.Zy ? { Zy: s.Zy / u.modulus.f } : {}), ...(s.Zz ? { Zz: s.Zz / u.modulus.f } : {}) } }); secs.set(s, k); propertyKeys.push(k); } return k; };
+  const creepKey = (m: Material): string => {
+    const c = m.creep!;
+    if (c.t === 'rate') return place('fe.creep.rate', 2, { consts: { Creep: c.phi, Time: c.tau, Shrinkage: c.sh } });
+    if (c.t === 'ec2') return place('fe.creep.ec2', 2, { consts: { Humidity: c.RH, 'Notional Size': c.h0 / u.dim.f, Curing: c.ts, Cement: c.cls, 'Mean Strength': c.fcm / u.stress.f } });
+    return place('fe.creep.aci209', 2, { consts: { Humidity: c.RH, 'Notional Size': c.h0 / u.dim.f, Curing: c.ts, Slump: c.slump / u.dim.f, Fines: c.fine, Air: c.air, Cement: c.cement / u.density.f, 'Type III': c.type3, Steam: c.steam } });
+  };
+  const matKey = (m: Material) => { let k = mats.get(m); if (!k) { k = place('fe.material.custom', 2, { consts: { Name: m.name, E: m.E / u.stress.f, Nu: m.nu, G: m.G / u.stress.f, Density: m.rho / u.density.f, Strength: m.fy / u.stress.f, Alpha: m.alpha / u.alpha.f } }); if (m.creep) { const base = k; k = creepKey(m); g.w(base, k, 'Material'); propertyKeys.push(base); } mats.set(m, k); propertyKeys.push(k); } return k; };
+  const secKey = (s: Section) => { let k = secs.get(s); if (!k) { const shape = (s as any).aisc, round = !s.shape?.inner && (s.shape?.outer.length ?? 0) > 12; k = shape && shape.kind !== 'BU' ? place('fe.sec.aisc', 2, { label: `Section: ${s.name}`, consts: { Name: s.name } }) : round && s.name.startsWith('Round') ? place('fe.sec.circle', 2, { label: `Section: ${s.name}`, consts: { Diameter: 2 * s.cz / u.dim.f } }) : place('fe.sec.generic', 2, { label: `Section: ${s.name}`, consts: { Name: s.name, A: s.A / u.area.f, Iy: s.Iy / u.inertia.f, Iz: s.Iz / u.inertia.f, J: s.J / u.inertia.f, Asy: s.Asy / u.area.f, Asz: s.Asz / u.area.f, ...(s.Zy ? { Zy: s.Zy / u.modulus.f } : {}), ...(s.Zz ? { Zz: s.Zz / u.modulus.f } : {}) } }); secs.set(s, k); propertyKeys.push(k); } return k; };
 
   // ---- line elements: one component per set of equal properties
   const beams = parts.els.filter((e): e is BeamPart => e.kind === 'beam'), shells = parts.els.filter((e): e is ShellPart => e.kind === 'shell');
@@ -60,7 +67,7 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
   // original order keeps the node and element numbering of the benchmark, which some of its checks rely on.
   const matIds = new Map<object, number>(), idOf = (o: object) => { if (!matIds.has(o)) matIds.set(o, matIds.size); return matIds.get(o)!; };
   const runs = <T,>(list: T[], keyOf: (x: T) => string): T[][] => { const out: T[][] = []; let last = ''; for (const x of list) { const k = keyOf(x); if (out.length && k === last) out[out.length - 1].push(x); else out.push([x]); last = k; } return out; };
-  const beamGroups = runs(beams, b => JSON.stringify([b.type, idOf(b.mat), idOf(b.sec), b.shear, b.angle, b.ref, b.rel, b.offA, b.offB, b.pre, b.l0, b.id, b.hinge ?? null]));
+  const beamGroups = runs(beams, b => JSON.stringify([b.type, idOf(b.mat), idOf(b.sec), b.shear, b.angle, b.ref, b.rel, b.offA, b.offB, b.pre, b.l0, b.id, b.hinge ?? null, b.fiber ?? null]));
   beamGroups.forEach((list, gi) => {
     const b = list[0], many = beamGroups.length > 1, tag = many ? ` ${gi + 1}` : '';
     level(0, 1, 3);
@@ -76,6 +83,10 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
     if (b.rel.some(Boolean)) { const r = place('fe.release', 4, { consts: { Start: b.rel.slice(0, 6).map((on, i) => (on ? DOF[i] : '')).filter(Boolean).join(' '), End: b.rel.slice(6).map((on, i) => (on ? DOF[i] : '')).filter(Boolean).join(' ') } }); g.w(el, r, 'Elements'); elementKeys.push(r); el = r; }
     if (b.offA || b.offB) { const o = place('fe.offset', 4, { consts: { Start: b.offA ?? { x: 0, y: 0, z: 0 }, End: b.offB ?? { x: 0, y: 0, z: 0 } } }); g.w(el, o, 'Elements'); elementKeys.push(o); el = o; }
     if (b.hinge) { const hk = place('fe.hinge', 4, { consts: { 'Mp y': b.hinge.my / u.moment.f, 'Mp z': b.hinge.mz / u.moment.f, Hardening: b.hinge.kh / u.rotSpring.f, Interaction: b.hinge.pm } }); g.w(el, hk, 'Elements'); elementKeys.push(hk); el = hk; }
+    if (b.fiber) {
+      const fk = place('fe.fiber.custom', 4, { consts: { Points: b.fiber.nip, Name: b.fiber.name } }), rows = panel(`Fibers (${b.fiber.fibers.length})`, b.fiber.fibers.map(f => `${num(f[0] / u.dim.f)}, ${num(f[1] / u.dim.f)}, ${num(f[2] / u.area.f)}, ${f[3] + 1}`), 3), laws = panel('Uniaxial laws', b.fiber.mats.map(m => formatUniaxial(m, u.stress.f)), 3);
+      g.w(el, fk, 'Elements').w(rows, fk, 'Fibers').w(laws, fk, 'Materials'); elementKeys.push(fk, rows, laws); el = fk;
+    }
     ends.push(el);
   });
 
@@ -92,6 +103,17 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
     elementKeys.push(el); ends.push(el);
   }
 
+  // ---- solids: the corner points of all elements in one list
+  const solids = parts.els.filter((e): e is SolidPart => e.kind === 'solid');
+  for (const list of runs(solids, s => JSON.stringify([idOf(s.mat), s.id, s.pts.length]))) {
+    const s = list[0], n = s.pts.length === 10 ? 4 : s.pts.length;
+    level(0, 1, 3);
+    const el = place('fe.solid', 3, { consts: { Corners: n, ID: s.id, Quadratic: s.pts.length === 10 } });
+    geometryKeys.push(points(el, 'Points', list.flatMap(e => e.pts.slice(0, n)), `Corners of ${list.length} solids`, 0));
+    g.w(matKey(s.mat), el, 'Material');
+    elementKeys.push(el); ends.push(el);
+  }
+
   // ---- two-node springs: one Spring component per set of equal stiffnesses
   const springs = parts.els.filter((e): e is SpringPart => e.kind === 'spring');
   for (const list of runs(springs, k => JSON.stringify([k.stiff, k.local, k.id]))) {
@@ -102,6 +124,14 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
     const el = place('fe.spring', 3, { consts: { Stiffness: { x: k.stiff[0] / u.spring.f, y: k.stiff[1] / u.spring.f, z: k.stiff[2] / u.spring.f }, Rotational: { x: k.stiff[3] / u.rotSpring.f, y: k.stiff[4] / u.rotSpring.f, z: k.stiff[5] / u.rotSpring.f }, Local: k.local, ID: k.id } });
     g.w(line, el, 'Curve');
     elementKeys.push(el); ends.push(el);
+  }
+  // ---- links: one General Link per set of equal laws
+  for (const list of runs(parts.els.filter((e): e is LinkPart => e.kind === 'link'), k => JSON.stringify([k.laws, k.ref, k.angle, k.id]))) {
+    const k = list[0]; level(0, 1, 3);
+    const line = place('crv.line', 1, { label: 'Link lines' });
+    geometryKeys.push(points(line, 'A', list.map(e => e.a), 'Link start points', 0), points(line, 'B', list.map(e => e.b), 'Link end points', 0), line);
+    const el = place('fe.link.general', 3, { consts: { ID: k.id, Angle: k.angle * 180 / Math.PI, ...(k.ref ? { Up: k.ref } : {}) } }), laws = panel('Link laws', k.laws.flatMap((l, d) => (l ? [formatLink(d, l, u)] : [])), 2);
+    g.w(line, el, 'Curve').w(laws, el, 'Laws'); elementKeys.push(el, laws); ends.push(el);
   }
   // ---- point masses
   const masses = parts.els.filter((e): e is MassPart => e.kind === 'mass');
@@ -116,6 +146,7 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
   // ---- supports
   const supportKeys: string[] = [], supGroups = new Map<string, SupportPart[]>();
   for (const s of parts.sups) {
+    if (s.kind === 'diaphragm') continue;
     const key = JSON.stringify([s.fix, s.disp, s.spring, s.axes ? [s.axes.x, s.axes.y] : null]); const l = supGroups.get(key); if (l) l.push(s); else supGroups.set(key, [s]);
   }
   level(5, 6);
@@ -131,6 +162,12 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
     supportKeys.push(k, points(k, 'Point', list.map(x => x.p), list.length > 1 ? `Supported points (${list.length})` : 'Supported point', 5));
     level(5, 6);
     sups.push(k);
+  }
+  // Rigid floors: one component each, with its own name.
+  for (const d of parts.sups.filter((s): s is DiaphragmPart => s.kind === 'diaphragm')) {
+    const k = place('fe.diaphragm', 6, { consts: { Levels: [d.level / u.len.f], Tolerance: d.tol / u.len.f, Name: d.name } });
+    if (d.outline) { const p = place('crv.polyline', 5, { label: 'Outline of the floor', consts: { Closed: true } }); g.w(p, k, 'Outline'); supportKeys.push(p, panel('Outline points', d.outline.map(q => pt(v(q[0], q[1], d.level))), 4)); g.w(supportKeys[supportKeys.length - 1], p, 0); }
+    supportKeys.push(k); sups.push(k);
   }
 
   // ---- loads
@@ -157,7 +194,9 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
       let dir = l.dir;
       if (!dir) { const ns = shells.map(s => unit(cross(sub(s.pts[1], s.pts[0]), sub(s.pts[2], s.pts[0])))); if (!ns.length || ns.some(n => len(sub(n, ns[0])) > 1e-9)) throw new Error('This benchmark has a pressure normal to a curved shell, which this conversion does not write out.'); dir = ns[0]; }
       k = place('fe.load.area', 6, { consts: { Pressure: l.p / u.pressure.f, Direction: dir, Projected: l.projected, Case: l.lc, ...ids(l.ids) } });
-    } else k = place('fe.load.combo', 6, { consts: { Name: l.lc, Cases: Object.keys(l.factors), Factors: Object.values(l.factors) } });
+    } else if (l.kind === 'mass') k = place('fe.masssource', 6, { consts: { ...(Object.keys(l.factors).length ? { Cases: Object.keys(l.factors), Factors: Object.values(l.factors) } : {}), 'Include Self': l.self, 'Shift X': l.shift?.[0] ?? 0, 'Shift Y': l.shift?.[1] ?? 0 } });
+    else if (l.kind === 'face') k = place('fe.solid.load', 6, { consts: { Point: { x: l.p.x / u.len.f, y: l.p.y / u.len.f, z: l.p.z / u.len.f }, Pressure: l.q / u.pressure.f, ...(l.dir ? { Direction: l.dir } : {}), Projected: l.projected, Angle: l.angle, Case: l.lc } });
+    else k = place('fe.load.combo', 6, { consts: { Name: l.lc, Cases: Object.keys(l.factors), Factors: Object.values(l.factors) } });
     loadKeys.push(k); loads.push(k);
   }
 
@@ -172,17 +211,25 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
   for (const s of sups) g.w(s, model, 'Supports');
   for (const l of loads) g.w(l, model, 'Loads');
   const o = built.options, set = o.loadSet ?? '';
-  const analysis = o.kind === 'static' ? place('fe.static', 8)
+  const at = (n: number) => (({ x, y, z }) => ({ x: x / u.len.f, y: y / u.len.f, z: z / u.len.f }))(nodeXYZ(built.model, n)), rec = (r: number[][] | null | undefined) => (r ?? []).map(row => row.map(x => String(x)).join(', ')), nl = o.nl ?? {}, geo = ['linear', 'pdelta', 'corot'].indexOf(nl.geometry ?? 'pdelta');
+  const analysis = o.kind === 'nl-static' ? place('fe.nlstatic', 8, { consts: { Gravity: nl.gravity ?? '', Pattern: nl.pattern ?? 'uniform', Direction: nl.direction ?? 'x', Control: at(nl.node ?? 0), Targets: (nl.protocol ?? []).map(x => (nl.control === 'load' ? x : x / u.dim.f)), Step: (nl.step ?? 0) / (nl.control === 'load' ? 1 : u.dim.f), 'Load Control': nl.control === 'load', Geometry: geo, 'Stop At': nl.drop ?? 0 } })
+    : o.kind === 'nl-history' ? place('fe.nlhistory', 8, { consts: { ...(nl.ground?.[0] ? { 'Ground X': rec(nl.ground[0]) } : {}), ...(nl.ground?.[1] ? { 'Ground Y': rec(nl.ground[1]) } : {}), ...(nl.ground?.[2] ? { 'Ground Z': rec(nl.ground[2]) } : {}), Gravity: nl.gravity ?? '', Damping: nl.damping ?? 0.05, ...(nl.monitors?.length ? { Monitor: nl.monitors.map(at) } : {}), 'Monitor Direction': DOF[nl.dof ?? 0], 'Time Step': nl.dt ?? 0, Duration: nl.duration ?? 0, Geometry: geo, 'Load Set': nl.input ?? '', ...(nl.record ? { 'Load Record': rec(nl.record) } : {}), Alpha: nl.alpha ?? 0, Frames: nl.frames ?? 100 } })
+    : o.kind === 'static' ? place('fe.static', 8)
     : o.kind === 'second-order' ? place('fe.second', 8, { consts: { 'Load Set': set } })
     : o.kind === 'buckling' ? place('fe.buckling', 8, { consts: { 'Load Set': set, Modes: o.modes ?? 4 } })
     : o.kind === 'modal' ? place('fe.modal', 8, { consts: { Modes: o.modes ?? 6, Consistent: o.consistentMass !== false } })
     : o.kind === 'spectrum' ? place('fe.spectrum', 8, { consts: { SDS: o.SDS ?? 1, SD1: o.SD1 ?? 0.6, TL: o.TL ?? 8, ...(o.table ? { Spectrum: o.table.map(row => row.join(', ')) } : {}), Direction: o.direction ?? 'x', Modes: o.modes ?? 12, Combination: o.combination ?? 'CQC', Damping: o.damping ?? 0.05, Scale: o.scale ?? 1, Consistent: o.consistentMass !== false } })
     : o.kind === 'history' ? place('fe.history', 8, { consts: { Record: (o.record ?? []).map(row => row.map(x => String(x)).join(', ')), Input: o.input ?? 'ground', Direction: o.direction ?? 'x', 'Time Step': o.dt ?? 0, Duration: o.duration ?? 0, Damping: o.damping ?? 0.05, 'Period A': o.periodA ?? 0, 'Period B': o.periodB ?? 0, ...(o.monitor ? { Monitor: (({ x, y, z }) => ({ x: x / u.len.f, y: y / u.len.f, z: z / u.len.f }))(nodeXYZ(built.model, o.monitor.node)), 'Monitor Direction': DOF[o.monitor.dof] } : {}), Frames: o.frames ?? 100, Consistent: o.consistentMass !== false } })
     : o.kind === 'pushover' ? place('fe.pushover', 8, { consts: { Gravity: o.gravity ?? '', Pattern: o.pattern ?? 'uniform', Direction: o.direction ?? 'x', Control: (({ x, y, z }) => ({ x: x / u.len.f, y: y / u.len.f, z: z / u.len.f }))(nodeXYZ(built.model, o.control ?? 0)), Target: (o.target ?? 0) / u.dim.f, 'Min Stiffness': o.minStiffness ?? 0, 'P-Delta': !!o.pDelta, 'Max Steps': o.maxSteps ?? 200 } })
+    : o.kind === 'staged' ? place('fe.staged', 8, { consts: { Creep: o.creep !== false, Shrinkage: o.shrinkage !== false, 'P-Delta': !!o.pDelta, Tangent: !!o.tangent, Snapshots: o.snapshots ?? 0, Steps: o.stepsPerDecade ?? 12 } })
     : place('fe.nonlinear', 8, { consts: { 'Load Set': set, Steps: o.steps ?? 5, 'Arc Length': !!o.arcLength, ...(o.monitor ? { Monitor: (({ x, y, z }) => ({ x: x / u.len.f, y: y / u.len.f, z: z / u.len.f }))(nodeXYZ(built.model, o.monitor.node)), Direction: DOF[o.monitor.dof] } : {}) } });
   g.w(model, analysis, 'Model');
+  const pointsOf = (p: number[][]) => p.map(q => ({ x: q[0] / u.len.f, y: q[1] / u.len.f, z: q[2] / u.len.f })), stageKeys = (o.kind === 'staged' ? o.stages ?? [] : []).map(s => {
+    const k = place('fe.stage', 7, { label: `Stage: ${s.name}`, consts: { Name: s.name, Days: s.days, Age: s.age, ...(s.add.length ? { Add: s.add } : {}), ...(s.remove.length ? { Remove: s.remove } : {}), ...(s.loads.length ? { Loads: s.loads.map(l => (l.factor === 1 ? l.name : `${l.factor} ${l.name}`)) } : {}), ...(s.unload.length ? { 'Loads Off': s.unload } : {}), ...(s.supAdd.length ? { 'Supports On': pointsOf(s.supAdd) } : {}), ...(s.supRemove.length ? { 'Supports Off': pointsOf(s.supRemove) } : {}) } });
+    g.w(k, analysis, 'Stages'); return k;
+  });
   const hasBeams = beams.length > 0, modes = o.kind === 'buckling' || o.kind === 'modal', frame = beams.some(b => b.type === 'beam');
-  const view = place('fe.view', 9, { state: { diagram: !hasBeams || modes ? 'none' : frame ? 'My' : 'N', contour: shells.length ? 'disp' : 'none', reactions: !modes, loads: !modes && !shells.length, values: !shells.length, animate: modes } });
+  const view = place('fe.view', 9, { state: { diagram: !hasBeams || modes ? 'none' : frame ? 'My' : 'N', contour: shells.length || solids.length ? 'disp' : 'none', reactions: !modes, loads: !modes && !shells.length && !solids.length, values: !shells.length && !solids.length, animate: modes } });
   g.w(analysis, view, 'Result');
   const index = BENCHMARKS.findIndex(b => b.id === def.id);
   const check = place('fe.benchmark.check', 9, { state: { index } });
@@ -194,7 +241,7 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
   if (propertyKeys.length) g.group('Material and section', propertyKeys, ORANGE);
   if (elementKeys.length) g.group('Elements', elementKeys, BLUE);
   if (supportKeys.length || loadKeys.length) g.group('Supports and loads', [...supportKeys, ...loadKeys], RED);
-  g.group('Model, analysis and check', [model, analysis, view, check, table], PURPLE);
+  g.group('Model, analysis and check', [model, ...stageKeys, analysis, view, check, table], PURPLE);
   tidy(g.p);
   return g.p;
 }

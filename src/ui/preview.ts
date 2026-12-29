@@ -17,6 +17,7 @@
 import { project, engine, registry, portsOf, unwrap } from './store';
 import type { NodeData } from '../core/types';
 import type { FEResult } from '../fe/system';
+import { influenceBands } from '../fe/influence';
 
 const GEOMETRY_TYPES = new Set(['point', 'curve', 'surface', 'mesh', 'brep', 'geometry', 'plane']);
 export const PREVIEW_TYPES = new Set([...GEOMETRY_TYPES, 'model', 'result', 'element', 'support', 'load']);
@@ -78,6 +79,9 @@ export function previewPlan(): PreviewPlan {
   const sibling = (id: string, out: number): boolean => {
     const ranks = outRank.get(id) ?? [], top = nodeRank.get(id) ?? -1, r = ranks[out] ?? -1;
     if (top < 0.5) return false;
+    // Influence lines and moving load envelopes are drawn together with the model that their component also outputs.
+    const first = engine.outputs(id)[out]?.branches.find(b => b.items.length)?.items[0];
+    if (first && typeof first === 'object' && influenceBands.has(first)) return false;
     // A component that outputs elements, a model or a result draws only its most complete output.
     return r < top;
   };

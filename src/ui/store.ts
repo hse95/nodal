@@ -23,7 +23,7 @@ export const [solvingNode, setSolvingNode] = createSignal<string | null>(null);
 export const [dirty, setDirty] = createSignal(false);
 /** Increments whenever a project is opened (the views use it to zoom to fit once). */
 export const [openTick, setOpenTick] = createSignal(0);
-export interface Pick { kind: 'node' | 'beam' | 'shell'; index: number; nodeId: string }
+export interface Pick { kind: 'node' | 'beam' | 'shell' | 'solid'; index: number; nodeId: string }
 /** Available text sizes (View > Text size). */
 export const TEXT_SCALES: [number, string][] = [[0.9, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Larger'], [1.5, 'Largest']];
 function readTextScale(): number { const x = Number(localStorage.getItem('nodal.textScale')); return TEXT_SCALES.some(t => t[0] === x) ? x : 1; }
@@ -61,6 +61,8 @@ export const [ui, setUi] = createStore({
   sectionOn: false, sectionAxis: 'x' as 'x' | 'y' | 'z', sectionPos: 0.5, grid: true,
   /** Factorization kernel of the solver (Edit menu): WebAssembly by default. */
   kernel: (['wasm', 'ts', 'reference'].includes(localStorage.getItem('nodal.kernel') ?? '') ? localStorage.getItem('nodal.kernel') : 'wasm') as Kernel,
+  /** Processor cores the solver may use (Solver menu): 0 = automatic. */
+  cores: Math.max(0, Math.min(64, Math.floor(Number(localStorage.getItem('nodal.cores')) || 0))),
 });
 solverKernel.choice = ui.kernel;
 /** Edit > Spread out overlapping components: move components apart until none overlaps another, in any display mode. One undo step. */
@@ -81,6 +83,8 @@ export function setKernel(k: Kernel): void {
   try { localStorage.setItem('nodal.kernel', k); } catch { /* storage unavailable */ }
   engine.invalidate(); scheduleRun();
 }
+/** Choose how many cores the solver uses (0 = automatic). The results do not depend on it, so nothing is solved again. */
+export function setCores(n: number): void { setUi('cores', n); try { localStorage.setItem('nodal.cores', String(n)); } catch { /* storage unavailable */ } }
 /**
  * Change the text size. Interface text follows the CSS variable --ts. Canvas components keep their
  * proportions and are enlarged through the canvas zoom, so wires and layouts stay intact.

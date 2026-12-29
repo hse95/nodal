@@ -1,4 +1,8 @@
 import { test, expect, Page } from '@playwright/test';
+import { readdirSync } from 'node:fs';
+
+/** The number of verification benchmarks, from their files. */
+const BENCH = readdirSync('src/verify/benchmarks').filter(f => f.endsWith('.json')).length;
 
 /** Collects console errors and page errors so every test can assert a clean console. */
 function watch(page: Page): string[] {
@@ -67,7 +71,7 @@ test('examples gallery opens a shell example and shows a contour legend', async 
   await ready(page);
   await page.locator('.rb-tabs button[role="tab"]', { hasText: 'Examples' }).click();
   await page.locator('.rb-card.more').click();
-  await expect(page.locator('.ex-card')).toHaveCount(60);          // 14 examples and 46 benchmarks
+  await expect(page.locator('.ex-card').nth(BENCH + 20)).toBeAttached();          // every benchmark and more than twenty examples
   await page.locator('.ex-card', { hasText: 'Hypar shell roof' }).click();
   await ready(page);
   await expect(page.locator('.node.error')).toHaveCount(0);
@@ -76,14 +80,15 @@ test('examples gallery opens a shell example and shows a contour legend', async 
 });
 
 test('verification panel runs every benchmark in the browser and all pass', async ({ page }) => {
+  test.setTimeout(240_000);
   const errors = watch(page);
   await page.goto('/?example=quick-truss');
   await ready(page);
   await page.locator('.rb-tabs button[role="tab"]', { hasText: 'Verification' }).click();
   await page.locator('.rb-body button', { hasText: 'Run all checks' }).click();
-  await expect(page.locator('.bench')).toHaveCount(46, { timeout: 110_000 });
+  await expect(page.locator('.bench')).toHaveCount(BENCH, { timeout: 110_000 });
   await expect(page.locator('.pill.fail')).toHaveCount(0);
-  await expect(page.locator('.dialog')).toContainText('46 of 46 benchmarks pass');
+  await expect(page.locator('.dialog')).toContainText(`${BENCH} of ${BENCH} benchmarks pass`);
   await expect(page.locator('.conv-plot').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -91,15 +96,12 @@ test('verification panel runs every benchmark in the browser and all pass', asyn
 test('themes, layouts and the tour work', async ({ page }) => {
   const errors = watch(page);
   await page.goto('/');
-  // First visit: the tour starts on an empty project and builds the truss step by step.
+  // First visit: the tour starts on an empty project (its steps are tested in tour.spec.ts); skipping it opens the quick start.
   await expect(page.locator('.tour')).toContainText('Welcome to Nodal');
-  await page.locator('.tour button.primary').click();
-  await expect(page.locator('.node')).toHaveCount(9);
-  for (let i = 0; i < 4; i++) await page.locator('.tour button.primary').click();
-  await expect(page.locator('.node')).toHaveCount(23);
-  await ready(page);
-  await page.locator('.tour button.primary').click();
+  await page.locator('.tour button', { hasText: 'Skip the tour' }).click();
   await expect(page.locator('.tour')).toHaveCount(0);
+  await expect(page.locator('.node')).toHaveCount(24);
+  await ready(page);
   await page.locator('button[aria-label="Toggle theme"]').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', /dark|light/);
   await page.locator('button[aria-label="Maximize 3D view"]').click();

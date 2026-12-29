@@ -18,7 +18,7 @@ Nodal was written from scratch. It contains no code, icons or text from Grasshop
 | Animate a slider | Right-click a slider and choose *Animate this slider*. Options → Record video saves the 3D view as a WebM file while it plays. |
 | Bake | There is no Rhino document. Use File → Export (3DM, OBJ, STL, DXF, glTF) to take geometry elsewhere, and Geometry From File to bring it in. |
 | Units come from the Rhino document | Units are a project setting (SI or US). Ports say which unit they expect; structural quantities are converted for you. |
-| Structural analysis needs an add-on | It is built in: the Structure tab has materials, sections, elements, supports, loads, analyses, results and code checks. |
+| Structural analysis needs an add-on | It is built in: the Structure, Loads, Analysis, Results and Design tabs have materials, sections, elements, supports, loads, analyses, results and code checks. |
 | Rendering needs a render plug-in | Options → Export glTF takes the model to Blender or Unreal Engine for rendering. |
 
 ## Data trees
@@ -42,6 +42,7 @@ Typing either name in the search finds the component. Names of add-on components
 
 | Name you may know | Nodal component | Ribbon tab |
 |---|---|---|
+| AISC 360-22 | **Steel Member Check** | Structure |
 | Aligned Dimension | **Dimension** | Display |
 | Analysis | **Linear Static** | Structure |
 | Analyze | **Linear Static** | Structure |
@@ -70,11 +71,14 @@ Typing either name in the search finds the component. Names of add-on components
 | Colour Swatch | **Color** | Params |
 | Combine and Clean | **Weld Mesh** | Mesh |
 | Concrete Check | **ACI 318 Beam Check** | Structure |
-| Concrete Design | **ACI 318 Beam Check** | Structure |
+| Concrete Frame Design | **Concrete Design** | Structure |
+| Cracked Sections | **Stiffness Modifiers** | Structure |
 | Cross Section Selector | **AISC Shape** | Structure |
 | Curve Curve Intersection | **Curve \| Curve** | Curve |
+| DAM | **Direct Analysis** | Structure |
 | Deconstruct | **Deconstruct Point** | Vector |
 | Diagrid Structure | **Diagrid** | Surface |
+| Direct Analysis Method | **Direct Analysis** | Structure |
 | Divide Distance | **Divide Length** | Curve |
 | Domain Box | **Box** | Surface |
 | Eigen Modes | **Modal Analysis** | Structure |
@@ -84,6 +88,7 @@ Typing either name in the search finds the component. Names of add-on components
 | Evolutionary Solver | **Evolutionary Optimizer** | Tools |
 | Explode Tree | **Tree Branch** | Trees |
 | FDM | **Force Density** | Tools |
+| Fictitious Loads | **Notional Loads** | Structure |
 | File Path | **Geometry From File** | Params |
 | First Order Analysis | **Linear Static** | Structure |
 | Flip | **Flip Matrix** | Trees |
@@ -106,6 +111,7 @@ Typing either name in the search finds the component. Names of add-on components
 | Import 3DM | **Geometry From File** | Params |
 | Import Geometry | **Geometry From File** | Params |
 | IntCrv | **Interpolate** | Curve |
+| Interaction Diagram | **Column Check** | Structure |
 | Interpolate Curve | **Interpolate** | Curve |
 | JavaScript | **Script** | Tools |
 | Join Meshes | **Mesh Join** | Mesh |
@@ -133,9 +139,11 @@ Typing either name in the search finds the component. Names of add-on components
 | pDecon | **Deconstruct Point** | Vector |
 | PlaneSrf | **Plane Surface** | Surface |
 | PLine | **Polyline** | Curve |
+| PMM Interaction | **Column Check** | Structure |
 | Point On Curve | **Evaluate Curve** | Curve |
 | Pratt Truss | **Truss Generator** | Structure |
 | Project | **Project To Plane** | Transform |
+| Property Modifiers | **Stiffness Modifiers** | Structure |
 | Python | **Script** | Tools |
 | RadGrid | **Radial Grid** | Vector |
 | Radial | **Radial Grid** | Vector |
@@ -159,7 +167,7 @@ Typing either name in the search finds the component. Names of add-on components
 | Square | **Square Grid** | Vector |
 | Staggered Quad Panels | **Staggered Panels** | Surface |
 | Steel Check | **AISC 360 Check** | Structure |
-| Steel Design | **AISC 360 Check** | Structure |
+| Steel Code Check | **Steel Design** | Structure |
 | Steel Section | **AISC Shape** | Structure |
 | Stream Filter | **Pick** | Math |
 | SubD | **Subdivide Mesh** | Mesh |
@@ -170,6 +178,7 @@ Typing either name in the search finds the component. Names of add-on components
 | Swatch | **Color** | Params |
 | Sweep 1 Rail | **Sweep** | Surface |
 | Sweep1 | **Sweep** | Surface |
+| Tau-b | **Direct Analysis** | Structure |
 | Text Tag 3D | **Text Tag** | Display |
 | Triangle Panels | **Triangular Panels** | Surface |
 | Triangle Panels A | **Triangular Panels** | Surface |
@@ -178,6 +187,7 @@ Typing either name in the search finds the component. Names of add-on components
 | Tween Points | **Point Between** | Vector |
 | Tween Two Curves | **Tween Curves** | Curve |
 | Unit Vector | **Unitize** | Vector |
+| Unity Check | **Steel Design** | Structure |
 | Volume | **Area And Volume** | Surface |
 | W Shape | **AISC Shape** | Structure |
 | Warren Truss | **Truss Generator** | Structure |

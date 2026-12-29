@@ -1,0 +1,34 @@
+{
+  "id": "B71",
+  "number": 71,
+  "group": "Nonlinear",
+  "title": "Column with axial load pushed past yield: P-Δ and axial force–moment interaction",
+  "description": "A square elastic–perfectly plastic column (2 m, 100 mm × 100 mm) carries 20 % of its squash load and is pushed to a drift of 15 %. The base section is then fully plastic, so the lateral load follows from equilibrium on the displaced column, and the load falls with the slope −P/L.",
+  "source": "Equilibrium HL + PΔ = Mpc with Mpc = Mp[1 − (P/Py)²] of a solid rectangle (plastic theory, e.g. Neal).",
+  "builder": "nlPDelta",
+  "params": {
+    "ratio": 0.2
+  },
+  "checks": [
+    {
+      "label": "Base moment H L + P Δ",
+      "quantity": "baseMoment",
+      "tex": "M_p\\left[1-(P/P_y)^2\\right]",
+      "expected": {
+        "reference": "baseMoment"
+      },
+      "tolerance": 1e-05,
+      "unit": "N·m"
+    },
+    {
+      "label": "Slope of the falling branch",
+      "quantity": "slope",
+      "tex": "-\\frac{P}{L}",
+      "expected": {
+        "reference": "slope"
+      },
+      "tolerance": 0.0001,
+      "unit": "N/m"
+    }
+  ]
+}

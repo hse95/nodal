@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test, expect, Page } from '@playwright/test';
 
 function watch(page: Page): string[] {
@@ -168,14 +168,15 @@ test('the ribbon has every component under its tab, can be searched and can be h
   await open(page, 'quick-truss');
   const tab = (name: string) => page.locator('.rb-tabs button[role="tab"]', { hasText: name });
   let total = 0;
-  for (const name of ['Params', 'Math', 'Lists', 'Trees', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Tools']) {
+  for (const name of ['Params', 'Math', 'Data', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Loads', 'Analysis', 'Results', 'Design', 'Tools']) {
     await tab(name).click();
     const n = await page.locator('.rb-body .rb-btn').count();
     expect(n, name).toBeGreaterThan(3);
     expect(await page.locator('.rb-body .rb-btn svg.ico').count()).toBe(n);
     total += n;
   }
-  expect(total).toBe(300);                               // 301 components, less the Cluster itself (made from a selection)
+  // Every component of the generated reference, less the Cluster itself (made from a selection).
+  expect(total).toBe(Number(/^(\d+) components/m.exec(readFileSync('docs/component-reference.md', 'utf8'))![1]));
   // Hovering explains a component.
   await tab('Structure').click();
   await page.locator('.rb-btn[aria-label="Beam"]').hover();
@@ -309,7 +310,7 @@ test('the verification report is saved as a PDF, and the app can be installed fo
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 200_000 }), page.locator('.dialog button.pdf').click({ timeout: 200_000 })]);
   expect(dl.suggestedFilename()).toMatch(/^nodal-\d+\.\d+\.\d+-verification\.pdf$/);
   const text = readFileSync(await dl.path()).toString('latin1');
-  expect(text.startsWith('%PDF-1.4')).toBe(true); expect(text).toContain('46 of 46 benchmarks pass'); expect(text).toContain('B46');
+  expect(text.startsWith('%PDF-1.4')).toBe(true); const n = readdirSync('src/verify/benchmarks').filter(f => f.endsWith('.json')).length; expect(text).toContain(`${n} of ${n} benchmarks pass`); expect(text).toContain('B46');
   // Offline: a manifest with icons and a service worker that lists the built files.
   const manifest = await (await page.request.get('/manifest.webmanifest')).json(); expect(manifest.name).toBe('Nodal'); expect(manifest.icons.length).toBeGreaterThan(1); expect(manifest.display).toBe('standalone');
   expect((await page.request.get('/icon-512.png')).ok()).toBe(true);

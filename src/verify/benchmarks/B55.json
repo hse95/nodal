@@ -1,0 +1,164 @@
+{
+  "id": "B55",
+  "number": 55,
+  "group": "Buildings",
+  "title": "Wind on a six-story building by the directional procedure",
+  "description": "Wind forces on the floors of a rigid building 120 ft wide, 80 ft deep and 78 ft high in Exposure B at 115 mph (ASCE 7-22), with a continuous windward pressure. Base shear and overturning moment from the columns are compared with a numerical integral of the wall pressures. The velocity pressures and wall pressures are also compared with published examples.",
+  "source": "Pressures: ASCE 7-22 Eqs. 26.10-1 and 27.3-1, Table 26.10-1, Figure 27.3-1; integral by Simpson’s rule in the builder. Kz and qz: Example 5.12 (V = 105 mph, Exposure B) in the slides Demystifying Loads, 2024 IBC and ASCE/SEI 7-22, Part 2 (International Code Council, iccsafe.org), which cite Structural Load Determination: 2024 IBC and ASCE/SEI 7-22 (McGraw Hill). Wall pressures: Dlubal Software, Knowledge Base 002021 (V = 107 mph, Exposure B, h = 25 ft, ASCE 7-22), values computed there by RFEM 6.",
+  "builder": "wind",
+  "params": {
+    "N": 6,
+    "hs": 13,
+    "B": 120,
+    "Lw": 80,
+    "V": 115
+  },
+  "checks": [
+    {
+      "label": "Base shear",
+      "quantity": "baseShear",
+      "tolerance": 1e-07,
+      "unit": "kip",
+      "expected": {
+        "reference": "baseShear"
+      }
+    },
+    {
+      "label": "Overturning moment at the base",
+      "quantity": "baseMoment",
+      "tolerance": 1e-07,
+      "unit": "kip·ft",
+      "expected": {
+        "reference": "baseMoment"
+      }
+    },
+    {
+      "label": "Published Kz at 142.5 ft",
+      "quantity": "Kz142.5",
+      "tolerance": 0.0058,
+      "unit": "",
+      "expected": {
+        "value": 1.04
+      },
+      "note": "Published to two decimals."
+    },
+    {
+      "label": "Published Kz at 95 ft",
+      "quantity": "Kz95",
+      "tolerance": 0.0064,
+      "unit": "",
+      "expected": {
+        "value": 0.94
+      },
+      "note": "Published to two decimals."
+    },
+    {
+      "label": "Published Kz at 57 ft",
+      "quantity": "Kz57",
+      "tolerance": 0.0073,
+      "unit": "",
+      "expected": {
+        "value": 0.82
+      },
+      "note": "Published to two decimals."
+    },
+    {
+      "label": "Published Kz at 19 ft",
+      "quantity": "Kz19",
+      "tolerance": 0.0098,
+      "unit": "",
+      "expected": {
+        "value": 0.61
+      },
+      "note": "Published to two decimals."
+    },
+    {
+      "label": "Published Kz at 9.5 ft",
+      "quantity": "Kz9.5",
+      "tolerance": 0.0105,
+      "unit": "",
+      "expected": {
+        "value": 0.57
+      },
+      "note": "Published to two decimals."
+    },
+    {
+      "label": "Published qz at 142.5 ft",
+      "quantity": "qz142.5",
+      "tolerance": 0.006,
+      "unit": "psf",
+      "expected": {
+        "value": 29.4
+      },
+      "note": "The published qz was computed with Kz rounded to two decimals."
+    },
+    {
+      "label": "Published qz at 95 ft",
+      "quantity": "qz95",
+      "tolerance": 0.006,
+      "unit": "psf",
+      "expected": {
+        "value": 26.5
+      },
+      "note": "The published qz was computed with Kz rounded to two decimals."
+    },
+    {
+      "label": "Published qz at 57 ft",
+      "quantity": "qz57",
+      "tolerance": 0.006,
+      "unit": "psf",
+      "expected": {
+        "value": 23.1
+      },
+      "note": "The published qz was computed with Kz rounded to two decimals."
+    },
+    {
+      "label": "Published qz at 19 ft",
+      "quantity": "qz19",
+      "tolerance": 0.006,
+      "unit": "psf",
+      "expected": {
+        "value": 17.2
+      },
+      "note": "The published qz was computed with Kz rounded to two decimals."
+    },
+    {
+      "label": "Published qz at 9.5 ft",
+      "quantity": "qz9.5",
+      "tolerance": 0.006,
+      "unit": "psf",
+      "expected": {
+        "value": 16.1
+      },
+      "note": "The published qz was computed with Kz rounded to two decimals."
+    },
+    {
+      "label": "Published windward wall pressure, 0 to 15 ft",
+      "quantity": "windward15",
+      "tex": "q_z K_d G C_p - q_h K_d (GC_{pi})",
+      "tolerance": 0.0002,
+      "unit": "psf",
+      "expected": {
+        "value": 6.761
+      }
+    },
+    {
+      "label": "Published leeward wall pressure",
+      "quantity": "leeward",
+      "tolerance": 0.0002,
+      "unit": "psf",
+      "expected": {
+        "value": -9.895
+      }
+    },
+    {
+      "label": "Published side wall pressure",
+      "quantity": "side",
+      "tolerance": 0.0002,
+      "unit": "psf",
+      "expected": {
+        "value": -12.675
+      }
+    }
+  ]
+}

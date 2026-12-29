@@ -1,0 +1,81 @@
+{
+  "id": "B58",
+  "number": 58,
+  "group": "Nonlinear",
+  "title": "Concrete law under cyclic strain: Kent–Scott–Park with Karsan–Jirsa unloading",
+  "description": "A plain concrete bar (fc = 30 MPa at 0.002, straight to 6 MPa at 0.006, no tension) is compressed, partly unloaded, and compressed again: −0.5, −1.5, −1, −0.1, −2.5, −1.2 and −4 times the strain at peak stress. The path covers the parabola, the descending line, the straight unloading and reloading line to the plastic strain, zero stress beyond it, and the residual stress.",
+  "source": "D. C. Kent and R. Park (1971); B. D. Scott, R. Park and M. J. N. Priestley (1982); unloading strain of I. D. Karsan and J. O. Jirsa (1969). The values follow from the equations by hand.",
+  "builder": "nlBar",
+  "params": {
+    "law": 3
+  },
+  "checks": [
+    {
+      "label": "On the parabola, 0.5 εc0",
+      "quantity": "s1",
+      "tex": "f_c\\left(2\\eta-\\eta^2\\right)",
+      "expected": {
+        "reference": "s1"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "On the descending line, 1.5 εc0",
+      "quantity": "s2",
+      "expected": {
+        "reference": "s2"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Unloading line, 1 εc0",
+      "quantity": "s3",
+      "tex": "\\frac{\\varepsilon_p}{\\varepsilon_{c0}}=0.145\\eta^2+0.13\\eta",
+      "expected": {
+        "reference": "s3"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Beyond the plastic strain: no stress",
+      "quantity": "s4",
+      "expected": {
+        "value": 0
+      },
+      "tolerance": 1e-09,
+      "abs": 1.0,
+      "unit": "Pa"
+    },
+    {
+      "label": "Back on the envelope, 2.5 εc0",
+      "quantity": "s5",
+      "expected": {
+        "reference": "s5"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Unloading line, 1.2 εc0",
+      "quantity": "s6",
+      "tex": "\\frac{\\varepsilon_p}{\\varepsilon_{c0}}=0.707(\\eta-2)+0.834",
+      "expected": {
+        "reference": "s6"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Residual stress, 4 εc0",
+      "quantity": "s7",
+      "expected": {
+        "reference": "s7"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    }
+  ]
+}

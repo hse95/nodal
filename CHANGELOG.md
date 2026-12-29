@@ -1,5 +1,102 @@
 # Changelog
 
+## 0.16.0 (2026-12-28)
+
+Buildings, member design, moving loads and prestress, yielding members with dampers and isolators, solids, and construction stages with creep. Several results of earlier versions were wrong; they are listed under *Fixed*, and in [known issues](docs/known-issues.md).
+
+**Buildings, seismic and wind loads**
+
+- *Rigid Diaphragm* and *Mass Source* work in every analysis, including pushover, time history and large displacements (any floor rotation). The constraint is exact, not a stiff spring.
+- *ASCE 7 Seismic Load* (equivalent lateral force procedure), *ASCE 7 Wind Load* (directional procedure, load cases 1 to 4), *ASCE 7-16 Site Coefficients*, *Spectrum Scale Factor*, and *Add Loads* to put such loads into an assembled model.
+- *Story Results*: drift, story shear, overturning moment, stiffness and stability coefficient, with a drift check. Accidental torsion as loads or as a shift of the floor masses.
+- Example: five-story building. Benchmarks B47 to B56.
+
+**Design of members**
+
+- *Steel Design* checks every steel member of a model by AISC 360-22 or 360-16, in all combinations, and can pick the lightest passing shape for each ID. *Steel Member Check* does it for one member. With them: *Steel Member Settings*, *Built-up I Section*, *Notional Loads* and *Direct Analysis* (AISC 360, Chapter C).
+- *Concrete Design* checks beams and columns by ACI 318-19 with *Beam Reinforcement* and *Column Reinforcement*; *Column Check* treats one column with moments about both axes. *Stiffness Modifiers* for cracked members.
+- *AISC Shape* also has S, M, HP, C, MC, WT, MT, ST, L, 2L, round HSS and pipe.
+- The Result View colors members by the ratio of a design.
+- Example: steel frame with all members checked. Benchmarks B73 to B86.
+
+**Bridges**
+
+- *Vehicle*, *Moving Load Envelope* and *Vehicle Position*: AASHTO LRFD HL-93, fatigue truck and own vehicles. The governing positions are exact and come back as load cases.
+- *Tendon*, *Secondary Prestress* and *Fiber Stresses*: friction, anchorage slip, elastic shortening, lump-sum losses and elongation.
+- The chart on a component can show an envelope with two lines.
+- Example: three-span bridge girder under HL-93. Benchmarks B87 to B96.
+
+**Nonlinear analysis (for research and teaching)**
+
+- Fiber sections (*Steel Fibers*, *RC Fibers*, *Custom Fibers*) with force-based elements, and *Moment–Curvature*.
+- *Damper*, *Isolator* (rubber or friction pendulum), *Gap or Hook* and *General Link*.
+- *Nonlinear Static* with cyclic displacement control, and *Nonlinear Time History* with up to three ground motions at once, energy balance and hysteresis loops. *Synthetic Ground Motion* and *Nonlinear Plot*.
+- Result Table 4 also lists link forces. The report names nonlinear results and draws the load–displacement curve.
+- Example: steel frame with and without viscous dampers. Benchmarks B57 to B72.
+
+**Solids and construction stages**
+
+- Solid elements: 8-node hexahedron with incompatible modes, 6-node wedge, 4-node and 10-node tetrahedron, in linear, second-order, buckling, modal, response spectrum and time history analysis (linear part in the nonlinear analyses). Components: *Solid Elements*, *Solid Box*, *Extrude Solid*, *Loft Solid*, *Solid Face*, *Solid Face Load*, *Solid Results*. Temperature Load and Self Weight also act on solids.
+- *Construction Stage* and *Staged Construction*: elements, supports and loads come and go; displacements, forces and reactions at every stage; optional P-Delta.
+- Creep and shrinkage of concrete members: *Concrete Creep ACI 209*, *Concrete Creep EN 1992*, *Rate Of Creep*, *Creep Curve*.
+- The Result View draws solids with stress contours, steps through construction stages and animates them.
+- Examples: concrete corbel in solid elements; bridge girder built in stages, with creep. Benchmarks B97 to B110.
+
+**Second-order analysis**
+
+- Second-Order Analysis and Direct Analysis take slack tension-only, compression-only and cable members out for each load set. Before, they acted as two-way bars there, with a message.
+
+**Speed**
+
+- Nodal uses several processor cores: independent analyses run at the same time, and the load sets of second-order, nonlinear and tension-only analyses and the factorization of large matrices are shared. The results are the same to the last bit for any number of cores. Solver > Processor cores sets the number; `?bench=cores` at the end of the address measures your computer.
+- New WebAssembly kernel and faster model setup. A plate with 48,600 equations takes 0.6 s instead of 2.3 s on one core of the build machine. A changed load, section or slider reuses the ordering of the model.
+- The optimizer evaluates the designs of a generation at the same time. The result for a given seed is the same; the screen updates after each generation.
+
+**OpenSees**
+
+- Export of a structural model as an OpenSeesPy script (File > Export structural model; on phones More > Export to OpenSees).
+- Comparison with OpenSees on 2,500 random models and 1,000 second-order, buckling, spectrum and time history analyses. It found errors in Nodal, which are corrected: settlements in load combinations, the mass between free and supported nodes under ground motion, settlements in second-order analysis, higher buckling factors beside members in tension, and slack cables with temperature or settlements. **Some results change**; see [known issues](docs/known-issues.md).
+- The mass source no longer counts the restraint forces of temperature loads. A load set without forces says that there is nothing to buckle.
+
+**AI assistant**
+
+- The assistant (with an Anthropic key) knows the new areas: earthquake and wind loads with drift, steel and concrete design, trucks and prestress, solids, stages and creep, moment–curvature, pushover, dampers and isolators. It says what it assumed and what a check leaves out. Its instructions are a quarter shorter.
+- It gets results with units, member IDs and governing cases. Templates that it inserts into a US project come in US units; before, a 6 m beam became a 6 ft beam.
+- The free on-device mode still builds plane beams, trusses and frames, and says so when asked for more.
+
+**Interface**
+
+- **Ribbon.** Rest the pointer on a group and it slides open with the full names; the other groups shrink to icons. Lists and trees share the tab *Data*. The structural components are in five tabs: *Structure*, *Loads*, *Analysis*, *Results* and *Design*.
+- **New tour.** It builds a small steel building, shows its bending moments and its first mode in motion, lets the assistant build a frame from one sentence, and explains how to get an Anthropic API key. The building is also the new quick-start example.
+- Members, dampers and isolators move as solids in animations.
+- The calculation report prints seismic and wind loads by code, rigid floors, the mass source, story tables, and the design of all members.
+
+**Fixed: results of earlier versions that were wrong**
+
+- **Moments inside elements in second-order results** (0.1.0 to 0.15.0) left out the axial force times the deflection. Bending moment diagrams, utilization and envelopes of Second-Order Analysis were affected. Displacements, reactions and moments at the start of elements were right.
+- **Diagrams of pushover results with P-Δ** (0.6.0 to 0.15.0) left out the same term. End moments, hinges and the capacity curve were right.
+- **Open sections buckled too early** (0.1.0 to 0.15.0). Second-order, buckling and P-Δ pushover analysis had a twist term without the warping stiffness that belongs to it, and reported members of open sections as unstable in torsion far too early. Torsional buckling now belongs to the member checks only.
+- **Force Envelope** (0.1.0 to 0.15.0) dropped combinations of second-order results: as many as the model has load cases.
+- **Support settlements** (0.6.0 to 0.15.0) leaked into the modes of a response spectrum analysis and into the time history.
+- **Reactions of shells in second-order analysis** (0.1.0 to 0.15.0) left out the P-Δ part, so they did not balance the loads.
+- **The drawn deflection** of a loaded member with released ends (0.1.0 to 0.15.0) left out a part: 20 % too small for a pin-ended beam of one element. Nodal displacements were right.
+- A model moved only by imposed displacements whose forces add up to zero reported a false equilibrium error of 100 %.
+- HSS names with mixed fractions (HSS3-1/2x3-1/2x1/4) and W6x8.5 were not found.
+- The documentation named version 15.0 of the AISC Shapes Database; the source package names version 16.0. The values are unchanged.
+
+**Limits**
+
+- The nonlinear analyses are for research and teaching. They were compared with closed-form solutions and with OpenSees, not with laboratory tests.
+- Torsional, flexural-torsional and lateral-torsional buckling are found by the member checks only.
+- Prestress cannot be used in analyses with geometric stiffness; they refuse it.
+- The text of ASCE 7, AASHTO LRFD and EN 1992-1-1 could not be opened. Constants and formulas were checked against secondary sources, and the few that could not be confirmed are named in the theory manual.
+- The design components do not cover connections, detailing or seismic provisions. They are not a substitute for an engineer's check.
+- All limits, by topic: [theory manual, Section 16](docs/theory-manual.md#16-known-limitations).
+
+**Tests**
+
+- 64 new benchmarks (110 in all). 50 new components (350 in all). 1,398 unit tests.
+
 ## 0.15.0 (2026-12-26)
 
 - **Calculation report.** *File → Calculation report (PDF)*, also on a phone: summary, model, sections, materials, supports, loads and combinations; displacements, equilibrium, reactions, member forces with their governing cases, and diagrams for each analysis; modes, buckling factors, capacity curve and shell results when there are any. The AISC 360 and ACI 318 checks are written out step by step with clause, equation, numbers and result. Made on your device from vector drawings.

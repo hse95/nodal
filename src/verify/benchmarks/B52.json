@@ -1,0 +1,238 @@
+{
+  "id": "B52",
+  "number": 52,
+  "group": "Buildings",
+  "title": "Equivalent lateral forces of published 4- and 8-story buildings",
+  "description": "The special moment frame buildings MC4 and MC8 of NIST Technical Note 1863-1: seismic weights per level as published, story heights 18 ft and 14 ft, SDS = 1.0 g, SD1 = 0.6 g, S1 = 0.599 g, R = 8, and the period limit Cu Ta. The forces of the equivalent lateral force procedure are put on a model with the same weights, and the story shears are read from its columns.",
+  "source": "NIST TN 1863-1 (Harris and Speicher 2015), Assessment of First Generation Performance-Based Seismic Design Methods for New Steel Buildings, Volume 1: Table 2-4 (CuTa, V), Tables B-4 and B-5 (weights), Tables B-7 and B-11 (Fx and Vi, ELF). Designed to ASCE 7-10, whose Section 12.8 has the same equations.",
+  "builder": "nistElf",
+  "params": {
+    "stories": 4,
+    "SDS": 1.0,
+    "SD1": 0.6,
+    "S1": 0.599
+  },
+  "checks": [
+    {
+      "label": "MC4: period limit CuTa",
+      "quantity": "T",
+      "tex": "C_u C_t h_n^{0.8}",
+      "tolerance": 0.004,
+      "unit": "s",
+      "expected": {
+        "value": 1.04
+      },
+      "note": "Published to two decimals."
+    },
+    {
+      "label": "MC4: force at level 1",
+      "quantity": "F1",
+      "tolerance": 0.0132,
+      "unit": "kip",
+      "expected": {
+        "value": 38
+      },
+      "note": "The published forces are rounded to 1 kip; the tolerance is that rounding (0.5 kip) relative to the value."
+    },
+    {
+      "label": "MC4: force at level 2",
+      "quantity": "F2",
+      "tolerance": 0.0065,
+      "unit": "kip",
+      "expected": {
+        "value": 77
+      },
+      "note": "The published forces are rounded to 1 kip; the tolerance is that rounding (0.5 kip) relative to the value."
+    },
+    {
+      "label": "MC4: force at level 3",
+      "quantity": "F3",
+      "tolerance": 0.0041,
+      "unit": "kip",
+      "expected": {
+        "value": 121
+      },
+      "note": "The published forces are rounded to 1 kip; the tolerance is that rounding (0.5 kip) relative to the value."
+    },
+    {
+      "label": "MC4: force at level 4",
+      "quantity": "F4",
+      "tolerance": 0.0036,
+      "unit": "kip",
+      "expected": {
+        "value": 138
+      },
+      "note": "The published forces are rounded to 1 kip; the tolerance is that rounding (0.5 kip) relative to the value."
+    },
+    {
+      "label": "MC4: shear in story 1",
+      "quantity": "V1",
+      "tolerance": 0.0027,
+      "unit": "kip",
+      "expected": {
+        "value": 374
+      },
+      "note": "Published sums of rounded forces: tolerance 1 kip."
+    },
+    {
+      "label": "MC4: shear in story 2",
+      "quantity": "V2",
+      "tolerance": 0.003,
+      "unit": "kip",
+      "expected": {
+        "value": 336
+      },
+      "note": "Published sums of rounded forces: tolerance 1 kip."
+    },
+    {
+      "label": "MC4: shear in story 3",
+      "quantity": "V3",
+      "tolerance": 0.0039,
+      "unit": "kip",
+      "expected": {
+        "value": 259
+      },
+      "note": "Published sums of rounded forces: tolerance 1 kip."
+    },
+    {
+      "label": "MC4: shear in story 4",
+      "quantity": "V4",
+      "tolerance": 0.0072,
+      "unit": "kip",
+      "expected": {
+        "value": 138
+      },
+      "note": "Published sums of rounded forces: tolerance 1 kip."
+    },
+    {
+      "label": "MC8: period limit CuTa",
+      "quantity": "T",
+      "tolerance": 0.003,
+      "unit": "s",
+      "expected": {
+        "value": 1.76
+      },
+      "params": {
+        "stories": 8
+      },
+      "note": "Published to two decimals."
+    },
+    {
+      "label": "MC8: force at level 1",
+      "quantity": "F1",
+      "tolerance": 0.0714,
+      "unit": "kip",
+      "expected": {
+        "value": 7
+      },
+      "params": {
+        "stories": 8
+      },
+      "note": "The published forces are rounded to 1 kip; the tolerance is that rounding (0.5 kip) relative to the value."
+    },
+    {
+      "label": "MC8: force at level 2",
+      "quantity": "F2",
+      "tolerance": 0.0294,
+      "unit": "kip",
+      "expected": {
+        "value": 17
+      },
+      "params": {
+        "stories": 8
+      },
+      "note": "The published forces are rounded to 1 kip; the tolerance is that rounding (0.5 kip) relative to the value."
+    },
+    {
+      "label": "MC8: force at level 3",
+      "quantity": "F3",
+      "tolerance": 0.0167,
+      "unit": "kip",
+      "expected": {
+        "value": 30
+      },
+      "params": {
+        "stories": 8
+      },
+      "note": "The published forces are rounded to 1 kip; the tolerance is that rounding (0.5 kip) relative to the value."
+    },
+    {
+      "label": "MC8: force at level 4",
+      "quantity": "F4",
+      "tolerance": 0.0106,
+      "unit": "kip",
+      "expected": {
+        "value": 47
+      },
+      "params": {
+        "stories": 8
+      },
+      "note": "The published forces are rounded to 1 kip; the tolerance is that rounding (0.5 kip) relative to the value."
+    },
+    {
+      "label": "MC8: force at level 5",
+      "quantity": "F5",
+      "tolerance": 0.0077,
+      "unit": "kip",
+      "expected": {
+        "value": 65
+      },
+      "params": {
+        "stories": 8
+      },
+      "note": "The published forces are rounded to 1 kip; the tolerance is that rounding (0.5 kip) relative to the value."
+    },
+    {
+      "label": "MC8: force at level 6",
+      "quantity": "F6",
+      "tolerance": 0.0058,
+      "unit": "kip",
+      "expected": {
+        "value": 86
+      },
+      "params": {
+        "stories": 8
+      },
+      "note": "The published forces are rounded to 1 kip; the tolerance is that rounding (0.5 kip) relative to the value."
+    },
+    {
+      "label": "MC8: force at level 7",
+      "quantity": "F7",
+      "tolerance": 0.0046,
+      "unit": "kip",
+      "expected": {
+        "value": 108
+      },
+      "params": {
+        "stories": 8
+      },
+      "note": "The published forces are rounded to 1 kip; the tolerance is that rounding (0.5 kip) relative to the value."
+    },
+    {
+      "label": "MC8: force at level 8",
+      "quantity": "F8",
+      "tolerance": 0.0046,
+      "unit": "kip",
+      "expected": {
+        "value": 108
+      },
+      "params": {
+        "stories": 8
+      },
+      "note": "The published forces are rounded to 1 kip; the tolerance is that rounding (0.5 kip) relative to the value."
+    },
+    {
+      "label": "MC8: base shear, governed by 0.044 SDS Ie W",
+      "quantity": "V1",
+      "tolerance": 0.0021,
+      "unit": "kip",
+      "expected": {
+        "value": 467
+      },
+      "params": {
+        "stories": 8
+      },
+      "note": "Tolerance 1 kip."
+    }
+  ]
+}

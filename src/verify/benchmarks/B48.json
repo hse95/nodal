@@ -1,0 +1,181 @@
+{
+  "id": "B48",
+  "number": 48,
+  "group": "Buildings",
+  "title": "Five-story shear building: periods, story shears and drifts by SRSS",
+  "description": "Five equal floor masses on equal stories, with rigid floors and mass from loads. The chain of equal masses and springs has exact periods and mode shapes, from which displacements, drifts, story shears and the overturning moment of a response spectrum analysis follow by hand.",
+  "source": "Closed form: ω_n = 2√(k/m) sin((2n−1)π/(4N+2)), φ_i = sin(i(2n−1)π/(2N+1)) (uniform chain fixed at one end), modal combination SRSS. Derived in the builder.",
+  "builder": "uniformShear",
+  "params": {
+    "N": 5,
+    "h": 3.2,
+    "k": 80000000.0,
+    "m": 50000,
+    "Sa": 0.4
+  },
+  "checks": [
+    {
+      "label": "Period of mode 1",
+      "quantity": "T1",
+      "tex": "T_n=\\frac{\\pi}{\\sqrt{k/m}\\,\\sin\\frac{(2n-1)\\pi}{4N+2}}",
+      "tolerance": 1e-09,
+      "unit": "s",
+      "expected": {
+        "reference": "T1"
+      }
+    },
+    {
+      "label": "Period of mode 2",
+      "quantity": "T2",
+      "tolerance": 1e-09,
+      "unit": "s",
+      "expected": {
+        "reference": "T2"
+      }
+    },
+    {
+      "label": "Period of mode 3",
+      "quantity": "T3",
+      "tolerance": 1e-09,
+      "unit": "s",
+      "expected": {
+        "reference": "T3"
+      }
+    },
+    {
+      "label": "Period of mode 4",
+      "quantity": "T4",
+      "tolerance": 1e-09,
+      "unit": "s",
+      "expected": {
+        "reference": "T4"
+      }
+    },
+    {
+      "label": "Period of mode 5",
+      "quantity": "T5",
+      "tolerance": 1e-09,
+      "unit": "s",
+      "expected": {
+        "reference": "T5"
+      }
+    },
+    {
+      "label": "Effective mass share of mode 1",
+      "quantity": "share1",
+      "tolerance": 1e-09,
+      "unit": "",
+      "expected": {
+        "reference": "share1"
+      }
+    },
+    {
+      "label": "Shear in story 1",
+      "quantity": "V1",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "reference": "V1"
+      }
+    },
+    {
+      "label": "Shear in story 2",
+      "quantity": "V2",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "reference": "V2"
+      }
+    },
+    {
+      "label": "Shear in story 3",
+      "quantity": "V3",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "reference": "V3"
+      }
+    },
+    {
+      "label": "Shear in story 4",
+      "quantity": "V4",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "reference": "V4"
+      }
+    },
+    {
+      "label": "Shear in story 5",
+      "quantity": "V5",
+      "tolerance": 1e-09,
+      "unit": "N",
+      "expected": {
+        "reference": "V5"
+      }
+    },
+    {
+      "label": "Drift in story 1",
+      "quantity": "drift1",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "reference": "drift1"
+      }
+    },
+    {
+      "label": "Drift in story 2",
+      "quantity": "drift2",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "reference": "drift2"
+      }
+    },
+    {
+      "label": "Drift in story 3",
+      "quantity": "drift3",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "reference": "drift3"
+      }
+    },
+    {
+      "label": "Drift in story 4",
+      "quantity": "drift4",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "reference": "drift4"
+      }
+    },
+    {
+      "label": "Drift in story 5",
+      "quantity": "drift5",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "reference": "drift5"
+      }
+    },
+    {
+      "label": "Roof displacement",
+      "quantity": "top",
+      "tolerance": 1e-09,
+      "unit": "m",
+      "expected": {
+        "reference": "top"
+      }
+    },
+    {
+      "label": "Overturning moment at the base",
+      "quantity": "baseMoment",
+      "tolerance": 1e-09,
+      "unit": "N·m",
+      "expected": {
+        "reference": "baseMoment"
+      }
+    }
+  ]
+}

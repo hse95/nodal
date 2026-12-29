@@ -15,6 +15,7 @@
  */
 import { FEModel, FEBeam, nodeXYZ, nodeCount, beamEnds } from './model';
 import { FESystem, ModelError } from './system';
+import { runSerial, Steps } from './parallel';
 import { checkModel } from './analysis';
 import { beamKinematics, sectionForces } from './beam';
 import { V3, v, add, sub, mul, dot, cross, dist, unit, len } from '../geom/vec';
@@ -65,7 +66,7 @@ export interface InfluenceBand { base: V3[]; top: V3[]; y: number[]; at: V3; up:
 export const influenceBands = new WeakMap<object, InfluenceBand>();
 
 /** The members of the path in order, each with its direction of travel. */
-function chain(m: FEModel, els: number[]): { e: number; flip: boolean }[] {
+export function chain(m: FEModel, els: number[]): { e: number; flip: boolean }[] {
   const at = new Map<number, number[]>();
   for (const e of els) for (const n of m.beams[e].n) at.set(n, [...(at.get(n) ?? []), e]);
   const branch = [...at].find(([, l]) => l.length > 2);
@@ -88,7 +89,8 @@ function chain(m: FEModel, els: number[]): { e: number; flip: boolean }[] {
   return out;
 }
 
-export function influenceLine(model: FEModel, opt: InfluenceOptions, cancelled?: () => boolean): InfluenceResult {
+export const influenceLine = (model: FEModel, opt: InfluenceOptions, cancelled?: () => boolean): InfluenceResult => runSerial(influenceSteps(model, opt, cancelled));
+export function* influenceSteps(model: FEModel, opt: InfluenceOptions, cancelled?: () => boolean): Steps<InfluenceResult> {
   const messages = checkModel(model), resp = parseResponse(opt.response), ids = (opt.ids ?? []).map(x => x.trim()).filter(Boolean);
   const dir = opt.dir ?? v(0, 0, -1);
   if (!(len(dir) > 0)) throw new ModelError('The load direction must not be zero');
@@ -122,6 +124,7 @@ export function influenceLine(model: FEModel, opt: InfluenceOptions, cancelled?:
     for (const s of model.supports) { const dd = dist(nodeXYZ(model, s.node), opt.at); if (dd < bd) { bd = dd; node = s.node; } }
     if (bd > far) throw new ModelError(`There is no support at ${where(opt.at)}. The nearest one is at ${where(nodeXYZ(model, node))}.`);
     const s = model.supports.find(x => x.node === node)!, held = (i: number) => s.fix[i] || (s.spring?.[i] ?? 0) > 0;
+    if (resp.k !== 2 && resp.k !== 3 && resp.k !== 4 && (model.diaphragms ?? []).some(g => g.master === node || g.slaves.includes(node))) throw new ModelError(`The support at ${where(nodeXYZ(model, node))} lies on a rigid diaphragm. Influence lines of its reactions in the plane of the floor (x, y, mz) are not available; the other reactions are.`);
     if (!(s.axes ? [0, 1, 2].some(i => held(i + (resp.k > 2 ? 3 : 0))) : held(resp.k))) throw new ModelError(`The support at ${where(nodeXYZ(model, node))} does not restrain that direction, so it has no such reaction.`);
   } else {
     const h = onMember(resp.kind === 'section');
@@ -181,11 +184,11 @@ export function influenceLine(model: FEModel, opt: InfluenceOptions, cancelled?:
       } else if (sys.spring[i] > 0) a[i] -= w * sys.spring[i];
     }
   }
-  const b = new Float64Array(sys.neq);
-  for (let i = 0; i < a.length; i++) if (sys.eq[i] >= 0) b[sys.eq[i]] = a[i];
-  const f = sys.factor(sys.assembleK()), x = f.solve(b), y = new Float64Array(6 * sys.nn);
+  const b = sys.gather(a);
+  const f = yield* sys.factorP(sys.assembleK()), x = f.solve(b), y = new Float64Array(6 * sys.nn);
   f.dispose?.();
   for (let i = 0; i < y.length; i++) y[i] = (sys.eq[i] >= 0 ? x[sys.eq[i]] : 0) + direct[i];
+  for (const [i, ts] of sys.terms) for (const t of ts) if (sys.eq[t.d] >= 0) y[i] += t.c * x[sys.eq[t.d]];
   sys.toGlobalAxes(y);
 
   // ---- read y along the path

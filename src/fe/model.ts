@@ -16,6 +16,8 @@
  *   Iy is the second moment of area for bending about y (deflection along z),
  *   so for a beam under gravity Iy is the strong-axis value.
  */
+import type { CreepLaw } from './creep';
+import { orientSolid, outerFaces, growFace } from './solid';
 import { V3, v, sub, unit, cross, dot, len, mul, add, xPoint, xRotate, Plane } from '../geom/vec';
 
 export interface Material {
@@ -26,6 +28,8 @@ export interface Material {
   rho: number;    // density [kg/m3]
   fy: number;     // yield / characteristic strength used for the simplified utilization [Pa]
   alpha: number;  // coefficient of thermal expansion [1/K]
+  /** Creep and shrinkage (used by the staged construction analysis only). */
+  creep?: CreepLaw;
 }
 export interface Section {
   k: 'section'; name: string;
@@ -166,8 +170,24 @@ export interface BeamPart {
   ci: number; cn: number;         // position in a subdivided member: element ci of cn
   /** Plastic hinge properties for pushover analysis (from the Plastic Hinges component). */
   hinge?: HingeProps;
+  /** Fiber section for material nonlinear analysis (used by the nonlinear analyses only; linear analyses use `mat` and `sec`). */
+  fiber?: FiberSection;
   summary: string;
 }
+/**
+ * Fiber section (distributed plasticity): fibers [y, z, area, material index] in the section axes, uniaxial materials,
+ * and the number of Gauss–Lobatto points along the element. Shear and torsion stay elastic.
+ */
+export interface FiberSection { name: string; fibers: number[][]; mats: UniaxialMaterial[]; nip: number }
+/** Uniaxial stress–strain laws; stresses in Pa, compression negative. See fe/uniaxial.ts for the equations. */
+export type UniaxialMaterial =
+  | { t: 'elastic'; E: number }
+  /** Bilinear steel with kinematic hardening: strain-hardening ratio b. */
+  | { t: 'bilinear'; E: number; fy: number; b: number }
+  /** Giuffré–Menegotto–Pinto steel. */
+  | { t: 'menegotto'; E: number; fy: number; b: number; R0: number; cR1: number; cR2: number }
+  /** Kent–Scott–Park concrete, no tension: peak stress fc at strain ec0, residual fcu from strain ecu (all given as positive numbers). */
+  | { t: 'concrete'; fc: number; ec0: number; fcu: number; ecu: number };
 /**
  * Plastic hinge properties of a frame element: plastic moments about local y and z (0 = Z·fy of the section),
  * the rotational stiffness of the hinge after yield (0 = elastic–perfectly plastic), and the axial force–moment
@@ -179,19 +199,48 @@ export interface ShellPart { k: 'element'; kind: 'shell'; id: string; pts: V3[];
 export interface SpringPart { k: 'element'; kind: 'spring'; id: string; a: V3; b: V3; stiff: number[]; local: boolean; summary: string }
 /** Point mass at a node: translational mass and rotational inertia about global X, Y, Z. Mass only: it adds no weight to gravity loads. */
 export interface MassPart { k: 'element'; kind: 'mass'; p: V3; m: number; I: number[]; summary: string }
-export type ElementPart = BeamPart | ShellPart | SpringPart | MassPart;
+/** Solid element: 8 corners (hexahedron: bottom face counter-clockwise seen from above, then the top face), 6 (wedge: bottom triangle, then the top one), 4 (tetrahedron) or 10 (tetrahedron with midside nodes 12, 23, 31, 14, 24, 34). */
+export interface SolidPart { k: 'element'; kind: 'solid'; id: string; pts: V3[]; mat: Material; summary: string }
+/**
+ * Two-node nonlinear link in its own axes (x from a to b; y and z as for a member with `ref` and `angle`; for coincident
+ * or zero-length use, `ref` is required). Each of the six directions has its own law or none. Linear analyses use the
+ * law's elastic (initial) stiffness.
+ */
+export interface LinkPart { k: 'element'; kind: 'link'; id: string; a: V3; b: V3; laws: (LinkLaw | null)[]; ref: V3 | null; angle: number; summary: string }
+/** Force–deformation laws of a link direction. SI units; for rotational directions read N·m, rad. */
+export type LinkLaw =
+  | { t: 'linear'; k: number; c: number }                                   // spring k and viscous dashpot c in parallel
+  | { t: 'damper'; k: number; c: number; alpha: number }                    // Maxwell: spring k in series with F = c |v|^alpha sign(v) (k = 0: no series spring)
+  | { t: 'bilinear'; k: number; fy: number; r: number }                     // elastoplastic with post-yield stiffness ratio r (uncoupled)
+  | { t: 'boucwen'; k: number; fy: number; r: number; exp: number }         // Wen (1976); in both shear directions y and z = biaxial isolator (Park, Wen and Ang 1986)
+  | { t: 'friction'; k: number; mu: number; R: number }                     // friction pendulum: friction mu x compression of direction x, radius R (0 = flat)
+  | { t: 'gap'; k: number; open: number }                                   // compression-only after closing by `open`
+  | { t: 'hook'; k: number; open: number };                                 // tension-only after opening by `open`
+export type ElementPart = BeamPart | ShellPart | SpringPart | MassPart | SolidPart | LinkPart;
+/**
+ * Rigid floor diaphragm: every node with |z − level| <= tol and, if `outline` is given (points in plan), inside it, moves
+ * in plan as one rigid body (ux, uy and rz follow the master node; uz, rx and ry stay free).
+ */
+export interface DiaphragmPart { k: 'support'; kind: 'diaphragm'; name: string; level: number; outline: number[][] | null; tol: number; summary: string }
 export interface SupportPart {
-  k: 'support'; p: V3; fix: boolean[]; axes: Plane | null;
+  k: 'support'; kind?: undefined; p: V3; fix: boolean[]; axes: Plane | null;
   disp: number[] | null;          // prescribed displacement / rotation for fixed DOFs
   spring: number[] | null;        // spring stiffness per DOF [N/m, N*m/rad]
   summary: string;
 }
-export type LoadPart = { k: 'load'; lc: string; summary: string } & (
-  | { kind: 'point'; p: V3; f: V3; m: V3; snap?: boolean }
-  | { kind: 'line'; ids: string[] | null; w1: V3; w2: V3; sys: 'global' | 'local' | 'projected' }
+/** `tendon`: equivalent load of a tendon inside a member; analyses with geometric stiffness do not take it. */
+export type LoadPart = { k: 'load'; lc: string; summary: string; tendon?: true } & (
+  /** `pattern` describes a generated lateral load (see addloads.ts). */
+  | { kind: 'point'; p: V3; f: V3; m: V3; snap?: boolean; pattern?: string }
+  /** `at`: only elements that lie between these two points take the load, each its own part of the variation from w1 to w2 (loads of a tendon). */
+  | { kind: 'line'; ids: string[] | null; w1: V3; w2: V3; sys: 'global' | 'local' | 'projected'; at?: [V3, V3] }
   | { kind: 'gravity'; dir: V3 }                 // multiples of g, e.g. (0,0,-1)
   | { kind: 'temp'; ids: string[] | null; dT: number; gy: number; gz: number }
   | { kind: 'pressure'; ids: string[] | null; p: number; dir: V3 | null; projected: boolean }
+  /** Pressure on the outer face of the solids nearest to p, and on all faces reached from it over edges that turn by less than `angle` degrees. Positive pushes into the solid, or along `dir` if given. */
+  | { kind: 'face'; p: V3; angle: number; q: number; dir: V3 | null; projected: boolean }
+  /** Mass source: masses equal to the vertical loads of these cases times a factor over g, added to the element and point masses (`self`: false leaves the element masses out). */
+  | { kind: 'mass'; factors: Record<string, number>; self: boolean; shift?: [number, number] }
   | { kind: 'combo'; factors: Record<string, number> });
 
 // ---- solver model --------------------------------------------------------------
@@ -200,18 +249,28 @@ export interface FEBeam {
   ref: number[] | null; angle: number; rel: boolean[]; off: [number[], number[]] | null; pre: number; l0: number;
   /** Index of the geometry-level part this element came from (several elements share one when a member is subdivided). */
   part: number;
+  /** Position in a subdivided member: piece ci of cn (missing for a member that is one element). */
+  ci?: number; cn?: number;
   hinge?: HingeProps;
+  fiber?: FiberSection;
 }
 export interface FEShell { id: string; n: number[]; mat: number; t: number; part: number }
 /** Two-node spring; `axes` holds the spring axes as rows (identity for global axes). */
 export interface FESpring { id: string; n: [number, number]; k: number[]; axes: number[]; part: number }
+export interface FESolid { id: string; n: number[]; mat: number; part: number }
+export interface FELink { id: string; n: [number, number]; laws: (LinkLaw | null)[]; axes: number[]; part: number }
+/** Rigid diaphragm: the slaves follow the master (the floor node nearest to the center of the floor) in ux, uy and rz. */
+export interface FEDiaphragm { name: string; level: number; master: number; slaves: number[]; tol?: number }
 export interface FEMass { node: number; m: number; I: number[] }
 export interface FESupport { node: number; fix: boolean[]; axes: number[] | null; disp: number[] | null; spring: number[] | null }
-export type FELoad = { lc: number } & (
+export type FELoad = { lc: number; tendon?: true } & (
   | { t: 'node'; node: number; f: number[] }
   | { t: 'line'; el: number; w1: number[]; w2: number[]; sys: 'global' | 'local' | 'projected' }
   | { t: 'gravity'; dir: number[] }
   | { t: 'temp'; el: number; dT: number; gy: number; gz: number }
+  /** Temperature change of a solid, and pressure on a face of a solid (see solidFaces). */
+  | { t: 'solidTemp'; el: number; dT: number }
+  | { t: 'face'; el: number; face: number; p: number; dir: number[] | null; projected: boolean }
   | { t: 'pressure'; el: number; p: number; dir: number[] | null; projected: boolean });
 export interface FEModel {
   k: 'model';
@@ -219,6 +278,10 @@ export interface FEModel {
   beams: FEBeam[]; shells: FEShell[];
   /** Two-node springs and point masses (from version 0.6; older saved models have none). */
   springs: FESpring[]; masses: FEMass[];
+  /** Solids, nonlinear links, rigid diaphragms and the mass source (from version 0.16; older saved models have none). */
+  solids?: FESolid[]; links?: FELink[]; diaphragms?: FEDiaphragm[];
+  /** `shift`: accidental torsion, the masses of every rigid floor moved by these fractions of its size in X and Y. */
+  massSource?: { factors: number[]; self: boolean; shift?: [number, number] };
   materials: Material[]; sections: Section[];
   supports: FESupport[]; loads: FELoad[];
   cases: string[];
@@ -253,9 +316,15 @@ export class NodeMerger {
 }
 
 const p3 = (a: V3): string => `(${+a.x.toFixed(3)}, ${+a.y.toFixed(3)}, ${+a.z.toFixed(3)})`;
+/** Where the closest node is, for the messages about supports and loads that miss the model. */
+function nearestHint(coords: number[], p: V3): string {
+  let bd = Infinity, b = -1;
+  for (let i = 0; i < coords.length / 3; i++) { const d = Math.hypot(coords[3 * i] - p.x, coords[3 * i + 1] - p.y, coords[3 * i + 2] - p.z); if (d < bd) { bd = d; b = i; } }
+  return b < 0 ? '' : ` The nearest node is at ${p3(v(coords[3 * b], coords[3 * b + 1], coords[3 * b + 2]))} (coordinates in m).`;
+}
 
 /** Assemble geometry-level parts into a node/element model, merging coincident nodes within `tol`. */
-export function buildModel(elements: ElementPart[], supports: SupportPart[], loads: LoadPart[], tol = 1e-4, g = G_STANDARD): FEModel {
+export function buildModel(elements: ElementPart[], supports: (SupportPart | DiaphragmPart)[], loads: LoadPart[], tol = 1e-4, g = G_STANDARD): FEModel {
   const merger = new NodeMerger(tol), warnings: string[] = [];
   const materials: Material[] = [], sections: Section[] = [];
   const indexOf = <T>(list: T[], item: T): number => {
@@ -264,7 +333,8 @@ export function buildModel(elements: ElementPart[], supports: SupportPart[], loa
     if (i < 0) { i = list.length; list.push(item); }
     return i;
   };
-  const beams: FEBeam[] = [], shells: FEShell[] = [], springs: FESpring[] = [], masses: FEMass[] = [];
+  const beams: FEBeam[] = [], shells: FEShell[] = [], springs: FESpring[] = [], masses: FEMass[] = [], solids: FESolid[] = [], links: FELink[] = [];
+  let turned = 0, skewed = 0;
   elements.forEach((e, part) => {
     if (e.kind === 'mass') return;                 // after all elements, so that its node exists
     if (e.kind === 'spring') {
@@ -273,13 +343,27 @@ export function buildModel(elements: ElementPart[], supports: SupportPart[], loa
       springs.push({ id: e.id, n, k: [...e.stiff], axes: e.local ? memberAxes(e.a, e.b, null, 0) : [1, 0, 0, 0, 1, 0, 0, 0, 1], part });
       return;
     }
+    if (e.kind === 'link') {
+      const n: [number, number] = [merger.find(e.a, true), merger.find(e.b, true)];
+      if (n[0] === n[1]) { warnings.push(`The link "${e.id}" at ${p3(e.a)} has both ends on the same node and was ignored. Give its ends different points (a short distance apart is enough).`); return; }
+      links.push({ id: e.id, n, laws: e.laws.map(l => (l ? { ...l } : null)), axes: memberAxes(e.a, e.b, e.ref ? toArr(e.ref) : null, e.angle), part });
+      return;
+    }
+    if (e.kind === 'solid') {
+      const o = orientSolid(e.pts.map(toArr), e.id), pts = o.order ? o.order.map(i => e.pts[i]) : e.pts;
+      if (o.order) turned++; if (o.corner) skewed++;
+      solids.push({ id: e.id, n: pts.map(p => merger.find(p, true)), mat: indexOf(materials, e.mat), part });
+      return;
+    }
     if (e.kind === 'beam') {
       const off = e.offA || e.offB ? [toArr(e.offA ?? v()), toArr(e.offB ?? v())] as [number[], number[]] : null;
-      beams.push({ id: e.id, n: [merger.find(e.a, true), merger.find(e.b, true)], type: e.type, mat: indexOf(materials, e.mat), sec: indexOf(sections, e.sec), shear: e.shear, ref: e.ref ? toArr(e.ref) : null, angle: e.angle, rel: [...e.rel], off, pre: e.pre, l0: e.l0 || 1, part, ...(e.hinge ? { hinge: { ...e.hinge } } : {}) });
+      beams.push({ id: e.id, n: [merger.find(e.a, true), merger.find(e.b, true)], type: e.type, mat: indexOf(materials, e.mat), sec: indexOf(sections, e.sec), shear: e.shear, ref: e.ref ? toArr(e.ref) : null, angle: e.angle, rel: [...e.rel], off, pre: e.pre, l0: e.l0 || 1, part, ...(e.cn > 1 ? { ci: e.ci, cn: e.cn } : {}), ...(e.hinge ? { hinge: { ...e.hinge } } : {}), ...(e.fiber ? { fiber: e.fiber } : {}) });
     } else {
       shells.push({ id: e.id, n: e.pts.map(p => merger.find(p, true)), mat: indexOf(materials, e.mat), t: e.t, part });
     }
   });
+  if (turned) warnings.push(`${turned} solid element${turned === 1 ? ' had its' : 's had their'} corners in the mirrored order; ${turned === 1 ? 'it was' : 'they were'} turned around.`);
+  if (skewed) warnings.push(`${skewed} solid element${skewed === 1 ? ' has a corner' : 's have corners'} with an angle of 180° or more. Stresses there are unreliable: use a better mesh.`);
   for (const e of elements) {
     if (e.kind !== 'mass') continue;
     const node = merger.find(e.p, false);
@@ -288,8 +372,9 @@ export function buildModel(elements: ElementPart[], supports: SupportPart[], loa
   }
   const fsup: FESupport[] = [];
   for (const s of supports) {
+    if (s.kind === 'diaphragm') continue;          // after the supports
     const node = merger.find(s.p, false);
-    if (node < 0) { warnings.push(`A support at ${p3(s.p)} does not touch any node of the model and was ignored. Move it onto an element end or increase the merge tolerance.`); continue; }
+    if (node < 0) { warnings.push(`A support at ${p3(s.p)} does not touch any node of the model and was ignored. Move it onto an element end or increase the merge tolerance.${nearestHint(merger.coords, s.p)}`); continue; }
     const existing = fsup.find(x => x.node === node);
     const axes = s.axes ? [s.axes.x.x, s.axes.x.y, s.axes.x.z, s.axes.y.x, s.axes.y.y, s.axes.y.z, s.axes.z.x, s.axes.z.y, s.axes.z.z] : null;
     if (existing) {
@@ -299,13 +384,38 @@ export function buildModel(elements: ElementPart[], supports: SupportPart[], loa
       if (s.spring) existing.spring = (existing.spring ?? [0, 0, 0, 0, 0, 0]).map((d, i) => d + s.spring![i]);
     } else fsup.push({ node, fix: [...s.fix], axes, disp: s.disp ? [...s.disp] : null, spring: s.spring ? [...s.spring] : null });
   }
+  const diaphragms: FEDiaphragm[] = [];
+  for (const d of supports) {
+    if (d.kind !== 'diaphragm') continue;
+    const inside: number[] = [];
+    for (let i = 0; i < merger.coords.length / 3; i++) if (Math.abs(merger.coords[3 * i + 2] - d.level) <= d.tol && (!d.outline || inOutline(d.outline, merger.coords[3 * i], merger.coords[3 * i + 1], d.tol))) inside.push(i);
+    if (inside.length < 2) { warnings.push(`The rigid diaphragm "${d.name}" at level ${+d.level.toFixed(3)} m found ${inside.length} node${inside.length === 1 ? '' : 's'} and was ignored. Check its level.`); continue; }
+    const cx = inside.reduce((a, i) => a + merger.coords[3 * i], 0) / inside.length, cy = inside.reduce((a, i) => a + merger.coords[3 * i + 1], 0) / inside.length;
+    let master = inside[0], bd = Infinity;
+    for (const i of inside) { const q = Math.hypot(merger.coords[3 * i] - cx, merger.coords[3 * i + 1] - cy); if (q < bd - 1e-9) { bd = q; master = i; } }
+    diaphragms.push({ name: d.name, level: d.level, master, slaves: inside.filter(i => i !== master), tol: d.tol });
+  }
   const cases: string[] = [];
   const caseIndex = (name: string) => { let i = cases.indexOf(name); if (i < 0) { i = cases.length; cases.push(name); } return i; };
   const fl: FELoad[] = [];
+  let outer: ReturnType<typeof outerFaces> | null = null;
   const match = (ids: string[] | null, id: string) => ids === null || ids.length === 0 || ids.includes(id);
+  let lost = 0;
+  /** A line load between two points: goes to the elements inside that stretch; true when they cover all of it. */
+  const lineBetween = (at: [V3, V3], ids: string[] | null, w1: V3, w2: V3, lc: number, sys: 'global' | 'local' | 'projected'): boolean => {
+    const d = sub(at[1], at[0]), L = len(d), on = (i: number, off?: number[]): number | null => { const p = v(merger.coords[3 * i] + (off?.[0] ?? 0), merger.coords[3 * i + 1] + (off?.[1] ?? 0), merger.coords[3 * i + 2] + (off?.[2] ?? 0)), t = dot(sub(p, at[0]), d) / (L * L); return t > -2 * tol / L && t < 1 + 2 * tol / L && len(sub(p, add(at[0], mul(d, t)))) < 2 * tol ? Math.min(1, Math.max(0, t)) : null; };
+    let sum = 0;
+    beams.forEach((b, el) => {
+      if (!match(ids, b.id)) return;
+      const t0 = on(b.n[0], b.off?.[0]), t1 = t0 === null ? null : on(b.n[1], b.off?.[1]);
+      if (t0 === null || t1 === null || !(t1 > t0)) return;
+      const w = (t: number) => toArr(add(w1, mul(sub(w2, w1), t))); sum += t1 - t0; fl.push({ lc, t: 'line', el, w1: w(t0), w2: w(t1), sys });
+    });
+    return Math.abs(sum - 1) < 1e-6 + 4 * tol / L;
+  };
   for (const l of loads) {
-    if (l.kind === 'combo') continue;
-    const lc = caseIndex(l.lc || 'LC1');
+    if (l.kind === 'combo' || l.kind === 'mass') continue;
+    const lc = caseIndex(l.lc || 'LC1'), before = fl.length;
     switch (l.kind) {
       case 'point': {
         let node = merger.find(l.p, false);
@@ -314,18 +424,25 @@ export function buildModel(elements: ElementPart[], supports: SupportPart[], loa
           let bd = Infinity;
           for (let i = 0; i < merger.coords.length / 3; i++) { const d = Math.hypot(merger.coords[3 * i] - l.p.x, merger.coords[3 * i + 1] - l.p.y, merger.coords[3 * i + 2] - l.p.z); if (d < bd) { bd = d; node = i; } }
         }
-        if (node < 0) warnings.push(`A point load at ${p3(l.p)} does not touch any node and was ignored.`);
+        if (node < 0) warnings.push(`A point load at ${p3(l.p)} does not touch any node and was ignored.${nearestHint(merger.coords, l.p)}`);
         else fl.push({ lc, t: 'node', node, f: [l.f.x, l.f.y, l.f.z, l.m.x, l.m.y, l.m.z] });
         break;
       }
       case 'line': {
         let n = 0;
+        if (l.at) { if (!lineBetween(l.at, l.ids, l.w1, l.w2, lc, l.sys)) lost++; break; }
         beams.forEach((b, el) => { if (match(l.ids, b.id)) { n++; fl.push({ lc, t: 'line', el, w1: toArr(l.w1), w2: toArr(l.w2), sys: l.sys }); } });
         if (!n) warnings.push(`A line load refers to element IDs (${l.ids?.join(', ')}) that are not in the model.`);
         break;
       }
       case 'gravity': fl.push({ lc, t: 'gravity', dir: toArr(l.dir) }); break;
-      case 'temp': beams.forEach((b, el) => { if (match(l.ids, b.id)) fl.push({ lc, t: 'temp', el, dT: l.dT, gy: l.gy, gz: l.gz }); }); break;
+      case 'temp': beams.forEach((b, el) => { if (match(l.ids, b.id)) fl.push({ lc, t: 'temp', el, dT: l.dT, gy: l.gy, gz: l.gz }); }); if (l.dT) solids.forEach((s, el) => { if (match(l.ids, s.id)) fl.push({ lc, t: 'solidTemp', el, dT: l.dT }); }); break;
+      case 'face': {
+        const hit = growFace(merger.coords, (outer ??= outerFaces(solids)), toArr(l.p), l.angle);
+        for (const f of hit) fl.push({ lc, t: 'face', el: f.el, face: f.face, p: l.q, dir: l.dir ? toArr(l.dir) : null, projected: l.projected });
+        if (!hit.length) warnings.push('A solid face load found no solid elements to act on.');
+        break;
+      }
       case 'pressure': {
         let n = 0;
         shells.forEach((s, el) => { if (match(l.ids, s.id)) { n++; fl.push({ lc, t: 'pressure', el, p: l.p, dir: l.dir ? toArr(l.dir) : null, projected: l.projected }); } });
@@ -333,20 +450,40 @@ export function buildModel(elements: ElementPart[], supports: SupportPart[], loa
         break;
       }
     }
+    if (l.tendon) for (let i = before; i < fl.length; i++) fl[i].tendon = true;
   }
+  if (lost) warnings.push(`${lost} tendon load${lost === 1 ? '' : 's'} found no matching elements, so the prestress is not complete. Connect the Elements output of the Tendon component to Assemble Model (instead of the elements that went into it).`);
   if (cases.length === 0) cases.push('LC1');
   const combos = loads.filter(l => l.kind === 'combo').map(l => {
     const c = l as Extract<LoadPart, { kind: 'combo' }>;
     for (const name of Object.keys(c.factors)) if (!cases.includes(name)) warnings.push(`Combination "${c.lc}" refers to load case "${name}", which has no loads.`);
     return { name: c.lc, factors: cases.map(name => c.factors[name] ?? 0) };
   });
+  let massSource: FEModel['massSource'];
+  for (const l of loads) if (l.kind === 'mass') {
+    for (const name of Object.keys(l.factors)) if (!cases.includes(name)) warnings.push(`The mass source refers to load case "${name}", which has no loads.`);
+    const f = cases.map(name => l.factors[name] ?? 0);
+    massSource = massSource ? { factors: massSource.factors.map((x, i) => x + f[i]), self: massSource.self && l.self, ...(massSource.shift ?? l.shift ? { shift: massSource.shift ?? l.shift } : {}) } : { factors: f, self: l.self, ...(l.shift ? { shift: l.shift } : {}) };
+  }
+  if (massSource?.self) for (const c of new Set(fl.filter(l => l.t === 'gravity' && massSource!.factors[l.lc] !== 0).map(l => cases[l.lc]))) warnings.push(`The mass source counts the self-weight twice: once as element mass and once through Self Weight in load case "${c}". Turn off "Include Self" on the Mass Source, or put the self-weight in its own load case.`);
   const nn = merger.coords.length / 3;
   return {
-    k: 'model', nodes: merger.coords, beams, shells, springs, masses, materials, sections, supports: fsup, loads: fl, cases, combos, g, warnings,
-    summary: `Model: ${nn} nodes, ${beams.length} line elements, ${shells.length} shell elements${springs.length ? `, ${springs.length} spring${springs.length === 1 ? '' : 's'}` : ''}${masses.length ? `, ${masses.length} point mass${masses.length === 1 ? '' : 'es'}` : ''}, ${fsup.length} supports, ${cases.length} load case${cases.length === 1 ? '' : 's'}`,
+    k: 'model', nodes: merger.coords, beams, shells, springs, masses, ...(solids.length ? { solids } : {}), ...(links.length ? { links } : {}), ...(diaphragms.length ? { diaphragms } : {}), ...(massSource ? { massSource } : {}), materials, sections, supports: fsup, loads: fl, cases, combos, g, warnings,
+    summary: `Model: ${nn} nodes, ${beams.length} line elements, ${shells.length} shell elements${springs.length ? `, ${springs.length} spring${springs.length === 1 ? '' : 's'}` : ''}${masses.length ? `, ${masses.length} point mass${masses.length === 1 ? '' : 'es'}` : ''}${solids.length ? `, ${solids.length} solid element${solids.length === 1 ? '' : 's'}` : ''}${links.length ? `, ${links.length} link${links.length === 1 ? '' : 's'}` : ''}${diaphragms.length ? `, ${diaphragms.length} rigid diaphragm${diaphragms.length === 1 ? '' : 's'}` : ''}, ${fsup.length} supports, ${cases.length} load case${cases.length === 1 ? '' : 's'}`,
   };
 }
 const toArr = (p: V3): number[] => [p.x, p.y, p.z];
+/** Point in polygon (plan), counting points on the edge as inside. */
+function inOutline(poly: number[][], x: number, y: number, tol: number): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j], dx = xj - xi, dy = yj - yi, l2 = dx * dx + dy * dy;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - xi) * dx + (y - yi) * dy) / l2)) : 0;
+    if (Math.hypot(x - xi - t * dx, y - yi - t * dy) <= tol) return true;
+    if ((yi > y) !== (yj > y) && x < xi + (y - yi) / (yj - yi) * dx) inside = !inside;
+  }
+  return inside;
+}
 
 /**
  * Rows of the 3x3 rotation matrix are the local x, y, z axes of a member in

@@ -60,7 +60,7 @@ test('nothing is sent to Anthropic unless the assistant is opened and has a key'
   await page.locator('.rb-ai').click();
   await expect(page.locator('.as-settings')).toBeVisible();                       // no key yet: settings are shown
   await expect(page.locator('.as-settings')).toContainText('Your messages, images and the current model are sent to Anthropic using your own API key. Usage is billed to your Anthropic account.');
-  await expect(page.locator('.as-settings a')).toHaveAttribute('href', 'https://console.anthropic.com');
+  await expect(page.locator('.as-settings a')).toHaveAttribute('href', 'https://platform.claude.com/settings/keys');
   await say(page, 'hello');
   await page.waitForTimeout(400);
   expect(calls).toEqual([]);

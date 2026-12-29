@@ -17,8 +17,9 @@
 import { FEModel, FESpring, FELoad, nodeXYZ, nodeCount } from './model';
 import { FESystem, FEResult, CaseResult, CaseLoads, ModelError, now } from './system';
 import { kinOf } from './post';
-import { checkModel, subspaceIteration } from './analysis';
+import { checkModel, refuseTendons, subspaceIteration } from './analysis';
 import type { AnalysisOptions } from './analysis';
+import { nodalMasses } from './mass';
 
 export interface PushoverHinge {
   /** Element, end (0 start, 1 end) and axis (0 bending about local y, 1 about local z). */
@@ -65,6 +66,7 @@ export function parseDirection(dir: string): { d: number; sg: number } {
 }
 
 export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
+  if (model.solids?.length) throw new ModelError('Pushover analysis does not support solid elements. Model the parts that yield with frame elements and plastic hinges.');
   const t0 = now(), warn = checkModel(model), base = new FESystem(model, cancelled);
   base.messages.push(...warn);
   const nn0 = nodeCount(model), nb = model.beams.length, ns = model.shells.length, nk0 = (model.springs ?? []).length;
@@ -102,6 +104,7 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
     return c ? { factors: c.factors } : null;
   };
   const gravity = opt.gravity ? findSet(opt.gravity) : null;
+  if (gravity && opt.pDelta) refuseTendons(model, [opt.gravity!]);
   if (opt.gravity && !gravity) throw new ModelError(`There is no load case or combination named "${opt.gravity}" for the gravity loads. Cases: ${model.cases.join(', ') || 'none'}.`);
   const patternName = (opt.pattern ?? 'uniform').trim();
   const massPattern = ['uniform', 'triangular', 'mode'].includes(patternName.toLowerCase());
@@ -112,9 +115,9 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
   let patternLoads: FELoad[] = [];
   const PATTERN_CASE = model.cases.length;
   if (massPattern) {
-    const kind = patternName.toLowerCase(), M = base.assembleM(false), diag = M.diagonal();
-    const mass = new Float64Array(nn0);
-    for (let n = 0; n < nn0; n++) for (let j = 0; j < 3; j++) { const q = base.eq[6 * n + j]; if (q >= 0) { mass[n] = diag[q]; break; } }
+    const kind = patternName.toLowerCase(), M = base.assembleM(false), mass = nodalMasses(model);
+    // Nodes held in all three translations take no part.
+    for (let n = 0; n < nn0; n++) if ([0, 1, 2].every(j => base.fixed[6 * n + j] === 1)) mass[n] = 0;
     const supported = (n: number) => model.supports.some(s => s.node === n && !s.axes && s.fix[d]);
     let shape = new Float64Array(nn0);
     if (kind === 'uniform') for (let n = 0; n < nn0; n++) shape[n] = 1;
@@ -165,8 +168,10 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
         if (along > 0.999 && (sp.fix[3 + k] || (sp.spring?.[3 + k] ?? 0) > 0)) return true;
       }
     }
+    if (floorNodes.has(n) && Math.abs(ax[2]) > 0.999) return true;       // the rotation about Z is that of the floor
     return (model.springs ?? []).some(k => k.n.includes(n) && k.k.slice(3).some(x => x > 0));
   };
+  const floorNodes = new Set((model.diaphragms ?? []).flatMap(g => [g.master, ...g.slaves]));
   const endsAt = new Map<number, { e: number; end: 0 | 1 }[]>();
   model.beams.forEach((b, e) => { if (b.type !== 'beam') return; for (const end of [0, 1] as const) { const l = endsAt.get(b.n[end]); if (l) l.push({ e, end }); else endsAt.set(b.n[end], [{ e, end }]); } });
   const assignShadows = () => {
@@ -221,7 +226,8 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
     beamW: new Float64Array(6 * nb), shellS: new Float64Array(8 * ns), springF: new Float64Array(6 * nk0), applied: [0, 0, 0],
   };
   const steps: PushoverStep[] = [], cases: CaseResult[] = [], path: number[][] = [];
-  let lambda = 0, vUnit = 0, k0 = 0, stop = '', events = 0, stalled = 0, Ng: Float64Array | null = null;
+  let lambda = 0, vUnit = 0, k0 = 0, stop = '', events = 0, stalled = 0, Ng: Float64Array | null = null, from: CaseResult['axialFrom'];
+  const floorK = (model.diaphragms ?? []).map(() => 0);        // geometric stiffness of rigid floors, summed over the gravity stage
   const dispC = () => sg * st.u[6 * control + d];
   const record = (name: string, stiffness: number, evs: string[]) => {
     const err = Math.hypot(st.applied[0] + sum3(st.reactions, 0), st.applied[1] + sum3(st.reactions, 1), st.applied[2] + sum3(st.reactions, 2));
@@ -229,7 +235,7 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
     cases.push({
       name, u: Float64Array.from(st.u), reactions: Float64Array.from(st.reactions), beamQ: Float64Array.from(st.beamQ), beamD: Float64Array.from(st.beamD), beamW: Float64Array.from(st.beamW),
       shellS: Float64Array.from(st.shellS), springF: Float64Array.from(st.springF),
-      equilibrium: { applied: [...st.applied], reactions: [0, 1, 2].map(i => sum3(st.reactions, i)), error: err, relError: err / ref, maxResidual: 0 }, active: null, iterations: 1,
+      equilibrium: { applied: [...st.applied], reactions: [0, 1, 2].map(i => sum3(st.reactions, i)), error: err, relError: err / ref, maxResidual: 0 }, active: null, iterations: 1, ...(Ng ? { axial: Ng, axialFrom: from } : {}),
     });
     const V = lambda * vUnit;
     steps.push({ lambda, baseShear: V, disp: dispC(), stiffness, events: evs });
@@ -245,7 +251,7 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
     const set = which === 'gravity' ? gravity! : massPattern ? { lc: PATTERN_CASE } : patternSet!;
     const L = set.lc !== undefined ? loads[set.lc] : sys.combine(loads, set.factors!);
     let K = sys.assembleK();
-    if (which === 'pattern' && Ng) K = K.axpy(1, sys.assembleKg(Ng));
+    if (which === 'pattern' && Ng) K = sys.addFloorK(K.axpy(1, sys.assembleKg(Ng)), floorK);
     const f = sys.factorRaw(K, { regularize: true });
     if (f.zeroPivots.length) { f.dispose?.(); return null; }
     const du = sys.expand(f.solve(sys.rhs(L.F)));
@@ -268,6 +274,7 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
     for (let i = 0; i < st.shellS.length; i++) st.shellS[i] += t * inc.shellS[i];
     for (let i = 0; i < st.springF.length; i++) st.springF[i] += t * (inc.springF?.[i] ?? 0);
     for (let i = 0; i < 3; i++) st.applied[i] += t * inc.equilibrium.applied[i];
+    if (!Ng) inc.floorK?.forEach((k, i) => { floorK[i] += t * k; });
     hinges.forEach((h, i) => { if (h.plastic) h.thp += t * dTh[i]; });
   };
   const momentOf = (q: Float64Array, h: Hinge) => q[12 * h.e + h.idx];
@@ -340,7 +347,10 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
       if (evs.length || s >= 1 - 1e-12) record(s >= 1 - 1e-12 ? 'Gravity loads' : `Gravity ${(s * 100).toFixed(1)} %`, 1, evs);
       if (cases.length > maxSteps) { stop = `Stopped after ${maxSteps} steps under gravity.`; break; }
     }
-    if (opt.pDelta) Ng = Float64Array.from({ length: nb }, (_, e) => (st.beamQ[12 * e + 6] - st.beamQ[12 * e]) / 2);
+    if (opt.pDelta) {
+      Ng = Float64Array.from({ length: nb }, (_, e) => (st.beamQ[12 * e + 6] - st.beamQ[12 * e]) / 2);
+      from = { beamD: Float64Array.from(st.beamD), beamW: Float64Array.from(st.beamW) };
+    }
   }
   const gravitySteps = cases.length;
 
@@ -361,8 +371,9 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
       if (!Number.isFinite(dc) || Math.abs(dc) < 1e-300) { stop = 'The control node does not move under this pattern (check the control point and direction).'; break; }
       const k = vUnit / dc;
       if (k0 === 0) k0 = k;
-      if (k / k0 <= minRatio && steps.length > gravitySteps) { stop = `The stiffness fell to ${(100 * k / k0).toPrecision(3)} % of the initial stiffness (limit ${(100 * minRatio).toPrecision(3)} %).`; break; }
+      // Before the stiffness test: at a mechanism the computed stiffness is zero plus rounding error, of either sign.
       if (Math.abs(dc) > 1e10 * Math.abs(vUnit / k0)) { stop = 'A mechanism formed: the structure cannot carry more of this load pattern.'; break; }
+      if (k / k0 <= minRatio && steps.length > gravitySteps) { stop = `The stiffness fell to ${(100 * k / k0).toPrecision(3)} % of the initial stiffness (limit ${(100 * minRatio).toPrecision(3)} %).`; break; }
       // Events in terms of the control displacement: t = Δδ, Δλ = t / dc.
       const remaining = target - dispC();
       const unitPerDisp = { ...sol.inc, beamQ: sol.inc.beamQ.map(x => x / dc) } as CaseResult;
@@ -390,6 +401,6 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
   };
   out.notes.push('Nonlinear static analysis for teaching and early design, not an ASCE 41 evaluation.');
   if (hinges.some(h => h.pm) ) out.notes.push('With the axial force interaction, a hinge keeps the yield moment it had when it formed; it is not updated as the axial force changes afterwards.');
-  if (opt.pDelta) out.notes.push('P-Δ: the geometric stiffness of the axial forces under the gravity loads is included during the push.');
+  if (opt.pDelta) out.notes.push('P-Δ: the geometric stiffness of the axial forces under the gravity loads is included during the push. Torsional and lateral-torsional buckling of members are not found.');
   return out;
 }

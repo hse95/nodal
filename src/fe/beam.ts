@@ -28,21 +28,36 @@ import { beamEnds, memberAxes } from './model';
 import { dist } from '../geom/vec';
 
 export type Mat = number[][];
-export const zeros = (n: number, m = n): Mat => Array.from({ length: n }, () => new Array<number>(m).fill(0));
+/** Rows of zeros to copy from. They are made as rows of non-integers first, which JavaScript engines then keep in the compact form for real numbers. */
+const zeroRows: number[][] = [];
+const zeroRow = (m: number): number[] => (zeroRows[m] ??= new Array<number>(m).fill(0.5).fill(0));
+export function zeros(n: number, m = n): Mat { const z = zeroRow(m), out: Mat = []; for (let i = 0; i < n; i++) out.push(z.slice()); return out; }
 export function matMul(A: Mat, B: Mat): Mat {
   const n = A.length, m = B[0].length, k = B.length, C = zeros(n, m);
-  for (let i = 0; i < n; i++) for (let l = 0; l < k; l++) { const a = A[i][l]; if (a !== 0) for (let j = 0; j < m; j++) C[i][j] += a * B[l][j]; }
+  for (let i = 0; i < n; i++) { const Ai = A[i], Ci = C[i]; for (let l = 0; l < k; l++) { const a = Ai[l]; if (a !== 0) { const Bl = B[l]; for (let j = 0; j < m; j++) Ci[j] += a * Bl[j]; } } }
   return C;
 }
 export const transpose = (A: Mat): Mat => A[0].map((_, j) => A.map(r => r[j]));
-/** B^T K B */
-export const congruence = (K: Mat, B: Mat): Mat => matMul(transpose(B), matMul(K, B));
+const clear = (M: Mat): Mat => { for (const r of M) r.fill(0); return M; };
+let KB = new Float64Array(24 * 24);
+/** B^T K B. With `into` (a square matrix that nobody else keeps) the result is written there instead of in a new matrix. */
+export function congruence(K: Mat, B: Mat, into?: Mat): Mat {
+  // The same sums in the same order as matMul(transpose(B), matMul(K, B)), without the two matrices in between.
+  const n = B[0].length, k = B.length, out = into ? clear(into) : zeros(n, n);
+  if (KB.length < k * n) KB = new Float64Array(k * n);
+  KB.fill(0, 0, k * n);
+  for (let i = 0; i < k; i++) { const Ki = K[i], o = i * n; for (let l = 0; l < k; l++) { const a = Ki[l]; if (a !== 0) { const Bl = B[l]; for (let j = 0; j < n; j++) KB[o + j] += a * Bl[j]; } } }
+  for (let l = 0; l < k; l++) { const Bl = B[l], o = l * n; for (let i = 0; i < n; i++) { const a = Bl[i]; if (a !== 0) { const Oi = out[i]; for (let j = 0; j < n; j++) Oi[j] += a * KB[o + j]; } } }
+  return out;
+}
 export function matVec(A: Mat, x: ArrayLike<number>): number[] {
-  return A.map(r => { let s = 0; for (let j = 0; j < r.length; j++) s += r[j] * x[j]; return s; });
+  const out = zeroRow(A.length).slice();
+  for (let i = 0; i < A.length; i++) { const r = A[i]; let s = 0; for (let j = 0; j < r.length; j++) s += r[j] * x[j]; out[i] = s; }
+  return out;
 }
 export function tMatVec(A: Mat, x: ArrayLike<number>): number[] {
-  const out = new Array<number>(A[0].length).fill(0);
-  for (let i = 0; i < A.length; i++) { const xi = x[i]; if (xi !== 0) for (let j = 0; j < out.length; j++) out[j] += A[i][j] * xi; }
+  const out = zeroRow(A[0].length).slice();
+  for (let i = 0; i < A.length; i++) { const xi = x[i]; if (xi !== 0) { const r = A[i]; for (let j = 0; j < out.length; j++) out[j] += r[j] * xi; } }
   return out;
 }
 const sym = (k: Mat): Mat => { for (let i = 0; i < k.length; i++) for (let j = i + 1; j < k.length; j++) k[j][i] = k[i][j]; return k; };
@@ -83,9 +98,13 @@ export function localStiffness(m: Material, s: Section, L: number, shear: boolea
   k[8][8] = 12 * b; k[8][10] = 6 * L * b; k[10][10] = (4 + phiZ) * L * L * b;
   return sym(k);
 }
-/** Geometric stiffness for axial force N (tension positive). */
-export function localGeometric(N: number, s: Section, L: number, axialOnly: boolean): Mat {
-  const k = zeros(12);
+/**
+ * Geometric stiffness for axial force N (tension positive), for bending and sway only. The twist term N(Iy+Iz)/A/L is left
+ * out: without a warping degree of freedom it would make an open section buckle in torsion at N = GJ A/(Iy+Iz), without the
+ * warping stiffness that holds it in reality. Torsional and lateral-torsional buckling belong to the member checks.
+ */
+export function localGeometric(N: number, L: number, axialOnly: boolean, into?: Mat): Mat {
+  const k = into ? clear(into) : zeros(12);
   if (axialOnly) {
     // String stiffness of a pin-ended bar.
     const c = N / L;
@@ -99,9 +118,6 @@ export function localGeometric(N: number, s: Section, L: number, axialOnly: bool
   k[2][2] = 36 * c; k[2][4] = -3 * L * c; k[2][8] = -36 * c; k[2][10] = -3 * L * c;
   k[4][4] = 4 * L * L * c; k[4][8] = 3 * L * c; k[4][10] = -L * L * c;
   k[8][8] = 36 * c; k[8][10] = 3 * L * c; k[10][10] = 4 * L * L * c;
-  // Twist term N*(Iy+Iz)/A/L (uniform torsion of a doubly symmetric section under axial force).
-  const t = N * (s.Iy + s.Iz) / (s.A * L);
-  k[3][3] = t; k[9][9] = t; k[3][9] = -t;
   return sym(k);
 }
 export function localMass(m: Material, s: Section, L: number, consistent: boolean, axialOnly: boolean): Mat {
@@ -255,9 +271,9 @@ export function sectionForces(q: ArrayLike<number>, w1: number[], w2: number[], 
 }
 /**
  * Local displacement (u, v, w) at xi = x/L for drawing the deflected member:
- * shape-function interpolation of the end displacements plus, for elements
- * without bending releases, the fixed-end particular solution of the member
- * load (Euler–Bernoulli), so that a single element shows the true curve.
+ * shape-function interpolation of the end displacements (which include those of
+ * released ends) plus the fixed-end particular solution of the member load
+ * (Euler–Bernoulli), so that a single element shows the true curve.
  */
 export function localDeflection(kin: BeamKin, d: number[], w1: number[], w2: number[], mat: Material, sec: Section, xi: number): [number, number, number] {
   const L = kin.L, u = d[0] + (d[6] - d[0]) * xi;
@@ -265,9 +281,8 @@ export function localDeflection(kin: BeamKin, d: number[], w1: number[], w2: num
   const Ny = shapeV(xi, L, kin.phiY), Nz = shapeV(xi, L, kin.phiZ);
   let vv = Ny[0] * d[1] + Ny[1] * d[5] + Ny[2] * d[7] + Ny[3] * d[11];
   let ww = Nz[0] * d[2] - Nz[1] * d[4] + Nz[2] * d[8] - Nz[3] * d[10];
-  const relBend = (idx: number[]) => idx.some(i => kin.released.includes(i));
   const part = (q1: number, q2: number, EI: number) => L ** 4 * xi * xi * (1 - xi) * (1 - xi) / (120 * EI) * ((3 - xi) * q1 + (2 + xi) * q2);
-  if (!relBend([1, 5, 7, 11]) && sec.Iz > 0) vv += part(w1[1], w2[1], mat.E * sec.Iz);
-  if (!relBend([2, 4, 8, 10]) && sec.Iy > 0) ww += part(w1[2], w2[2], mat.E * sec.Iy);
+  if (sec.Iz > 0) vv += part(w1[1], w2[1], mat.E * sec.Iz);
+  if (sec.Iy > 0) ww += part(w1[2], w2[2], mat.E * sec.Iy);
   return [u, vv, ww];
 }
