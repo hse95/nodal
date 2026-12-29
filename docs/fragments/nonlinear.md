@@ -9,7 +9,7 @@ Every fiber keeps a committed state; a trial state is always computed from it, s
 - **Bilinear, kinematic hardening.** $\sigma=\mathrm{clamp}\left(\sigma_c+E(\varepsilon-\varepsilon_c),\;bE\varepsilon-(1-b)f_y,\;bE\varepsilon+(1-b)f_y\right)$, exact for any step.
 - **Giuffré–Menegotto–Pinto** (Menegotto and Pinto 1973; Filippou, Popov and Bertero, UCB/EERC-83/19, 1983), without isotropic hardening:
   $\sigma^*=b\varepsilon^*+\frac{(1-b)\varepsilon^*}{(1+|\varepsilon^*|^R)^{1/R}}$, $\varepsilon^*=\frac{\varepsilon-\varepsilon_r}{\varepsilon_0-\varepsilon_r}$, $\sigma^*=\frac{\sigma-\sigma_r}{\sigma_0-\sigma_r}$, $R=R_0\left(1-\frac{c_{R1}\xi}{c_{R2}+\xi}\right)$, $\xi=\left|\frac{\varepsilon_m-\varepsilon_0}{\varepsilon_y}\right|$, with $R_0=20$, $c_{R1}=0.925$, $c_{R2}=0.15$.
-  *Partial reloading:* every reversal, however small, starts a new curve; the curve that was left is not resumed. The stress after a small unloading and reloading is therefore a little too high. The four-curve memory suggested in 1983 is not included.
+  *Partial reloading:* every reversal, however small, starts a new curve; the curve that was left is not resumed. The stress after a small unloading and reloading is therefore too high, by 6 % of $f_y$ in a test that unloads by $0.05\,\varepsilon_y$ in the middle of a reloading branch. The four-curve memory suggested in 1983 is not included.
 - **Concrete.** Kent–Scott–Park envelope (Kent and Park 1971; Scott, Park and Priestley 1982) without tension: $f_c(2\eta-\eta^2)$ up to $\varepsilon_{c0}$, a straight line to $(\varepsilon_{cu},f_{cu})$, then constant. Unloading and reloading follow one straight line to the plastic strain of Karsan and Jirsa (1969), $\varepsilon_p/\varepsilon_{c0}=0.145\eta^2+0.13\eta$ for $\eta<2$, continued by $0.707(\eta-2)+0.834$; the line is not steeper than $2f_c/\varepsilon_{c0}$. For $\varepsilon_m>\varepsilon_{cu}$ the formula is still used with $\varepsilon_m$. OpenSees `Concrete01` stops the growth of $\varepsilon_p$ at $\varepsilon_{cu}$ (found by comparison: with that change both programs agree to 4e-5 %).
 - **Confined concrete.** Mander, Priestley and Park (1988): $f_{cc}=f_c\left(-1.254+2.254\sqrt{1+7.94f_l'/f_c}-2f_l'/f_c\right)$, $\varepsilon_{cc}=\varepsilon_{c0}[1+5(f_{cc}/f_c-1)]$. With different pressures in the two directions the smaller one is used (safe side). $\varepsilon_{cu}=0.004+1.4\rho_sf_{yh}\varepsilon_{su}/f_{cc}$ (Priestley, Seible and Calvi 1996). Mapping to the law above: $f_c\to f_{cc}$, $\varepsilon_{c0}\to\varepsilon_{cc}$, $f_{cu}\to$ stress of Mander's curve at $\varepsilon_{cu}$. The law then starts with $2f_{cc}/\varepsilon_{cc}$, not with $E_c$.
 
@@ -23,10 +23,10 @@ Sections with only elastic and bilinear laws are not swept fiber by fiber while 
 ### Force-based element
 Spacone, Filippou and Taucer (1996); Neuenhofer and Filippou (1997). On the simply supported basic system the section forces are $\mathbf s(\xi)=\mathbf b(\xi)\mathbf q+\mathbf s_p(\xi)$, exact for linearly varying member loads. Compatibility: $\mathbf v=\sum_i w_iL\,\mathbf b_i^T\mathbf e_i+$ elastic shear $+$ free thermal deformation, over Gauss–Lobatto points. For given $\mathbf v$, Newton's method on $(\mathbf q,\mathbf e)$ keeps compatibility at each iteration and drives $\mathbf s(\mathbf e)-\mathbf b\mathbf q-\mathbf s_p$ below $10^{-8}$ of the section capacity; the element stiffness is the inverse of the flexibility. If this fails, the deformation is approached in 4, 16 or 64 parts, and then the global step is cut. When all fibers of a section yield, pivots of its tangent are held at $10^{-5}$ of the elastic value; this changes the tangent only, not the equilibrium. Rigid offsets are included. End releases of rotations and of the axial force set the basic force to zero; released end shears are rejected with a message.
 
-**Localization.** A softening section concentrates the deformation in one point, and the result depends on the length it stands for, $w_1L$ ($0.05L$ for five points, $L/6$ for three). Choose element length and points so that $w_1L$ is a realistic plastic hinge length. The app warns when a section softens.
+**Localization.** A softening section concentrates the deformation in one point, and the result depends on the length it stands for, $w_1L$ ($0.05L$ for five points, $L/6$ for three). Choose element length and points so that $w_1L$ is a realistic plastic hinge length. The app warns when a section softened at any step.
 
 ### Geometry
-- *P-Δ*: fiber elements and one-way bars use $N/L$ times the chord offset (subdivide a member for P-δ); elastic members use the consistent geometric stiffness with their current axial force, as in the second-order analysis.
+- *P-Δ*: fiber elements and one-way bars use $N/L$ times the chord offset (subdivide a member for P-δ: with one element the elastic buckling load of a cantilever is 22 % too high, with four 2 %, and a pin-ended column with one fiber element cannot buckle); elastic members use the consistent geometric stiffness with their current axial force, as in the second-order analysis.
 - *Large displacements*: the co-rotational frame of `corot.ts` carries the fiber element (or the elastic one); trusses and cables use their current chord. The tangent is the exact material part plus the geometric part by central differences.
 
 ### Links (`src/fe/links.ts`)
@@ -37,13 +37,16 @@ Spacone, Filippou and Taucer (1996); Neuenhofer and Filippou (1997). On the simp
 - *P-Δ of links*: two rigid arms of $L/2$ and a spring between them. The axial force works on $d_x+\theta\,d_{shear}+\frac L4(\theta_a^2+\theta_b^2)$, which gives a symmetric geometric matrix and shares the moment $P\Delta$ equally between both ends. For a friction pendulum it really acts on the side of the concave plate; that is not modeled.
 - In static analyses dampers and dashpots carry no force.
 
+### Stability
+Newton's method also finds equilibrium states above a buckling load. After the gravity stage and in the static analysis the tangent stiffness is therefore checked: a negative pivot gives the message that the state is not stable. Under displacement control the stiffness $\sigma\mathbf c\mathbf c^T$ of the held displacement is included, so an ordinary falling branch gives no message. Within the steps the last factorization is used, so the message can come one step late.
+
 ### Nonlinear static analysis
 Gravity, pretension and settlements first (0 to 1), then load control or displacement control. Displacement control solves $\mathbf K\,d\mathbf x-\mathbf P\,d\lambda=\mathbf r$, $\mathbf c^Td\mathbf x=g$, with $\sigma\mathbf c\mathbf c^T$ added on both sides so that a plastic mechanism does not make the matrix singular. A step that fails is halved, down to 1/4096 of the increment; then the analysis stops and says where.
 
 ### Nonlinear time history
 Newmark ($\gamma=1/2$, $\beta=1/4$) or Hilber–Hughes–Taylor ($-1/3\le\alpha\le0$, $\gamma=1/2-\alpha$, $\beta=(1-\alpha)^2/4$) with Newton iterations. Old factors are kept while they still reduce the unbalance tenfold per iteration. Two rows of a record with the same time are a jump: $\mathbf M\Delta\mathbf a=\Delta\mathbf P$.
 
-**Rayleigh damping** is $\mathbf C=a_0\mathbf M+a_1\mathbf K_d$ with $\mathbf K_d$ the material tangent at the last converged step, without links and without geometric stiffness. Damping proportional to the *initial* stiffness is available, not recommended: when a member yields, its elastic rate of deformation turns into plastic rate, and $a_1\mathbf K_0\dot{\mathbf u}$ keeps growing with it. The damping forces are then no longer in balance with a force the member can carry (Charney 2008). Links are left out because their stiffness would add damping at the isolation level that the devices do not have.
+**Rayleigh damping** is $\mathbf C=a_0\mathbf M+a_1\mathbf K_d$ with $\mathbf K_d$ the material tangent at the last converged step, without links and without geometric stiffness. Damping proportional to the *initial* stiffness is available, not recommended: when a member yields, its elastic rate of deformation turns into plastic rate, and $a_1\mathbf K_0\dot{\mathbf u}$ keeps growing with it. The damping forces are then no longer in balance with a force the member can carry (Charney 2008). Links are left out because their stiffness would add damping at the isolation level that the devices do not have. The mass-proportional part $a_0\mathbf M$ still acts there: with the automatic periods the isolated mode itself is one of the two, and gets nearly the full ratio $\zeta$ (half of it when both periods are equal) on top of the damping of the bearings. For isolated structures use a small ratio, or a Period A well above the isolated period.
 
 **Energy balance** from the start of the record, by the trapezoidal rule: input (work of $-\mathbf M\mathbf r\ddot u_g$ and of all loads, on displacements relative to the ground) = kinetic + Rayleigh damping + members + links + strain. Member and link work come from the section and link states, the input from the nodal displacements, so the error checks the state determination. It does not measure the error of the time step. With HHT it contains the numerical dissipation.
 
@@ -80,10 +83,12 @@ One element per member is enough for the spread of yielding between its ends; us
 - Plastic hinges (Plastic Hinges component) are ignored here, with a message.
 - No arc-length method in the nonlinear static analysis: snap-back of the control displacement cannot be followed.
 - No error control of the time step; time steps are cut only when Newton's method fails.
+- With the co-rotational option one element per member is not enough at large rotations with biaxial bending: in a test at a drift of 0.1 the lateral load was 45 % too high with one elastic element, 23 % with two and 5 % with four, against eight.
 - Large displacements: member loads keep their direction, rigid diaphragms and the rotational inertia follow small rotations, links keep their initial axes.
 - Horizontal ground motion is the same at all supports.
 - Section histories are kept for the 12 most strained sections (from the end sections only in larger models) and link loops for 60 links, at most 4,000 points each.
 - The consistent-mass ground load is $-\mathbf M_{ff}\mathbf r\ddot u_g$ as in the linear history: the coupling $\mathbf M_{fs}$ to the supports is neglected in both. It vanishes with lumped mass and with mesh refinement.
+- The older linear Time History does not treat two rows with the same time as a jump; the nonlinear one does.
 - **Not compared with laboratory tests.** The PEER/UW column database could not be reached from the build machine, and no data were digitized.
 
 ## Verification
@@ -107,6 +112,8 @@ Worst relative error over all relative checks of each benchmark:
 | B70 | Biaxial isolator on an L-shaped path | derived closed form | 7e-4 % |
 | B71 | P-Δ with axial force–moment interaction after yield | equilibrium, $M_{pc}=M_p[1-(P/P_y)^2]$ | 2e-4 % |
 | B72 | Three ground motions at once | closed form | 0.009 % |
+
+Independent review (`tests/nonlinear-review.test.ts`): P-Δ of links against the exact statics of a bearing with a turning top (2e-4 at 0.007 rad) and against the buckling load of a rigid column on a bearing. OpenSees `twoNodeLink -pDelta` and `elastomericBearingPlasticity` give the same moment $P\Delta/2$ at both ends but leave out the lateral component $N\theta$ of the axial force, and differ by 0.6 to 8 % there. RC and channel sections in biaxial bending with turned axes agree with OpenSees to 1e-8.
 
 Unit tests (`tests/nonlinear-*.test.ts`) add: equality with the linear static, second-order and time history analyses when nothing yields (1e-8 or better, with releases, offsets, settlement, temperature, diaphragms, mass source and Rayleigh damping); equality with the existing co-rotational analysis; the elastica; snap-through; a pendulum released from 60°; rotation of the model in plan with fibers, isolators, dampers and floors (2e-5); tangents against finite differences; dampers for α from 0.2 to 2 against a fine integration; uplift of a rocking block; tension-only bracing; softening; error messages; SI and US units; saved files.
 
