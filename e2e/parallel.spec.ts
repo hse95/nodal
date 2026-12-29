@@ -66,6 +66,7 @@ test('a helper that crashes: the analysis still finishes with the right result a
 });
 
 test('the optimizer finds exactly the same design with one core and with four', async ({ page }) => {
+  test.setTimeout(300_000); // two whole optimizations; a slow CI machine needs about two minutes for them
   await pretendCores(page, 4);
   const best: string[] = [];
   for (const cores of ['1', '4']) {
@@ -78,7 +79,7 @@ test('the optimizer finds exactly the same design with one core and with four', 
     await field('Generations').fill('4'); await field('Generations').blur();
     const t = Date.now();
     await page.locator('.inspector button', { hasText: 'Run optimization' }).click();
-    await expect(page.locator('.inspector')).toContainText(/Finished: best/, { timeout: 90_000 });
+    await expect(page.locator('.inspector')).toContainText(/Finished: best/, { timeout: 140_000 });
     console.log(`${cores} core(s): ${((Date.now() - t) / 1000).toFixed(1)} s`);
     best.push((await page.locator('.inspector').innerText()).match(/Finished: best .*? designs/)![0] + (await page.locator('.inspector table.grid').innerText()));
   }

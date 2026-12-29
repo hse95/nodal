@@ -1007,8 +1007,8 @@ export class SceneBuilder {
         const s = m.beams.find(b => b.n[0] === i || b.n[1] === i), ax = s ? unit(sub(P[s.n[1]], P[s.n[0]])) : v(1, 0, 0);
         d = Math.abs(ax.z) > 0.7 ? unit(v(P[i].x - c.x || 1, P[i].y - c.y, 0)) : unit(sub(v(0, 0, -1), mul(ax, -ax.z)));
       } else d = unit(d);
-      // At a support the symbol sits under the node: move the number to the outer side instead.
-      if (supported.has(i)) { const out = v(P[i].x - c.x, P[i].y - c.y, 0); d = unit(len(out) > 1e-9 ? add(mul(unit(out), 1), mul(d, 0.25)) : v(-1, 0, 0)); }
+      // At a support the symbol sits under the node and reactions come in level and from below: move the number up and outward.
+      if (supported.has(i)) { const out = v(P[i].x - c.x, P[i].y - c.y, 0); d = unit(add(len(out) > 1e-9 ? unit(out) : v(-1, 0, 0), v(0, 0, 0.9))); }
       this.label(P[i], String(i + 1), 'node', undefined, 0.5, d);
     }
   }

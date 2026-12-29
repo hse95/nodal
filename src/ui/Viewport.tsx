@@ -33,6 +33,7 @@ export const [viewShown, setViewShown] = createSignal<ViewName | null>('perspect
 /** Room that the phone's controls take over the picture, in pixels. */
 export const viewPad = { top: 56, bottom: 40 };
 
+const NO_TURN = [0], NODE_TURNS = [0, 1, -1, 2, -2, 3, -3].map(k => k * Math.PI / 4);
 export function Viewport(): JSX.Element {
   let host!: HTMLDivElement, labelLayer!: HTMLDivElement, triad!: SVGSVGElement;
   const [legend, setLegend] = createSignal<Legend | null>(null);
@@ -311,10 +312,15 @@ export function Viewport(): JSX.Element {
           const px = (tmp.x + 1) / 2 * w, py = (1 - tmp.y) / 2 * h;
           let dx = 0, dy = -1;
           if (l.off) { tmp2.copy(l.p).addScaledVector(l.off, step).project(camera); const ex = (tmp2.x - tmp.x) * w / 2, ey = -(tmp2.y - tmp.y) * h / 2, n = Math.hypot(ex, ey); if (n > 0.05) { dx = ex / n; dy = ey / n; } }
-          const cx = Math.min(Math.max(px + dx * (sz.w / 2 + 5), sz.w / 2 + 3), w - sz.w / 2 - 3), cy = Math.min(Math.max(py + dy * (sz.h / 2 + 5), sz.h / 2 + 3), h - sz.h / 2 - 3);
-          const r = [cx - sz.w / 2 - 2, cy - sz.h / 2 - 1, cx + sz.w / 2 + 2, cy + sz.h / 2 + 1];
-          if (placed.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) vis = false;
-          else { placed.push(r); el.style.transform = `translate(${(cx - sz.w / 2).toFixed(1)}px, ${(cy - sz.h / 2).toFixed(1)}px)`; }
+          // A node number whose place is taken moves around its node, in steps of 45°, before it gives way.
+          vis = false;
+          for (const turn of l.cls === 'node' ? NODE_TURNS : NO_TURN) {
+            const c = Math.cos(turn), s = Math.sin(turn), ox = dx * c - dy * s, oy = dx * s + dy * c;
+            const cx = Math.min(Math.max(px + ox * (sz.w / 2 + 5), sz.w / 2 + 3), w - sz.w / 2 - 3), cy = Math.min(Math.max(py + oy * (sz.h / 2 + 5), sz.h / 2 + 3), h - sz.h / 2 - 3);
+            const r = [cx - sz.w / 2 - 2, cy - sz.h / 2 - 1, cx + sz.w / 2 + 2, cy + sz.h / 2 + 1];
+            if (placed.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
+            placed.push(r); el.style.transform = `translate(${(cx - sz.w / 2).toFixed(1)}px, ${(cy - sz.h / 2).toFixed(1)}px)`; vis = true; break;
+          }
         }
         el.style.visibility = vis ? '' : 'hidden';
       }

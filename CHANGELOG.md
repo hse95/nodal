@@ -4,6 +4,7 @@
 
 - A fixed support always stands straight in the 3D view: a level footing under a column, an upright wall behind a beam. It leaned where a brace or a second member met the column at the support. Only the drawing was wrong; the analysis never used this direction.
 - Reactions are drawn as components: one arrow for each of X, Y and Z and one arc for each moment axis, with the same values as the tables. Before, one slanted arrow showed the resultant.
+- A node number whose place is taken by a load or reaction value moves around its node instead of disappearing.
 
 ## 0.16.0 (2026-12-28)
 
