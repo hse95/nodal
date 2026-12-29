@@ -649,11 +649,13 @@ class Newton {
   private fac: Factor | null = null; private readonly r: Float64Array; private readonly r2: Float64Array; private readonly x0: Float64Array; private dxp: Float64Array | null = null;
   constructor(readonly core: Core) { this.r = new Float64Array(core.neq); this.r2 = new Float64Array(core.neq); this.x0 = new Float64Array(core.neq); }
   release(): void { this.fac?.dispose?.(); this.fac = null; this.dxp = null; }
+  /** Negative pivots of the last factorization: a hint that the equilibrium may be unstable. */
+  negative = 0;
   private refactor(p: Problem): void {
     this.release();
     const sys = this.core.sys, f = factorize(p.matrix(), { cancelled: this.core.cancelled, regularize: true });
     sys.stats.nnzL = f.nnzL; sys.stats.kernel = f.kernel ?? ''; if (solverKernel.fallbackNote && !sys.notes.includes(solverKernel.fallbackNote)) sys.notes.push(solverKernel.fallbackNote);
-    this.fac = f; p.dirty = false; p.stale = false; this.core.conv.factorizations++;
+    this.fac = f; this.negative = f.negativePivots; p.dirty = false; p.stale = false; this.core.conv.factorizations++;
     if (p.control) this.dxp = this.fac.solve(p.control.P);
   }
   /** Iterates to equilibrium; true when converged. The caller commits or reverts. */
@@ -723,8 +725,9 @@ class Recorder {
     this.links.forEach((h, i) => { const l = core.links[i].link; h.dirs.forEach((d, j) => { h.d[j].push(l.dc[d]); h.f[j].push(l.fc[d]); }); });
     for (const q of this.secs) { const fe = core.fibers[q.k].fe, o = 3 * q.ip; q.s[0].push(fe.ec[o]); q.s[1].push(fe.ec[o + 1]); q.s[2].push(fe.ec[o + 2]); q.s[3].push(fe.sc[o]); q.s[4].push(fe.sc[o + 1]); q.s[5].push(fe.sc[o + 2]); }
   }
-  /** Strain demands, at every step (recorded or not). */
-  track(): void { for (const q of this.secs) { const d = this.core.fibers[q.k].fe.demand(q.ip); if (d > q.peak) q.peak = d; } }
+  /** Strain demands and softening, at every step (recorded or not): at the end of a cyclic or dynamic analysis a damaged section is often unloaded and no longer looks soft. */
+  soft = false;
+  track(): void { this.soft ||= this.core.fibers.some(f => f.fe.softening()); for (const q of this.secs) { const d = this.core.fibers[q.k].fe.demand(q.ip); if (d > q.peak) q.peak = d; } }
   sections(n: number): NLSectionHistory[] {
     return [...this.secs].sort((a, b) => b.peak - a.peak).slice(0, n).map(q => { const f = this.core.fibers[q.k]; return { id: this.core.model.beams[f.e].id, e: f.e, ip: q.ip, x: f.fe.xi[q.ip] * f.fe.L, demand: q.peak, e0: q.s[0], ky: q.s[1], kz: q.s[2], N: q.s[3], My: q.s[4], Mz: q.s[5] }; });
   }
@@ -752,6 +755,12 @@ function ramp(core: Core, nw: Newton, n: number, set: (f: number) => void, const
   }
   return f;
 }
+/** Is the converged state an unstable equilibrium: a negative pivot of its tangent? Newton's method finds such states, for example above a buckling load, without any difficulty. `hold` adds stiffness to a controlled displacement. */
+function unstable(core: Core, hold?: (K: SymCSC) => void): boolean {
+  const K = core.tangent(core.K); hold?.(K);
+  const f = core.sys.factorRaw(K, { regularize: true }), n = f.negativePivots; f.dispose?.(); return n > 0;
+}
+const UNSTABLE = 'The equilibrium found there is not stable (its tangent stiffness is not positive): the loads are above a buckling load, or above what a softening part can hold. A real structure would not stay in that state, so do not use the results from there on. Run a buckling analysis to see the critical load factor.';
 /** Pretension, settlements and the gravity loads. */
 function gravityStage(core: Core, nw: Newton, name: string | undefined, steps: number): void {
   core.addGroup(core.model.cases.map(() => 0), true); core.addGroup(core.factors(name, 'the gravity loads'), false);
@@ -760,6 +769,8 @@ function gravityStage(core: Core, nw: Newton, name: string | undefined, steps: n
   if (!any) { set(1); core.evaluate(); core.commit(); return; }
   const f = ramp(core, nw, Math.max(1, steps), set, null);
   if (f < 1 - 1e-12) throw new ModelError(`The gravity stage found no equilibrium beyond ${(100 * f).toFixed(1)} % of "${name || 'the settlements and pretension'}". The structure cannot carry it, or is a mechanism: check the strength of the fiber sections, the supports, and links that are open or carry no static force (dampers).`);
+  if (unstable(core)) core.sys.messages.push(`Gravity stage: ${UNSTABLE}`);
+  nw.release();
 }
 function common(core: Core, rec: Recorder, type: NLInfo['type'], stop: string, completed: boolean, t0: number, nSections: number): NLInfo {
   const E = rec.energy, big = Math.max(1e-300, ...E.input.map(Math.abs), ...E.strain.map(Math.abs)), err = E.error.reduce((m, x) => Math.max(m, Math.abs(x)), 0) / big;
@@ -768,7 +779,7 @@ function common(core: Core, rec: Recorder, type: NLInfo['type'], stop: string, c
 function remarks(core: Core, rec: Recorder): void {
   const sys = core.sys;
   sys.notes.push(NOTE);
-  if (core.fibers.some(f => f.fe.softening())) sys.messages.push('A fiber section softens (its moment falls with growing curvature). The deformation then concentrates in one integration point, and the result depends on the length that point stands for (its weight times the element length). Choose the element length and the number of points so that this length equals a realistic plastic hinge length.');
+  if (rec.soft) sys.messages.push('A fiber section softens (its moment falls with growing curvature). The deformation then concentrates in one integration point, and the result depends on the length that point stands for (its weight times the element length). Choose the element length and the number of points so that this length equals a realistic plastic hinge length.');
   if (!core.fibers.length && !core.links.length) sys.notes.push('The model has no fiber sections and no links, so only one-way members and the geometry can make the response nonlinear.');
   const d = rec.maxDemand(); if (core.fibers.length) sys.notes.push(`Largest strain in the fiber sections: ${d.toPrecision(3)} times the yield strain.`);
 }
@@ -826,6 +837,9 @@ export function solveNLStatic(model: FEModel, opt: AnalysisOptions, cancelled?: 
     matrix: () => { core.tangent(core.K); if (byDisp) for (const a of c) for (const b of c) if (a.q <= b.q) core.K.add(a.q, b.q, stiff * a.c * b.c); return core.K; },
     ...(byDisp ? { control: { P, c, stiff, gap: () => { const g = goal + u0 - disp(core.x); return Math.abs(g) < 1e-12 * Math.max(step, Math.abs(goal)) ? 0 : g; }, add: (dl: number) => setL(lambda + dl) } } : {}),
   };
+  // Under displacement control the controlled displacement is held, so a falling branch counts as stable.
+  const hold = (K: SymCSC) => { if (byDisp) for (const a of c) for (const b of c) if (a.q <= b.q) K.add(a.q, b.q, stiff * a.c * b.c); }; let warned = false;
+  const stability = () => { if (warned || !unstable(core, hold)) return; warned = true; sys.messages.push(`At a load factor of ${lambda.toPrecision(4)} (displacement ${(1000 * dis[dis.length - 1]).toPrecision(4)} mm) or shortly before: ${UNSTABLE}`); };
   const maxInc = Math.max(1, Math.round(opt.maxSteps ?? 20000)); let from = 0;
   outer: for (const target of targets) {
     let at = from, h = step; const dir = Math.sign(target - from);
@@ -836,6 +850,7 @@ export function solveNLStatic(model: FEModel, opt: AnalysisOptions, cancelled?: 
       goal = next; if (!byDisp) setL(next);
       if (nw.run(p)) {
         core.commit(); at = next; h = Math.min(step, 2 * h); save();
+        if (!warned && nw.negative > 0) { stability(); nw.release(); }
         if (o.drop && targets.length === 1 && Math.abs(lambda) < o.drop * peak) { stop = `the load fell to ${(100 * o.drop).toFixed(0)} % of its peak`; completed = true; break outer; }
       } else {
         core.revert(); setL(l0); nw.release(); core.conv.cuts++; h /= 2;
@@ -845,6 +860,7 @@ export function solveNLStatic(model: FEModel, opt: AnalysisOptions, cancelled?: 
     from = target;
   }
   if (!stop) { stop = 'all targets were reached'; completed = true; }
+  stability();
   if (!completed) sys.messages.push(`The analysis stopped early: ${stop}.`);
   if (snaps.length && (count - 1) % stride !== 0) snaps.push({ sn: core.snapshot(), label: `Step ${count - 1}: δ = ${(1000 * dis[dis.length - 1]).toPrecision(4)} mm, V = ${(shear[shear.length - 1] / 1000).toPrecision(4)} kN` });
   const cases = snaps.map(q => core.recover(q.label, q.sn, 1)); nw.release();
@@ -884,11 +900,15 @@ const clean = (rows: number[][] | null | undefined, what: string): Rec | null =>
   if (r.length < 2) throw new ModelError(`${what} needs at least two rows of time and value.`);
   return { t: Float64Array.from(r, x => x[0]), y: Float64Array.from(r, x => x[1]), at: 1 };
 };
-/** Linear interpolation; constant before the first and after the last row. The position moves forward with time. */
-function valueAt(r: Rec, t: number): number {
-  const n = r.t.length; if (t <= r.t[0]) return r.y[0]; if (t >= r.t[n - 1]) return r.y[n - 1];
-  let i = r.at; while (i > 1 && r.t[i - 1] >= t) i--; while (r.t[i] < t) i++; r.at = i;
-  const a = r.t[i - 1], b = r.t[i]; return r.y[i - 1] + (b > a ? (t - a) / (b - a) : 1) * (r.y[i] - r.y[i - 1]);
+/**
+ * Linear interpolation; constant before the first and after the last row. The position moves forward with time. At a jump
+ * (two rows with the same time) this is the value before it; `tiny` absorbs the rounding of t = i Δt, which can lie just after it.
+ */
+function valueAt(r: Rec, t: number, tiny = 0): number {
+  const n = r.t.length; if (t <= r.t[0]) return r.y[0];
+  let i = r.at; while (i > 1 && r.t[i - 1] >= t - tiny) i--; while (i < n && r.t[i] < t - tiny) i++;
+  r.at = Math.min(i, n - 1); if (i === n) return r.y[n - 1]; if (r.t[i] <= t) return r.y[i];
+  const a = r.t[i - 1], b = r.t[i]; return r.y[i - 1] + (t - a) / (b - a) * (r.y[i] - r.y[i - 1]);
 }
 /** Value just after time t: differs from valueAt only where two rows have the same time (a jump). */
 function valueAfter(r: Rec, t: number, tiny: number): number {
@@ -915,7 +935,7 @@ export function solveNLHistory(model: FEModel, opt: AnalysisOptions, cancelled?:
   const R = [0, 1, 2].map(d => influence(sys, d)), Mr = R.map(r => M.mul(r)), scr = new Float64Array(n);
   /** External forces at time t into P: constant and dynamic load groups, and −M r a(t) of the ground motions. */
   const external = (t: number, P: Float64Array, after = false) => {
-    const val = (r: Rec) => (after ? valueAfter(r, t, 1e-9 * dt) : valueAt(r, t));
+    const val = (r: Rec) => (after ? valueAfter(r, t, 1e-9 * dt) : valueAt(r, t, 1e-9 * dt));
     if (load) core.s[2] = val(load);
     core.external(P); ground.forEach((g, d) => { if (!g) return; const a = -val(g) * model.g; if (a !== 0) { const q = Mr[d]; for (let i = 0; i < n; i++) P[i] += a * q[i]; } });
   };
