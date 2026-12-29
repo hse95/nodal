@@ -46,9 +46,23 @@ Buildings, member design, moving loads and prestress, yielding members with damp
 
 - Second-Order Analysis and Direct Analysis take slack tension-only, compression-only and cable members out for each load set. Before, they acted as two-way bars there, with a message.
 
-<!-- parallel -->
+**Speed**
 
-<!-- crosscheck -->
+- Nodal uses several processor cores: independent analyses run at the same time, and the load sets of second-order, nonlinear and tension-only analyses and the factorization of large matrices are shared. The results are the same to the last bit for any number of cores. Solver > Processor cores sets the number; `?bench=cores` at the end of the address measures your computer.
+- New WebAssembly kernel and faster model setup. A plate with 48,600 equations takes 0.6 s instead of 2.3 s on one core of the build machine. A changed load, section or slider reuses the ordering of the model.
+- The optimizer evaluates the designs of a generation at the same time. The result for a given seed is the same; the screen updates after each generation.
+
+**OpenSees**
+
+- Export of a structural model as an OpenSeesPy script (File > Export structural model; on phones More > Export to OpenSees).
+- Comparison with OpenSees on 2,500 random models and 1,000 second-order, buckling, spectrum and time history analyses. It found errors in Nodal, which are corrected: settlements in load combinations, the mass between free and supported nodes under ground motion, settlements in second-order analysis, higher buckling factors beside members in tension, and slack cables with temperature or settlements. **Some results change**; see [known issues](docs/known-issues.md).
+- The mass source no longer counts the restraint forces of temperature loads. A load set without forces says that there is nothing to buckle.
+
+**AI assistant**
+
+- The assistant (with an Anthropic key) knows the new areas: earthquake and wind loads with drift, steel and concrete design, trucks and prestress, solids, stages and creep, moment–curvature, pushover, dampers and isolators. It says what it assumed and what a check leaves out. Its instructions are a quarter shorter.
+- It gets results with units, member IDs and governing cases. Templates that it inserts into a US project come in US units; before, a 6 m beam became a 6 ft beam.
+- The free on-device mode still builds plane beams, trusses and frames, and says so when asked for more.
 
 **Interface**
 

@@ -4615,7 +4615,7 @@ Moment–curvature analysis of a fiber section with a constant axial force: the 
 |---|---|---|---|
 | Elements (E) | element, list |  | Elements with a fiber section |
 | Axial Force (N) | number | kN / kip | Axial force, tension positive (compression negative) |
-| Curvature (κ) | number, list |  | Largest curvature, or a list of curvatures to pass through [rad per m or ft] |
+| Curvature (κ) | number, list |  | Largest curvature, or a list of curvatures to pass through [rad per m or ft]. Positive puts tension at the top (+z), negative (sagging) at the bottom |
 | Angle (β) | number | ° / ° | Axis of the moment from local y towards local z |
 | Concrete Strain (εcu) | number |  | Ultimate compression strain (0 = the ultimate strain of the core) |
 | Steel Strain (εsu) | number |  | Ultimate steel strain (0 = no limit) |
@@ -4768,7 +4768,7 @@ _Example:_ Frame with Steel Fibers -> Assemble Model -> Nonlinear Static with Ta
 
 ### Nonlinear Time History
 
-Time history analysis with yielding members and links. Fiber sections, dampers, isolators, gaps and one-way members act together with all elastic elements. The gravity loads are applied first and stay on. Input: ground accelerations in g in up to three directions at once, or a load case scaled by a record, as rows of time [s] and value (two rows with the same time make a jump). Newmark's average acceleration method, or Hilber–Hughes–Taylor with α below 0. Rayleigh damping is proportional to mass and to the current stiffness without links; the damping proportional to the initial stiffness causes false damping forces once members yield. Nonlinear results depend on modeling choices. For research and teaching; not a code evaluation.
+Time history analysis with yielding members and links. Fiber sections, dampers, isolators, gaps and one-way members act together with all elastic elements. The gravity loads are applied first and stay on. Input: ground accelerations in g in up to three directions at once, or a load case scaled by a record, as rows of time [s] and value (two rows with the same time make a jump). Newmark's average acceleration method, or Hilber–Hughes–Taylor with α below 0. Rayleigh damping is proportional to mass and to the current stiffness without links; the damping proportional to the initial stiffness causes false damping forces once members yield. For isolated structures use a small ratio: the mass part also damps the isolated mode. Nonlinear results depend on modeling choices. For research and teaching; not a code evaluation.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|

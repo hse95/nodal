@@ -19,10 +19,14 @@ To report an error, open an issue at [github.com/hse95/nodal](https://github.com
 | 0.1.0 to 0.15.0 | **Slack braces in second-order analysis.** Tension-only, compression-only and cable members acted as two-way bars, with a message. This was a stated limit, but it could make an X-braced frame look stiffer and share its shear between both diagonals | Second-Order Analysis of models with such members | Linear Static, which always took slack members out | Independent review for 0.16.0 |
 | 0.1.0 to 0.15.0 | **Drawn deflection of members with released ends** left out a part: 20 % too small at midspan of a pin-ended beam of one element | The drawn deflected shape between nodes | Nodal displacements, forces | Independent review for 0.16.0 |
 | 0.1.0 to 0.15.0 | **False equilibrium error of 100 %** for a model moved only by imposed displacements whose forces add up to zero | The equilibrium message | The results themselves | Independent review for 0.16.0 |
+| Up to 0.15.0 | **Support settlements in load combinations** were multiplied by the sum of the load factors: 1.2D + 1.6L gave 2.8 times the settlement. A settlement now acts once, in full, in every load case and combination | Combinations of linear static results in models with a Support Displacement | Single load cases; second-order results | Comparison with OpenSees for 0.16.0 |
+| 0.6.0 to 0.15.0 | **Ground motion with the consistent mass matrix** (the default) left out the mass between free and supported nodes. With one element, the force at the top of a cantilever was 26 % too small; the error falls quickly with more elements | Response Spectrum and Time History with few elements between the supports and the mass, when the self-mass of the members matters | Models with lumped mass; mass that sits at the floors | Comparison with OpenSees for 0.16.0 |
+| Up to 0.15.0 | **Settlements in second-order results** left out the geometric stiffness of the columns on the moved support | Second-Order Analysis of models with a Support Displacement | Models without settlements | Comparison with OpenSees for 0.16.0 |
+| Up to 0.15.0 | **Buckling factors above the first** could be inaccurate or missing, without a warning, when other members are in tension | Second and higher factors of Buckling Analysis | In the tests, the first factor was right | Comparison with OpenSees for 0.16.0 |
+| Up to 0.15.0 | **Slack cables and one-way members** still pushed on their nodes when heated, and still pulled when their support moved | Models that combine such members with temperature loads or settlements | All others | Comparison with OpenSees for 0.16.0 |
 | 0.5.0 to 0.15.0 | HSS names with mixed fractions (HSS3-1/2x3-1/2x1/4) and W6x8.5 were not found | AISC Shape gave an error | Every other shape | While the member checks were written |
 | 0.5.0 to 0.15.0 | The documentation named version 15.0 of the AISC Shapes Database as the source of the W and HSS shapes. The package from which they were taken (steelpy 1.1.1) names version 16.0 | Documentation only | The values | While the license notes were checked |
 
-<!-- crosscheck -->
 
 ### Fixed in 0.15.0
 

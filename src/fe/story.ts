@@ -173,7 +173,6 @@ export function storyResults(r: FEResult, opt: StoryOptions): StoryResult {
   if (r.kind === 'modal' || r.kind === 'buckling') throw new ModelError('Story results need displacements and forces from loads. Connect a static, second-order, response spectrum or time history result.');
   if (r.kind === 'nonlinear') throw new ModelError('Story results are not available for the large-displacement analysis, because its member forces are given in the deformed position. Use the second-order analysis.');
   if (!(Cd > 0) || !(Ie > 0) || !(beta > 0)) throw new ModelError('Cd, Ie and beta must be positive.');
-  if ((m.solids ?? []).length) notes.push('Solid elements are not counted in the story shears and moments.');
   const L = storyLevels(m, opt.levels, opt.base), mass = nodalMasses(m), lev = levelMasses(m, L, mass), nl = lev.length, base = nodesAt(m, L.base, L.tol), at = (i: number) => (i < 0 ? base : lev[i].nodes);
   const shared = lev.filter(l => (m.diaphragms ?? []).filter(g => l.nodes.includes(g.master)).length > 1).map(l => l.name);
   if (shared.length) notes.push(`${shared.join(', ')}: several separate rigid floors at one level are taken together as one story. Shear, stiffness and θ are sums over them, and the drift at the center of mass is an average; a weak part can be hidden. Check the largest drift of any point, and use one model per building part for θ.`);

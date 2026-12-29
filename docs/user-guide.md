@@ -390,6 +390,7 @@ Both output the relaxed lines, the node positions and the line forces. Feed the 
 - **Autosave** keeps your work in this browser (IndexedDB) as you go: about a second after each change, and again when you switch tabs or close the page. The canvas view, the window layout and the AI Assistant's conversation are kept too. The toolbar shows *Saving…* and *Saved*. On your next visit the work comes back with the note "Restored your last session"; its **Undo** opens the start page instead. **File → Clear autosave** deletes the stored copy (the open work stays). Autosave is a safety net: *File → Save* is still the way to keep a project. Keys are never part of the autosave.
 - **Import geometry** (File menu, or the `Geometry From File` component): STL, OBJ, DXF (lines, polylines, circles, arcs, 3D faces, points), 3DM (meshes, curves, points; bodies through their saved render meshes), CSV (rows of `x, y, z` become points).
 - **Export** the geometry shown in the 3D view as STL, OBJ, glTF, 3DM or DXF; the data of the selected component as CSV; the 3D view as PNG or SVG; the canvas as PNG or SVG.
+- **OpenSees**: *File → Export structural model → OpenSees script (.py)*, or **More → Export to OpenSees** on a phone, writes the model of the selected Assemble Model component (or of the only one) as a Python script. Run it with `pip install openseespy` and `python nodal-opensees.py`. It solves every load case and combination and six modes, and writes the results to `nodal-opensees.json` in Nodal's axes and signs. Units are N, m, kg, s. Members are elastic in the script. Solid elements cannot be written; the export stops and says so.
 - **Calculation report**: *File → Calculation report (PDF)*, or **More** on a phone. See below.
 - **STEP and IGES** are not available in this version (they need a B-rep kernel).
 
@@ -491,7 +492,9 @@ Nodal has an optional AI Assistant that builds and edits components for you from
 
 **Errors.** A wrong key, a rate limit and a service that does not answer are each explained in the panel, with the next step.
 
-**Cost and limits.** Building a model takes several round trips. The instructions and the list of all components (about 48,000 characters) are sent with the first and kept in Anthropic's cache, so later round trips cost about a tenth for that part. A model of twenty or so components uses a few hundred thousand input tokens; the reply shows the count. One turn is limited to 25 round trips and 150 tool calls; send "continue" if it stops there. Large images are scaled down to 1568 pixels on the longest side before they are sent.
+**What it covers.** With Claude: beams, frames, trusses, shells and solids, earthquake and wind loads with story drift, steel and concrete design, trucks and prestress, construction stages and creep, moment–curvature, pushover, dampers and isolators. It says which analysis it used, what it assumed and what a check leaves out. It does not call a structure safe: a licensed engineer must check anything that may be built. Gemini Nano builds plane beams, trusses and frames only.
+
+**Cost and limits.** Building a model takes several round trips. The instructions and the list of all components (about 49,000 characters) are sent with the first and kept in Anthropic's cache, so later round trips cost about a tenth for that part. A model of twenty or so components uses a few hundred thousand input tokens; the reply shows the count. One turn is limited to 25 round trips and 150 tool calls; send "continue" if it stops there. Large images are scaled down to 1568 pixels on the longest side before they are sent.
 
 **Gemini Nano.** Gemini Nano is the small model built into desktop Chrome (version 148 or later, on Windows, macOS, Linux or ChromeOS). Choose *Gemini Nano (free, local)* under *Settings → AI model*. It needs no key and no account, and nothing you type or attach leaves your computer.
 
@@ -512,6 +515,10 @@ Clicking a benchmark opens it as a project, in one of two ways, chosen with the 
 
 - **One component**: a single *Verification Model* component that builds the model internally, wired to a Result View and the comparison table. Quick to open and always in step with the benchmark file.
 - **As components**: the same model written out with the ordinary components you would use yourself: panels of coordinates, Line or Construct Mesh, Custom Material, a section, Beam, Truss, Cable or Shell, supports, loads, Assemble Model and the analysis. A *Verification Check* component at the end compares the result of that graph with the reference values. You can change any number and see the check respond, or copy parts of the graph into your own project. All 110 benchmarks are rebuilt this way and solved in the automated tests, and they pass the same checks. The same suite runs in the automated tests; the full table is in `docs/verification-report.md`.
+
+### Processor cores
+
+Nodal uses several processor cores by itself. Analyses that do not depend on each other run at the same time, and large analyses are shared between cores. **Solver → Processor cores** sets the number. Automatic is one less than the computer has, at most 8 (at most 2 on phones); 1 switches sharing off. Results do not depend on the setting. When an analysis was shared, the time line of its statistics ends with, for example, "on 4 cores". To measure your computer, add `?bench=cores` to the address of the app (`&quick=1` for small models). It prints a table of times for 1, 2, 4 and more cores.
 
 ## 11 Troubleshooting
 

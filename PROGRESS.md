@@ -16,7 +16,7 @@ Five packages, corrections to earlier results, a new ribbon and tour (decisions 
 
 The packages are tested together in `tests/merge-solids-story.test.ts`. Slack one-way members in second-order analysis: `solveSecondOrder`, `tests/second-order-braces.test.ts`. Ribbon: `open`, `over` and `settle` in `src/ui/Ribbon.tsx`, tabs in `STRUCTURE_TABS`. Tour: `src/ui/Tour.tsx` with `src/ui/assistantMode.ts`, `e2e/tour.spec.ts`. The OpenSees comparisons are run by hand from `scripts/crosscheck`; the stored numbers are in `tests/fixtures` and in the benchmarks B56 and B86.
 
-State on the documentation branch: 1,398 unit tests pass; 110 of 110 benchmarks (624 checks); 350 components. The browser tests were not run there. Multi-core solving and the OpenSees export are on their own branches; the places for their text are marked `<!-- parallel -->` and `<!-- crosscheck -->` in CHANGELOG, the theory manual and the known issues.
+State of 0.16.0: 1,520 unit tests; 110 of 110 benchmarks (624 checks); 350 components; multi-core solving (`src/fe/parallel.ts`, `parallel-factor.ts`, `team.ts`, `fronts.ts`) and the OpenSees export (`src/io/opensees.ts`, `scripts/crosscheck`).
 
 Open: a message of Story Results still says that solids are not counted in story shears, but they are (`storyResults` in `src/fe/story.ts`). No comparison of the nonlinear analyses with laboratory tests. The texts of ASCE 7, AASHTO LRFD and EN 1992-1-1 could not be opened. A solver change that corrects a published result needs a row in `docs/known-issues.md`.
 
