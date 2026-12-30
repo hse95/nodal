@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.2 (2026-12-30)
+
+- The tools for Claude state the type of every parameter, and their descriptions say only what each tool does, as Claude's directory asks.
+
 ## 0.22.1 (2026-12-30)
 
 - A [setup page](https://hse95.github.io/nodal/connector.html) for connecting Claude, with three things to try, and a [privacy page](https://hse95.github.io/nodal/privacy.html).

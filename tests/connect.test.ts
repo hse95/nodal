@@ -38,6 +38,13 @@ describe('Nodal Connect', () => {
   it('relay/src/tools.json is the current list of tools (npm run connect:tools)', () => {
     expect(JSON.parse(readFileSync('relay/src/tools.json', 'utf8'))).toEqual(JSON.parse(JSON.stringify(connectTools())));
     for (const t of connectTools().tools) { expect(t.annotations.title).toBeTruthy(); expect(typeof t.annotations.readOnlyHint).toBe('boolean'); }
+    // Claude's directory refuses a tool with a parameter that has no type.
+    const typed = (x: any, at: string) => { for (const [k, v] of Object.entries<any>(x?.properties ?? {})) { expect(v.type, `${at}.${k}`).toBeTruthy(); typed(v, `${at}.${k}`); if (v.items) typed(v.items, `${at}.${k}[]`); } };
+    for (const t of connectTools().tools) {
+      typed(t.inputSchema, t.name);
+      expect(t.description, t.name).not.toMatch(/\b(Use|Ask for|Call again)\b/);
+      for (const o of connectTools().tools) if (o.name.includes('_')) expect(t.description, t.name).not.toContain(o.name);
+    }
   });
   it('the modeling guide covers every tool name it mentions and both unit systems', () => {
     const names = new Set(connectTools().tools.map(t => t.name));

@@ -28,7 +28,7 @@
   {
    "name": "list_component_types",
    "title": "List component types",
-   "description": "List component types with their category and one-line description. Optionally filter by category or by a search word. Use describe_components for ports and settings.",
+   "description": "List component types with their category and one-line description. Optionally filter by category or by a search word. Ports and settings are not in the list.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -96,7 +96,7 @@
   {
    "name": "add_components",
    "title": "Add components",
-   "description": "Add one or more components (up to 80) in the order given. Each item works like this. Add one component. `inputs` sets its inputs: a constant (number, text, true/false, or \"x, y, z\" for a point or vector), a list of constants as an array, or a wire given as {\"from\": id or label, \"output\": name}, or an array of wires. `output` may be left out when only one output fits. `settings` sets component settings such as a slider's min, max and value. Give every component a `label` of its own: later calls, also in the same step, can refer to it by that label.",
+   "description": "Add one or more components (up to 80) in the order given. Each item works like this. Add one component. `inputs` sets its inputs: a constant (number, text, true/false, or \"x, y, z\" for a point or vector), a list of constants as an array, or a wire given as {\"from\": id or label, \"output\": name}, or an array of wires. `output` may be left out when only one output fits. `settings` sets component settings such as a slider's min, max and value. A component can be named by its `label` as well as by its id, also by later items of the same call.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -169,7 +169,15 @@
      "name": {
       "type": "string"
      },
-     "value": {}
+     "value": {
+      "type": [
+       "string",
+       "number",
+       "boolean",
+       "array",
+       "object"
+      ]
+     }
     },
     "required": [
      "id",
@@ -328,7 +336,7 @@
   {
    "name": "get_results",
    "title": "Read results",
-   "description": "Read values computed by Nodal, with units. With an id: the outputs of that component (tables with their first rows; for an analysis, the largest displacement, member forces by element ID, reactions). Without an id: a summary of every analysis on the canvas. Ask for the component that answers the question.",
+   "description": "Read values computed by Nodal, with units. With an id: the outputs of that component (tables with their first rows; for an analysis, the largest displacement, member forces by element ID, reactions). Without an id: a summary of every analysis on the canvas.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -350,7 +358,7 @@
   {
    "name": "compare_designs",
    "title": "Compare designs",
-   "description": "Solve every combination of a few inputs and find the best design that meets the limits: \"try spans of 6 to 12 m and three systems, and show the lightest that meets drift\". Adds a Compare Designs component (or updates the one with `id`), runs it, shows a plot and a table in Nodal, and returns the best designs. `vary`: sliders, value lists or toggles with their values (\"6 to 12 step 2\", [6, 8, 10], names of a value list; leave out for a whole list or a toggle). `measures`: numbers to read from component outputs, with at_most or at_least as limits; when an output has several values the governing one counts. `systems`: several models on the same canvas that share the inputs, each with its own source for every measure. Call again with only `id` when it says it is still running.",
+   "description": "Solve every combination of a few inputs and find the best design that meets the limits: \"try spans of 6 to 12 m and three systems, and show the lightest that meets drift\". Adds a Compare Designs component (or updates the one with `id`), runs it, shows a plot and a table in Nodal, and returns the best designs. `vary`: sliders, value lists or toggles with their values (\"6 to 12 step 2\", [6, 8, 10], names of a value list; leave out for a whole list or a toggle). `measures`: numbers to read from component outputs, with at_most or at_least as limits; when an output has several values the governing one counts. `systems`: several models on the same canvas that share the inputs, each with its own source for every measure. With only `id`: the state of a comparison that is still running.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -371,7 +379,14 @@
          "type": "string",
          "description": "Component id, or its label if no other component has that label"
         },
-        "values": {}
+        "values": {
+         "type": [
+          "string",
+          "number",
+          "boolean",
+          "array"
+         ]
+        }
        },
        "required": [
         "id"
