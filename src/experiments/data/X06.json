@@ -1,0 +1,521 @@
+{
+ "id": "X06",
+ "group": "Reinforced concrete",
+ "title": "Two columns from other laboratories, chosen before the new slip law was run on them",
+ "blind": true,
+ "source": "Atalay and Penzien 1975, University of California, Berkeley (No. 1S1); Kanda, Shirai, Adachi and Sato 1988, Japan (85STC-1).",
+ "data": "UW–PEER Structural Performance Database: https://nisee.berkeley.edu/spd/servlet/display?format=html&id=88 and 48, with the records at75n1s1.txt and kanstc1.txt under https://depts.washington.edu/columdat/rectcol/txfiles/. The largest force of each half cycle is stored here, not the whole record.",
+ "builder": "rcColumn",
+ "axes": {
+  "d": "Lateral displacement",
+  "f": "Lateral force"
+ },
+ "specimens": [
+  {
+   "name": "Atalay No. 1S1",
+   "params": {
+    "b": 305,
+    "h": 305,
+    "L": 1676,
+    "bar": 22,
+    "top": 2,
+    "side": 0,
+    "legs": 2,
+    "clearCover": 32,
+    "hoop": 9.5,
+    "spacing": 76,
+    "fyh": 363,
+    "fc": 29.1,
+    "fy": 367,
+    "fu": 578,
+    "P": 267
+   },
+   "protocol": [
+    9.3436,
+    -10.022,
+    8.4252,
+    -9.5832,
+    9.5433,
+    -9.5433,
+    9.1839,
+    -9.144,
+    19.646,
+    -20.404,
+    19.686,
+    -20.324,
+    20.045,
+    -20.085,
+    19.126,
+    -20.404,
+    30.785,
+    -30.985,
+    30.267,
+    -31.026,
+    30.348,
+    -30.907,
+    30.188,
+    -29.629,
+    41.847,
+    -41.686,
+    40.968,
+    -40.889,
+    41.247,
+    -40.648,
+    41.407,
+    -40.968
+   ],
+   "peaks": [
+    [
+     9.3436,
+     42.369
+    ],
+    [
+     -10.022,
+     -38.059
+    ],
+    [
+     8.4252,
+     38.374
+    ],
+    [
+     -9.5832,
+     -35.22
+    ],
+    [
+     9.5433,
+     39.741
+    ],
+    [
+     -9.5433,
+     -35.115
+    ],
+    [
+     9.1839,
+     38.479
+    ],
+    [
+     -9.144,
+     -35.115
+    ],
+    [
+     19.646,
+     61.716
+    ],
+    [
+     -20.404,
+     -57.717
+    ],
+    [
+     19.686,
+     58.247
+    ],
+    [
+     -20.324,
+     -54.879
+    ],
+    [
+     20.045,
+     55.72
+    ],
+    [
+     -20.085,
+     -52.251
+    ],
+    [
+     19.126,
+     53.936
+    ],
+    [
+     -20.404,
+     -54.777
+    ],
+    [
+     30.785,
+     60.244
+    ],
+    [
+     -30.985,
+     -56.352
+    ],
+    [
+     30.267,
+     61.084
+    ],
+    [
+     -31.026,
+     -55.404
+    ],
+    [
+     30.348,
+     57.717
+    ],
+    [
+     -30.907,
+     -52.566
+    ],
+    [
+     30.188,
+     57.615
+    ],
+    [
+     -29.629,
+     -49.52
+    ],
+    [
+     41.847,
+     60.453
+    ],
+    [
+     -41.686,
+     -55.404
+    ],
+    [
+     40.968,
+     61.187
+    ],
+    [
+     -40.889,
+     -52.989
+    ],
+    [
+     41.247,
+     60.346
+    ],
+    [
+     -40.648,
+     -53.091
+    ],
+    [
+     41.407,
+     58.033
+    ],
+    [
+     -40.968,
+     -52.673
+    ]
+   ],
+   "compare": [
+    {
+     "label": "Largest force, push",
+     "quantity": "max",
+     "measured": 61.716,
+     "unit": "kN"
+    },
+    {
+     "label": "Largest force, pull",
+     "quantity": "min",
+     "measured": -57.717,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the first cycle (9 mm)",
+     "quantity": "half1",
+     "measured": 42.369,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the last push (41 mm)",
+     "quantity": "half31",
+     "measured": 58.033,
+     "unit": "kN"
+    }
+   ],
+   "note": "Two short interruptions on the way back from 20 mm and from 41 mm are left out of the displacements."
+  },
+  {
+   "name": "Kanda 85STC-1",
+   "params": {
+    "b": 250,
+    "h": 250,
+    "L": 750,
+    "bar": 12.7,
+    "top": 3,
+    "side": 1,
+    "legs": 2,
+    "clearCover": 35,
+    "hoop": 5.5,
+    "spacing": 50,
+    "fyh": 506,
+    "fc": 27.9,
+    "fy": 374,
+    "fu": 494,
+    "P": 184
+   },
+   "protocol": [
+    0.2485,
+    -0.248,
+    2.499,
+    -2.4985,
+    2.498,
+    -2.499,
+    2.4985,
+    -2.4985,
+    4.324,
+    -4.323,
+    4.323,
+    -4.323,
+    4.323,
+    -4.323,
+    8.6485,
+    -8.649,
+    8.6495,
+    -8.649,
+    8.6485,
+    -8.6485,
+    12.975,
+    -12.974,
+    12.973,
+    -12.973,
+    12.974,
+    -12.974,
+    17.299,
+    -17.301,
+    17.299,
+    -17.299,
+    17.299,
+    -17.298,
+    25.948,
+    -25.949,
+    25.948,
+    -25.948,
+    25.948,
+    -25.948,
+    34.6,
+    -34.599,
+    34.598,
+    -34.599,
+    34.6,
+    -34.6,
+    43.248,
+    -43.25,
+    52.499
+   ],
+   "peaks": [
+    [
+     0.2485,
+     10.091
+    ],
+    [
+     -0.248,
+     -8.9951
+    ],
+    [
+     2.499,
+     44.32
+    ],
+    [
+     -2.4985,
+     -50.315
+    ],
+    [
+     2.498,
+     43.902
+    ],
+    [
+     -2.499,
+     -48.218
+    ],
+    [
+     2.4985,
+     43.336
+    ],
+    [
+     -2.4985,
+     -47.077
+    ],
+    [
+     4.324,
+     62.988
+    ],
+    [
+     -4.323,
+     -65.435
+    ],
+    [
+     4.323,
+     61.51
+    ],
+    [
+     -4.323,
+     -63.706
+    ],
+    [
+     4.323,
+     60.558
+    ],
+    [
+     -4.323,
+     -62.548
+    ],
+    [
+     8.6485,
+     75.073
+    ],
+    [
+     -8.649,
+     -80.412
+    ],
+    [
+     8.6495,
+     73.191
+    ],
+    [
+     -8.649,
+     -79.222
+    ],
+    [
+     8.6485,
+     72.136
+    ],
+    [
+     -8.6485,
+     -78.072
+    ],
+    [
+     12.975,
+     76.375
+    ],
+    [
+     -12.974,
+     -81.885
+    ],
+    [
+     12.973,
+     73.317
+    ],
+    [
+     -12.973,
+     -80.412
+    ],
+    [
+     12.974,
+     72.746
+    ],
+    [
+     -12.974,
+     -79.586
+    ],
+    [
+     17.299,
+     74.251
+    ],
+    [
+     -17.301,
+     -79.917
+    ],
+    [
+     17.299,
+     71.737
+    ],
+    [
+     -17.299,
+     -78.08
+    ],
+    [
+     17.299,
+     71.046
+    ],
+    [
+     -17.298,
+     -77.092
+    ],
+    [
+     25.948,
+     72.289
+    ],
+    [
+     -25.949,
+     -77.42
+    ],
+    [
+     25.948,
+     69.164
+    ],
+    [
+     -25.948,
+     -72.0
+    ],
+    [
+     25.948,
+     67.898
+    ],
+    [
+     -25.948,
+     -68.704
+    ],
+    [
+     34.6,
+     67.866
+    ],
+    [
+     -34.599,
+     -67.509
+    ],
+    [
+     34.598,
+     63.955
+    ],
+    [
+     -34.599,
+     -62.34
+    ],
+    [
+     34.6,
+     60.42
+    ],
+    [
+     -34.6,
+     -58.051
+    ],
+    [
+     43.248,
+     56.437
+    ],
+    [
+     -43.25,
+     -52.896
+    ],
+    [
+     52.499,
+     46.562
+    ]
+   ],
+   "compare": [
+    {
+     "label": "Largest force, push",
+     "quantity": "max",
+     "measured": 76.375,
+     "unit": "kN"
+    },
+    {
+     "label": "Largest force, pull",
+     "quantity": "min",
+     "measured": -81.885,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the first larger cycle (2.5 mm)",
+     "quantity": "half3",
+     "measured": 44.32,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the last push (52 mm)",
+     "quantity": "half47",
+     "measured": 46.562,
+     "unit": "kN"
+    }
+   ],
+   "note": "The first cycle, at 0.25 mm, lies before cracking; the model has no concrete tension, so the next cycle is compared."
+  }
+ ],
+ "assumptions": [
+  "Rule for the choice, set before any run: laboratories outside New Zealand; rectangular column that failed in flexure; bar strength reported; concrete below 60 MPa; force reported as shear; the first column of its series; and a record that could be read in full. Two series met all of it.",
+  "Same model and same inputs as for the Canterbury columns. The hardening of these bars was not reported, so start (0.0097), slope (8391 MPa) and ultimate strain (0.153) stay those of New Zealand Grade 380 bars, although these are other steels."
+ ],
+ "notModeled": [
+  "Shear deformation beyond the elastic, buckling and fracture of bars, tension in the concrete.",
+  "In the Berkeley test the bars run through a stub between two members; the slip law is that of a bar in a footing."
+ ],
+ "finding": ""
+}

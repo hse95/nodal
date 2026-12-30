@@ -7,7 +7,9 @@ The laboratory tests of src/experiments in OpenSees: same dimensions, fibers, la
 Writes one file with the curves of OpenSees per experiment (Xnn-opensees-curve.json). OpenSees (openseespy) is free for
 research, education and internal use; it is not a dependency of Nodal and not shipped.
 Mapping: fiber elements -> forceBeamColumn with the same fibers and Gauss-Lobatto points; strain penetration -> the weight
-of the end point is raised by its length (UserDefined integration); concrete -> Concrete01; bars -> Steel02 without
+of the end point is raised by its length (UserDefined integration); joint with bar slip -> one more point at the end with
+its own section and the depth of the joint as its length, its bars HystereticSM with the envelope reduced to seven points
+(half yield, yield, five of the hardening range) and straight reloading; concrete -> Concrete01; bars -> Steel02 without
 isotropic hardening, or Dodd_Restrepo; structural steel -> Steel01; P-Delta or corotational transformation as in Nodal.
 """
 import json, sys, glob, os
@@ -23,6 +25,14 @@ def point(u, e=0.05):
     sh, su, fu, g = np.log(1 + u['esh']), np.log(1 + u['esu']), u['fu'] * (1 + u['esu']), 1 + u['esh']
     A = u['fy'] * g - fu + fu * (su - sh); P = (fu - g * (u['fy'] + g * u['Esh'])) * (su - sh) / A; x = np.log(1 + e)
     return e, float((A * ((su - x) / (su - sh)) ** P - fu * (su - x) + fu) / (1 + e))
+
+
+def slip(t, u):
+    """Bar slip: straight reloading to the largest slip so far is pinching with the factors 1, 1. The first point, half the
+    yield stress at a quarter of its slip, gives the unloading slope 2 fy/sy."""
+    x, f, y = np.array(u['x']), np.array(u['f']), u['y']; q = np.interp(np.linspace(f[f.size - 1], np.interp(y, x, f), 6)[:-1][::-1], f, x)
+    s = [y / 4, y, *q]; F = np.interp(s, x, f); p = [float(v) for a, b in zip(F, s) for v in (a, b)]
+    ops.uniaxialMaterial('HystereticSM', t, '-posEnv', *p, '-negEnv', *[-v for v in p], '-pinch', 1.0, 1.0, '-damage', 0.0, 0.0, '-beta', 0.0)
 
 
 def build(m, nl):
@@ -42,6 +52,7 @@ def build(m, nl):
         if u['t'] == 'menegotto': ops.uniaxialMaterial('Steel02', t, u['fy'], u['E'], u['b'], u['R0'], u['cR1'], u['cR2'])
         elif u['t'] == 'bilinear': ops.uniaxialMaterial('Steel01', t, u['fy'], u['E'], u['b'])
         elif u['t'] == 'rebar': ops.uniaxialMaterial('Dodd_Restrepo', t, u['fy'], u['fu'], u['esh'], u['esu'], u['E'], *point(u))
+        elif u['t'] == 'slip': slip(t, u)
         elif u['t'] == 'concrete': ops.uniaxialMaterial('Concrete01', t, -u['fc'], -u['ec0'], -u['fcu'], -u['ecu'])
         else: ops.uniaxialMaterial('Elastic', t, u['E'])
         return t
@@ -52,13 +63,19 @@ def build(m, nl):
         ops.geomTransf(trans, tag, *([-1.0, 0.0, 0.0] if abs(x[2]) > 0.999 else [0.0, 0.0, 1.0]))
         if not b.get('fiber'):
             ops.element('elasticBeamColumn', tag, a + 1, c + 1, s['A'], mt['E'], mt['G'], s['J'], s['Iy'], s['Iz'], tag); continue
-        f = b['fiber']; key = json.dumps([f['fibers'], f['mats']])
-        if key not in secs:
-            ids = [uniaxial(u) for u in f['mats']]; secs[key] = len(secs) + 1; ops.section('Fiber', secs[key], '-GJ', mt['G'] * s['J'])
-            for y, z, A, k in f['fibers']: ops.fiber(y, z, A, ids[int(k)])
-        n = f['nip']; xi, w = LOBATTO[n]; at = [(1 + q) / 2 for q in xi]; w = [q / 2 for q in w]; slip = f.get('slip') or [0, 0]
-        w[0] += slip[0] / L; w[-1] += slip[1] / L
-        rules += 1; ops.beamIntegration('UserDefined', rules, n, *([secs[key]] * n), *at, *w)
+        f = b['fiber']
+
+        def section(f):
+            key = json.dumps([f['fibers'], f['mats']])
+            if key not in secs:
+                ids = [uniaxial(u) for u in f['mats']]; secs[key] = len(secs) + 1; ops.section('Fiber', secs[key], '-GJ', mt['G'] * s['J'])
+                for y, z, A, k in f['fibers']: ops.fiber(y, z, A, ids[int(k)])
+            return secs[key]
+        n = f['nip']; xi, w = LOBATTO[n]; at = [(1 + q) / 2 for q in xi]; w = [q / 2 for q in w]; ls = f.get('slip') or [0, 0]
+        w[0] += ls[0] / L; w[-1] += ls[1] / L; tags = [section(f)] * n; j = f.get('joint')
+        for end in (0, 1):
+            if j and j['ends'][end]: tags.append(section(j)); at.append(end); w.append(j['depth'] / L)
+        rules += 1; ops.beamIntegration('UserDefined', rules, len(tags), *tags, *at, *w)
         ops.element('forceBeamColumn', tag, a + 1, c + 1, tag, rules, '-iter', *((20, 1e-6) if loose else (50, 1e-12)))
     return loose
 

@@ -30,14 +30,14 @@ export const hingeLength = (L: number, fy: number, db: number): number => 0.08 *
 /**
  * Cantilever (or half of a double-ended specimen) with a constant axial load, cycled at its tip through the displacements of
  * the test [mm]. With the ultimate strength fu of the bars, their hardening is that of New Zealand Grade 380 bars: start at
- * 0.0097, slope 8391 MPa there, ultimate strain 0.153, the means found by Andriono and Park (1986). slip: 0 none, 2 the
- * slip of uniform bond, 3 the slip fitted to pull-out tests, otherwise the fixed length 0.022 fy db.
+ * 0.0097, slope 8391 MPa there, ultimate strain 0.153, the means found by Andriono and Park (1986). slip: 0 none, 1 the
+ * fixed length 0.022 fy db, 3 the slip fitted to pull-out tests, otherwise the slip of uniform bond.
  */
 export const rcColumn: ExperimentBuilder = (p, protocol = []) => {
   const b = p.b / 1000, h = p.h / 1000, L = p.L / 1000, fc = p.fc * 1e6;
   const f = rcSection({ round: false, B: b, H: h, cover: (p.clearCover + p.hoop / 2) / 1000, fc, ec0: 0.002, fy: p.fy * 1e6, db: p.bar / 1000, top: p.top, bottom: p.top, side: p.side, layers: [], dh: p.hoop / 1000, s: p.spacing / 1000, legs: p.legs, fyh: p.fyh * 1e6, esu: p.esu ?? 0.1, hard: p.hard ?? 0.01, cells: 20,
     ...(p.fu ? { curve: { fu: p.fu * 1e6, esh: p.esh ?? 0.0097, Esh: (p.Esh ?? 8391) * 1e6, esu: p.eu ?? 0.153 } } : {}) });
-  const conc = material('Concrete', 4700e6 * Math.sqrt(p.fc), 0.2, 0, fc, 0), els = fibered([beam(v(), v(0, 0, L), conc, secRect(b, h), { id: 'column' })], { name: 'RC', fibers: f.fibers, mats: f.mats, nip: p.nip ?? 4, ...(p.slip === 0 ? {} : p.slip >= 2 ? { joint: { ...f.joint(p.slip === 2 ? 'bond' : 'fit'), ends: [true, false] as [boolean, boolean] } } : { slip: [f.slip, 0] as [number, number] }) });
+  const conc = material('Concrete', 4700e6 * Math.sqrt(p.fc), 0.2, 0, fc, 0), els = fibered([beam(v(), v(0, 0, L), conc, secRect(b, h), { id: 'column' })], { name: 'RC', fibers: f.fibers, mats: f.mats, nip: p.nip ?? 4, ...(p.slip === 0 ? {} : p.slip !== 1 ? { joint: { ...f.joint(p.slip === 3 ? 'fit' : 'bond'), ends: [true, false] as [boolean, boolean] } } : { slip: [f.slip, 0] as [number, number] }) });
   const model = mk(els, [support(v(), 'fixed'), support(v(0, 0, L), 'uy rx rz')], [pointLoad(v(0, 0, L), v(0, 0, -p.P * 1000), v(), 'G'), pointLoad(v(0, 0, L), v(1000, 0, 0), v(), 'H')]);
   return { model, sign: 1, nl: { geometry: 'pdelta', gravity: 'G', gravitySteps: 5, pattern: 'H', direction: 'x', node: nearestNode(model, v(0, 0, p.L / 1000)), protocol: protocol.map(x => x / 1000), step: 0.0005 } };
 };
