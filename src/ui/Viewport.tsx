@@ -179,6 +179,12 @@ export function Viewport(): JSX.Element {
     fit();
   };
 
+  /**
+   * The materials of the last few scenes are kept. The graphics library throws a compiled shader away with the last
+   * material that uses it, so without this every step of a dragged slider would compile the same shaders again.
+   */
+  const kept: THREE.Material[][] = [];
+  const retire = (b: SceneBuilder) => { b.disposeShapes(); kept.push(b.materials()); if (kept.length > 6) kept.shift()!.forEach(m => m.dispose()); };
   const rebuild = () => {
     if (!scene) return;
     const u = unitSystem(project.units), sel = new Set(selection()), proj = unwrap(project);
@@ -203,7 +209,7 @@ export function Viewport(): JSX.Element {
       });
     }
     next.finish();
-    if (builder) { scene.remove(builder.group); builder.dispose(); }
+    if (builder) { scene.remove(builder.group); retire(builder); }
     builder = next; scene.add(next.group);
     labels = next.labels; setLegend(next.legend); setInfo(next.info.filter(Boolean));
     while (labelEls.length < labels.length) { const el = document.createElement('div'); el.style.display = 'none'; labelLayer.appendChild(el); labelEls.push(el); }
@@ -271,6 +277,7 @@ export function Viewport(): JSX.Element {
   onMount(() => {
     try { renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); }
     catch { setFailed('This browser could not start WebGL, so the 3D view is unavailable. The node canvas and the analyses still work.'); return; }
+    renderer.debug.checkShaderErrors = import.meta.env.DEV;       // asking for errors makes the page wait for every shader
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     host.prepend(renderer.domElement);
     scene = new THREE.Scene();

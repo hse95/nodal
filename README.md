@@ -52,7 +52,7 @@ Open [Nodal](https://hse95.github.io/nodal/) in Safari and add it to the Home Sc
 
 ## What it does
 
-- **Model**: 350 components for geometry, data trees, meshes, structures, form-finding, optimization and scripting.
+- **Model**: 351 components for geometry, data trees, meshes, structures, form-finding, optimization and scripting.
 - **Analyze**: frames, trusses, cables, springs, shells and solids. Linear, second-order, buckling, modal, large displacements, pushover, response spectrum, time history, influence lines, and construction stages with creep.
 - **Buildings**: rigid floors, ASCE 7 seismic and wind loads, story drift.
 - **Bridges**: AASHTO HL-93 moving loads and prestressing tendons.

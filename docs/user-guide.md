@@ -365,6 +365,24 @@ The second row of buttons in the 3D view changes the Result View directly: load 
 
 ## 6 Optimization
 
+### Compare Designs
+
+Solves every combination of a few inputs, checks each design against your limits, and shows all of them in a plot and a table. The quickest start is the example *Which frame is lightest?* (**Examples → Optimization**).
+
+1. Build a model that works, with sliders or value lists for what should change, for example the bay width and the shapes.
+2. Add `Compare Designs` (**Tools → Optimization**) and press **Set up and run** on it. The panel opens over the canvas, beside the 3D view.
+3. **Vary**: pick the inputs and write their values, such as `6, 8, 10` or `6 to 12 step 2`. A list with nothing written uses all its entries.
+4. **Measure**: pick the numbers that count, such as mass, drift ratio or strength ratio, with a limit (at most or at least). When an output has several values, such as the drift of every story, the governing one is used. Choose which measure should be lowest or highest.
+5. Press **Run**. The designs appear as they are solved, on all processor cores in use. **Stop** keeps what is there.
+
+Filled dots meet every limit, hollow ones do not. The line joins the best design at each value. Click a dot or a row and the model becomes that design; Ctrl/Cmd+Z takes it back. Both axes can be changed, and **Save as CSV** writes all designs to a file. When you change the model afterwards, the panel says that the comparison is out of date.
+
+**Several systems** (a moment frame and a braced frame, say) can be compared at once. Put them on the same canvas, let them share the sliders, give each its own Assemble Model and analysis, and choose *Add another system* in the panel. When the span varies, compare the mass per floor area: total mass always favors the smallest building.
+
+At most 6 inputs, 6 measures, 6 systems and 5,000 combinations. The comparison is as good as the checks in it: it knows nothing of connections, foundations, cost or anything else that is not measured.
+
+**With Claude**: ask in your own words, for example "try bays of 6 to 12 m with these shapes and show me the lightest that meets drift". Claude sets up the comparison, runs it and reads the result.
+
 ### Evolutionary Optimizer
 
 1. Build a graph that ends in one number to minimize, the **fitness**. Combine a goal and constraints with an `Expression`, for example `m + 2000 * max(0, d - lim)` for weight plus a penalty when the deflection exceeds a limit.

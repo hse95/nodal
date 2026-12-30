@@ -44,6 +44,7 @@ Typing either name in the search finds the component. Names of add-on components
 |---|---|---|
 | AISC 360-22 | **Steel Member Check** | Structure |
 | Aligned Dimension | **Dimension** | Display |
+| Alternatives | **Compare Designs** | Tools |
 | Analysis | **Linear Static** | Structure |
 | Analyze | **Linear Static** | Structure |
 | Analyze ThII | **Second-Order Analysis** | Structure |
@@ -67,6 +68,7 @@ Typing either name in the search finds the component. Names of add-on components
 | Cir | **Circle** | Curve |
 | Circle CNR | **Circle** | Curve |
 | Code Check | **AISC 360 Check** | Structure |
+| Colibri | **Compare Designs** | Tools |
 | Colour RGB | **Color RGB** | Display |
 | Colour Swatch | **Color** | Params |
 | Combine and Clean | **Weld Mesh** | Mesh |
@@ -77,6 +79,8 @@ Typing either name in the search finds the component. Names of add-on components
 | Curve Curve Intersection | **Curve \| Curve** | Curve |
 | DAM | **Direct Analysis** | Structure |
 | Deconstruct | **Deconstruct Point** | Vector |
+| Design Explorer | **Compare Designs** | Tools |
+| Design Space | **Compare Designs** | Tools |
 | Diagrid Structure | **Diagrid** | Surface |
 | Direct Analysis Method | **Direct Analysis** | Structure |
 | Divide Distance | **Divide Length** | Curve |
@@ -135,6 +139,7 @@ Typing either name in the search finds the component. Names of add-on components
 | Paneling Quads | **Quad Panels** | Surface |
 | Param Viewer | **Tree Statistics** | Trees |
 | Parameter Viewer | **Tree Statistics** | Trees |
+| Parametric Study | **Compare Designs** | Tools |
 | Particle Spring | **Dynamic Relaxation** | Tools |
 | pDecon | **Deconstruct Point** | Vector |
 | PlaneSrf | **Plane Surface** | Surface |
@@ -180,6 +185,7 @@ Typing either name in the search finds the component. Names of add-on components
 | Sweep1 | **Sweep** | Surface |
 | Tau-b | **Direct Analysis** | Structure |
 | Text Tag 3D | **Text Tag** | Display |
+| Trade Study | **Compare Designs** | Tools |
 | Triangle Panels | **Triangular Panels** | Surface |
 | Triangle Panels A | **Triangular Panels** | Surface |
 | Triangle Panels B | **Triangular Panels** | Surface |

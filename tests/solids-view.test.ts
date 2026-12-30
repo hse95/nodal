@@ -26,7 +26,7 @@ describe('solids and stages in the 3D view', () => {
       const g = solidMesh(b).geometry; expect(g.index!.count / 3).toBe(tris); expect(b.legend!.title).toMatch(/σxx/); expect(b.legend!.max).toBeGreaterThan(0); expect(b.legend!.unit).toBe('MPa');
       expect(solidMesh(b).userData.pick.tri.length).toBe(tris); expect(Math.max(...solidMesh(b).userData.pick.tri)).toBeLessThan(r.model.solids!.length);
       const p0 = Float32Array.from(g.getAttribute('position').array); b.setFactor(-1); expect(g.getAttribute('position').array).not.toEqual(p0); expect(b.animated).toBe(true);
-      const m = new SceneBuilder(u, true); m.draw(r.model, false, undefined, 'n1'); m.finish(); expect(solidMesh(m)).toBeTruthy(); b.dispose(); m.dispose();
+      const m = new SceneBuilder(u, true); m.draw(r.model, false, undefined, 'n1'); m.finish(); expect(solidMesh(m)).toBeTruthy(); b.disposeShapes(); m.disposeShapes();
     }
   });
   it('loose solid elements are drawn as one body', () => { const b = new SceneBuilder(u, false); for (const e of solidBox(corners, [4, 4, 4], M)) b.draw(e, false); b.finish(); const n = b.group.children.filter(o => (o as THREE.Mesh).isMesh); expect(n.length).toBe(1); expect((n[0] as THREE.Mesh).geometry.index!.count / 3).toBe(2 * 6 * 16); });

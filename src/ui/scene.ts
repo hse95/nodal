@@ -1015,7 +1015,8 @@ export class SceneBuilder {
   /** Move animated geometry: factor in [-1, 1]. */
   setFactor(fac: number): void { for (const h of this.hingeObjs) h.obj.visible = fac >= h.at - 1e-9; for (const mo of this.morphs) { const a = mo.array; for (let i = 0; i < a.length; i++) a[i] = mo.base[i] + fac * mo.delta[i]; mo.touch(); } }
   bounds(): THREE.Box3 { return this.box.clone(); }
-  dispose(): void { this.group.traverse(o => { const any = o as any; any.geometry?.dispose?.(); if (Array.isArray(any.material)) any.material.forEach((x: any) => x.dispose()); else any.material?.dispose?.(); }); }
+  disposeShapes(): void { this.group.traverse(o => (o as any).geometry?.dispose?.()); }
+  materials(): THREE.Material[] { const all = new Set<THREE.Material>(); this.group.traverse(o => { const m = (o as any).material; if (Array.isArray(m)) m.forEach((x: any) => all.add(x)); else if (m) all.add(m); }); return [...all]; }
 }
 export interface MemberDir { d: V3; bar: boolean }
 /**

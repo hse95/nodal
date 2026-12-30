@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.19.0 (2026-12-29)
+
+**Compare Designs**
+
+- A new component solves every combination of a few inputs (spans, shapes, loads), checks each design against your limits, and shows all of them in a plot and a table beside the 3D view. Click a design and the model becomes it. Several systems on the same canvas can be compared at once.
+- Claude can do it too: ask "try bays of 6 to 12 m and show me the lightest that meets drift", through *Connect to Claude* or with an API key.
+- New example: *Which frame is lightest?*, 300 designs of a four-story steel building with three framing systems.
+
+**Faster, with identical results**
+
+- Steel checks and second-order member forces take less than half the time (data that does not change along a member is computed once).
+- The 3D view no longer compiles its shaders again after every change, so dragging a slider is smoother.
+- On processors with more than 16 threads, Nodal now uses up to 12 cores by itself instead of 8.
+
+**Fixed**
+
+- The load case menu of the 3D view could show the wrong name after another Result View was chosen.
+
 ## 0.18.0 (2026-12-29)
 
 - **Gemini Nano is removed** from the AI Assistant, the tour and the documents. It depends on the browser and the computer, gave errors, and often misread requests and sketches. Two options remain: *Connect to Claude*, free with any Claude account, and *Claude with an API key*. A browser that had Gemini Nano chosen now shows *Connect to Claude*. Models built with it stay as they are. Phones keep the free reader for simple sentences.
