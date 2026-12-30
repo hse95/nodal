@@ -12,15 +12,13 @@ import type { ProjectFile } from '../core/types';
 import { emptyProject } from '../core/graph';
 import { aside, bringBack, mutate, openProject, project, putAside, setSide, setUi, toast, ui, undo } from './store';
 import { askAssistant } from './assistantMode';
-import { checkNano, correctForm, nanoProgress, nanoState, readForm } from '../ai/nano';
-import { outside, readChange, readRequest } from '../ai/basic/reader';
-import { busy, sendBasic, setDraft, shown } from '../ai/session';
+import { busy, setDraft } from '../ai/session';
 import { loadKey } from '../ai/key';
 import { claudeLink, readLink } from '../ai/relay';
 import { work } from '../ai/connect';
 import { Beside, connected, copyText } from './ConnectPanel';
 
-type Way = 'connect' | 'claude' | 'nano';
+type Way = 'connect' | 'claude';
 type Id = 'welcome' | 'grid' | 'members' | 'loads' | 'solve' | 'move' | 'choose' | 'setup' | 'beside' | 'try' | 'end';
 interface Step { id: Id; title: string; text: string; tip?: string; keys: string[]; spot?: string }
 const STEPS: Step[] = [
@@ -42,9 +40,8 @@ const ASK = 'Two-bay, two-story frame, 6 m bays, 3.5 m stories, 20 kN/m on the b
 const WAYS: { id: Way; name: string; badge?: string; text: string; show: () => boolean }[] = [
   { id: 'connect', name: 'Connect to Claude', badge: 'Recommended', text: 'Free with any Claude account. You ask in Claude, and it builds here. Handles almost anything, also sketches and photos.', show: () => !!relay() },
   { id: 'claude', name: 'Claude with an API key', text: 'The same Claude, with the chat inside Nodal. Anthropic bills you for what you use.', show: () => true },
-  { id: 'nano', name: 'Gemini Nano', text: 'Free and private: it runs in Chrome on your computer. Only simple 2D beams, trusses and frames, and it can misread a request.', show: () => true },
 ];
-const SETUP: Record<Way, string> = { connect: 'Connect Claude in three clicks', claude: 'Get your API key', nano: 'Get Gemini Nano ready' };
+const SETUP: Record<Way, string> = { connect: 'Connect Claude in three clicks', claude: 'Get your API key' };
 const NEXT = [['five-story', 'Five-story building in an earthquake'], ['damper-frame', 'Frame with dampers'], ['hl93-girder', 'Bridge under a truck'], ['corbel-solid', 'Solid concrete corbel']];
 
 /** The example with only the parts of the steps so far. */
@@ -81,11 +78,10 @@ export function Tour(p: { open: (id: string) => void }): JSX.Element {
     if (to >= AI) show(to);
   };
   // ---- the AI part ----
-  const [way, setWay] = createSignal<Way>(relay() ? 'connect' : 'nano'), [clicked, setClicked] = createSignal(false);
+  const [way, setWay] = createSignal<Way>(relay() ? 'connect' : 'claude'), [clicked, setClicked] = createSignal(false);
   /** The panel at the side shows what the card talks about. While Claude is being connected the card has it all, so the panel says nothing. */
   function show(to: number) {
     setSide(way() === 'connect' && to < at('try') ? 'inspector' : 'assistant'); askAssistant({ engine: way(), settings: STEPS[to].id === 'setup' || (STEPS[to].id === 'choose' && way() !== 'connect') });
-    if (way() === 'nano') void checkNano();
     if (STEPS[to].id === 'try' && way() !== 'connect' && !busy()) setDraft(ASK);
   }
   const choose = (w: Way) => { setWay(w); try { localStorage.setItem('nodal.ai.engine', w); } catch { /* storage unavailable */ } show(step()); };
@@ -102,10 +98,8 @@ export function Tour(p: { open: (id: string) => void }): JSX.Element {
     const find = () => { const el = s().spot && !(is('setup', 'connect')) ? document.querySelector<HTMLElement>(s().spot!) : null, r = el?.getBoundingClientRect(); setRect(r && r.width > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : null); };
     find(); const t = window.setInterval(find, 120); onCleanup(() => clearInterval(t));
   }));
-  const built = createMemo(() => shown.some(m => m.built)), nano = () => nanoState() === 'available';
-  const ask = () => { setDraft(ASK); void (nano() ? sendBasic((t, imgs, sig) => readForm(t, imgs, sig), (f, t, sig) => correctForm(f, t, sig)) : sendBasic(async t => readRequest(t), async (f, t) => readChange(f, t), { reading: 'Reading the request…', changing: 'Changing the model…', outside })); };
   /** Whether the thing to do in this step is done; the button to go on says so. */
-  const ready = () => is('setup') ? (way() === 'connect' ? connected() : way() === 'claude' ? key() : nano()) : is('try') ? (way() === 'connect' ? !!byClaude() : way() === 'claude' ? project.graph.nodes.length > 0 : built()) : true;
+  const ready = () => is('setup') ? (way() === 'connect' ? connected() : key()) : is('try') ? (way() === 'connect' ? !!byClaude() : project.graph.nodes.length > 0) : true;
   const leave = () => { const empty = !project.graph.nodes.length; clear(); endTour(); if (bringBack()) toast('Your model is back.', 9000, empty ? undefined : { label: 'Show the tour\'s model', run: () => { toast(''); undo(); } }); else if (empty) p.open('quick-frame'); };
 
   return <>
@@ -145,15 +139,6 @@ export function Tour(p: { open: (id: string) => void }): JSX.Element {
         <p class="tour-tip"><Show when={key()} fallback={<>Your key stays in this browser. It goes only to Anthropic. Treat it like a password.</>}><b>A key is saved here.</b> Click Next.</Show></p>
       </Show>
 
-      <Show when={is('setup', 'nano')}>
-        <p>Gemini Nano is Google's small model inside desktop Chrome. It needs no account and no key, and nothing leaves your computer.</p>
-        <Show when={nanoState() === 'checking'}><p class="tour-wait"><i />Looking for it in this browser…</p></Show>
-        <Show when={nanoState() === 'available'}><p class="tour-tip"><b>It is ready.</b> Click Next.</p></Show>
-        <Show when={nanoState() === 'downloadable'}><p>Chrome has to download it once, about 4 GB. Click <b>Download Gemini Nano</b> in the panel on the right.</p></Show>
-        <Show when={nanoState() === 'downloading'}><p class="tour-wait" role="status"><i />Chrome is downloading it: {Math.round(nanoProgress() * 100)}%. You can go on with the tour in the meantime.</p></Show>
-        <Show when={nanoState() === 'unsupported' || nanoState() === 'unavailable' || nanoState() === 'error'}><p>This browser does not have it. It needs a recent desktop Chrome and a computer with enough memory. Click <b>Back</b> to choose another way, or go on and see an example without AI.</p></Show>
-      </Show>
-
       <Show when={is('beside')}><Beside /></Show>
 
       <Show when={is('try')}>
@@ -172,12 +157,6 @@ export function Tour(p: { open: (id: string) => void }): JSX.Element {
       <Show when={is('try', 'claude')}>
         <p>The sentence is already in the box at the bottom right. Click <b>Send</b> there and watch the parts appear. {key() ? '' : 'You need a key for this: click Back to add it.'}</p>
         <Show when={project.graph.nodes.length}><p class="tour-tip"><b>Your model is on the canvas.</b> Type a change next, such as “make it three stories”.</p></Show>
-      </Show>
-      <Show when={is('try', 'nano')}>
-        <Show when={!built()} fallback={<p class="tour-tip"><b>Your frame is on the canvas.</b> The table in the panel shows what was read and what was assumed. Type a change below it, such as “three stories”.</p>}>
-          <button class="primary" disabled={busy() || nanoState() === 'checking'} onClick={ask}>{busy() ? 'Building…' : nano() ? 'Send this to Gemini Nano' : 'Show the example without AI'}</button>
-          <Show when={!nano() && nanoState() !== 'checking'}><p class="muted">Simple rules in Nodal read this sentence, not an AI model.</p></Show>
-        </Show>
       </Show>
       <Show when={step() === LAST}><p>{aside() ? 'The model you had open before the tour is safe. Click Back to my model to continue with it. The Examples tab of the ribbon has finished models to look at.' : 'Open a finished model to see what else Nodal does, or start with your own.'} The tour is always in the Help menu.</p></Show>
       <Show when={step() === LAST && !aside()}><div class="tour-next"><For each={NEXT}>{([id, name]) => <button onClick={() => { endTour(); p.open(id); }}>{name}</button>}</For></div></Show>

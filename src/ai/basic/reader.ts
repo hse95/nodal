@@ -1,8 +1,7 @@
 /**
  * Reads a typed request for a plane structure without any AI: plain rules that look for the kind of structure,
- * its sizes, supports and loads. It fills the same form as Gemini Nano (form.ts), so everything after it (building,
- * the table of what was read, follow-up changes) is shared. It is the free choice on phones, where no browser has a
- * built-in model that can do this; it works offline and is instant. It cannot read sketches.
+ * its sizes, supports and loads. It fills a short form (form.ts), from which Nodal builds the model
+ * and shows a table of what was read. It is the free choice on phones; it works offline and is instant. It cannot read sketches.
  */
 import { completeForm, PointLoad, StructureForm } from './form';
 import { applyPhrases, carryLoads, guardForm } from './correct';

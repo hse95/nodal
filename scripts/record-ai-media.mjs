@@ -1,8 +1,7 @@
-// Records the README's AI Assistant animations (docs/media/ai-claude.gif and ai-nano.gif) from the running app.
-// The models' answers are real, recorded once through Nodal's own assistant, and replayed here so that no key,
-// account or model is needed: Claude's from scripts/ai-demo/claude-frame.json, Gemini Nano's (in Chrome on the
-// author's PC) from scripts/ai-demo/nano-film.json. The building, the solving and every number are the app's own.
-// Usage: npm run build && npx vite preview --port 4173 &   then   node scripts/record-ai-media.mjs [claude] [nano]
+// Records the README's AI Assistant animation (docs/media/ai-claude.gif) from the running app. Claude's answers are
+// real, recorded once through Nodal's own assistant (scripts/ai-demo/claude-frame.json), and replayed here so that no
+// key or account is needed. The building, the solving and every number are the app's own.
+// Usage: npm run build && npx vite preview --port 4173 &   then   node scripts/record-ai-media.mjs
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, readFileSync } from 'node:fs';
@@ -90,33 +89,4 @@ if (want('claude')) {
   await page.close();
 }
 
-if (want('nano')) {
-  const answers = JSON.parse(readFileSync(join(root, 'scripts/ai-demo/nano-film.json'), 'utf8')).answers.slice(0, 3);   // the beam sketch (two questions) and the typed change
-  const page = await browser.newPage({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1 }); await opened(page);
-  await page.addInitScript(a => {
-    localStorage.setItem('nodal.tourDone', '1'); localStorage.setItem('nodal.sideWidth', '400'); localStorage.setItem('nodal.ai.engine', 'nano');
-    const session = { clone: async () => session, destroy() {}, prompt: async () => { const r = a.shift(); await new Promise(f => setTimeout(f, r.ms / 2)); return JSON.stringify(r.answer); } };   // at twice the real speed
-    window.LanguageModel = { availability: async () => 'available', create: async () => session };
-  }, answers);
-  await page.goto('http://localhost:4173/?new=1');
-  await page.waitForSelector('.status .ok, .status .warn', { timeout: 60000 });
-  if (!(await page.locator('.assistant').count())) await page.locator('.rb-ai').click();
-  await page.locator('.rb-toggle').click();
-  await page.mouse.move(1278, 758); await page.waitForTimeout(800);
-  const { shot, save } = recorder(page), built = word => page.evaluate(w => [...document.querySelectorAll('.as-msg')].some(m => m.textContent.includes(w)), word);
-  await shot(3);
-  await page.locator('.as-attach input[type="file"]').setInputFiles(join(root, 'docs/demo/sketch-beam-point-load.jpg')); await page.waitForTimeout(400); await shot(5);
-  await page.locator('.as-input button', { hasText: 'Send' }).click();
-  for (let s = 0; s < 80 && !(await built('solved')); s++) { await shot(); await page.waitForTimeout(150); }
-  await page.waitForTimeout(900); await page.mouse.move(1278, 758);
-  await page.locator('.canvas').click({ position: { x: 20, y: 640 } }); await page.keyboard.press('f'); await page.waitForTimeout(400); await shot(14);
-  const msg = 'the right end is fixed';
-  for (let c = 3; c < msg.length; c += 3) { await page.locator('.as-input textarea').fill(msg.slice(0, c)); await shot(); }
-  await page.locator('.as-input textarea').fill(msg); await shot(3);
-  await page.locator('.as-input button', { hasText: 'Send' }).click();
-  for (let s = 0; s < 80 && !(await built('Rebuilt and solved')); s++) { await shot(); await page.waitForTimeout(150); }
-  await page.waitForTimeout(900); await page.mouse.move(1278, 758); await page.waitForTimeout(200); await shot(18);
-  save('ai-nano.gif');
-  await page.close();
-}
 await browser.close();

@@ -83,6 +83,18 @@ test('a sentence builds a model without any AI, and nothing is sent anywhere', a
   expect(sent.filter(h => /anthropic|google|openai/.test(h))).toEqual([]);
 });
 
+test('a change keeps slider values, values can be edited in the table, and undoing a reply marks the later ones', async ({ page }) => {
+  await open(page); await tab(page, 'Assistant');
+  const say = async (t: string) => { await page.locator('.as-input textarea').fill(t); await page.getByRole('button', { name: 'Send' }).tap(); }, reply = page.locator('.as-msg:not(.user)');
+  await say('Simply supported steel beam, 6 m, 10 kN/m'); await expect(reply.last()).toContainText('from 0 to 45 kN·m', { timeout: 30_000 });
+  await tab(page, 'Model'); const span = page.locator('.ph-row.slider', { hasText: 'Span' }).locator('.ph-num input'); await span.fill('9'); await span.press('Enter');
+  await tab(page, 'Assistant'); await say('make the load 30 kN/m'); await expect(reply.last()).toContainText('from 0 to 303.75 kN·m', { timeout: 30_000 });   // 30 × 9² / 8
+  await say('Both ends are fixed'); await expect(reply.last()).toContainText('Changed: Supports: Pin and roller → Fixed at both ends', { timeout: 30_000 });
+  await reply.nth(1).locator('.as-undo').tap(); await expect(reply.nth(2)).toContainText('Changes undone.'); await expect(page.locator('.as-undo')).toHaveCount(1);
+  await reply.nth(0).locator('button', { hasText: 'edit the values' }).tap(); await reply.nth(0).locator('input[aria-label="Uniform load"]').fill('20'); await reply.nth(0).locator('input[aria-label="Uniform load"]').press('Tab');
+  await reply.nth(0).locator('button', { hasText: 'Rebuild' }).tap(); await expect(reply.last()).toContainText('Changed: Uniform load: 10 kN/m → 20 kN/m', { timeout: 30_000 });
+});
+
 test('components are added and wired from lists', async ({ page }) => {
   await open(page, '?example=quick-truss'); await tab(page, 'Graph');
   const before = await page.locator('.node').count();

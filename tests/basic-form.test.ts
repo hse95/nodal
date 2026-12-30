@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CASES } from '../src/ai/basic/cases';
-import { parseForm, score, StructureForm } from '../src/ai/basic/form';
+import { score, StructureForm } from '../src/ai/basic/form';
 
 /** A blank form; each correct answer below changes only what the request states. */
 const blank = (): StructureForm => ({ kind: 'simple_beam', length_m: 0, spans: 0, span_m: 0, bays: 0, stories: 0, bay_width_m: 0, story_height_m: 0, truss_type: 'none', panels: 0, depth_m: 0, supports: 'pin_roller', material: 'unspecified', uniform_load_kN_per_m: 0, point_loads: [] });
@@ -16,18 +16,20 @@ const RIGHT: Record<string, Partial<StructureForm>> = {
   'us-units': { length_m: 6.096, uniform_load_kN_per_m: 29.19 },
   'frame-loaded': { kind: 'frame', bays: 3, stories: 2, bay_width_m: 6, story_height_m: 3.5, supports: 'fixed_bases', uniform_load_kN_per_m: 25 },
   'out-of-scope': { kind: 'not_supported', supports: 'other' },
-  'sketch-beam': { length_m: 6, uniform_load_kN_per_m: 10 },
-  'sketch-beam-8m': { length_m: 8, uniform_load_kN_per_m: 15 },
   'held-frame-2x3': { kind: 'frame', bays: 2, stories: 3, bay_width_m: 7, story_height_m: 3, supports: 'fixed_bases', uniform_load_kN_per_m: 12, point_loads: [3, 6, 9].map(z => ({ value_kN: 8, position_m: z, direction: 'sideways' as const })) },
   'held-cantilever-mid': { kind: 'cantilever', supports: 'fixed_free', length_m: 3.5, point_loads: [{ value_kN: 6, position_m: 2, direction: 'down' }] },
   'held-us-beam': { length_m: 3.6576, uniform_load_kN_per_m: 11.675 },
   'held-warren': { kind: 'truss', truss_type: 'warren', length_m: 18, depth_m: 2.5, panels: 6 },
   'held-fixed-beam': { supports: 'fixed_fixed', length_m: 7, uniform_load_kN_per_m: 12 },
   'held-portal-roof': { kind: 'frame', bays: 1, stories: 1, bay_width_m: 6, story_height_m: 3.5, supports: 'pinned_bases', point_loads: [{ value_kN: 12, position_m: 3.5, direction: 'sideways' }] },
+};
+/** The two sketches in docs/demo, as forms. */
+const DRAWN: Record<string, Partial<StructureForm>> = {
+  'sketch-beam': { length_m: 6, uniform_load_kN_per_m: 10 },
   'sketch-frame': { kind: 'frame', bays: 1, stories: 2, bay_width_m: 5, story_height_m: 3.5, supports: 'fixed_bases', uniform_load_kN_per_m: 20, point_loads: [{ value_kN: 15, position_m: 7, direction: 'sideways' }, { value_kN: 10, position_m: 3.5, direction: 'sideways' }] },
 };
 
-describe('basic-mode form: the scoring of the on-device experiment', () => {
+describe('basic-mode form: the scoring of a reading', () => {
   it('has a correct answer for every case, and that answer passes every check', () => {
     expect(Object.keys(RIGHT).sort()).toEqual(CASES.map(c => c.id).sort());
     for (const c of CASES) {
@@ -47,17 +49,11 @@ describe('basic-mode form: the scoring of the on-device experiment', () => {
     expect(wrong('portal', { point_loads: [{ value_kN: 15, position_m: 4, direction: 'down' }] })).toBe(false);
     expect(wrong('us-units', { length_m: 20, uniform_load_kN_per_m: 2 })).toBe(false);                                     // not converted
     expect(wrong('us-units', { length_m: 6.1, uniform_load_kN_per_m: 29.2 })).toBe(true);                                  // rounding is fine
-    expect(wrong('sketch-frame', { point_loads: [{ value_kN: 15, position_m: 3.5, direction: 'sideways' }, { value_kN: 10, position_m: 7, direction: 'sideways' }] })).toBe(false);   // loads swapped
     expect(wrong('out-of-scope', { kind: 'frame' })).toBe(false);
     // The material is noted but does not decide whether the answer is right.
     expect(wrong('beam', { material: 'concrete' })).toBe(true);
   });
-  it('reads answers with or without a code fence, and rejects anything that is not a form', () => {
-    expect(parseForm('```json\n{"kind":"truss"}\n```')?.kind).toBe('truss');
-    expect(parseForm('{"kind":"frame"}')?.kind).toBe('frame');
-    expect(parseForm('The beam is 6 m long.')).toBeNull();
-    expect(score(null, CASES[0].expect)).toMatchObject({ valid: false, correct: false });
-  });
+  it('no form at all is not a valid answer', () => { expect(score(null, CASES[0].expect)).toMatchObject({ valid: false, correct: false }); });
 });
 
 import '../src/components';
@@ -73,7 +69,7 @@ describe('basic-mode form: a correct form builds a correct model', () => {
     const out = (id: string, o: number) => item(engine.outputs(id)[o]);
     return { b, low: () => out('ex_env', 2) as number, high: () => out('ex_env', 3) as number, sum: () => out('ex_react', 3) as { x: number; y: number; z: number } };
   };
-  const form = (id: string, change: Partial<StructureForm> = {}) => ({ ...blank(), ...RIGHT[id], ...change }) as StructureForm;
+  const form = (id: string, change: Partial<StructureForm> = {}) => ({ ...blank(), ...(RIGHT[id] ?? DRAWN[id]), ...change }) as StructureForm;
   it('simple beam 8 m, 20 kN/m (template): largest moment wL²/8 = 160 kN m', async () => {
     const { b, high } = await solve({ ...blank(), length_m: 8, uniform_load_kN_per_m: 20 });
     expect('template' in b && b.template).toBe('beam-simple'); expect('notBuilt' in b && b.notBuilt).toEqual([]);

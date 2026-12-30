@@ -1,6 +1,10 @@
 # Progress
 
-Last updated 2026-12-28 (version 0.16.0). Written so that a new session can pick up from here.
+Last updated 2026-12-29 (version 0.18.0). Written so that a new session can pick up from here.
+
+## Versions 0.17 and 0.18
+
+Connect to Claude: the relay (`relay/`, deployed at Cloudflare from `main`), the tab's side (`src/ai/connect.ts`, `relay.ts`, `connect-tools.ts`), the Allow page (`connect.html`, `src/connect-page.ts`), the panel (`src/ui/ConnectPanel.tsx`) and a tour that sets it up (`src/ui/Tour.tsx`). After a change to the tools run `npm run connect:tools`. Gemini Nano was removed in 0.18.0 (decision 191), so the notes on it below are history; `src/ai/basic/` is now used by the free reader on phones.
 
 ## Version 0.16.0
 

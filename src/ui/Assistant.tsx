@@ -1,4 +1,4 @@
-import { For, JSX, Match, Show, Switch, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, JSX, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { FormCard } from './FormCard';
 import { phone, setTab } from './phoneMode';
 import { readRequest, readChange, outside } from '../ai/basic/reader';
@@ -7,7 +7,6 @@ import type { ImageBlock, Usage } from '../ai/client';
 import { MODELS, forgetKey, loadKey, loadModel, saveKey, saveModel } from '../ai/key';
 import { Markdown } from './Markdown';
 import { shown, draft, setDraft, pending, setPending, busy, status, sendMessage, sendBasic, rebuildWith, currentBasic, stop, newChat, undoTurn, setScroller, restoreChat, Shown } from '../ai/session';
-import { nanoState, nanoProgress, nanoError, checkNano, downloadNano, readForm, correctForm } from '../ai/nano';
 import { describeForm } from '../ai/basic/describe';
 import { createStore, produce } from 'solid-js/store';
 import type { StructureForm } from '../ai/basic/form';
@@ -34,30 +33,21 @@ async function readImage(file: File): Promise<{ block: ImageBlock; url: string }
 
 export const PRIVACY_TEXT = "Your messages and images go straight from your browser to Anthropic. Nodal stores nothing. Don't send confidential material.";
 
-export const NANO_TEXT = {
-  what: 'Gemini Nano is the small model built into desktop Chrome. It is free, needs no key, and nothing you type or attach leaves your computer.',
-  download: 'Chrome downloads it once, about 4 GB, and keeps it for every site that uses it. It needs 22 GB of free disk space. Expect it to be slower than Claude: a few seconds per answer with a good graphics card, longer on a computer without one.',
-  missing: 'Gemini Nano is not available in this browser.',
-  needs: ['desktop Chrome 148 or later (Windows 10 or 11, macOS 13 or later, Linux, or a Chromebook Plus)', '22 GB of free disk space', 'a graphics card with more than 4 GB of memory, or 16 GB of RAM'],
-  scope: 'It builds simple 2D models only: beams, trusses and plane frames. It shows what it read and assumed in a table, and you can type a change to fix anything. For anything else, choose Claude.',
-};
-type Engine = 'connect' | 'claude' | 'nano' | 'reader';
+type Engine = 'connect' | 'claude' | 'reader';
 /** Claude through Nodal Connect needs a computer: a phone puts the Nodal tab to sleep as soon as Claude is opened. */
 const canConnect = () => !!relay() && !phone();
 const readEngine = (): Engine => {
   let e = ''; try { e = localStorage.getItem('nodal.ai.engine') ?? ''; } catch { /* storage unavailable */ }
-  // No phone browser has a built-in model. There the free choice is the reader, which needs neither a key nor a network.
+  // On a phone the free choice is the reader, which needs neither a key nor a network.
   if (phone()) return e === 'claude' || (!e && loadKey().key) ? 'claude' : 'reader';
-  if (e === 'nano') return 'nano';
-  if (canConnect() && (e === 'connect' || readLink()?.on || (!e && !loadKey().key))) return e === 'claude' ? 'claude' : 'connect';
+  if (canConnect() && (e === 'connect' || readLink()?.on || (e !== 'claude' && !loadKey().key))) return e === 'claude' ? 'claude' : 'connect';
   return 'claude';
 };
 
-/** The ways to use an AI in Nodal, side by side. Two of them cost nothing beyond what a person already has. */
+/** The ways to use an AI in Nodal, side by side. */
 const WAYS: { id: Engine; name: string; text: string; show: () => boolean }[] = [
   { id: 'connect', name: 'Connect to Claude', text: 'Free with any Claude account. You talk in Claude; it builds here. No key.', show: canConnect },
   { id: 'claude', name: 'Claude with an API key', text: 'The chat is inside Nodal. Anthropic bills you for what you use.', show: () => true },
-  { id: 'nano', name: 'Gemini Nano', text: 'Free, on your computer. Simple 2D beams, trusses and frames only.', show: () => !phone() },
   { id: 'reader', name: 'Free reader', text: 'No AI, works offline. Reads simple sentences about 2D structures.', show: phone },
 ];
 
@@ -66,12 +56,10 @@ export default function Assistant(): JSX.Element {
   const [key, setKey] = createSignal(saved.key), [remember, setRemember] = createSignal(saved.remembered), [model, setModel] = createSignal(loadModel());
   const [engine, setEngineValue] = createSignal<Engine>(readEngine());
   const [settings, setSettings] = createSignal((engine() === 'claude' && !saved.key) || (engine() === 'connect' && !readLink()?.on)), [over, setOver] = createSignal(false);
-  const setEngine = (e: Engine) => { setEngineValue(e); try { localStorage.setItem('nodal.ai.engine', e); } catch { /* storage unavailable */ } if (e === 'nano') void checkNano(); };
-  if (engine() === 'nano') void checkNano();
+  const setEngine = (e: Engine) => { setEngineValue(e); try { localStorage.setItem('nodal.ai.engine', e); } catch { /* storage unavailable */ } };
   // The tour shows the assistant with a given engine; the user's own choice in storage stays as it is.
-  createEffect(() => { const a = assistantAsk(); if (a) { setEngineValue(a.engine); setSettings(a.settings); if (a.engine === 'nano') void checkNano(); } });
-  const running = () => engine() === 'connect' ? 'Claude, connected with your Claude account' : engine() === 'reader' ? 'Free reader, no AI' : engine() === 'nano' ? 'Gemini Nano, on this computer' : `${MODELS.find(m => m.id === model())?.name ?? model()}, from Anthropic`;
-  const ready = () => engine() === 'reader' ? true : engine() === 'nano' ? nanoState() === 'available' : !!key();
+  createEffect(() => { const a = assistantAsk(); if (a) { setEngineValue(a.engine); setSettings(a.settings); } });
+  const running = () => engine() === 'connect' ? 'Claude, connected with your Claude account' : engine() === 'reader' ? 'Free reader, no AI' : `${MODELS.find(m => m.id === model())?.name ?? model()}, from Anthropic`;
   // The conversation itself lives in src/ai/session.ts, so hiding this panel neither clears it nor stops a turn.
   let list!: HTMLDivElement, input!: HTMLTextAreaElement;
   const scroll = () => requestAnimationFrame(() => { if (list) list.scrollTop = list.scrollHeight; });
@@ -94,7 +82,6 @@ export default function Assistant(): JSX.Element {
       input?.blur();
       await sendBasic(async t => readRequest(t), async (f, t) => readChange(f, t), { reading: 'Reading your request…', changing: 'Changing the model…', outside }); return;
     }
-    if (engine() === 'nano') { if (nanoState() !== 'available') { setSettings(false); void checkNano(); return; } await sendBasic((t, imgs, sig) => readForm(t, imgs, sig), (f, t, sig) => correctForm(f, t, sig)); return; }
     if (await sendMessage(key(), model()) === 'no-key') setSettings(true);
   };
   const usageLine = (u: Usage) => `${(u.input + u.cacheRead + u.cacheWrite).toLocaleString()} tokens in${u.cacheRead ? ` (${u.cacheRead.toLocaleString()} from cache)` : ''}, ${u.output.toLocaleString()} out`;
@@ -113,7 +100,6 @@ export default function Assistant(): JSX.Element {
         <div class="as-ways" role="radiogroup" aria-label="AI model"><For each={WAYS.filter(w => w.show())}>{w => <button role="radio" data-engine={w.id} aria-checked={engine() === w.id} classList={{ on: engine() === w.id }} onClick={() => setEngine(w.id)}><b>{w.name}</b><span>{w.text}</span></button>}</For></div>
         <Show when={phone() && relay()}><p class="muted as-oncomputer">On a computer, you can also connect your Claude account for free.</p></Show>
         <Show when={engine() === 'connect'}><ConnectCard /></Show>
-        <Show when={engine() === 'nano'}><NanoCard useClaude={() => setEngine('claude')} /></Show>
         <Show when={engine() === 'reader'}><p class="muted">Rules inside Nodal read simple sentences about 2D beams, cantilevers, continuous beams, trusses and frames. Nothing leaves your phone and it works offline. For sketches, photos, 3D models or anything else, choose Claude.</p></Show>
         <Show when={engine() === 'claude'}>
         <label>Anthropic API key<input type="password" autocomplete="off" spellcheck={false} placeholder="sk-ant-…" value={key()} onInput={e => applyKey(e.currentTarget.value, remember())} aria-label="Anthropic API key" /></label>
@@ -127,7 +113,6 @@ export default function Assistant(): JSX.Element {
     </Show>
 
     <div class="as-list" ref={list} aria-live="polite">
-      <Show when={engine() === 'nano' && nanoState() !== 'available' && !settings()}><NanoCard useClaude={() => { setEngine('claude'); if (!key()) setSettings(true); }} /></Show>
       <Show when={engine() === 'connect'}><Show when={!settings()}><ConnectCard /></Show><ConnectWork /></Show>
       <Show when={!shown.length && engine() !== 'connect'}>
         <div class="as-empty">
@@ -161,7 +146,7 @@ export default function Assistant(): JSX.Element {
     <Show when={engine() !== 'connect'}>
     <Show when={pending().length}><div class="as-imgs pending"><For each={pending()}>{(p, i) => <span><img src={p.url} alt="Image to send" /><button aria-label="Remove image" onClick={() => setPending(l => l.filter((_, j) => j !== i()))}>×</button></span>}</For></div></Show>
     <div class="as-input">
-      <textarea ref={input} rows={2} placeholder={engine() === 'reader' ? (currentBasic() >= 0 ? 'Type a change, or a new structure…' : '6 m beam, 20 kN/m…') : engine() === 'nano' ? (!ready() ? 'Gemini Nano is not ready yet (see above)' : currentBasic() >= 0 ? 'Type a change, or describe a new structure…' : 'Describe a beam, frame or truss, or paste a sketch…') : key() ? 'Describe a model, or paste an image…' : 'Enter an API key in Settings to start'} value={draft()} aria-label="Message to the AI Assistant"
+      <textarea ref={input} rows={2} placeholder={engine() === 'reader' ? (currentBasic() >= 0 ? 'Type a change, or a new structure…' : '6 m beam, 20 kN/m…') : key() ? 'Describe a model, or paste an image…' : 'Enter an API key in Settings to start'} value={draft()} aria-label="Message to the AI Assistant"
         onInput={e => setDraft(e.currentTarget.value)}
         onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(); } }}
         onPaste={e => { const files = [...(e.clipboardData?.files ?? [])].filter(f => f.type.startsWith('image/')); if (files.length) { e.preventDefault(); void attach(files); } }} />
@@ -177,34 +162,6 @@ export default function Assistant(): JSX.Element {
   </div>;
 }
 
-
-/** Gemini Nano: what it is, whether this browser has it, and the one-time download. */
-function NanoCard(p: { useClaude: () => void }): JSX.Element {
-  return <div class="as-nano">
-    <p>{NANO_TEXT.what}</p>
-    <Switch>
-      <Match when={nanoState() === 'checking'}><p class="muted">Checking this browser…</p></Match>
-      <Match when={nanoState() === 'unsupported' || nanoState() === 'unavailable'}>
-        <p class="as-warn">{NANO_TEXT.missing}</p>
-        <div>It needs:<ul><For each={NANO_TEXT.needs}>{t => <li>{t}</li>}</For></ul></div>
-        <button onClick={() => p.useClaude()}>Use Claude instead</button>
-      </Match>
-      <Match when={nanoState() === 'downloadable'}>
-        <p>{NANO_TEXT.download}</p>
-        <Show when={nanoError()}><p class="as-warn">The last attempt failed: {nanoError()}</p></Show>
-        <button class="primary" onClick={() => downloadNano()}>Download Gemini Nano (about 4 GB)</button>
-      </Match>
-      <Match when={nanoState() === 'downloading'}>
-        <p>Downloading Gemini Nano… {Math.round(nanoProgress() * 100)}%</p>
-        <progress max="1" value={nanoProgress()} aria-label="Download progress" />
-        <p class="muted">You can keep working. The download goes on in the background.</p>
-      </Match>
-      <Match when={nanoState() === 'available'}><p><b>Ready on this computer.</b></p></Match>
-      <Match when={nanoState() === 'error'}><p class="as-warn">Chrome could not start Gemini Nano: {nanoError()}</p><button onClick={() => downloadNano()}>Try again</button></Match>
-    </Switch>
-    <p class="muted">{NANO_TEXT.scope}</p>
-  </div>;
-}
 
 /** What was read and assumed for a model built in the basic mode, what a follow-up changed, and an editor for the values. */
 function Assumptions(p: { i: number; m: Shown }): JSX.Element {

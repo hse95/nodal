@@ -15,14 +15,14 @@ Place components on a canvas, wire them together, and drag a slider: the geometr
 
 Describe a structure, or attach a hand sketch or a photo of a problem. The assistant builds the model from ordinary components that you can read and change, and every result comes from Nodal's solver. It is optional: everything else in Nodal works without it.
 
-There are three ways to use it. If you are not sure, start with the first.
+There are two ways to use it. If you are not sure, start with the first.
 
-| | **1. Connect to Claude** | **2. Claude with an API key** | **3. Gemini Nano** |
-|---|---|---|---|
-| Cost | Free with any Claude account | Billed by Anthropic for what you use | Free |
-| You need | A Claude account, also a free one | A key from the [Claude Console](https://platform.claude.com/settings/keys) | Desktop Chrome, a strong enough computer |
-| You type in | Claude | Nodal | Nodal |
-| It builds | Almost anything in Nodal | Almost anything in Nodal | Simple 2D beams, trusses and frames |
+| | **1. Connect to Claude** | **2. Claude with an API key** |
+|---|---|---|
+| Cost | Free with any Claude account | Billed by Anthropic for what you use |
+| You need | A Claude account, also a free one | A key from the [Claude Console](https://platform.claude.com/settings/keys) |
+| You type in | Claude | Nodal |
+| It builds | Almost anything in Nodal | Almost anything in Nodal |
 
 ### 1. Connect to Claude
 
@@ -42,18 +42,7 @@ Then keep Nodal open and ask, for example: *In Nodal, build a portal frame 8 m w
 - Above, it read [this sketch](docs/demo/sketch-frame.png), built the frame from 25 components, ran the analysis and checked equilibrium, in about 45 s.
 - Needs an Anthropic API key from the [Claude Console](https://platform.claude.com/settings/keys); the tour in the app shows the steps. Usage is billed to your Anthropic account. The key stays in your browser and is sent only to Anthropic.
 
-### 3. Gemini Nano
-
-[![Gemini Nano reads a hand sketch of a beam; Nodal builds and solves it, and a typed change makes the right end fixed](docs/media/ai-nano.gif)](docs/media/ai-nano.gif)
-
-- The small model built into desktop Chrome: no key, no account, and nothing leaves your computer. Chrome downloads it once (about 4 GB; 22 GB of free disk space needed).
-- Reads a simple beam, cantilever, continuous beam, plane truss or plane frame from your message or sketch. Nodal builds and solves it at once and shows what was read and assumed in a table. Type a change ("the right end is fixed") to fix anything. Feet and kips are converted to meters and kN.
-- Limits:
-  - Only those five kinds of structure, in 2D. Anything else needs Claude.
-  - It often misreads sketches. On 24 random hand sketches kept aside for testing, it was fully right 16 times in 48 tries: cantilevers 7 of 10, simple beams 5 of 14, frames 2 of 10, trusses 0 of 8. It cannot count truss panels and often misses a roller. Always check the table.
-  - Speed depends on your computer: about 4 s per sketch on an RTX 3080 Ti. Desktop Chrome 148 or later only.
-
-Both animations replay the models' real answers, recorded through Nodal and sped up. Try your own: [a beam](docs/demo/sketch-beam-point-load.jpg), [a cantilever in feet and kips](docs/demo/sketch-cantilever-ft.jpg), [a two-storey frame](docs/demo/sketch-frame.png). AI can make mistakes: check the model and the results before you use them. Details: [user guide](docs/user-guide.md#ai-assistant-optional) and [Gemini Nano test results](tools/on-device-eval/RESULTS.md).
+The animation replays Claude's real answers, recorded through Nodal and sped up. Try your own: [a beam](docs/demo/sketch-beam-point-load.jpg), [a cantilever in feet and kips](docs/demo/sketch-cantilever-ft.jpg), [a two-storey frame](docs/demo/sketch-frame.png). AI can make mistakes: check the model and the results before you use them. Details: [user guide](docs/user-guide.md#ai-assistant-optional).
 
 ## On your phone
 
@@ -75,6 +64,8 @@ Open [Nodal](https://hse95.github.io/nodal/) in Safari and add it to the Home Sc
 
 ## Recent versions
 
+**0.18.0**: a simpler AI Assistant with two options, *Connect to Claude* and *Claude with an API key*.
+
 **0.17.1**: a tour that lets you choose an AI and sets it up with you click by click, and help to keep Claude beside Nodal.
 
 **0.17.0**: Connect to Claude. Use the Claude account you already have, also a free one, to build and solve models in the open Nodal tab, without an API key.
@@ -91,11 +82,11 @@ Open [Nodal](https://hse95.github.io/nodal/) in Safari and add it to the Home Sc
 
 **0.13.0**: a clearer interface: slimmer controls over the 3D view, component names in the ribbon, redrawn icons, a start screen, and a layout that works on a phone.
 
-**0.12.0**: Gemini Nano reads hand sketches better (16 of 48 fully right on new test sketches, against 5 before), and beams fixed at one end and pinned at the other.
+**0.12.0**: beams fixed at one end and pinned at the other.
 
-**0.11.0**: with Gemini Nano, the model is built at once and shown in a table, and follow-up messages change it. Chat replies show tables and typeset formulas.
+**0.11.0**: chat replies show tables and typeset formulas.
 
-**0.10.0**: Gemini Nano as a free AI model that runs on your computer, and clearer instructions for Claude, with every component listed by category.
+**0.10.0**: clearer instructions for Claude, with every component listed by category.
 
 **0.9.0**: components show their icon and the full names of their inputs and outputs (View → Components on the canvas), no overlapping components in any example, and a minimap you can drag.
 
@@ -128,7 +119,6 @@ Projects are saved as `.nodal` files and in your browser's storage. Visits are c
 
 - **Connect to Claude**: what Claude asks and what Nodal answers, the model and its results, pass through a relay at Cloudflare. It stores no models, calls or results, only which apps you allowed. Nothing is sent before you click Allow, and Disconnect ends it. Do not use it for confidential work.
 - **Claude with an API key**: your messages, images and the current model go straight from your browser to Anthropic.
-- **Gemini Nano**: everything stays on your computer.
 
 Keys are never stored in projects, links or the autosave.
 

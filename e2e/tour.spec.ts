@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('the first visit: the tour builds a frame, animates it, lets the assistant build one, and explains the key', async ({ page }) => {
+test('the first visit: the tour builds a frame, animates it, and explains the key', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('nodal.noUnloadPrompt', '1'));
   await page.goto('/');
@@ -12,14 +12,9 @@ test('the first visit: the tour builds a frame, animates it, lets the assistant 
   await expect(page.locator('.v-info')).toContainText('Bending moment', { timeout: 20_000 });
   await expect(page.locator('.node[data-node="ex_sum"]')).toContainText('2340');
   await next.click(); await expect(page.locator('.v-info')).toContainText('Mode 1'); await expect(page.locator('.v-results button[aria-label="Animate"]')).toHaveAttribute('aria-pressed', 'true');
-  // The AI part. Gemini Nano: this browser has none, so the tour says so and offers the example without AI.
+  // The AI part. Without a relay only Claude with a key is offered: where the key comes from and where it goes. No request is made.
   await next.click(); await expect(tour).toContainText('Let an AI build for you'); await expect(page.locator('.assistant')).toBeVisible(); await expect(nodes).toHaveCount(0);
-  await tour.locator('[data-way="nano"]').click(); await next.click(); await expect(tour).toContainText('This browser does not have it');
-  await next.click(); await expect(tour).toContainText('not an AI model');
-  await tour.locator('button', { hasText: 'Show the example without AI' }).click();
-  await expect(tour).toContainText('Your frame is on the canvas', { timeout: 20_000 }); expect(await nodes.count()).toBeGreaterThan(10);
-  // Back to choose Claude with a key: where the key comes from and where it goes. No request is made.
-  const back = tour.locator('button', { hasText: 'Back' }); await back.click(); await back.click(); await tour.locator('[data-way="claude"]').click(); await next.click();
+  await expect(tour.locator('[data-way]')).toHaveCount(1); await next.click();
   await expect(tour).toContainText('Create key'); await expect(next).toHaveText('Skip this step'); await expect(page.locator('input[aria-label="Anthropic API key"]')).toBeVisible();
   expect(await tour.locator('a').evaluateAll(l => l.map(a => (a as HTMLAnchorElement).href))).toEqual(['https://platform.claude.com/', 'https://platform.claude.com/settings/keys']);
   await page.locator('input[aria-label="Anthropic API key"]').fill('sk-ant-test-key-0123456789'); await expect(tour).toContainText('A key is saved here'); await expect(next).toHaveText('Next');

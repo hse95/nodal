@@ -381,10 +381,10 @@ table.gh td { vertical-align: top; } table.gh td:first-child { width: 38%; } .gh
 .bench-table pre { max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: calc(11px * var(--ts)); }
 .bench button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 6px; padding: 4px 10px; font: inherit; cursor: pointer; } .bench button.primary { background: var(--accent); color: #fff; border-color: var(--accent); } .bench button:disabled { opacity: .5; cursor: default; }
 
-/* AI Assistant: Gemini Nano (basic mode) */
-.as-nano { display: grid; gap: 7px; margin: 0 0 6px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
-.as-settings .as-nano { margin: 0; }
-.as-nano p { margin: 0; line-height: 1.45; } .as-nano ul { margin: 3px 0 0; padding-left: 17px; } .as-nano li { margin: 2px 0; line-height: 1.4; } .as-nano button { justify-self: start; } .as-nano progress { width: 100%; }
+/* AI Assistant: a card in the panel, and the form of the free reader */
+.as-card { display: grid; gap: 7px; margin: 0 0 6px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
+.as-settings .as-card { margin: 0; }
+.as-card p { margin: 0; line-height: 1.45; } .as-card ul { margin: 3px 0 0; padding-left: 17px; } .as-card li { margin: 2px 0; line-height: 1.4; } .as-card button { justify-self: start; }
 .as-warn { color: var(--warn, #b8860b); }
 .as-form { display: grid; gap: 6px; margin-top: 6px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
 .as-form.built { opacity: .75; }
@@ -397,7 +397,7 @@ table.gh td { vertical-align: top; } table.gh td:first-child { width: 38%; } .gh
 .as-form .ff-load { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: center; }
 .as-form .ff-load .ff { grid-template-columns: 1fr; gap: 2px; }
 .as-form > button.primary { justify-self: start; margin-top: 4px; }
-/* Basic mode (Gemini Nano): what was read and assumed */
+/* The free reader: what was read and assumed */
 .as-assume { display: grid; gap: 6px; margin-top: 2px; }
 .as-changed { margin: 0; font-size: 12.5px; }
 .as-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12.5px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }

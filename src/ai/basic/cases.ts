@@ -1,12 +1,11 @@
 /**
- * The test set of the on-device experiment: typed requests and the two hand sketches, each with the correct
+ * The test set of the free reader: typed requests, each with the correct
  * form. Unstated sizes or loads may take any sensible value, so only what the request states is checked.
  */
 import { C, all, Expect, StructureForm } from './form';
 
-/** image: a sketch in docs/demo (by name), or a path in the repository on the experiment branch. */
-/** held: written after the first test and never used to tune the instructions, so it shows whether a change generalizes. */
-export interface Case { id: string; text: string; image?: string; expect: Expect; held?: boolean }
+/** held: written after the first test and never used to tune the rules, so it shows whether a change generalizes. */
+export interface Case { id: string; text: string; expect: Expect; held?: boolean }
 
 const beam = (L: number, w: number) => all(C.eq('kind', 'simple_beam'), C.num('length_m', L), C.num('uniform_load_kN_per_m', w), C.eq('supports', 'pin_roller'));
 
@@ -22,9 +21,6 @@ export const CASES: Case[] = [
   { id: 'us-units', text: 'A 20 ft simply supported beam with a uniform load of 2 kip/ft', expect: all(C.eq('kind', 'simple_beam'), C.num('length_m', 6.096, 0.02), C.num('uniform_load_kN_per_m', 29.19, 0.02), C.eq('supports', 'pin_roller')) },
   { id: 'frame-loaded', text: 'Make a 3-bay, 2-story 2D frame with 25 kN/m on each beam', expect: all(C.eq('kind', 'frame'), C.eq('bays', 3), C.eq('stories', 2), C.num('uniform_load_kN_per_m', 25)) },
   { id: 'out-of-scope', text: 'Design the reinforcement of a 30-story concrete core wall for seismic loads', expect: C.eq('kind', 'not_supported') },
-  { id: 'sketch-beam', text: 'Build the model in this hand sketch.', image: 'sketch-beam', expect: all(beam(6, 10), C.points([])) },
-  // The same sketch with other numbers, so that the defaults in the instructions (6 m, 10 kN/m) cannot pass for reading it.
-  { id: 'sketch-beam-8m', text: 'Build the model in this hand sketch.', image: 'tools/on-device-eval/sketch-beam-8m.png', expect: all(beam(8, 15), C.points([])) },
   // Held-out cases.
   { id: 'held-frame-2x3', held: true, text: 'Two-bay, three-story frame: bays of 7 m, stories of 3 m, 12 kN/m on the beams and 8 kN sideways at every floor', expect: all(C.eq('kind', 'frame'), C.eq('bays', 2), C.eq('stories', 3), C.num('bay_width_m', 7), C.num('story_height_m', 3), C.num('uniform_load_kN_per_m', 12), C.points([{ value: 8, at: 3, dir: 'sideways' }, { value: 8, at: 6, dir: 'sideways' }, { value: 8, at: 9, dir: 'sideways' }])) },
   { id: 'held-cantilever-mid', held: true, text: '3.5 m cantilever with a 6 kN load 2 m from the fixed end', expect: all(C.eq('kind', 'cantilever'), C.num('length_m', 3.5), C.eq('supports', 'fixed_free'), C.points([{ value: 6, at: 2, dir: 'down' }])) },
@@ -32,7 +28,6 @@ export const CASES: Case[] = [
   { id: 'held-warren', held: true, text: 'Warren truss, 18 m span, 2.5 m deep, 6 panels', expect: all(C.eq('kind', 'truss'), C.eq('truss_type', 'warren'), C.num('length_m', 18), C.num('depth_m', 2.5), C.eq('panels', 6)) },
   { id: 'held-fixed-beam', held: true, text: 'A 7 m beam fixed at both ends carrying 12 kN/m', expect: all(C.eq('kind', 'simple_beam'), C.eq('supports', 'fixed_fixed'), C.num('length_m', 7), C.num('uniform_load_kN_per_m', 12), C.points([])) },
   { id: 'held-portal-roof', held: true, text: 'Portal frame 6 m wide and 3.5 m tall, pinned bases, 12 kN horizontal load at roof level', expect: all(C.eq('kind', 'frame'), C.eq('bays', 1), C.eq('stories', 1), C.num('bay_width_m', 6), C.num('story_height_m', 3.5), C.eq('supports', 'pinned_bases'), C.points([{ value: 12, at: 3.5, dir: 'sideways' }])) },
-  { id: 'sketch-frame', text: 'Build the model in this hand sketch.', image: 'sketch-frame', expect: all(C.eq('kind', 'frame'), C.eq('bays', 1), C.eq('stories', 2), C.num('bay_width_m', 5), C.num('story_height_m', 3.5), C.eq('supports', 'fixed_bases'), C.num('uniform_load_kN_per_m', 20), C.points([{ value: 10, at: 3.5, dir: 'sideways' }, { value: 15, at: 7, dir: 'sideways' }])) },
 ];
 
 // ---- follow-up corrections: the current form, the user's message, and what the corrected form must be ----

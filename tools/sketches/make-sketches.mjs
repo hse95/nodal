@@ -3,7 +3,7 @@
 // Every stroke is a hand-drawn line: a little wobble, uneven arrowheads, varied pen pressure. The labels use
 // Caveat (SIL Open Font License 1.1, docs/demo/fonts/OFL.txt), embedded in each SVG so it stays editable.
 // The output is fixed by the seeds below. Run: node tools/sketches/make-sketches.mjs   (needs Chrome for the PNGs)
-// The pen, the paper and the font come from hand.mjs, shared with random-sketches.mjs.
+// The pen, the paper and the font come from hand.mjs.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ROOT, PENCIL, sketcher, paper, renderWithChrome } from './hand.mjs';

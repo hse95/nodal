@@ -1,6 +1,6 @@
 /**
- * The basic mode's answer in words: the table of what Gemini Nano read and what Nodal assumed, and the list of
- * what a follow-up changed. Pure functions, so they can be tested and shown without the model.
+ * The free reader's answer in words: the table of what it read and what Nodal assumed, and the list of
+ * what a follow-up changed. Pure functions, so they can be tested and shown on their own.
  */
 import type { StructureForm, PointLoad } from './form';
 

@@ -1,22 +1,12 @@
 /**
- * Follow-up messages in the basic mode. After Gemini Nano has filled the form and Nodal has built the model,
- * the user can type a correction ("the right support is a roller", "make it 10 m"). Gemini Nano gets the current
- * form and the correction and fills the whole form again; plain code then keeps every field the message does not
- * talk about (a small model sometimes changes fields it was not asked to), moves loads that sat at the tip,
- * midspan or a floor when the geometry changes, and applies the phrases in refine.ts.
+ * Follow-up messages of the free reader ("the right support is a roller", "make it 10 m"): plain code keeps every
+ * field the message does not talk about, moves loads that sat at the tip, midspan or a floor when the geometry
+ * changes, and applies the phrases in refine.ts.
  */
-import { completeForm, parseForm, StructureForm, Kind } from './form';
-import { refineForm, toSI, withSides, sidesSaid } from './refine';
+import { StructureForm, Kind } from './form';
+import { withSides, sidesSaid } from './refine';
 
 const clone = (f: StructureForm): StructureForm => JSON.parse(JSON.stringify(f));
-const show = (f: StructureForm) => JSON.stringify(f);
-
-/** The user message for a correction. */
-export function correctionPrompt(current: StructureForm, request: string): string {
-  return `This is the form for the current model:\n${show(current)}\n\nThe user asks for this change: "${request}"\n\n`
-    + 'Fill in the whole form again with that change made. Copy every other field exactly as it is. '
-    + 'If the user asks for a different kind of structure, change "kind" and fill in the fields of that kind.';
-}
 
 /** Is this message a new structure rather than a change to the current one? */
 const STRUCTURE = /\b(beams?|cantilevers?|frames?|portals?|truss(es)?|structures?|models?|bridges?|girders?|columns?)\b/;
@@ -103,7 +93,7 @@ export function carryLoads(current: StructureForm, next: StructureForm, request:
   return out;
 }
 
-/** Changes that code reads from the message itself, whatever the model did with them. */
+/** Changes that code reads from the message itself, whatever was made of them before. */
 export function applyPhrases(current: StructureForm, next: StructureForm, request: string): StructureForm {
   const out = clone(next), t = request.toLowerCase(), num = (x: string) => Number(x);
   const perM = [...t.matchAll(/(\d+(?:\.\d+)?)\s*kn\s*\/\s*m\b/g)];
@@ -146,14 +136,6 @@ export function applyPhrases(current: StructureForm, next: StructureForm, reques
     const ns = t.match(/\b(\d+|single|one|two|three|four|five|six)[\s-]*(?:stor(?:y|ey|ies|eys)|floors?)\b/); if (ns) out.stories = count(ns[1]);
   }
   return out;
-}
-
-/** The corrected form from the model's answer: parsed, completed, guarded, loads carried, phrases applied. */
-export function finishCorrection(current: StructureForm, raw: string, request: string): StructureForm | null {
-  const f = parseForm(raw);
-  if (!f) return null;
-  const r = toSI(request);
-  return refineForm(carryLoads(current, applyPhrases(current, guardForm(current, completeForm(f), r), r), r), r);
 }
 
 /**

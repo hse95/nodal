@@ -1,8 +1,6 @@
 /**
- * Plain code around the small model, for what it gets wrong but code gets right every time.
- * Before: US customary units in the request are converted to meters and kN (a small model copies numbers
- * instead of multiplying). After: a few phrases that the model tends to miss are applied to its form.
- * The user still sees the form and can correct it before anything is built.
+ * Plain code for units and phrases. US customary units in a request are converted to meters and kN, and a few
+ * phrases that the first reading tends to miss are applied to the form. The user sees the form and can correct it.
  */
 import type { StructureForm } from './form';
 
@@ -26,7 +24,7 @@ export function toSI(text: string): string {
 }
 
 const has = (t: string, re: RegExp) => re.test(t);
-/** Apply phrases of the request that the model tends to miss. Returns the corrected form (a copy). */
+/** Apply phrases of the request that the first reading tends to miss. Returns the corrected form (a copy). */
 export function refineForm(form: StructureForm, request: string): StructureForm {
   const f: StructureForm = JSON.parse(JSON.stringify(form)), t = request.toLowerCase();
   // Outside the basic mode, whatever the model chose.

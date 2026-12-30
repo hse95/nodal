@@ -40,7 +40,7 @@ To report an error, open an issue at [github.com/hse95/nodal](https://github.com
 |---|---|---|---|
 | 0.1.0 to 0.5.1 | Frame members stayed geometrically linear in the Nonlinear Analysis | Large displacements of frames | 0.6.0 (co-rotational frames) |
 | Up to 0.12.0 | Loads on the bottom chord of a truss were drawn inside the verticals and could not be seen | The picture only; the loads were in the analysis | 0.13.0 |
-| 0.10.0 | A timber or concrete structure requested from Gemini Nano was built in steel, with a note | Models built by the assistant with Gemini Nano | 0.11.0 |
+| 0.10.0 | A timber or concrete structure requested from Gemini Nano (an AI option of versions 0.10 to 0.17) was built in steel, with a note | Models built by the assistant with Gemini Nano | 0.11.0 |
 | 0.10.0 and 0.11.0 | "One end fixed, the other pinned" was read by Gemini Nano's basic mode as two pins | Models built by the assistant with Gemini Nano | 0.12.0 |
 
 The AI assistant can still misread a request or a sketch. Check the model before you use its results.

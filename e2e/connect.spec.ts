@@ -17,15 +17,20 @@ async function open(page: Page, linked: boolean, path = '/?new=1') {
 }
 const panel = (page: Page) => page.getByRole('button', { name: 'AI Assistant' }).first().click();
 
-test('three ways to use an AI are offered, and Connect to Claude opens Claude with everything filled in', async ({ page }) => {
+test('two ways to use an AI are offered, and Connect to Claude opens Claude with everything filled in', async ({ page }) => {
   const r = await open(page, false); await panel(page);
-  await expect(page.locator('.as-ways button b')).toHaveText(['Connect to Claude', 'Claude with an API key', 'Gemini Nano']);
+  await expect(page.locator('.as-ways button b')).toHaveText(['Connect to Claude', 'Claude with an API key']);
   await expect(page.locator('.as-ways [data-engine="connect"]')).toHaveAttribute('aria-checked', 'true');
   const u = new URL((await page.locator('a.as-go').first().getAttribute('href'))!);
   expect(u.origin + u.pathname).toBe('https://claude.ai/customize/connectors'); expect(u.searchParams.get('connectorName')).toBe('Nodal'); expect(u.searchParams.get('connectorUrl')).toBe(RELAY + '/mcp');
   expect(r.isOpen()).toBe(false);                                  // nothing is contacted before Allow
   await page.locator('.as-ways [data-engine="claude"]').click(); await expect(page.locator('.as-settings input[type="password"]')).toBeVisible();
   await expect(page.locator('.as-input')).toBeVisible();
+});
+
+test('a browser that remembers the removed Gemini Nano option gets Connect to Claude', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('nodal.ai.engine', 'nano')); await open(page, false); await panel(page);
+  await expect(page.locator('.as-ways [data-engine="connect"]')).toHaveAttribute('aria-checked', 'true'); await expect(page.locator('.assistant')).not.toContainText('Gemini');
 });
 
 test('Claude builds, solves, changes and reads a model in the open tab; one click undoes it', async ({ page }) => {
@@ -72,7 +77,7 @@ test('the tab works while it is hidden', async ({ page }) => {
 test('the tour recommends Connect to Claude, notices each step by itself, and places Claude beside Nodal', async ({ page }) => {
   const { call } = await open(page, false); await page.getByRole('button', { name: 'Help' }).click(); await page.getByText('Take the tour').click();
   const tour = page.locator('.tour'), next = tour.locator('.row button').last(); for (let i = 0; i < 6; i++) await next.click();
-  await expect(tour.locator('[data-way]')).toHaveCount(3); await expect(tour.locator('[data-way="connect"]')).toHaveAttribute('aria-checked', 'true'); await expect(tour.locator('[data-way="connect"]')).toContainText('Recommended');
+  await expect(tour.locator('[data-way]')).toHaveCount(2); await expect(tour.locator('[data-way="connect"]')).toHaveAttribute('aria-checked', 'true'); await expect(tour.locator('[data-way="connect"]')).toContainText('Recommended');
   await next.click(); await expect(tour).toContainText('Connect Claude in three clicks'); await expect(next).toHaveText('Skip this step'); await expect(tour.locator('.tour-do li.done')).toHaveCount(0);
   // The Allow page, in another tab, writes the link; this tab hears of it.
   const other = await page.context().newPage(); await other.addInitScript(() => localStorage.setItem('nodal.tourDone', '1')); await other.goto('/connect.html');

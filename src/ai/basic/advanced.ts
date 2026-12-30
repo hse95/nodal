@@ -1,5 +1,5 @@
 /**
- * Requests that the free reader and Gemini Nano cannot answer although they name a beam or a frame: loads and checks by
+ * Requests that the free reader cannot answer although they name a beam or a frame: loads and checks by
  * code, bridges, dynamics, nonlinear analysis, and whether something real is safe. Building the plain structure instead
  * would look like an answer, so the reply says what is missing and where Nodal has it.
  */

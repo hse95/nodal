@@ -34,7 +34,7 @@ export function ConnectCard(): JSX.Element {
   const onStorage = () => setLinked(!!readLink()?.on); window.addEventListener('storage', onStorage); onCleanup(() => window.removeEventListener('storage', onStorage));
   const copy = () => copyText(relay() + '/mcp', 'Address copied.');
   const end = async () => { await disconnect(); setLinked(false); toast('Disconnected. To remove Nodal from Claude too, open Connectors in Claude\'s settings.', 7000); };
-  return <div class="as-nano as-connect">
+  return <div class="as-card as-connect">
     <Show when={linked() && (state() !== 'on' || apps().length > 0)} fallback={<>
       <p>Use the Claude you already have. No API key and nothing to install; it works with a free Claude account too and counts toward the limits of your plan.</p>
       <ol><li>Click the button. Claude opens with everything filled in. Confirm with <b>Add</b> (after <b>Continue</b>, if it asks), then click <b>Connect</b>.</li><li>Click <b>Allow</b> on the Nodal page that opens. You do this once.</li><li>Keep this tab open and ask Claude, for example: <i>“In Nodal, build a portal frame 8 m wide and 4 m high with fixed bases and 15 kN sideways at the eave.”</i> You can attach a sketch there.</li></ol>

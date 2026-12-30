@@ -1,4 +1,4 @@
-// The hand-drawing kit shared by the sketch generators (make-sketches.mjs, random-sketches.mjs): a seeded random
+// The hand-drawing kit shared by make-sketches.mjs: a seeded random
 // number generator, a sketcher that draws wobbly ink lines, uneven arrowheads and handwritten labels, and the sheet
 // of paper (lined, tilted, with grain and a shadow) the strokes are drawn on. The labels use Caveat (SIL Open Font
 // License 1.1, docs/demo/fonts/OFL.txt), embedded in each SVG so the text stays editable. MIT license, like Nodal.

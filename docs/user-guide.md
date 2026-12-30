@@ -16,7 +16,7 @@ Within a tab the components stand in groups. Every component has its own icon, a
 
 The quickest start is a **template**: open the **Templates** tab of the ribbon and click *Simply supported beam*. A complete model appears on the canvas, with sliders for the span and the load, and the 3D view shows the beam, its bending moment diagram and its deflection. Drag a slider to see everything update. Templates are described in section 2.
 
-**The tour** starts on the first visit and is always in **Help → Take the tour**. It puts a small steel building together step by step: geometry from sliders, columns and beams, supports and loads, the bending moments, and the first mode as an animation. Then you choose an AI that builds for you, *Connect to Claude*, *Claude with an API key* or *Gemini Nano*, and the tour goes through its setup click by click. It notices by itself when Claude is connected, shows how to keep Claude beside Nodal, and lets you ask for a first model. **Not now** passes over the AI part. A model that was open is kept and comes back at the end. The building is also in **Examples → Quick start: a small steel building**.
+**The tour** starts on the first visit and is always in **Help → Take the tour**. It puts a small steel building together step by step: geometry from sliders, columns and beams, supports and loads, the bending moments, and the first mode as an animation. Then you choose an AI that builds for you, *Connect to Claude* or *Claude with an API key*, and the tour goes through its setup click by click. It notices by itself when Claude is connected, shows how to keep Claude beside Nodal, and lets you ask for a first model. **Not now** passes over the AI part. A model that was open is kept and comes back at the end. The building is also in **Examples → Quick start: a small steel building**.
 
 To build a small truss by hand:
 
@@ -458,7 +458,7 @@ A phone shows one part of Nodal at a time, chosen with the tabs at the bottom. M
 
 **Home Screen.** Added to the Home Screen, Nodal opens full screen and works without a connection (except Claude). In Safari on iOS 27: the menu button beside the address, *Share*, *View More*, *Add to Home Screen*, *Add*. On iOS 26: •••, *Share*, *View More*, *Add to Home Screen*, *Add*. *More* shows the steps for your browser. An iPhone keeps the app and Safari apart: work and a Claude key saved in one are not in the other; use *Share a link* or a file to move a model.
 
-**Limits.** Building a large graph is easier on a computer. Gemini Nano is not available on phones, because it is part of Chrome on computers only. Very large models can run out of memory on a phone.
+**Limits.** Building a large graph is easier on a computer. Very large models can run out of memory on a phone.
 
 ## Sharing, embedding and offline use
 
@@ -470,15 +470,15 @@ A phone shows one part of Nodal at a time, chosen with the tabs at the bottom. M
 
 Nodal has an optional AI Assistant that builds and edits components for you from typed text, photos or handwriting. It is marked with a sparkle. Everything else in Nodal works without it.
 
-There are three ways to use it. Choose one under *Settings* in the panel; you can change it at any time.
+There are two ways to use it. Choose one under *Settings* in the panel; you can change it at any time.
 
-| | Connect to Claude | Claude with an API key | Gemini Nano |
-|---|---|---|---|
-| **Cost** | Free with any Claude account; counts toward the limits of your plan | Anthropic bills you for what you use | Free |
-| **What you need** | A Claude account, also a free one | An API key from the Claude Console | Desktop Chrome and a strong enough computer |
-| **Where you type** | In Claude, on your computer or phone | In Nodal | In Nodal |
-| **What it can do** | Almost everything in Nodal, sketches and photos | Almost everything in Nodal, sketches and photos | Simple 2D beams, trusses and frames |
-| **Where your data goes** | Through Nodal's relay at Cloudflare to Claude | From your browser to Anthropic | Nowhere: it stays on your computer |
+| | Connect to Claude | Claude with an API key |
+|---|---|---|
+| **Cost** | Free with any Claude account; counts toward the limits of your plan | Anthropic bills you for what you use |
+| **What you need** | A Claude account, also a free one | An API key from the Claude Console |
+| **Where you type** | In Claude, on your computer or phone | In Nodal |
+| **What it can do** | Almost everything in Nodal, sketches and photos | Almost everything in Nodal, sketches and photos |
+| **Where your data goes** | Through Nodal's relay at Cloudflare to Claude | From your browser to Anthropic |
 
 If you are not sure, start with *Connect to Claude*. On a phone, Nodal offers *Claude with an API key* and a free reader for simple sentences. *Connect to Claude* needs Nodal open on a computer, because a phone puts the Nodal page to sleep when you switch to Claude. With Nodal open on your computer, you can still ask from the Claude app on your phone.
 
@@ -542,20 +542,9 @@ The chat is in Nodal, and your messages go straight to Anthropic.
 
 **Errors.** A wrong key, a rate limit and a service that does not answer are each explained in the panel, with the next step.
 
-**What it covers.** With Claude: beams, frames, trusses, shells and solids, earthquake and wind loads with story drift, steel and concrete design, trucks and prestress, construction stages and creep, moment–curvature, pushover, dampers and isolators. It says which analysis it used, what it assumed and what a check leaves out. It does not call a structure safe: a licensed engineer must check anything that may be built. Gemini Nano builds plane beams, trusses and frames only.
+**What it covers.** With Claude: beams, frames, trusses, shells and solids, earthquake and wind loads with story drift, steel and concrete design, trucks and prestress, construction stages and creep, moment–curvature, pushover, dampers and isolators. It says which analysis it used, what it assumed and what a check leaves out. It does not call a structure safe: a licensed engineer must check anything that may be built.
 
 **Cost and limits.** Building a model takes several round trips. The instructions and the list of all components (about 49,000 characters) are sent with the first and kept in Anthropic's cache, so later round trips cost about a tenth for that part. A model of twenty or so components uses a few hundred thousand input tokens; the reply shows the count. One turn is limited to 25 round trips and 150 tool calls; send "continue" if it stops there. Large images are scaled down to 1568 pixels on the longest side before they are sent.
-
-### 3. Gemini Nano
-
-Gemini Nano is the small model built into desktop Chrome (version 148 or later, on Windows, macOS, Linux or ChromeOS). Choose *Gemini Nano* under *Settings*. It needs no key and no account, and nothing you type or attach leaves your computer.
-
-- **Download.** Chrome downloads the model once, about 4 GB, when you click *Download Gemini Nano (about 4 GB)*; nothing is downloaded before you click. Chrome needs 22 GB of free disk space on the drive of its profile, and a graphics card with more than 4 GB of memory, or 16 GB of RAM and 4 processor cores. The panel shows the progress. If Chrome cannot run the model, the panel says so and what it needs.
-- **Speed.** Expect it to be slower than Claude: a few seconds per answer with a good graphics card, longer on a computer without one.
-- **What it builds.** Gemini Nano is much smaller than Claude, so the assistant asks it only to fill in a short form: the kind of structure (simple beam, cantilever, continuous beam, plane truss or plane frame), its sizes, supports and loads. Feet, kips, kip/ft and pounds in your message are converted to meters and kN before the model reads it. Nodal builds the model at once from ordinary components (a template where one fits), solves it, and reports the bending moments and the largest displacement from its solver. Below the reply, a table shows what Gemini Nano read and what Nodal assumed (the section, for example, marked *assumed*). Check it. **Undo AI changes** removes the model in one step. Anything else (3D models, plates, design checks, editing your own graph) needs Claude; the panel says so.
-- **Changing the model.** Type a change as your next message, for example "the right support is a roller", "make the load 20 kN/m", "add a 30 kN point load at midspan" or "make it 4 stories". Gemini Nano gets the current values and your message and fills in the form again; Nodal keeps every value your message does not mention, removes the old model and builds the new one in the same place, in one undo step. The reply lists what changed, such as "Supports: Two pins → Pin and roller". A message that starts with "Make a …" or "Build a …", or that has an image, is a new structure and is built next to the first. To type the values yourself, click **edit the values** under the latest table, change them and click **Rebuild**.
-- **Sketches.** A sketch is read with two short questions, what is drawn and then the numbers as written; Nodal works out the rest (supports from the symbols, units, lengths, and where the point loads sit: at the tick marks of the dimension line). Write the units on the sketch (m and kN, or ft and kips), draw a wall with hatching, a pin as a triangle and a roller as a triangle on circles, and put a dimension tick under each point load. Gemini Nano reads cantilevers and simple beams fairly well, frames poorly, and cannot count truss panels; it rarely sees a roller's circles, so two pins are read as a pin and a roller. After a sketch, check the supports, the counts and the load positions in the table, and type what to change.
-- **How well it reads.** In Nodal's tests on 20 typed requests, three tries each, Gemini Nano filled in the form fully right 54 times out of 60. On 24 random hand sketches kept aside for the test, two tries each, it was fully right 16 times out of 48 (cantilevers 7 of 10, trusses 0 of 8). Always check the table after it builds. Details, and follow-up changes, are in `tools/on-device-eval/RESULTS.md`.
 
 ## 10 Verification
 

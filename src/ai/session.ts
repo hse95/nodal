@@ -21,8 +21,7 @@ import { redact } from './key';
 import { capChat, StoredChat } from './chat-cap';
 
 export interface Shown { role: 'user' | 'assistant'; text: string; images: string[]; imagesDropped?: number; actions: { line: string; ok: boolean }[]; usage?: Usage; note?: string; error?: string; link?: { href: string; label: string }; undoTo?: number; undone?: boolean; busy?: boolean;
-  /** Basic mode (Gemini Nano): the form it filled, which the user checks and edits before building. */
-  /** Basic mode: the form the model filled, whether it was built, the components built, and what a follow-up changed. */
+  /** Basic mode: the form that was read, whether it was built, the components built, and what a follow-up changed. */
   form?: StructureForm; built?: boolean; ids?: string[]; changed?: string[];
   /** Fingerprints of the built components (with and without slider values), to notice edits made on the canvas. */
   fp?: string; fpShape?: string }
@@ -135,9 +134,9 @@ export async function sendMessage(key: string, model: string, via: { transport?:
   void persistNow();
   return r.errorKind;
 }
-// ---- basic mode (Gemini Nano) ----------------------------------------------------------
-type Read = (text: string, images: Blob[], signal: AbortSignal) => Promise<StructureForm>;
-type Correct = (current: StructureForm, text: string, signal: AbortSignal) => Promise<StructureForm>;
+// ---- basic mode (the free reader) ------------------------------------------------------
+type Read = (text: string) => Promise<StructureForm>;
+type Correct = (current: StructureForm, text: string) => Promise<StructureForm>;
 const copy = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 
 /** A short hash of the built components (not their positions, not the result views), with or without slider values. */
@@ -172,11 +171,11 @@ export function currentBasic(): number {
 }
 
 /**
- * Send the draft to the on-device model. A first request (or a new sketch, or "make a …") is read into a new form;
- * anything else is a change to the model built last, which the model applies to that form. Either way Nodal builds
+ * Read the draft without an AI. A first request (or a new sketch, or "make a …") is read into a new form;
+ * anything else is a change to the model built last, which is applied to that form. Either way Nodal builds
  * and solves the result at once, and the reply shows what was read and assumed in a table.
  */
-export async function sendBasic(read: Read, correct: Correct, how: { reading: string; changing: string; outside?: (text: string) => string | null } = { reading: 'Gemini Nano is reading your request on this computer…', changing: 'Gemini Nano is changing the model on this computer…' }): Promise<void> {
+export async function sendBasic(read: Read, correct: Correct, how: { reading: string; changing: string; outside?: (text: string) => string | null }): Promise<void> {
   const text = draft().trim(), images = pending();
   if (busy() || (!text && !images.length)) return;
   const gen = generation, mine = () => gen === generation;
@@ -196,13 +195,12 @@ export async function sendBasic(read: Read, correct: Correct, how: { reading: st
   const at = shown.length - 1, ctrl = new AbortController(); abort = ctrl;
   scroll();
   try {
-    const blobs = await Promise.all(images.map(i => fetch(i.url).then(r => r.blob())));
     // A follow-up starts from the model as it is on the canvas: slider values the user changed are read back;
     // other edits on the canvas cannot be read back, and are replaced (the reply says so; undo brings them back).
     const ids = fresh ? [] : shown[prev].ids ?? [];
     const before = fresh ? null : (fingerprint(ids, true) !== shown[prev].fp ? fromSliders(shown[prev].form!, ids) : copy(shown[prev].form!));
     const lostEdits = !fresh && !!shown[prev].fpShape && fingerprint(ids, false) !== shown[prev].fpShape;
-    const form = fresh ? await read(text, blobs, ctrl.signal) : await correct(before!, text, ctrl.signal);
+    const form = fresh ? await read(text) : await correct(before!, text);
     if (!mine()) return;
     if (form.kind === 'not_supported') {
       setShown(at, produce(m => { m.busy = false; m.text = fresh
@@ -220,8 +218,6 @@ export async function sendBasic(read: Read, correct: Correct, how: { reading: st
     setStatus(fresh ? 'Building and solving…' : 'Rebuilding and solving…');
     await buildInto(at, fresh ? -1 : prev);
     if (lostEdits && shown[at].built) setShown(at, produce(m => { m.note = [m.note, 'Edits you made on the canvas to this model, other than its sliders, were replaced. Undo AI changes brings them back.'].filter(Boolean).join(' '); }));
-    // Measured on hand sketches, Gemini Nano misreads counts and support symbols most often: say what to check.
-    if (fresh && images.length && shown[at].built) setShown(at, produce(m => { m.note = [m.note, 'Read from a sketch: check the supports, the counts (bays, stories, panels, spans) and where the loads are, and say what to change.'].filter(Boolean).join(' '); }));
   } catch (e) {
     if (!mine()) return;
     const stopped = ctrl.signal.aborted || (e as Error)?.name === 'AbortError';

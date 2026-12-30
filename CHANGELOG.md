@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0 (2026-12-29)
+
+- **Gemini Nano is removed** from the AI Assistant, the tour and the documents. It depends on the browser and the computer, gave errors, and often misread requests and sketches. Two options remain: *Connect to Claude*, free with any Claude account, and *Claude with an API key*. A browser that had Gemini Nano chosen now shows *Connect to Claude*. Models built with it stay as they are. Phones keep the free reader for simple sentences.
+
 ## 0.17.2 (2026-12-29)
 
 - On a phone, the AI Assistant says that you can connect your Claude account for free on a computer.
