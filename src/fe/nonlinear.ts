@@ -158,7 +158,7 @@ class FiberEl extends El {
     super(core, e);
     const m = core.model, b = m.beams[e], mat = m.materials[b.mat], s = m.sections[b.sec], kin = core.sys.kin[e];
     this.kin = kin; this.L = kin.L; this.pd = core.geometry === 'pdelta';
-    this.fe = new FiberElement(sec, kin.L, b.fiber!.nip, mat.G * s.J, b.shear ? mat.G * s.Asy : 0, b.shear ? mat.G * s.Asz : 0, releasedBasic(b.id, b.rel), b.fiber!.slip);
+    this.fe = new FiberElement(sec, kin.L, b.fiber!.nip, mat.G * s.J, b.shear ? mat.G * s.Asy : 0, b.shear ? mat.G * s.Asz : 0, releasedBasic(b.id, b.rel), b.fiber!.slip, core.joint(b.fiber!));
     this.Tb = matMul(basicRows(kin.L), kin.Tg);
     ({ B: this.B, b0: this.b0 } = this.rows(this.Tb));
     ({ B: this.C, b0: this.c0 } = this.rows(matMul(chordRows(), kin.Tg)));
@@ -363,7 +363,7 @@ class CorotEl extends El {
   constructor(core: Core, e: number, sec: CompiledSection | null) {
     super(core, e);
     const m = core.model, b = m.beams[e], kin = core.sys.kin[e], mat = m.materials[b.mat], s = m.sections[b.sec]; this.kin = kin;
-    this.fe = sec ? new FiberElement(sec, kin.L, b.fiber!.nip, mat.G * s.J, b.shear ? mat.G * s.Asy : 0, b.shear ? mat.G * s.Asz : 0, releasedBasic(b.id, b.rel), b.fiber!.slip) : null;
+    this.fe = sec ? new FiberElement(sec, kin.L, b.fiber!.nip, mat.G * s.J, b.shear ? mat.G * s.Asy : 0, b.shear ? mat.G * s.Asz : 0, releasedBasic(b.id, b.rel), b.fiber!.slip, core.joint(b.fiber!)) : null;
     this.el = { n: b.n, R0: [0, 1, 2].flatMap(i => [0, 1, 2].map(j => kin.R[3 * j + i])), off: b.off ? [[...b.off[0]], [...b.off[1]]] : [[0, 0, 0], [0, 0, 0]], l0: kin.L, K7: localK7(kin.k, kin.released) };
     this.sp = new Float64Array(this.fe ? 3 * this.fe.nip : 0);
     this.X = b.n.map(n => { const q = nodeXYZ(m, n); return [q.x, q.y, q.z]; });
@@ -495,12 +495,20 @@ class Core {
   ref = 0;
   /** Rounding error of the internal forces with large displacements: member forces come from small differences of large coordinates. */
   noise = 0;
+  private readonly compile: (f: FiberSection) => CompiledSection; private readonly jointSecs = new Map<object, FiberSection>();
+  /** The compiled joint section of a fiber section, with its depth and ends. */
+  joint(f: FiberSection): { sec: CompiledSection; depth: number; ends: [boolean, boolean] } | null {
+    const j = f.joint; if (!j || !(j.ends[0] || j.ends[1])) return null;
+    if (!(j.depth > 0)) throw new ModelError('The depth of a joint with bar slip must be positive.');
+    let s = this.jointSecs.get(j); if (!s) this.jointSecs.set(j, s = { name: `${f.name}, joint`, fibers: j.fibers, mats: j.mats, nip: 3 });
+    return { sec: this.compile(s), depth: j.depth, ends: j.ends };
+  }
   constructor(readonly model: FEModel, readonly opt: NLOptions, readonly cancelled?: () => boolean) {
     this.geometry = opt.geometry ?? 'pdelta';
     const sys = this.sys = new FESystem(model, cancelled, this.geometry !== 'linear', true), nb = sys.nb;
     this.neq = sys.neq; this.x = new Float64Array(this.neq); this.xc = new Float64Array(this.neq); this.v = new Float64Array(this.neq); this.fint = new Float64Array(this.neq); this.fabs = new Float64Array(this.neq);
     const compiled = new Map<FiberSection, CompiledSection>(), byText = new Map<string, CompiledSection>(), own = new Set<number>(), corot = this.geometry === 'corot';
-    const section = (f: FiberSection): CompiledSection => {
+    const section = this.compile = (f: FiberSection): CompiledSection => {
       let c = compiled.get(f); if (c) return c;
       const key = JSON.stringify([f.fibers, f.mats]); c = byText.get(key);
       if (!c) { try { c = new CompiledSection(f); } catch (x) { throw new ModelError((x as Error).message); } byText.set(key, c); }
@@ -714,8 +722,8 @@ class Recorder {
     for (const d of m.diaphragms ?? []) this.nodes.push({ label: d.name, node: d.master, u: [[], [], []] });
     this.links = core.links.slice(0, 60).map(l => { const dirs = [0, 1, 2, 3, 4, 5].filter(i => l.link.laws[i]); return { id: l.link.id, index: l.index, dirs, d: dirs.map(() => []), f: dirs.map(() => []) }; });
     if (core.links.length > 60) core.sys.notes.push(`Force–deformation loops are stored for the first 60 of ${core.links.length} links.`);
-    const all = core.fibers.reduce((a, f) => a + f.fe.nip, 0) <= 120;
-    core.fibers.forEach((f, k) => { for (let i = 0; i < f.fe.nip; i++) if (all || i === 0 || i === f.fe.nip - 1) if (this.secs.length < 1500) this.secs.push({ k, ip: i, peak: 0, s: [[], [], [], [], [], []] }); });
+    const all = core.fibers.reduce((a, f) => a + f.fe.main, 0) <= 120;
+    core.fibers.forEach((f, k) => { for (let i = 0; i < f.fe.main; i++) if (all || i === 0 || i === f.fe.main - 1) if (this.secs.length < 1500) this.secs.push({ k, ip: i, peak: 0, s: [[], [], [], [], [], []] }); });
   }
   /** Points that keep the stored histories below about 60 MB. */
   get capacity(): number { return Math.max(300, Math.min(4000, Math.floor(7e6 / (6 * this.secs.length + 12 * this.links.length + 1)))); }

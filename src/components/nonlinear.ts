@@ -59,12 +59,14 @@ C('fe.fiber.steel', 'Steel Fibers', 'FibS', 'Structure', 'Gives frame elements a
   }, { noPreview: true, example: 'I Section -> Beam -> Steel Fibers -> Assemble Model -> Nonlinear Time History' });
 
 C('fe.fiber.rc', 'RC Fibers', 'FibRC', 'Structure', 'Gives frame elements with a solid rectangular or circular section a reinforced concrete fiber section: cover, core confined by the hoops (Mander, Priestley and Park 1988), and bars. Concrete follows the Kent–Scott–Park law without tension, bars the Giuffré–Menegotto–Pinto law, or that of Dodd and Restrepo-Posada when their strength is given. Local z is the depth. The slip of the bars in a footing can be added at the member ends. Slip along the member, bar buckling and shear failure are not modeled. In linear analyses the elements keep their gross section.',
-  [els(), num('fc', 'Concrete strength (0 = the strength of the member\'s material)', 0, { u: 'stress', nick: 'fc' }), num('fy', 'Yield stress of the bars', 420, { u: 'stress', nick: 'fy' }), num('Cover', 'From the surface to the centerline of the hoops', 40, { u: 'dim', nick: 'c' }), num('Bar Diameter', 'Diameter of the longitudinal bars', 20, { u: 'dim', nick: 'db' }), int('Top', 'Bars in the top row (+z); for a circle: all bars', 3, { nick: 'nt' }), int('Bottom', 'Bars in the bottom row (−z)', 3, { nick: 'nb' }), int('Side', 'Bars on each side face between the rows', 1, { nick: 'ns' }), num('Hoop Diameter', 'Diameter of the hoops (0 = unconfined core)', 10, { u: 'dim', nick: 'dh' }), num('Hoop Spacing', 'Spacing of the hoops along the member', 100, { u: 'dim', nick: 's' }), int('Hoop Legs', 'Legs in each direction (rectangle)', 2, { nick: 'nl' }), num('Hoop fy', 'Yield stress of the hoops', 420, { u: 'stress', nick: 'fyh' }), num('Hardening', 'Stiffness of the bars after yield as a share of E', 0.01, { nick: 'b' }), int('Cells', 'Fiber cells over the depth of the core', 12, { nick: 'nf' }), nipPort(), num('Steel Strain', 'Strain of the hoop steel at its largest stress, for the ultimate strain of the core', 0.1, { nick: 'εsu' }), txt('Layers', 'More rows of bars, one per line: height above the bottom face, number of bars, diameter, and the yield stress if it is not fy. Set Top, Bottom and Side to 0 to use only these', undefined, { opt: true, list: true, nick: 'Ly' }), int('Anchorage', 'Where the bars go on into a footing or joint and slip there: 0 nowhere, 1 at the start of each member, 2 at its end, 3 at both. Adds the strain penetration 0.022 fy db of Priestley, Calvi and Kowalsky (2007) to the end section. With 4 points the plastic hinge is then close to 0.08 L + 0.022 fy db', 0, { nick: 'An' }), num('Bar Strength', 'Ultimate strength of the bars. Above 0 the bars follow the law of Dodd and Restrepo-Posada (1995): yield plateau, curved hardening and Bauschinger effect. 0 = the straight hardening line of Hardening', 0, { u: 'stress', nick: 'fu' }), num('Plateau End', 'Strain of the bars where hardening starts (with Bar Strength)', 0.01, { nick: 'εsh' }), num('Hardening Modulus', 'Slope of the bars where hardening starts (with Bar Strength). 8400 MPa is the mean of tests on Grade 380 bars by Andriono and Park (1986)', 8400, { u: 'stress', nick: 'Esh' }), num('Bar Strain', 'Strain of the bars at their ultimate strength (with Bar Strength)', 0.12, { nick: 'εu' })],
+  [els(), num('fc', 'Concrete strength (0 = the strength of the member\'s material)', 0, { u: 'stress', nick: 'fc' }), num('fy', 'Yield stress of the bars', 420, { u: 'stress', nick: 'fy' }), num('Cover', 'From the surface to the centerline of the hoops', 40, { u: 'dim', nick: 'c' }), num('Bar Diameter', 'Diameter of the longitudinal bars', 20, { u: 'dim', nick: 'db' }), int('Top', 'Bars in the top row (+z); for a circle: all bars', 3, { nick: 'nt' }), int('Bottom', 'Bars in the bottom row (−z)', 3, { nick: 'nb' }), int('Side', 'Bars on each side face between the rows', 1, { nick: 'ns' }), num('Hoop Diameter', 'Diameter of the hoops (0 = unconfined core)', 10, { u: 'dim', nick: 'dh' }), num('Hoop Spacing', 'Spacing of the hoops along the member', 100, { u: 'dim', nick: 's' }), int('Hoop Legs', 'Legs in each direction (rectangle)', 2, { nick: 'nl' }), num('Hoop fy', 'Yield stress of the hoops', 420, { u: 'stress', nick: 'fyh' }), num('Hardening', 'Stiffness of the bars after yield as a share of E', 0.01, { nick: 'b' }), int('Cells', 'Fiber cells over the depth of the core', 12, { nick: 'nf' }), nipPort(), num('Steel Strain', 'Strain of the hoop steel at its largest stress, for the ultimate strain of the core', 0.1, { nick: 'εsu' }), txt('Layers', 'More rows of bars, one per line: height above the bottom face, number of bars, diameter, and the yield stress if it is not fy. Set Top, Bottom and Side to 0 to use only these', undefined, { opt: true, list: true, nick: 'Ly' }), int('Anchorage', 'Where the bars go on into a footing or joint and slip there: 0 nowhere, 1 at the start of each member, 2 at its end, 3 at both. Adds the strain penetration 0.022 fy db of Priestley, Calvi and Kowalsky (2007) to the end section. With 4 points the plastic hinge is then close to 0.08 L + 0.022 fy db', 0, { nick: 'An' }), num('Bar Strength', 'Ultimate strength of the bars. Above 0 the bars follow the law of Dodd and Restrepo-Posada (1995): yield plateau, curved hardening and Bauschinger effect. 0 = the straight hardening line of Hardening', 0, { u: 'stress', nick: 'fu' }), num('Plateau End', 'Strain of the bars where hardening starts (with Bar Strength)', 0.01, { nick: 'εsh' }), num('Hardening Modulus', 'Slope of the bars where hardening starts (with Bar Strength). 8400 MPa is the mean of tests on Grade 380 bars by Andriono and Park (1986)', 8400, { u: 'stress', nick: 'Esh' }), num('Bar Strain', 'Strain of the bars at their ultimate strength (with Bar Strength)', 0.12, { nick: 'εu' }), int('Slip Law', 'How much the bars slip where Anchorage puts a footing: 0 = the fixed length 0.022 fy db at every stress, 1 = slip that grows with the bar stress, from the uniform bond stress of Sezen and Setzler (2008)', 0, { nick: 'SL' })],
   elemOut([txt('Info', 'Confined concrete and reinforcement', undefined, { list: true, nick: 'i' })]),
-  ([list, fc0, fy, cover, db, nt, nb, ns, dh, s, legs, fyh, b, n, nip, esu, layers, anchor, fu, esh, Esh, eu], ctx) => {
+  ([list, fc0, fy, cover, db, nt, nb, ns, dh, s, legs, fyh, b, n, nip, esu, layers, anchor, fu, esh, Esh, eu, slipLaw], ctx) => {
     checkPoints(nip); const u = U(ctx), d = u.dim.f, S = u.stress.f, info: string[] = [];
     if (!(fy > 0 && db > 0) || nt < 0 || nb < 0 || ns < 0) throw new Error('Bar diameter and yield stress must be positive');
     if (![0, 1, 2, 3].includes(anchor)) throw new Error('Anchorage must be 0, 1, 2 or 3');
+    if (![0, 1].includes(slipLaw)) throw new Error('Slip Law must be 0 or 1');
+    const joints = new Map<FiberSection, NonNullable<FiberSection['joint']>>(); let most = 0;
     const rows = lines(layers).map(l => { const x = l.split(/[\s,;]+/).map(Number); if (x.length < 3 || x.some(q => !Number.isFinite(q))) throw new Error(`Each layer needs its height above the bottom face, the number of bars and their diameter; "${l}" does not have them`); return { z: x[0] * d, n: Math.round(x[1]), db: x[2] * d, fy: (x[3] ?? fy) * S }; });
     let slip = 0;
     const r = decorate(list, e => {
@@ -77,20 +79,26 @@ C('fe.fiber.rc', 'RC Fibers', 'FibRC', 'Structure', 'Gives frame elements with a
       slip = Math.max(slip, f.slip);
       const note = m ? `confined core fcc = ${g5(m.fcc / S)} ${u.stress.label} at ${g5(m.ecc)}, ultimate strain ${g5(m.ecu)} (ke = ${g5(m.ke)}, lateral pressure ${g5(m.fl / S)} ${u.stress.label})` : 'core not confined';
       info.push(`${e.sec.name}: ${f.fibers.length} fibers, ${f.bars.length} bars, reinforcement ratio ${(100 * f.rho / e.sec.A).toFixed(2)} %; ${note}`);
-      return { name: `RC ${e.sec.name}`, fibers: f.fibers, mats: f.mats, nip };
+      const sec: FiberSection = { name: `RC ${e.sec.name}`, fibers: f.fibers, mats: f.mats, nip };
+      if (anchor && slipLaw) { const j = { ...f.joint('bond'), ends: [false, false] as [boolean, boolean] }; joints.set(sec, j); for (const q of j.mats) if (q.t === 'slip') most = Math.max(most, q.y * j.depth); }
+      return sec;
     });
     if (!anchor) return [r.list, info];
+    if (slipLaw) {
+      info.push(`Bar slip at the ${['', 'start', 'end', 'start and end'][anchor]} of each member, growing with the bar stress: ${g5(most / d)} ${u.dim.label} at yield`);
+      return [anchored(r.list, anchor & 1, anchor & 2, joints), info];
+    }
     info.push(`Strain penetration at the ${['', 'start', 'end', 'start and end'][anchor]} of each member: 0.022 fy db = ${g5(slip / d)} ${u.dim.label}`);
     return [anchored(r.list, anchor & 1 ? slip : 0, anchor & 2 ? slip : 0), info];
   }, { noPreview: true, example: 'Rectangular Section + concrete -> Beam -> RC Fibers -> Assemble Model' });
-/** Adds strain penetration at the first and the last element of every member. Elements with the same lengths share one section. */
-function anchored(list: ElementPart[], a: number, b: number): ElementPart[] {
+/** Adds strain penetration (lengths a, b), or the joints with a slip law where a, b are not 0, at the first and the last element of every member. Elements with the same ends share one section. */
+function anchored(list: ElementPart[], a: number, b: number, joints?: Map<FiberSection, NonNullable<FiberSection['joint']>>): ElementPart[] {
   const made = new Map<FiberSection, Map<string, FiberSection>>();
   return list.map(e => {
     if (e.kind !== 'beam' || !e.fiber) return e;
     const slip: [number, number] = [(e.ci ?? 0) === 0 ? a : 0, (e.ci ?? 0) === (e.cn ?? 1) - 1 ? b : 0]; if (!slip[0] && !slip[1]) return e;
     let m = made.get(e.fiber); if (!m) made.set(e.fiber, m = new Map());
-    const key = slip.join(); let f = m.get(key); if (!f) m.set(key, f = { ...e.fiber, slip });
+    const key = slip.join(); let f = m.get(key); if (!f) m.set(key, f = joints ? { ...e.fiber, joint: { ...joints.get(e.fiber)!, ends: [!!slip[0], !!slip[1]] } } : { ...e.fiber, slip });
     return { ...e, fiber: f };
   });
 }
@@ -113,6 +121,7 @@ export function formatUniaxial(m: UniaxialMaterial, S: number): string {
     case 'bilinear': return `bilinear E=${m.E / S} fy=${m.fy / S} b=${m.b}`;
     case 'menegotto': return `menegotto E=${m.E / S} fy=${m.fy / S} b=${m.b} R0=${m.R0} cR1=${m.cR1} cR2=${m.cR2}`;
     case 'rebar': return `rebar E=${m.E / S} fy=${m.fy / S} fu=${m.fu / S} esh=${m.esh} Esh=${m.Esh / S} esu=${m.esu}`;
+    case 'slip': throw new Error('A law of bar slip belongs to the joint that RC Fibers makes; it cannot be written as a line');
     case 'concrete': return `concrete fc=${m.fc / S} ec0=${m.ec0} fcu=${m.fcu / S} ecu=${m.ecu}`;
   }
 }

@@ -47,6 +47,12 @@ describe('RC Fibers', () => {
     const us = await run(graph({ Anchorage: 1 }, 'US')); expect(us.els[0].fiber!.slip![0]).toBeCloseTo(Ls, 8); expect(us.info.join()).toContain('Strain penetration at the start of each member');
     expect((await run(graph({ Anchorage: 7 }))).text).toMatch(/Anchorage must be/);
   });
+  it('puts a joint with the slip law at the chosen ends, and none between', async () => {
+    const r = await run(graph({ Anchorage: 3, 'Slip Law': 1 }, 'SI', 1)), sy = (420 / 200000) * 420 * 20 / (8 * Math.sqrt(30)); expect(r.els.map(x => x.fiber!.joint?.ends ?? null)).toEqual([[true, false], null, [false, true]]); expect(r.els.every(x => !x.fiber!.slip)).toBe(true);
+    expect(r.info.join()).toContain(`growing with the bar stress: ${Number(sy.toPrecision(5))} mm at yield`); const j = r.els[0].fiber!.joint!; expect(j.mats.map(q => q.t)).toEqual(['concrete', 'slip']); expect(j.fibers.length).toBe(r.els[0].fiber!.fibers.length);
+    const us = (await run(graph({ Anchorage: 1, 'Slip Law': 1 }, 'US'))).els[0].fiber!.joint!.mats[1]; expect(us.t === 'slip' && us.y * 25.4).toBeCloseTo(sy, 6);
+    expect((await run(graph({ Anchorage: 1, 'Slip Law': 4 }))).text).toMatch(/Slip Law must be/); expect((await run(graph({ 'Slip Law': 1 }))).els[0].fiber!.joint).toBeUndefined();
+  });
   it('gives the same section from rows of bars and from layers', async () => {
     const a = await run(graph({ Top: 3, Bottom: 3, Side: 1 })), none = { Top: 0, Bottom: 0, Side: 0 }, b = await run(graph({ ...none, Layers: ['55, 3, 20', '200, 2, 20', '345, 3, 20, 420'] })), us = await run(graph({ ...none, Layers: [55, 200, 345].map((z, i) => `${z / 25.4}, ${i === 1 ? 2 : 3}, ${20 / 25.4}`) }, 'US'));
     expect(b.els[0].fiber!.fibers.length).toBe(a.els[0].fiber!.fibers.length); const top = (x: number[]) => Math.max(...x.map(Math.abs)); expect(top(b.M) / top(a.M)).toBeCloseTo(1, 9); expect(top(us.M) * 1.3558179483314 / top(a.M)).toBeCloseTo(1, 5);

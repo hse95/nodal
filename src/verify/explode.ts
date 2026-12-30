@@ -84,6 +84,7 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
     if (b.offA || b.offB) { const o = place('fe.offset', 4, { consts: { Start: b.offA ?? { x: 0, y: 0, z: 0 }, End: b.offB ?? { x: 0, y: 0, z: 0 } } }); g.w(el, o, 'Elements'); elementKeys.push(o); el = o; }
     if (b.hinge) { const hk = place('fe.hinge', 4, { consts: { 'Mp y': b.hinge.my / u.moment.f, 'Mp z': b.hinge.mz / u.moment.f, Hardening: b.hinge.kh / u.rotSpring.f, Interaction: b.hinge.pm } }); g.w(el, hk, 'Elements'); elementKeys.push(hk); el = hk; }
     if (b.fiber) {
+      if (b.fiber.joint) throw new Error(`"${b.fiber.name}" has bars that slip by a law. Custom Fibers cannot hold that; use RC Fibers.`);
       const fk = place('fe.fiber.custom', 4, { consts: { Points: b.fiber.nip, Name: b.fiber.name, ...(b.fiber.slip ? { 'Slip Start': b.fiber.slip[0] / u.dim.f, 'Slip End': b.fiber.slip[1] / u.dim.f } : {}) } }), rows = panel(`Fibers (${b.fiber.fibers.length})`, b.fiber.fibers.map(f => `${num(f[0] / u.dim.f)}, ${num(f[1] / u.dim.f)}, ${num(f[2] / u.area.f)}, ${f[3] + 1}`), 3), laws = panel('Uniaxial laws', b.fiber.mats.map(m => formatUniaxial(m, u.stress.f)), 3);
       g.w(el, fk, 'Elements').w(rows, fk, 'Fibers').w(laws, fk, 'Materials'); elementKeys.push(fk, rows, laws); el = fk;
     }

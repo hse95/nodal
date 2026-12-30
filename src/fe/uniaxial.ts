@@ -16,6 +16,10 @@
  *   left. This is the usual computer implementation; the four-curve memory suggested in 1983 is not included.
  * Reinforcing steel     Dodd and Restrepo-Posada (1995): yield plateau, curved hardening, Bauschinger effect; see rebar.ts. Its
  *   longer history lies behind the NS numbers of all fibers of the section.
+ * Bar slip              envelope through given points, alike in tension and compression. Unloading has the constant slope k
+ *   (a steeper one for slips below the slip at yield, in the ratio of the secants of the envelope).
+ *   Reloading goes straight from the point of zero stress to the largest slip reached so far on that side, or, if there is none
+ *   yet, to the largest slip of the other side, but not beyond the slip at yield, y (peak-oriented, no pinching).
  * Concrete              Kent–Scott–Park envelope (Kent and Park 1971; Scott, Park and Priestley 1982), no tension. With
  *   compression positive here, η = ε/εc0:  σ = fc (2η − η²) up to εc0, a straight line to (εcu, fcu), then fcu.
  *   Unloading and reloading follow one straight line between the envelope point (εm, σm) of the largest compression and
@@ -97,12 +101,42 @@ const concrete: Trial<Mat<'concrete'>> = (m, e, c, t, o) => {
   t[o + SIG] = -k * (x - ep); t[o + TAN] = k;
 };
 
+/** Envelope of the bar slip law and its slope. */
+function envelope(m: Mat<'slip'>, x: number): [number, number] {
+  const n = m.x.length; if (x >= m.x[n - 1]) return [m.f[n - 1], 0];
+  let i = 1; while (x > m.x[i]) i++;
+  const k = (m.f[i] - m.f[i - 1]) / (m.x[i] - m.x[i - 1]); return [m.f[i - 1] + k * (x - m.x[i - 1]), k];
+}
+/** History: ER, SR the largest slip and its stress in tension; E0, S0 in compression; EMAX, EMIN the slip at zero stress where the present tension or compression began. */
+const slip: Trial<Mat<'slip'>> = (m, e, c, t, o) => {
+  for (let i = ER; i <= EMAX; i++) t[o + i] = c[o + i];
+  // Small slips unload along a steeper line: the same multiple of the secant of the envelope as at yield.
+  const big = Math.max(c[o + ER], c[o + E0], m.x[1]), kk = big >= m.y ? m.k : m.k * m.y / envelope(m, m.y)[0] * envelope(m, big)[0] / big;
+  const e0 = c[o + EPS], s0 = c[o + SIG], el = s0 + kk * (e - e0); t[o + EPS] = e;
+  if (e === e0) { t[o + SIG] = s0; t[o + TAN] = c[o + TAN] || (s0 === 0 ? m.f[1] / m.x[1] : kk); return; }
+  // The side, +1 or −1, follows from the elastic line; where it crosses zero, loading of the other side begins.
+  const s = s0 === 0 ? Math.sign(e - e0) : el === 0 ? Math.sign(s0) : Math.sign(el), far = s > 0 ? ER : E0, other = s > 0 ? E0 : ER, start = s > 0 ? EMAX : EMIN;
+  if (s0 * s <= 0) t[o + start] = e0 - s0 / kk;
+  const x = s * e, z = s * t[o + start]; let X = c[o + far], F = c[o + far + 1];
+  if (X === 0) { X = Math.min(c[o + other], m.y); F = envelope(m, X)[0]; }
+  if (z >= X && z > 0) { X = z + m.y; F = envelope(m, X)[0]; }
+  let sig: number, k: number;
+  if (x >= X) { [sig, k] = envelope(m, Math.max(x, 0)); if (x > c[o + far]) { t[o + far] = x; t[o + far + 1] = sig; } }
+  else { k = F / (X - z); sig = Math.max(0, k * (x - z)); if (s * el < sig) { sig = Math.max(0, s * el); k = kk; } }
+  t[o + SIG] = s * sig; t[o + TAN] = k;
+};
+
 export function checkUniaxial(m: UniaxialMaterial): void {
   const bad = (what: string) => { throw new Error(`Uniaxial material "${m.t}": ${what}.`); };
   if (m.t === 'concrete') {
     if (!(m.fc > 0) || !(m.ec0 > 0)) bad('the peak stress and its strain must be positive (compression is entered as a positive number)');
     if (!(m.ecu > m.ec0)) bad('the strain at the residual stress must be larger than the strain at the peak');
     if (!(m.fcu >= 0) || m.fcu > m.fc) bad('the residual stress must lie between 0 and the peak stress');
+    return;
+  }
+  if (m.t === 'slip') {
+    if (m.x.length < 2 || m.x.length !== m.f.length || m.x[0] !== 0 || m.f[0] !== 0 || m.x.some((x, i) => i > 0 && !(x > m.x[i - 1])) || m.f.some((f, i) => i > 0 && !(f >= m.f[i - 1]))) bad('the envelope must start at zero, and slip and stress must grow from point to point');
+    if (!(m.k > 0 && m.y > 0)) bad('the unloading slope and the slip at yield must be positive');
     return;
   }
   if (!(m.E > 0)) bad('the modulus must be positive');
@@ -119,11 +153,11 @@ export function checkUniaxial(m: UniaxialMaterial): void {
   if (m.t === 'menegotto' && !(m.R0 > 0 && m.cR1 >= 0 && m.cR1 < 1 && m.cR2 > 0)) bad('R0 and cR2 must be positive and cR1 between 0 and 1');
 }
 /** Initial modulus. */
-export const initialModulus = (m: UniaxialMaterial): number => (m.t === 'concrete' ? 2 * m.fc / m.ec0 : m.E);
+export const initialModulus = (m: UniaxialMaterial): number => (m.t === 'concrete' ? 2 * m.fc / m.ec0 : m.t === 'slip' ? m.f[1] / m.x[1] : m.E);
 /** Reference strain: yield strain of steel, strain at peak stress of concrete (0 for elastic). */
-export const referenceStrain = (m: UniaxialMaterial): number => (m.t === 'concrete' ? m.ec0 : m.t === 'elastic' ? 0 : m.fy / m.E);
+export const referenceStrain = (m: UniaxialMaterial): number => (m.t === 'concrete' ? m.ec0 : m.t === 'elastic' ? 0 : m.t === 'slip' ? m.x[1] : m.fy / m.E);
 /** Reference stress for scaling the convergence tests. */
-export const referenceStress = (m: UniaxialMaterial): number => (m.t === 'concrete' ? m.fc : m.t === 'elastic' ? 1e-3 * m.E : m.fy);
+export const referenceStress = (m: UniaxialMaterial): number => (m.t === 'concrete' ? m.fc : m.t === 'elastic' ? 1e-3 * m.E : m.t === 'slip' ? m.f[m.f.length - 1] : m.fy);
 
 /**
  * Trial states of fibers n0 to n1 − 1 for the section deformation (ε0, κy, κz): ε = ε0 + z κy − y κz. Adds the section
@@ -133,7 +167,7 @@ export const referenceStress = (m: UniaxialMaterial): number => (m.t === 'concre
  */
 export function sweep(m: UniaxialMaterial, geo: Float64Array, n0: number, n1: number, e0: number, ky: number, kz: number, c: Float64Array, t: Float64Array, base: number, acc: Float64Array, more = 0): void {
   let N = 0, My = 0, Mz = 0, a = 0, b = 0, d = 0, f = 0, g = 0, h = 0;
-  const bar = m.t === 'rebar' ? rebarOf(m) : null, run = m.t === 'elastic' ? elastic : m.t === 'bilinear' ? bilinear : m.t === 'menegotto' ? menegotto : concrete;
+  const bar = m.t === 'rebar' ? rebarOf(m) : null, run = m.t === 'elastic' ? elastic : m.t === 'bilinear' ? bilinear : m.t === 'menegotto' ? menegotto : m.t === 'slip' ? slip : concrete;
   for (let i = n0; i < n1; i++) {
     const y = geo[3 * i], z = geo[3 * i + 1], A = geo[3 * i + 2], o = base + NS * i;
     if (bar) bar.trial(e0 + z * ky - y * kz, c, t, o, base + more + REBAR_STATE * (i - n0)); else (run as Trial<UniaxialMaterial>)(m, e0 + z * ky - y * kz, c, t, o);
@@ -146,6 +180,7 @@ export function sweep(m: UniaxialMaterial, geo: Float64Array, n0: number, n1: nu
 export function recoverable(m: UniaxialMaterial, t: Float64Array, o: number): number {
   const s = t[o + SIG];
   if (s === 0) return 0;
+  if (m.t === 'slip') return s * s / (2 * m.k);
   if (m.t !== 'concrete') return s * s / (2 * m.E);
   const em = t[o + EMAX], ep = t[o + E0], k = t[o + S0] / (em - ep);
   return em > ep ? s * s / (2 * k) : 0;

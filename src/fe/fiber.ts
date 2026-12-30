@@ -13,7 +13,7 @@
  */
 import type { FiberSection, Section, UniaxialMaterial } from './model';
 import { REBAR_STATE } from './rebar';
-import { NS, checkUniaxial, initialModulus, recoverable, referenceStrain, referenceStress, sweep, mander, Confinement, ManderResult } from './uniaxial';
+import { NS, UniaxialPoint, checkUniaxial, initialModulus, recoverable, referenceStrain, referenceStress, sweep, mander, Confinement, ManderResult } from './uniaxial';
 
 // ---- layouts -----------------------------------------------------------------------------
 const G2 = 0.5 / Math.sqrt(3);
@@ -118,6 +118,34 @@ export const steelLaw = (E: number, fy: number, b: number, gmp: boolean): Uniaxi
 
 /** Strain penetration of bars into a footing or joint after Priestley, Calvi and Kowalsky (2007): 0.022 fy db, with fy in MPa. */
 export const strainPenetration = (fy: number, db: number): number => 0.022 * fy / 1e6 * db;
+/**
+ * Slip of a bar at the face of a footing against its stress.
+ * 'bond': uniform bond stress √fc over the part of the bar that is elastic and √fc/2 where it yields (MPa; Sezen and Setzler
+ *   2008). The slip is the strain integrated over these lengths: εs fs db/(8 ub) up to yield, so it grows with the square of
+ *   the stress, and then εy fy db/(8 ub) + (εs + εy)(fs − fy) db/(8 ub′).
+ * 'fit': the curve that Zhao and Sritharan (2007) fitted to pull-out tests: straight to the slip at yield,
+ *   sy = 2.54 [db/8437 · fy/√fc · (2α + 1)]^(1/α) + 0.34 mm with α = 0.4, then curved towards fu at su = 35 sy, with b = 0.5.
+ */
+export type SlipLaw = 'bond' | 'fit';
+/** Depth of the joint over which its concrete deforms [m]: the unit length of the zero-length section of Zhao and Sritharan, taken as one inch. */
+export const JOINT_DEPTH = 0.0254;
+/** Slip law of a bar over the joint depth. `steel` is the law of the bar in the member, fc the concrete strength of the footing. */
+export function barSlip(law: SlipLaw, steel: UniaxialMaterial, db: number, fc: number, depth = JOINT_DEPTH): UniaxialMaterial {
+  if (steel.t !== 'rebar' && steel.t !== 'menegotto' && steel.t !== 'bilinear') throw new Error('Bar slip needs a steel law with a yield stress');
+  const { E, fy } = steel, ey = fy / E, eu = steel.t === 'rebar' ? steel.esu : 0.1, e0 = steel.t === 'rebar' ? steel.esh : ey, x = [0], f = [0], n = 24;
+  const stress = (e: number): number => { if (steel.t !== 'rebar') return fy + steel.b * E * (e - ey); const p = new UniaxialPoint(steel); p.trial(e); return p.stress; };
+  let sy: number;
+  if (law === 'bond') {
+    const ub = Math.sqrt(fc / 1e6) * 1e6; sy = ey * fy * db / (8 * ub);
+    for (let i = 1; i <= 10; i++) { x.push(sy * (i / 10) ** 2); f.push(fy * i / 10); }
+    for (let i = 1; i <= n; i++) { const e = e0 + (eu - e0) * (i / n) ** 2, s = stress(e); x.push(sy + (e + ey) * (s - fy) * db / (4 * ub)); f.push(s); }
+  } else {
+    sy = (2.54 * (db * 1000 / 8437 * (fy / 1e6) / Math.sqrt(fc / 1e6) * 1.8) ** 2.5 + 0.34) / 1000; const fu = steel.t === 'rebar' ? steel.fu : 1.5 * fy, m = 34, b = 0.5;
+    x.push(sy); f.push(fy);
+    for (let i = 1; i <= n; i++) { const q = m * (i / n) ** 2, r = i < n ? q / (m - q) : Infinity, y = r === Infinity ? 1 : r / (1 / (m * b) + r); x.push(sy * (1 + q)); f.push(fy + y * (fu - fy)); }
+  }
+  return { t: 'slip', x: x.map(q => q / depth), f, k: (law === 'bond' ? 2 : 1) * fy / sy * depth, y: sy / depth };
+}
 /** A row of bars at the height z above the bottom face. */
 export interface BarLayer { z: number; n: number; db: number; fy: number }
 export interface RCInput {
@@ -126,7 +154,8 @@ export interface RCInput {
   /** Hardening curve of the bars (reinforcing steel law) in place of the straight line with the share `hard`. */
   curve?: { fu: number; esh: number; Esh: number; esu: number };
 }
-export interface RCSection { fibers: number[][]; mats: UniaxialMaterial[]; bars: Bars; rho: number; confined: ManderResult | null; slip: number }
+export interface RCSection { fibers: number[][]; mats: UniaxialMaterial[]; bars: Bars; rho: number; confined: ManderResult | null; slip: number; /** The joint with a footing, for a law of the bar slip. */ joint: (law: SlipLaw) => { depth: number; fibers: number[][]; mats: UniaxialMaterial[] } }
+
 /**
  * Reinforced concrete section from its dimensions: cover to the hoop centerline, bars on the perimeter and in layers, core
  * confined after Mander, Priestley and Park. Used by the component and by the models of the laboratory tests.
@@ -154,7 +183,14 @@ export function rcSection(p: RCInput): RCSection {
   }
   const o: RCOptions = { cover, core, steel: laws[0], nz: Math.max(2, p.cells), ny: Math.max(2, Math.round(p.cells / 2)) }, f = round ? rcCircle(H, c, bars, o) : rcRect(B, H, c, bars, o), mats = [...f.mats, ...laws.slice(1)];
   mats.forEach(checkUniaxial);
-  return { fibers: f.fibers, mats, bars, rho, confined, slip: Math.max(p.top + p.bottom + p.side > 0 ? strainPenetration(p.fy, db) : 0, ...p.layers.map(l => strainPenetration(l.fy, l.db))) };
+  const joint = (law: SlipLaw) => {
+    // The footing confines the concrete of the joint: the confined strength everywhere, and not less than 80 % of it after the peak.
+    const cf = core as Extract<UniaxialMaterial, { t: 'concrete' }>, low = Math.max(0.8 * cf.fc, cf.fcu), conc: UniaxialMaterial = { t: 'concrete', fc: cf.fc, ec0: cf.ec0, fcu: low, ecu: cf.fcu >= low ? cf.ecu : cf.ec0 + (cf.ecu - cf.ec0) * (cf.fc - low) / (cf.fc - cf.fcu) };
+    const own: UniaxialMaterial[] = [conc], keys: string[] = [''];
+    const fibers = f.fibers.map(q => { if (q[3] < 2) return [q[0], q[1], q[2], 0]; const key = `${q[3]} ${q[2].toPrecision(9)}`; let k = keys.indexOf(key); if (k < 0) { k = keys.push(key) - 1; own.push(barSlip(law, mats[q[3]], Math.sqrt(4 * q[2] / Math.PI), fc)); } return [q[0], q[1], q[2], k]; });
+    return { depth: JOINT_DEPTH, fibers, mats: own };
+  };
+  return { fibers: f.fibers, mats, bars, rho, confined, slip: Math.max(p.top + p.bottom + p.side > 0 ? strainPenetration(p.fy, db) : 0, ...p.layers.map(l => strainPenetration(l.fy, l.db))), joint };
 }
 /** Clear distances between neighboring bars around the core (the arches of the confinement model). */
 function clearGaps(bars: Bars): number[] {
@@ -352,7 +388,8 @@ const TRI = [0, 1, 2, 1, 3, 4, 2, 4, 5];
  * For given v, Newton's method on (q, e) satisfies compatibility at every iteration and drives s(e) − b q − sp to zero.
  */
 export class FiberElement {
-  readonly nip: number; readonly xi: Float64Array; readonly wL: Float64Array;
+  /** Points in all, points along the element (the joints at the ends come after them), positions, and lengths they stand for. */
+  readonly nip: number; readonly main: number; readonly xi: Float64Array; readonly wL: Float64Array; private readonly secs: CompiledSection[];
   /** Basic forces and their committed values; section deformations and forces per point. */
   readonly q = new Float64Array(6); readonly qc = new Float64Array(6);
   readonly e: Float64Array; readonly ec: Float64Array; readonly s: Float64Array; readonly sc: Float64Array;
@@ -372,25 +409,25 @@ export class FiberElement {
    * @param GJ torsional rigidity, @param GAy @param GAz shear rigidities (0 = no shear deformation)
    * @param released released basic forces (true = always zero)
    */
-  constructor(readonly sec: CompiledSection, readonly L: number, nip: number, readonly GJ: number, GAy: number, GAz: number, readonly released: boolean[] = [], slip: [number, number] = [0, 0]) {
-    this.nip = nip;
-    const g = gaussLobatto(nip); this.xi = Float64Array.from(g.x); this.wL = Float64Array.from(g.w, w => w * L);
+  constructor(readonly sec: CompiledSection, readonly L: number, nip: number, readonly GJ: number, GAy: number, GAz: number, readonly released: boolean[] = [], slip: [number, number] = [0, 0], joint: { sec: CompiledSection; depth: number; ends: [boolean, boolean] } | null = null) {
+    const g = gaussLobatto(nip), at = [0, 1].filter(i => joint?.ends[i]); this.main = nip; nip += at.length; this.nip = nip;
+    this.xi = Float64Array.from([...g.x, ...at]); this.wL = Float64Array.from([...g.w.map(w => w * L), ...at.map(() => joint!.depth)]); this.secs = [...g.x.map(() => sec), ...at.map(() => joint!.sec)];
     // Strain penetration: the end section keeps its deformation over a further length inside the footing, which turns and stretches the end of the member.
-    this.wL[0] += slip[0]; this.wL[nip - 1] += slip[1];
-    this.stride = sec.size;
+    this.wL[0] += slip[0]; this.wL[this.main - 1] += slip[1];
+    this.stride = Math.max(...this.secs.map(q => q.size));
     this.e = new Float64Array(3 * nip); this.ec = new Float64Array(3 * nip); this.s = new Float64Array(3 * nip); this.sc = new Float64Array(3 * nip);
     this.ht = new Float64Array(nip * this.stride); this.hc = new Float64Array(nip * this.stride);
     this.ks = new Float64Array(6 * nip); this.ksc = new Float64Array(6 * nip); this.fs = new Float64Array(6 * nip); this.de = new Float64Array(3 * nip); this.spc = new Float64Array(3 * nip); this.spw = new Float64Array(3 * nip);
-    this.ea = new Float64Array(3 * nip); this.sa = new Float64Array(3 * nip); this.ua = new Float64Array(nip); this.swept = new Uint8Array(nip); this.mg = new Float64Array(nip).fill(sec.piecewise ? sec.margin(this.hc, 0) : -1);
+    this.ea = new Float64Array(3 * nip); this.sa = new Float64Array(3 * nip); this.ua = new Float64Array(nip); this.swept = new Uint8Array(nip); this.mg = Float64Array.from(this.secs, q => (q.piecewise ? q.margin(this.hc, 0) : -1));
     this.free = [0, 1, 2, 3, 4].filter(i => !released[i]); this.kt = released[5] ? 0 : GJ / L;
     this.fsh = [GAy > 0 ? 1 / (GAy * L) : 0, GAz > 0 ? 1 / (GAz * L) : 0];
-    for (let i = 0; i < nip; i++) for (let j = 0; j < 6; j++) { this.ks[6 * i + j] = sec.k0[j]; this.ksc[6 * i + j] = sec.k0[j]; }
+    for (let i = 0; i < nip; i++) for (let j = 0; j < 6; j++) { this.ks[6 * i + j] = this.secs[i].k0[j]; this.ksc[6 * i + j] = this.secs[i].k0[j]; }
     this.tangent();
   }
   private sections(): void {
-    const { e, ea, sa, s, ks, sec } = this, k = sec.k0;
+    const { e, ea, sa, s, ks } = this;
     for (let i = 0; i < this.nip; i++) {
-      const o = 3 * i;
+      const o = 3 * i, sec = this.secs[i], k = sec.k0;
       if (this.mg[i] > 0) {
         // No fiber can yield within the margin: the section is linear from its anchor.
         const a = e[o] - ea[o], b = e[o + 1] - ea[o + 1], c = e[o + 2] - ea[o + 2];
@@ -401,7 +438,7 @@ export class FiberElement {
         }
       }
       this.swept[i] = 1; FiberElement.sweeps++;
-      this.sec.eval(this.e[3 * i], this.e[3 * i + 1], this.e[3 * i + 2], this.hc, this.ht, i * this.stride, this.acc);
+      sec.eval(this.e[3 * i], this.e[3 * i + 1], this.e[3 * i + 2], this.hc, this.ht, i * this.stride, this.acc);
       for (let j = 0; j < 3; j++) this.s[3 * i + j] = this.acc[j];
       for (let j = 0; j < 6; j++) this.ks[6 * i + j] = this.acc[3 + j];
     }
@@ -411,7 +448,7 @@ export class FiberElement {
     const { F, fs, xi, wL, nip } = this;
     F.fill(0);
     for (let i = 0; i < nip; i++) {
-      invertSection(this.ks, 6 * i, this.sec.k0, fs, 6 * i);
+      invertSection(this.ks, 6 * i, this.secs[i].k0, fs, 6 * i);
       const a = xi[i] - 1, b = xi[i], c = C5; c[0] = 1; c[1] = a; c[2] = b; c[3] = a; c[4] = b;
       for (let m = 0; m < 5; m++) for (let n = m; n < 5; n++) F[5 * m + n] += wL[i] * c[m] * c[n] * fs[6 * i + TRI[3 * ROW[m] + ROW[n]]];
     }
@@ -427,7 +464,7 @@ export class FiberElement {
   }
   /** Newton iterations for the target deformation v; returns the last section force error (relative), or NaN. */
   private newton(v: Float64Array, sp: Float64Array, maxIt: number, tol: number): number {
-    const { nip, wL, xi, fs, F, r, dq, q, e, s, de, sec, free } = this;
+    const { nip, wL, xi, fs, F, r, dq, q, e, s, de, secs, free } = this;
     let err = Infinity;
     for (let it = 0; it < maxIt; it++) {
       this.flexibility();
@@ -450,7 +487,7 @@ export class FiberElement {
       }
       this.sections();
       const old = err; err = 0;
-      for (let i = 0; i < nip; i++) for (let j = 0; j < 3; j++) err = Math.max(err, Math.abs(this.demandS(i, q, sp, j) - s[3 * i + j]) / sec.scale[j]);
+      for (let i = 0; i < nip; i++) for (let j = 0; j < 3; j++) err = Math.max(err, Math.abs(this.demandS(i, q, sp, j) - s[3 * i + j]) / secs[i].scale[j]);
       if (!Number.isFinite(err)) return NaN;
       if (err < tol || (it > 8 && err < 1e-8 && err > 0.5 * old)) return err;
     }
@@ -495,8 +532,8 @@ export class FiberElement {
     }
     work += 0.5 * (this.q[5] + this.qc[5]) * (this.vt[5] - this.vc[5]) + this.shearEnergy(this.q) - this.shearEnergy(this.qc);
     for (let i = 0; i < this.nip; i++) if (this.swept[i]) {
-      const b = i * this.stride; this.hc.set(this.ht.subarray(b, b + this.stride), b); this.swept[i] = 0;
-      if (this.sec.piecewise) { this.mg[i] = this.sec.margin(this.hc, b); this.ua[i] = this.sec.recoverable(this.hc, b); for (let j = 3 * i; j < 3 * i + 3; j++) { this.ea[j] = this.e[j]; this.sa[j] = this.s[j]; } }
+      const b = i * this.stride, sec = this.secs[i]; this.hc.set(this.ht.subarray(b, b + this.stride), b); this.swept[i] = 0;
+      if (sec.piecewise) { this.mg[i] = sec.margin(this.hc, b); this.ua[i] = sec.recoverable(this.hc, b); for (let j = 3 * i; j < 3 * i + 3; j++) { this.ea[j] = this.e[j]; this.sa[j] = this.s[j]; } }
     }
     this.qc.set(this.q); this.ec.set(this.e); this.sc.set(this.s); this.ksc.set(this.ks); this.vc.set(this.vt); if (this.spt) this.spc.set(this.spt);
     return { work, load };
@@ -506,7 +543,7 @@ export class FiberElement {
   stored(): number {
     let u = this.shearEnergy(this.qc) + (this.kt > 0 ? this.qc[5] ** 2 / (2 * this.kt) : 0);
     for (let i = 0; i < this.nip; i++) {
-      if (!this.sec.piecewise) { u += this.wL[i] * this.sec.recoverable(this.hc, i * this.stride); continue; }
+      if (!this.secs[i].piecewise) { u += this.wL[i] * this.secs[i].recoverable(this.hc, i * this.stride); continue; }
       // Σ σ²/(2E) A from the anchor: Ua + sa·Δe + ½ Δe·k0·Δe (exact for one modulus per fiber).
       let w = this.ua[i]; for (let j = 3 * i; j < 3 * i + 3; j++) w += 0.5 * (this.sa[j] + this.sc[j]) * (this.ec[j] - this.ea[j]);
       u += this.wL[i] * w;
@@ -514,10 +551,10 @@ export class FiberElement {
     return u;
   }
   /** Largest strain demand over the points (1 = first yield of the reference material). */
-  demand(i: number): number { return this.sec.demand(this.ec[3 * i], this.ec[3 * i + 1], this.ec[3 * i + 2]); }
+  demand(i: number): number { return this.secs[i].demand(this.ec[3 * i], this.ec[3 * i + 1], this.ec[3 * i + 2]); }
   /** True when a section has lost its bending or axial stiffness or softens (committed state). */
   softening(): boolean {
-    for (let i = 0; i < this.nip; i++) { const a = this.ksc[6 * i], b = this.ksc[6 * i + 3], c = this.ksc[6 * i + 5], d = this.ksc[6 * i + 1], g = this.ksc[6 * i + 2]; if (a < 0 || (a > 0 && (b - d * d / a < -1e-6 * this.sec.k0[3] || c - g * g / a < -1e-6 * this.sec.k0[5]))) return true; }
+    for (let i = 0; i < this.main; i++) { const a = this.ksc[6 * i], b = this.ksc[6 * i + 3], c = this.ksc[6 * i + 5], d = this.ksc[6 * i + 1], g = this.ksc[6 * i + 2]; if (a < 0 || (a > 0 && (b - d * d / a < -1e-6 * this.sec.k0[3] || c - g * g / a < -1e-6 * this.sec.k0[5]))) return true; }
     return false;
   }
 }

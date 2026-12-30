@@ -182,6 +182,8 @@ export interface FiberSection {
   name: string; fibers: number[][]; mats: UniaxialMaterial[]; nip: number;
   /** Length [m] added to the first and the last point for bars that stretch and slip in the footing or joint there (strain penetration). */
   slip?: [number, number];
+  /** Joint between the member and a footing where the bars slip: a section of the given depth [m] at the chosen ends (start, end), in series with the element. Its strains are the deformation of the joint over that depth. */
+  joint?: { depth: number; fibers: number[][]; mats: UniaxialMaterial[]; ends: [boolean, boolean] };
 }
 /** Uniaxial stress–strain laws; stresses in Pa, compression negative. See fe/uniaxial.ts for the equations. */
 export type UniaxialMaterial =
@@ -192,6 +194,8 @@ export type UniaxialMaterial =
   | { t: 'menegotto'; E: number; fy: number; b: number; R0: number; cR1: number; cR2: number }
   /** Reinforcing steel with a yield plateau up to esh and curved hardening to fu at esu; Esh is the slope where hardening starts. See fe/rebar.ts. */
   | { t: 'rebar'; E: number; fy: number; fu: number; esh: number; Esh: number; esu: number }
+  /** Bar stress against the slip at the face of a footing, alike in tension and compression: an envelope through the points (x, f), unloading with the slope k, reloading straight to the largest slip so far; y is the slip at yield. */
+  | { t: 'slip'; x: number[]; f: number[]; k: number; y: number }
   /** Kent–Scott–Park concrete, no tension: peak stress fc at strain ec0, residual fcu from strain ecu (all given as positive numbers). */
   | { t: 'concrete'; fc: number; ec0: number; fcu: number; ecu: number };
 /**
