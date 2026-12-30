@@ -1,0 +1,98 @@
+{
+ "id": "X01",
+ "group": "Reinforced concrete",
+ "title": "Column under constant axial load and cyclic lateral displacement (Tanaka and Park 1990, No. 1)",
+ "source": "H. Tanaka and R. Park, Effect of lateral confining reinforcement on the ductile behaviour of reinforced concrete columns, Report 90-2, University of Canterbury, 1990.",
+ "data": "UW–PEER Structural Performance Database: https://nisee.berkeley.edu/spd/servlet/display?format=html&id=18 and https://depts.washington.edu/columdat/rectcol/txfiles/tana90u1.txt (593 points).",
+ "builder": "rcColumn",
+ "axes": {
+  "d": "Lateral displacement",
+  "f": "Lateral force"
+ },
+ "specimens": [
+  {
+   "name": "No. 1",
+   "params": {
+    "b": 400,
+    "h": 400,
+    "L": 1600,
+    "clearCover": 40,
+    "bar": 20,
+    "top": 3,
+    "side": 1,
+    "hoop": 12,
+    "spacing": 80,
+    "legs": 3,
+    "fyh": 333,
+    "fc": 25.6,
+    "fy": 474,
+    "P": 819
+   },
+   "protocol": [
+    8.1765,
+    -7.7346,
+    21.215,
+    -20.552,
+    20.883,
+    -20.22,
+    42.098,
+    -42.761,
+    42.649,
+    -42.761,
+    64.087,
+    -64.308,
+    64.196,
+    -64.087,
+    86.185,
+    -85.852,
+    86.736,
+    -86.073,
+    129.5
+   ],
+   "curve": "X01-curve",
+   "compare": [
+    {
+     "label": "Largest force, push",
+     "quantity": "max",
+     "measured": 166.83,
+     "unit": "kN"
+    },
+    {
+     "label": "Largest force, pull",
+     "quantity": "min",
+     "measured": -167.1,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the first cycle (8 mm)",
+     "quantity": "half1",
+     "measured": 120.59,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the last push (130 mm)",
+     "quantity": "half19",
+     "measured": 114.64,
+     "unit": "kN"
+    },
+    {
+     "label": "Energy dissipated in all cycles",
+     "quantity": "energy",
+     "measured": null,
+     "unit": "kJ"
+    }
+   ]
+  }
+ ],
+ "assumptions": [
+  "The specimen is half of a double-ended column, treated as a cantilever, as in the database. The force is the net shear; P-Δ is in the model.",
+  "Bars: elastic modulus 200 GPa and hardening of 1 %, the default of the app.",
+  "Three integration points: the end point stands for 0.27 m, the closest choice to the plastic hinge length of Paulay and Priestley (1992), 0.34 m.",
+  "Strain of the hoops at maximum stress 0.12, the default of the app."
+ ],
+ "notModeled": [
+  "Slip of the bars in the foundation, which makes the real column more flexible at first.",
+  "The confining effect of the foundation on the section next to it.",
+  "Buckling of bars, observed at 120 mm."
+ ]
+}

@@ -1,0 +1,139 @@
+{
+ "id": "X03",
+ "group": "Reinforced concrete",
+ "title": "Beams failing in bending (Vecchio and Shim 2004, A3, B3 and C3)",
+ "source": "F. J. Vecchio and W. Shim, Experimental and analytical reexamination of classic concrete beam tests, Journal of Structural Engineering 130(3), 2004, 460–469.",
+ "data": "Dimensions, materials, loads and deflections as tabulated in J. Eng. Technol. Sci. 53(4), 2021, 210408 and Journal of Civil Engineering (ITS) 37(1), 2022.",
+ "builder": "rcBeam",
+ "axes": {
+  "d": "Midspan deflection",
+  "f": "Load at midspan"
+ },
+ "specimens": [
+  {
+   "name": "A3",
+   "params": {
+    "h": 552,
+    "d": 457,
+    "L": 6400,
+    "fc": 43.5,
+    "Ec": 34300,
+    "ec0": 0.0019,
+    "layerGap": 64,
+    "n2": 2,
+    "a1": 700,
+    "a2": 500,
+    "fy1": 436,
+    "fy2": 445,
+    "dTop": 50,
+    "nTop": 3,
+    "aTop": 100,
+    "fyTop": 315,
+    "dMax": 60,
+    "b": 305,
+    "n1": 4
+   },
+   "compare": [
+    {
+     "label": "Largest load",
+     "quantity": "max",
+     "measured": 420,
+     "unit": "kN"
+    },
+    {
+     "label": "Midspan deflection at the largest load",
+     "quantity": "dAtMax",
+     "measured": 51.0,
+     "unit": "mm"
+    }
+   ]
+  },
+  {
+   "name": "B3",
+   "params": {
+    "h": 552,
+    "d": 457,
+    "L": 6400,
+    "fc": 43.5,
+    "Ec": 34300,
+    "ec0": 0.0019,
+    "layerGap": 64,
+    "n2": 2,
+    "a1": 700,
+    "a2": 500,
+    "fy1": 436,
+    "fy2": 445,
+    "dTop": 50,
+    "nTop": 3,
+    "aTop": 100,
+    "fyTop": 315,
+    "dMax": 60,
+    "b": 229,
+    "n1": 3
+   },
+   "compare": [
+    {
+     "label": "Largest load",
+     "quantity": "max",
+     "measured": 342,
+     "unit": "kN"
+    },
+    {
+     "label": "Midspan deflection at the largest load",
+     "quantity": "dAtMax",
+     "measured": 59.6,
+     "unit": "mm"
+    }
+   ]
+  },
+  {
+   "name": "C3",
+   "params": {
+    "h": 552,
+    "d": 457,
+    "L": 6400,
+    "fc": 43.5,
+    "Ec": 34300,
+    "ec0": 0.0019,
+    "layerGap": 64,
+    "n2": 2,
+    "a1": 700,
+    "a2": 500,
+    "fy1": 436,
+    "fy2": 445,
+    "dTop": 50,
+    "nTop": 3,
+    "aTop": 100,
+    "fyTop": 315,
+    "dMax": 60,
+    "b": 152,
+    "n1": 2
+   },
+   "compare": [
+    {
+     "label": "Largest load",
+     "quantity": "max",
+     "measured": 265,
+     "unit": "kN"
+    },
+    {
+     "label": "Midspan deflection at the largest load",
+     "quantity": "dAtMax",
+     "measured": 44.3,
+     "unit": "mm"
+    }
+   ]
+  }
+ ],
+ "assumptions": [
+  "The tension bars lie in two layers 64 mm apart with their common centroid at the published effective depth of 457 mm; the top bars are 50 mm below the top. These two distances were not found in the sources.",
+  "Bars: hardening of 1 %, the default of the app. Concrete: strain at peak 0.0019 as published, no confinement (the stirrups are light).",
+  "Three integration points per half: the end point stands for 0.53 m, close to the plastic hinge length of Paulay and Priestley (1992), 0.54 m.",
+  "Self-weight is left out."
+ ],
+ "notModeled": [
+  "Tension stiffening and cracking of the concrete.",
+  "Shear deformation and shear cracks.",
+  "The confinement of the concrete under the loading plate, which delays crushing in the tests."
+ ]
+}

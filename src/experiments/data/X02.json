@@ -1,0 +1,131 @@
+{
+ "id": "X02",
+ "group": "Steel",
+ "title": "Portal frames of cold-formed hollow sections to collapse (Wilkinson and Hancock 1999)",
+ "source": "T. Wilkinson and G. J. Hancock, Tests of cold-formed rectangular hollow section portal frames, Research Report R783, University of Sydney, 1999.",
+ "data": "Section sizes, yield stresses and ultimate loads from Tables 3, 5 and 9 of the report as quoted in its public abstract page and in I. Kokosis, PhD thesis, University of Birmingham, 2019, Table 5.1; layout from the review by G. J. Hancock and co-authors (Fig. 21).",
+ "builder": "rhsPortal",
+ "axes": {
+  "d": "Displacement",
+  "f": "Vertical load"
+ },
+ "specimens": [
+  {
+   "name": "Frame 1",
+   "params": {
+    "span": 7000,
+    "eaves": 3000,
+    "apex": 4000,
+    "b": 50.4,
+    "re": 7.5,
+    "E": 207000,
+    "sleeve": 300,
+    "tie": 1,
+    "hH": 2000,
+    "n": 3,
+    "h": 150.5,
+    "t": 3.94,
+    "fy": 411,
+    "ratio": 40
+   },
+   "compare": [
+    {
+     "label": "Largest vertical load",
+     "quantity": "max",
+     "measured": 68.2,
+     "unit": "kN"
+    }
+   ],
+   "setup": {
+    "label": "First-order plastic analysis of the authors",
+    "params": {
+     "first": 1,
+     "hard": 0
+    },
+    "value": 68.3
+   }
+  },
+  {
+   "name": "Frame 2",
+   "params": {
+    "span": 7000,
+    "eaves": 3000,
+    "apex": 4000,
+    "b": 50.4,
+    "re": 7.5,
+    "E": 207000,
+    "sleeve": 300,
+    "tie": 1,
+    "hH": 2000,
+    "n": 3,
+    "h": 150.6,
+    "t": 3.92,
+    "fy": 438,
+    "ratio": 40
+   },
+   "compare": [
+    {
+     "label": "Largest vertical load",
+     "quantity": "max",
+     "measured": 71.5,
+     "unit": "kN"
+    }
+   ],
+   "setup": {
+    "label": "First-order plastic analysis of the authors",
+    "params": {
+     "first": 1,
+     "hard": 0
+    },
+    "value": 73.0
+   }
+  },
+  {
+   "name": "Frame 3",
+   "params": {
+    "span": 7000,
+    "eaves": 3000,
+    "apex": 4000,
+    "b": 50.4,
+    "re": 7.5,
+    "E": 207000,
+    "sleeve": 300,
+    "tie": 1,
+    "hH": 2000,
+    "n": 3,
+    "h": 150.6,
+    "t": 3.92,
+    "fy": 438,
+    "ratio": 3.3,
+    "sway": 1
+   },
+   "compare": [
+    {
+     "label": "Largest vertical load",
+     "quantity": "max",
+     "measured": 45.7,
+     "unit": "kN"
+    }
+   ],
+   "setup": {
+    "label": "First-order plastic analysis of the authors",
+    "params": {
+     "first": 1,
+     "hard": 0
+    },
+    "value": 50.2
+   }
+  }
+ ],
+ "assumptions": [
+  "Pinned bases; the vertical load is shared equally by the middles of the rafters, which a pinned collar tie joins; the horizontal load acts on the column 2 m above the base.",
+  "The knees are stiffened by inner sleeves over 300 mm of the column and the rafter; these pieces stay elastic.",
+  "One yield stress for the whole section (the published average); hardening of 1 %, the default of the app. The corners of the sections are rounded.",
+  "E = 207 GPa for all three frames; it was found only for Frame 1.",
+  "Large displacements; no initial imperfections."
+ ],
+ "notModeled": [
+  "The rounded stress–strain curve and the larger strength of the cold-formed corners (about 20 %).",
+  "Local buckling, which ended the tests after the peak."
+ ]
+}
