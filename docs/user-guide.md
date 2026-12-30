@@ -526,6 +526,8 @@ You talk to Claude in Claude, as usual, and it builds, changes and solves the mo
 - **Side panel, with Claude for Chrome.** Add [Claude for Chrome](https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn) by Anthropic, sign in with the same Claude account, go to the Nodal tab and click the Claude icon at the top right of Chrome. It needs a paid Claude plan and Chrome on a computer.
 - **Two windows, any browser.** Drag the Claude tab out of the tab bar and put one window on each half of the screen. The Claude app works too.
 
+**Help.** The [setup page](https://hse95.github.io/nodal/connector.html) has the steps, three things to try and the support address. The [privacy page](https://hse95.github.io/nodal/privacy.html) says what is stored and for how long.
+
 **If it does not work.**
 
 - *Claude says Nodal is not open*: open Nodal in the same browser in which you clicked Allow. With several Nodal tabs, Claude works in the one you used last.

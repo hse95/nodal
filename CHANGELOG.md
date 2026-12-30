@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.1 (2026-12-30)
+
+- A [setup page](https://hse95.github.io/nodal/connector.html) for connecting Claude, with three things to try, and a [privacy page](https://hse95.github.io/nodal/privacy.html).
+- The page that asks for permission says so when you are on a phone, where the connection cannot work.
+- Claude can ask for a part of the modeling guide instead of all of it.
+- The relay deletes a linking code that is not used after one day. Before, it could stay until the next link.
+
 ## 0.22.0 (2026-12-30)
 
 - **Bar slip that grows with the bar stress** in RC Fibers: *Slip Law* 1 together with *Anchorage* (Sezen and Setzler 2008). The fixed length stays the default. On the eight Canterbury columns the mean error of the largest force falls from 10 to 7 %, and of the first cycle from 16 to 9 %.
