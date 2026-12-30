@@ -6,6 +6,7 @@
 
 - A new component solves every combination of a few inputs (spans, shapes, loads), checks each design against your limits, and shows all of them in a plot and a table beside the 3D view. Click a design and the model becomes it. Several systems on the same canvas can be compared at once.
 - Claude can do it too: ask "try bays of 6 to 12 m and show me the lightest that meets drift", through *Connect to Claude* or with an API key.
+- While it runs, the panel shows the best design so far.
 - New example: *Which frame is lightest?*, 300 designs of a four-story steel building with three framing systems.
 
 **Faster, with identical results**
