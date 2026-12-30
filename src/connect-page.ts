@@ -21,6 +21,9 @@ else {
   add('p', 'The instructions and results pass through a relay run for Nodal at Cloudflare, which stores no models. Do not use it for confidential work.', 'muted');
   add('p', `The permission goes to ${new URL(request.redirect_uri).hostname}.`, 'muted');
   if (who === 'An app on this computer') add('p', 'Allow this only if you have just started it yourself, for example from Claude Code.', 'muted');
+  // A phone puts the Nodal page to sleep as soon as another app is in front, so Claude could not reach it.
+  if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) add('p', 'You are on a phone. Claude can work in Nodal only while Nodal stays open, so do this in the browser of a computer.', 'warn');
+  const more = add('p', '', 'muted'); for (const [text, href] of [['How it works', './connector.html'], ['Privacy', './privacy.html'], ['Open Nodal', './']]) { const a = add('a', text, '', more); a.href = href; a.target = '_blank'; a.rel = 'noopener'; }
   const row = add('div', '', 'row'), yes = add('button', 'Allow', 'primary', row), no = add('button', 'Cancel', '', row), error = add('p'); error.id = 'error'; error.setAttribute('role', 'alert');
   const answer = async (allow: boolean) => {
     yes.disabled = no.disabled = true; error.textContent = '';

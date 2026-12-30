@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nodal for Claude: connect, try, get help</title>
+<meta name="description" content="How to connect Claude to Nodal, three things to try, and what to do when it does not work.">
+<link rel="icon" href="./icon-192.png">
+<style>
+:root { color-scheme: light dark; --bg: #fbfaf8; --ink: #14181f; --muted: #5b6472; --line: #dfe3e8; --accent: #2456e6; --soft: #f1f2f4; }
+@media (prefers-color-scheme: dark) { :root { --bg: #14181f; --ink: #e8ebf0; --muted: #a3adba; --line: #333b47; --accent: #8aa7ff; --soft: #1c2129; } }
+* { box-sizing: border-box; } body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 Inter, system-ui, sans-serif; }
+main, header, footer { width: min(720px, calc(100vw - 40px)); margin: 0 auto; } header { display: flex; align-items: center; gap: 12px; padding: 28px 0 8px; } header img { border-radius: 9px; } header a { color: inherit; font-weight: 700; text-decoration: none; }
+h1 { font-size: 30px; line-height: 1.2; margin: 18px 0 10px; } h2 { font-size: 20px; margin: 34px 0 8px; } p, ul, ol { margin: 0 0 14px; } ul, ol { padding-left: 22px; } li { margin: 5px 0; }
+a { color: var(--accent); } a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; } .muted { color: var(--muted); } .lead { font-size: 18px; }
+.ask { margin: 0 0 16px; padding: 14px 16px; background: var(--soft); border-radius: 10px; } .ask p { margin: 0; } .ask .muted { margin-top: 6px; font-size: 14.5px; }
+.wide { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { text-align: left; vertical-align: top; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); } th { font-weight: 600; }
+footer { margin-top: 40px; padding: 18px 0 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14.5px; } footer a { margin-right: 18px; }
+</style>
+</head>
+<body>
+<header><img src="./icon-192.png" width="36" height="36" alt=""><a href="./">Nodal</a></header>
+<main>
+<h1>Nodal for Claude</h1>
+<p class="lead">Ask Claude for a structure in plain words. Claude builds it in the Nodal tab you have open, solves it there, and reads the results back to you.</p>
+<p>Nodal is a free app for parametric modeling and structural finite element analysis that runs in your browser. Every number comes from Nodal's solver, not from Claude.</p>
+
+<h2>What you need</h2>
+<ul>
+<li>A computer with a current browser. A phone does not work, because it puts the Nodal page to sleep when you switch to Claude.</li>
+<li>A Claude account. Nodal itself needs no account and costs nothing.</li>
+</ul>
+
+<h2>Connect, once</h2>
+<ol>
+<li>Open <a href="./">Nodal</a> on your computer. Open the AI Assistant and click <b>Connect to Claude</b>.</li>
+<li>Claude opens with the name and address filled in. Click <b>Add</b>, then <b>Connect</b>.</li>
+<li>A page of Nodal opens in the same browser. Click <b>Allow</b>.</li>
+</ol>
+<p>Keep the Nodal tab open while you work. It may be behind another tab.</p>
+
+<h2>Three things to try</h2>
+<div class="ask"><p>In Nodal, build a simply supported steel beam (W410x60) with an 8 m span under 20 kN/m. Solve it and tell me the largest moment and deflection.</p><p class="muted">Largest moment 160 kN·m, which is wL²/8. Deflection about 24 mm with the self-weight left out.</p></div>
+<div class="ask"><p>On that beam in Nodal, compare spans from 5 to 9 m and show me the longest one that keeps the deflection under 20 mm.</p><p class="muted">7 m, with about 14 mm. Nodal shows all five designs in a plot and a table.</p></div>
+<div class="ask"><p>In Nodal, open the portal-building example, solve it, and tell me the largest displacement and the largest column moment.</p><p class="muted">This replaces what is on the canvas. About 12.7 mm and 88 kN·m, both under 1.2DL+1.6RL.</p></div>
+
+<h2>What Claude can do in Nodal</h2>
+<div class="wide"><table>
+<tr><th>Read</th><td>the model on the canvas, the results, the list of components and the modeling guide</td></tr>
+<tr><th>Change</th><td>add components, set values, wire them, tidy the layout, compare designs, add a template</td></tr>
+<tr><th>Remove</th><td>a component, a wire, or the whole canvas when an example is opened</td></tr>
+</table></div>
+<p style="margin-top:14px">You see each change as it happens. <b>Undo these changes</b> in the AI Assistant panel takes back a whole stretch of work, <b>Pause</b> stops Claude, and <b>Disconnect</b> ends the link at once. Claude cannot reach files on your computer or any other tab.</p>
+
+<h2>If it does not work</h2>
+<ul>
+<li><b>Claude says Nodal is not open.</b> Open Nodal in the browser in which you clicked Allow, and ask again. With several Nodal tabs, Claude uses the one you used last.</li>
+<li><b>Claude does not use Nodal.</b> Check that Nodal is on in that chat, and say "in Nodal" in your message.</li>
+<li><b>Nothing changes any more.</b> The link may be paused. Press Resume in the AI Assistant panel.</li>
+<li><b>You cleared your browser's data or changed browsers.</b> Remove Nodal in Claude's connector settings and connect again.</li>
+</ul>
+
+<h2>Limits</h2>
+<p>Nodal is a calculation aid, provided as is. Check every result independently. A licensed engineer has to check anything that may be built. Please do not use the connector for confidential work.</p>
+<p>The <a href="https://github.com/hse95/nodal/blob/main/docs/user-guide.md">user guide</a> covers the app itself.</p>
+
+<h2>Help and security reports</h2>
+<p>Write to <a href="mailto:samsmith@ksu.edu">samsmith@ksu.edu</a>. Bugs can also go to the <a href="https://github.com/hse95/nodal/issues">issue list on GitHub</a>, which is public.</p>
+</main>
+<footer><a href="./">Open Nodal</a><a href="./connector.html">Claude connector</a><a href="./privacy.html">Privacy</a><a href="https://github.com/hse95/nodal">Source code</a><br>Built by Dr. Sam Smith (<a href="https://drsamsmith.com" style="margin:0">drsamsmith.com</a>)</footer>
+</body>
+</html>

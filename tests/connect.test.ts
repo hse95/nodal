@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 vi.mock('cloudflare:workers', () => ({ DurableObject: class { ctx: any; env: any; constructor(c: any, e: any) { this.ctx = c; this.env = e; } } }));
 (globalThis as any).WebSocketRequestResponsePair = class {};
 import { connectTools } from '../src/ai/connect-tools';
-import { buildGuide } from '../src/ai/catalogue';
+import { buildGuide, guidePart } from '../src/ai/catalogue';
 // @ts-expect-error plain JavaScript, part of the relay
 import worker, { Room } from '../relay/src/index.js';
 // @ts-expect-error plain JavaScript, part of the relay
@@ -23,7 +23,7 @@ function relay() {
   const send = (path: string, o: any = {}) => worker.fetch(new Request(ORIGIN + path, { redirect: 'manual', ...o }), env) as Promise<Response>;
   /** A Nodal tab in this browser's room, which answers calls with `answer`. */
   const tab = (answer: (c: any) => any) => { const name = h(SECRET), room = env.ROOMS.get(name), ws: any = { readyState: 1, deserializeAttachment: () => ({ at: 1 }), got: [], send: (t: string) => { const m = JSON.parse(t); ws.got.push(m); if (m.t === 'call') void Promise.resolve().then(() => room.webSocketMessage(ws, JSON.stringify({ t: 'result', id: m.id, result: answer(m) }))); } }; sockets.get(name)!.push(ws); return { ws, room }; };
-  return { send, tab };
+  return { send, tab, rooms };
 }
 const form = (o: Record<string, string>) => ({ method: 'POST', body: new URLSearchParams(o).toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
 const VERIFIER = 'v'.repeat(50), request = { response_type: 'code', client_id: 'claude', redirect_uri: CB, code_challenge: h(VERIFIER), code_challenge_method: 'S256', state: 'xyz' };
@@ -83,6 +83,19 @@ describe('Nodal Connect', () => {
     expect((await rpc(send, t, 'tools/call', { name: 'get_graph', ...meta }, hd('tools/call', 'arrange'))).status).toBe(400);
     // Disconnect in Nodal: the token is worthless at once.
     await room.webSocketMessage(ws, '{"t":"forget"}'); expect((await rpc(send, t, 'tools/list')).status).toBe(401); expect(ws.got.at(-1)).toEqual({ t: 'apps', apps: [] });
+  });
+  it('gives the guide in parts', () => {
+    const all = buildGuide('SI'), basics = guidePart('SI', 'basics')!, comps = guidePart('SI', 'components')!;
+    expect(guidePart('SI')).toBe(all); expect(basics).toContain('# Recipes'); expect(basics).not.toContain('# Component catalogue'); expect(comps.startsWith('# Component catalogue')).toBe(true); expect(basics.length + comps.length).toBeLessThan(all.length + 100); expect(guidePart('SI', 'x')).toBeNull();
+  });
+  it('deletes a code that is not used and an app that is not used, as the privacy page says', async () => {
+    const { send, rooms } = relay(), { tokens } = await link(send), room = rooms.get(h(SECRET)), store = room.ctx.storage, day = 864e5; vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] });
+    try {
+      await approve(send, { request, allow: true, secret: SECRET }); expect(await store.get('code')).toBeTruthy(); expect((await store.getAlarm()) - Date.now()).toBeLessThanOrEqual(day);
+      vi.setSystemTime(Date.now() + day + 1000); await room.alarm(); expect(await store.get('code')).toBeUndefined(); expect(await store.get('apps')).toHaveLength(1);
+      vi.setSystemTime(Date.now() + 181 * day); await room.alarm(); expect(await store.get('apps')).toBeUndefined(); expect((await rpc(send, tokens.access_token, 'tools/list')).status).toBe(401);
+    } finally { vi.useRealTimers(); }
+    const page = readFileSync('public/privacy.html', 'utf8'); expect(page).toContain('about 180 days'); expect(page).toContain('five minutes'); expect(readFileSync('relay/wrangler.jsonc', 'utf8')).toMatch(/"observability": \{ "enabled": false \}/);
   });
   it('stops a runaway loop', async () => {
     const { send, tab } = relay(), { tokens } = await link(send); tab(() => ({ ok: true })); let last: any;

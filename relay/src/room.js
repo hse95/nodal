@@ -25,7 +25,8 @@ export class Room extends DurableObject {
     const list = apps.map(a => ({ name: a.name, since: a.since }));
     for (const ws of this.ctx.getWebSockets()) this.#send(ws, { t: 'apps', apps: list });
   }
-  async alarm() { await this.#save(await this.#apps()); }
+  /** Deletes a code that was not used and apps that were not used for 180 days. */
+  async alarm() { const c = await this.ctx.storage.get('code'); if (c && c.until < Date.now()) await this.ctx.storage.delete('code'); await this.#save(await this.#apps()); }
   #send(ws, msg) { try { ws.send(JSON.stringify(msg)); return true; } catch { return false; } }
 
   // ---- linking (OAuth) --------------------------------------------------------------
@@ -33,7 +34,7 @@ export class Room extends DurableObject {
   async approve({ room, name, client, redirect, challenge }) {
     const code = `${room}.${random()}`;
     await this.ctx.storage.put('code', { hash: await sha256(code), name, client, redirect, challenge, until: Date.now() + CODE_LIFE });
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + DAY);
+    await this.ctx.storage.setAlarm(Date.now() + DAY);   // clears a code that is never used
     return code;
   }
   async #tokens(room, app) {

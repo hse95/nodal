@@ -6,7 +6,7 @@
 import { createSignal } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
 import { beginUndoGroup, endUndoGroup, onProjectOpened, project, setAiTouched, toast, undoDepth, undoTo } from '../ui/store';
-import { buildGuide } from './catalogue';
+import { guidePart } from './catalogue';
 import { ADD_MANY, GUIDE_TOOL, MAX_ADD, connectTools } from './connect-tools';
 import { LINK_KEY, readLink, relay, writeLink } from './relay';
 import { busy, host } from './session';
@@ -89,7 +89,7 @@ async function call(app: string, name: string, args: any): Promise<Record<string
   if (paused()) return { error: 'The user has paused this link in Nodal. They can press Resume in the AI Assistant panel.' };
   if (!TOOLS.has(name)) return { error: `This version of Nodal has no tool called "${name.slice(0, 60)}". Ask the user to reload Nodal.` };
   if (busy()) return { error: "Nodal's own assistant is working on the canvas right now. Try again when it has finished." };
-  if (name === GUIDE_TOOL) return { text: buildGuide(project.units) };
+  if (name === GUIDE_TOOL) { const text = guidePart(project.units, args?.part); return text ? { text } : { error: '"part" must be "basics" or "components", or left out for the whole guide.' }; }
   const reading = READS.has(name);
   clearTimeout(restTimer);
   if (!grouped && !reading) {

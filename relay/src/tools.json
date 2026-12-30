@@ -4,10 +4,18 @@
   {
    "name": "modeling_guide",
    "title": "Modeling guide",
-   "description": "Reference for modeling in Nodal, in the units of the open project: conventions for geometry, supports and loads, which analysis answers which question, recipes for common structures, and every component with its ports. Returns about 50,000 characters.",
+   "description": "Reference for modeling in Nodal, in the units of the open project: conventions for geometry, supports and loads, which analysis answers which question, recipes for common structures, and every component with its ports. About 50,000 characters; `part` returns less: \"basics\" (conventions, analyses, recipes; 18,000) or \"components\" (the list of components; 30,000).",
    "inputSchema": {
     "type": "object",
-    "properties": {},
+    "properties": {
+     "part": {
+      "type": "string",
+      "enum": [
+       "basics",
+       "components"
+      ]
+     }
+    },
     "additionalProperties": false
    },
    "annotations": {

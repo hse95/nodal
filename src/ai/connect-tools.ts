@@ -21,7 +21,7 @@ export function connectTools() {
   return {
     instructions: INSTRUCTIONS,
     tools: [
-      annotated(GUIDE_TOOL, 'Reference for modeling in Nodal, in the units of the open project: conventions for geometry, supports and loads, which analysis answers which question, recipes for common structures, and every component with its ports. Returns about 50,000 characters.', { type: 'object', properties: {}, additionalProperties: false }, ['Modeling guide', true, false]),
+      annotated(GUIDE_TOOL, 'Reference for modeling in Nodal, in the units of the open project: conventions for geometry, supports and loads, which analysis answers which question, recipes for common structures, and every component with its ports. About 50,000 characters; `part` returns less: "basics" (conventions, analyses, recipes; 18,000) or "components" (the list of components; 30,000).', { type: 'object', properties: { part: { type: 'string', enum: ['basics', 'components'] } }, additionalProperties: false }, ['Modeling guide', true, false]),
       ...TOOL_DEFS.flatMap(t => t.name === 'add_component'
         ? [annotated(ADD_MANY, `Add one or more components (up to ${MAX_ADD}) in the order given. Each item works like this. ${t.description}`, { type: 'object', properties: { components: { type: 'array', minItems: 1, maxItems: MAX_ADD, items: one.input_schema } }, required: ['components'], additionalProperties: false }, ['Add components', false, false])]
         : [annotated(t.name, t.description, t.input_schema, HINTS[t.name])]),

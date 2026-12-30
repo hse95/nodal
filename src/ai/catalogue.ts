@@ -70,3 +70,9 @@ Nodal is a browser app for parametric modeling and structural analysis: componen
 # Conventions
 ${facts}`;
 }
+
+/** The whole guide, or only its first half (conventions, analyses, recipes) or the list of components; null for another name. */
+export function guidePart(units: 'SI' | 'US', part?: unknown, reg: Registry = registry): string | null {
+  const g = buildGuide(units, reg), i = g.indexOf('\n# Component catalogue\n');
+  return part === undefined || part === null || part === '' ? g : part === 'basics' ? g.slice(0, i).trimEnd() + '\n\nThe components and their ports: part "components".' : part === 'components' ? g.slice(i + 1) : null;
+}

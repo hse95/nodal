@@ -95,9 +95,18 @@ test('the Allow page names who asks, links this browser only on Allow, and refus
   await page.route(RELAY + '/approve', async r => { const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' }; if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors }); seen.push(r.request().postDataJSON()); return r.fulfill({ headers: cors, json: { go: 'https://claude.ai/api/mcp/auth_callback?code=1' } }); });
   await page.route('https://claude.ai/**', r => r.fulfill({ body: 'back in Claude' }));
   await page.goto(ask('https://evil.example/cb')); await expect(page.locator('h1')).toHaveText('Nothing to allow here'); await expect(page.locator('button')).toHaveCount(0);
-  await page.goto('about:blank'); await page.goto(ask('https://claude.ai/api/mcp/auth_callback')); await expect(page.locator('h1')).toHaveText('Let Claude work in Nodal?');
+  await page.goto('about:blank'); await page.goto(ask('https://claude.ai/api/mcp/auth_callback')); await expect(page.locator('h1')).toHaveText('Let Claude work in Nodal?'); await expect(page.locator('.muted a')).toHaveText(['How it works', 'Privacy', 'Open Nodal']); await expect(page.locator('.warn')).toHaveCount(0);
   await page.getByRole('button', { name: 'Cancel' }).click(); await page.waitForURL('https://claude.ai/**'); expect(seen[0].allow).toBe(false); expect(seen[0].secret).toBeUndefined();
   await page.goto(ask('https://claude.ai/api/mcp/auth_callback')); expect(await page.evaluate(() => localStorage.getItem('nodal.connect'))).toBeNull();
   await page.getByRole('button', { name: 'Allow' }).click(); await page.waitForURL('https://claude.ai/**'); expect(seen[1].allow).toBe(true); expect(seen[1].secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
   await page.goto('/connect.html'); expect(JSON.parse((await page.evaluate(() => localStorage.getItem('nodal.connect')))!)).toEqual({ secret: seen[1].secret, on: true });
+});
+
+test('the Allow page tells a person on a phone to use a computer', async ({ browser }) => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), page = await c.newPage(); await page.addInitScript(r => localStorage.setItem('nodal.test.relay', r), RELAY);
+  await page.goto(new URL(ask('https://claude.ai/api/mcp/auth_callback'), test.info().project.use.baseURL).href); await expect(page.locator('.warn')).toContainText('browser of a computer'); await c.close();
+});
+test('the setup and privacy pages open, link to each other, and fit a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [path, title] of [['/connector.html', 'Nodal for Claude'], ['/privacy.html', 'Privacy']]) { await page.goto(path); await expect(page.locator('h1')).toHaveText(title); await expect(page.locator('footer a')).toHaveCount(5); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); }
 });

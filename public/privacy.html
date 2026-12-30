@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy: Nodal</title>
+<meta name="description" content="What Nodal and its Claude connector collect, why, and how long it is kept.">
+<link rel="icon" href="./icon-192.png">
+<style>
+:root { color-scheme: light dark; --bg: #fbfaf8; --ink: #14181f; --muted: #5b6472; --line: #dfe3e8; --accent: #2456e6; --soft: #f1f2f4; }
+@media (prefers-color-scheme: dark) { :root { --bg: #14181f; --ink: #e8ebf0; --muted: #a3adba; --line: #333b47; --accent: #8aa7ff; --soft: #1c2129; } }
+* { box-sizing: border-box; } body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 Inter, system-ui, sans-serif; }
+main, header, footer { width: min(720px, calc(100vw - 40px)); margin: 0 auto; } header { display: flex; align-items: center; gap: 12px; padding: 28px 0 8px; } header img { border-radius: 9px; } header a { color: inherit; font-weight: 700; text-decoration: none; }
+h1 { font-size: 30px; line-height: 1.2; margin: 18px 0 10px; } h2 { font-size: 20px; margin: 34px 0 8px; } p, ul, ol { margin: 0 0 14px; } ul, ol { padding-left: 22px; } li { margin: 5px 0; }
+a { color: var(--accent); } a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; } .muted { color: var(--muted); } .lead { font-size: 18px; }
+.ask { margin: 0 0 16px; padding: 14px 16px; background: var(--soft); border-radius: 10px; } .ask p { margin: 0; } .ask .muted { margin-top: 6px; font-size: 14.5px; }
+.wide { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { text-align: left; vertical-align: top; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); } th { font-weight: 600; }
+footer { margin-top: 40px; padding: 18px 0 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14.5px; } footer a { margin-right: 18px; }
+</style>
+</head>
+<body>
+<header><img src="./icon-192.png" width="36" height="36" alt=""><a href="./">Nodal</a></header>
+<main>
+<h1>Privacy</h1>
+<p class="muted">Nodal and its Claude connector. In force from December 30, 2026.</p>
+<p class="lead">Nodal runs in your browser and has no accounts. Your models stay on your computer unless you choose to use an AI with them.</p>
+<p>Nodal is run by Dr. Sam Smith (<a href="https://drsamsmith.com">drsamsmith.com</a>). Your data is not sold, not used for advertising, and not used to train AI models by Nodal.</p>
+
+<h2>Using Nodal without AI</h2>
+<ul>
+<li><b>Models</b> are saved in your browser's storage and in the files you save. They are not sent anywhere.</li>
+<li><b>Visits</b> are counted with <a href="https://www.goatcounter.com/help/privacy">GoatCounter</a>, without cookies. It records the page, browser, screen size, country and the site you came from.</li>
+<li><b>Hosting</b> is by GitHub Pages. Like any host, GitHub sees technical data such as your IP address.</li>
+</ul>
+
+<h2>Connecting Nodal to Claude</h2>
+<p>Claude cannot reach a browser tab directly. A small program at Cloudflare, called the relay, passes the messages on. Nothing is sent before you click <b>Allow</b>.</p>
+<div class="wide"><table>
+<tr><th>Data</th><th>Why</th><th>How long it is kept</th></tr>
+<tr><td>What Claude asks Nodal to do, and what Nodal answers: the model, its results, and error messages</td><td>To carry out your request</td><td>Not stored and not logged. It only passes through the relay's memory.</td></tr>
+<tr><td>The apps you allowed: name, client ID, dates, and hashes of their access tokens</td><td>To know who may use the link</td><td>Until you click Disconnect. Otherwise it is deleted about 180 days after the last use.</td></tr>
+<tr><td>A one-time code for linking, stored as a hash</td><td>To finish the link</td><td>Valid for five minutes. Deleted when it is used, otherwise after one day.</td></tr>
+<tr><td>A secret key that names your browser</td><td>So that only your browser gets the messages</td><td>In your browser, until you click Disconnect or clear the browser's data. The relay keeps only a hash of it.</td></tr>
+</table></div>
+<p style="margin-top:14px">The relay receives only the tool calls that Claude makes to Nodal. It does not receive the rest of your conversation, your Claude account, your name or your email address.</p>
+
+<h2>Who else sees data</h2>
+<ul>
+<li><b>Cloudflare</b> runs the relay's servers and sees technical data such as IP addresses. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</li>
+<li><b>Anthropic</b> receives what Nodal answers to Claude. It becomes part of your conversation and follows the settings of your Claude account. See <a href="https://www.anthropic.com/legal/privacy">Anthropic's privacy policy</a>.</li>
+<li><b>Another app</b>, if you link one instead of Claude, receives the same data under its own policy.</li>
+</ul>
+
+<h2>Using your own Anthropic API key</h2>
+<p>Your messages, images and the current model go from your browser straight to Anthropic, not through the relay. The key is kept in your browser, sent only to Anthropic, and never put into projects or links.</p>
+
+<h2>Your choices</h2>
+<ul>
+<li><b>Pause</b> or <b>Disconnect</b> at any time in the AI Assistant panel. Disconnect deletes everything the relay stores about your browser (do this while you are online).</li>
+<li>Remove Nodal in Claude's connector settings to end the link from that side too.</li>
+<li>Clear your browser's data for this site to delete saved models.</li>
+</ul>
+<p>Please do not send confidential models through the connector.</p>
+
+<h2>Changes and questions</h2>
+<p>Changes to this page are listed in its <a href="https://github.com/hse95/nodal/commits/main/public/privacy.html">public history</a>. Write to <a href="mailto:samsmith@ksu.edu">samsmith@ksu.edu</a> with any question about privacy or security.</p>
+</main>
+<footer><a href="./">Open Nodal</a><a href="./connector.html">Claude connector</a><a href="./privacy.html">Privacy</a><a href="https://github.com/hse95/nodal">Source code</a><br>Built by Dr. Sam Smith (<a href="https://drsamsmith.com" style="margin:0">drsamsmith.com</a>)</footer>
+</body>
+</html>
