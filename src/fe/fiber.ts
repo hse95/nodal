@@ -12,6 +12,7 @@
  * which also makes A and I exact.
  */
 import type { FiberSection, Section, UniaxialMaterial } from './model';
+import { REBAR_STATE } from './rebar';
 import { NS, checkUniaxial, initialModulus, recoverable, referenceStrain, referenceStress, sweep, mander, Confinement, ManderResult } from './uniaxial';
 
 // ---- layouts -----------------------------------------------------------------------------
@@ -122,6 +123,8 @@ export interface BarLayer { z: number; n: number; db: number; fy: number }
 export interface RCInput {
   round: boolean; B: number; H: number; cover: number; fc: number; ec0: number; fy: number; db: number; top: number; bottom: number; side: number; layers: BarLayer[];
   dh: number; s: number; legs: number; fyh: number; esu: number; hard: number; cells: number;
+  /** Hardening curve of the bars (reinforcing steel law) in place of the straight line with the share `hard`. */
+  curve?: { fu: number; esh: number; Esh: number; esu: number };
 }
 export interface RCSection { fibers: number[][]; mats: UniaxialMaterial[]; bars: Bars; rho: number; confined: ManderResult | null; slip: number }
 /**
@@ -129,13 +132,13 @@ export interface RCSection { fibers: number[][]; mats: UniaxialMaterial[]; bars:
  * confined after Mander, Priestley and Park. Used by the component and by the models of the laboratory tests.
  */
 export function rcSection(p: RCInput): RCSection {
-  const { round, B, H, cover: c, fc, ec0, db, dh } = p, ab = Math.PI * db * db / 4, ah = Math.PI * dh * dh / 4, dc = c + (dh + db) / 2, laws: UniaxialMaterial[] = [steelLaw(200e9, p.fy, p.hard, true)], fys = [p.fy];
+  const { round, B, H, cover: c, fc, ec0, db, dh } = p, ab = Math.PI * db * db / 4, ah = Math.PI * dh * dh / 4, dc = c + (dh + db) / 2, steel = (fy: number): UniaxialMaterial => (p.curve ? { t: 'rebar', E: 200e9, fy, ...p.curve } : steelLaw(200e9, fy, p.hard, true)), laws: UniaxialMaterial[] = [steel(p.fy)], fys = [p.fy];
   if (round && p.layers.length) throw new Error('Layers of bars are for rectangular sections');
   const bars: Bars = round ? circleBars(H, dc, p.top, ab) : rectBars(B, H, dc, p.top, ab, p.bottom, ab, p.side, ab);
   for (const l of p.layers) {
     if (!(l.n >= 1 && l.db > 0 && l.fy > 0)) throw new Error('A layer of bars needs its height, number of bars and diameter, all positive');
     if (!(l.z > c && l.z < H - c)) throw new Error(`The layer at ${(l.z * 1000).toPrecision(4)} mm lies outside the hoops`);
-    let k = fys.indexOf(l.fy); if (k < 0) { k = fys.push(l.fy) - 1; laws.push(steelLaw(200e9, l.fy, p.hard, true)); }
+    let k = fys.indexOf(l.fy); if (k < 0) { k = fys.push(l.fy) - 1; laws.push(steel(l.fy)); }
     const y = B / 2 - c - (dh + l.db) / 2, a = Math.PI * l.db * l.db / 4;
     for (let i = 0; i < l.n; i++) bars.push([l.n === 1 ? 0 : -y + 2 * y * i / (l.n - 1), l.z - H / 2, a, 2 + k]);
   }
@@ -173,7 +176,9 @@ export function sectionSums(s: FiberSection): { A: number; EA: number; EIy: numb
 // ---- section state -----------------------------------------------------------------------
 /** Fibers sorted by material, with the scales used by the convergence tests. Shared by all sections with the same layout. */
 export class CompiledSection {
-  readonly n: number; readonly geo: Float64Array; readonly groups: { m: UniaxialMaterial; n0: number; n1: number }[] = [];
+  readonly n: number; readonly geo: Float64Array; readonly groups: { m: UniaxialMaterial; n0: number; n1: number; more: number }[] = [];
+  /** Numbers in the state of one section: NS per fiber, then the longer histories of reinforcing steel. */
+  readonly size: number;
   /** Reference forces (N, My, Mz), the initial tangent [nn, ny, nz, yy, yz, zz], and the smallest reference strain of the steel. */
   readonly scale = new Float64Array(3); readonly k0 = new Float64Array(6); readonly eRef: number; readonly ry: number; readonly rz: number;
   /** Only elastic and bilinear laws: then a section stays linear within a strain margin around a known state. */
@@ -182,15 +187,15 @@ export class CompiledSection {
     if (!def.fibers.length) throw new Error(`The fiber section "${def.name}" has no fibers`);
     def.mats.forEach(checkUniaxial); this.piecewise = def.mats.every(m => m.t === 'elastic' || m.t === 'bilinear');
     this.n = def.fibers.length; this.geo = new Float64Array(3 * this.n);
-    let i = 0, ry = 0, rz = 0, er = Infinity, erc = Infinity;
+    let i = 0, ry = 0, rz = 0, er = Infinity, erc = Infinity, size = NS * this.n;
     def.mats.forEach((m, k) => {
       const n0 = i, e = referenceStrain(m);
       for (const f of def.fibers) if (f[3] === k) { this.geo.set([f[0], f[1], f[2]], 3 * i++); const p = referenceStress(m) * Math.abs(f[2]); this.scale[0] += p; this.scale[1] += p * Math.abs(f[1]); this.scale[2] += p * Math.abs(f[0]); ry = Math.max(ry, Math.abs(f[0])); rz = Math.max(rz, Math.abs(f[1])); }
-      if (i > n0) { this.groups.push({ m, n0, n1: i }); if (m.t === 'concrete') erc = Math.min(erc, e); else if (e > 0) er = Math.min(er, e); }
+      if (i > n0) { this.groups.push({ m, n0, n1: i, more: size }); if (m.t === 'rebar') size += REBAR_STATE * (i - n0); if (m.t === 'concrete') erc = Math.min(erc, e); else if (e > 0) er = Math.min(er, e); }
     });
     if (i !== this.n) throw new Error(`The fiber section "${def.name}" refers to a material that is not in its list`);
     this.eRef = Number.isFinite(er) ? er : Number.isFinite(erc) ? erc : 2e-3; this.ry = ry; this.rz = rz;
-    const acc = new Float64Array(9), c = new Float64Array(NS * this.n), t = new Float64Array(NS * this.n);
+    const acc = new Float64Array(9), c = new Float64Array(size), t = new Float64Array(size); this.size = size;
     this.eval(0, 0, 0, c, t, 0, acc);
     for (let j = 0; j < 6; j++) this.k0[j] = acc[3 + j];
     // A layout with all fibers on one line has no bending stiffness about it: keep the scales positive.
@@ -198,7 +203,7 @@ export class CompiledSection {
   }
   eval(e0: number, ky: number, kz: number, c: Float64Array, t: Float64Array, base: number, acc: Float64Array): void {
     acc.fill(0);
-    for (const g of this.groups) sweep(g.m, this.geo, g.n0, g.n1, e0, ky, kz, c, t, base, acc);
+    for (const g of this.groups) sweep(g.m, this.geo, g.n0, g.n1, e0, ky, kz, c, t, base, acc, g.more);
   }
   recoverable(t: Float64Array, base: number): number {
     let u = 0;
@@ -245,7 +250,7 @@ export interface MKResult {
  * axial strain and the curvature about the perpendicular axis follow from N = given and a zero perpendicular moment.
  */
 export function momentCurvature(def: FiberSection, o: MKOptions): MKResult {
-  const s = new CompiledSection(def), c = new Float64Array(NS * s.n), t = new Float64Array(NS * s.n), acc = new Float64Array(9), ca = Math.cos(o.angle), sa = Math.sin(o.angle);
+  const s = new CompiledSection(def), c = new Float64Array(s.size), t = new Float64Array(s.size), acc = new Float64Array(9), ca = Math.cos(o.angle), sa = Math.sin(o.angle);
   const kmax = Math.max(0, ...o.path.map(Math.abs)), dk = o.dk && o.dk > 0 ? o.dk : kmax / 200;
   if (!(kmax > 0)) throw new Error('Give a curvature larger than zero');
   let e0 = 0, kq = 0, k = 0;
@@ -372,7 +377,7 @@ export class FiberElement {
     const g = gaussLobatto(nip); this.xi = Float64Array.from(g.x); this.wL = Float64Array.from(g.w, w => w * L);
     // Strain penetration: the end section keeps its deformation over a further length inside the footing, which turns and stretches the end of the member.
     this.wL[0] += slip[0]; this.wL[nip - 1] += slip[1];
-    this.stride = NS * sec.n;
+    this.stride = sec.size;
     this.e = new Float64Array(3 * nip); this.ec = new Float64Array(3 * nip); this.s = new Float64Array(3 * nip); this.sc = new Float64Array(3 * nip);
     this.ht = new Float64Array(nip * this.stride); this.hc = new Float64Array(nip * this.stride);
     this.ks = new Float64Array(6 * nip); this.ksc = new Float64Array(6 * nip); this.fs = new Float64Array(6 * nip); this.de = new Float64Array(3 * nip); this.spc = new Float64Array(3 * nip); this.spw = new Float64Array(3 * nip);

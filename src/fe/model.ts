@@ -190,6 +190,8 @@ export type UniaxialMaterial =
   | { t: 'bilinear'; E: number; fy: number; b: number }
   /** Giuffré–Menegotto–Pinto steel. */
   | { t: 'menegotto'; E: number; fy: number; b: number; R0: number; cR1: number; cR2: number }
+  /** Reinforcing steel with a yield plateau up to esh and curved hardening to fu at esu; Esh is the slope where hardening starts. See fe/rebar.ts. */
+  | { t: 'rebar'; E: number; fy: number; fu: number; esh: number; Esh: number; esu: number }
   /** Kent–Scott–Park concrete, no tension: peak stress fc at strain ec0, residual fcu from strain ecu (all given as positive numbers). */
   | { t: 'concrete'; fc: number; ec0: number; fcu: number; ecu: number };
 /**

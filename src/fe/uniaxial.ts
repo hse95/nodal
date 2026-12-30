@@ -14,6 +14,8 @@
  *   Partial reloading: every reversal, however small, starts a new curve towards the hardening line. The curve that was
  *   left is not resumed. After a small unloading the stress on reloading is therefore a little above the curve that was
  *   left. This is the usual computer implementation; the four-curve memory suggested in 1983 is not included.
+ * Reinforcing steel     Dodd and Restrepo-Posada (1995): yield plateau, curved hardening, Bauschinger effect; see rebar.ts. Its
+ *   longer history lies behind the NS numbers of all fibers of the section.
  * Concrete              Kent–Scott–Park envelope (Kent and Park 1971; Scott, Park and Priestley 1982), no tension. With
  *   compression positive here, η = ε/εc0:  σ = fc (2η − η²) up to εc0, a straight line to (εcu, fcu), then fcu.
  *   Unloading and reloading follow one straight line between the envelope point (εm, σm) of the largest compression and
@@ -21,6 +23,7 @@
  *   straight line 0.707 (η − 2) + 0.834. The slope of that line is not larger than the initial modulus 2 fc/εc0.
  */
 import type { UniaxialMaterial } from './model';
+import { REBAR_STATE, rebarOf } from './rebar';
 
 /** Numbers stored per fiber. */
 export const NS = 11;
@@ -105,6 +108,13 @@ export function checkUniaxial(m: UniaxialMaterial): void {
   if (!(m.E > 0)) bad('the modulus must be positive');
   if (m.t === 'elastic') return;
   if (!(m.fy > 0)) bad('the yield stress must be positive');
+  if (m.t === 'rebar') {
+    if (!(m.fu > m.fy)) bad('the ultimate strength must be larger than the yield stress');
+    if (!(m.esh > m.fy / m.E)) bad('strain hardening must start after the yield strain');
+    if (!(m.esu > m.esh)) bad('the ultimate strain must be larger than the strain at the start of hardening');
+    if (!(m.Esh > (m.fu - m.fy) / (m.esu - m.esh))) bad(`the hardening modulus must be larger than ${((m.fu - m.fy) / (m.esu - m.esh) / 1e6).toPrecision(4)} MPa, the straight line from the start of hardening to the ultimate strength`);
+    return;
+  }
   if (!(m.b >= 0 && m.b < 1)) bad('the hardening ratio must be at least 0 and below 1');
   if (m.t === 'menegotto' && !(m.R0 > 0 && m.cR1 >= 0 && m.cR1 < 1 && m.cR2 > 0)) bad('R0 and cR2 must be positive and cR1 between 0 and 1');
 }
@@ -118,14 +128,15 @@ export const referenceStress = (m: UniaxialMaterial): number => (m.t === 'concre
 /**
  * Trial states of fibers n0 to n1 − 1 for the section deformation (ε0, κy, κz): ε = ε0 + z κy − y κz. Adds the section
  * forces [N, My, Mz] and the upper triangle of the section tangent [nn, ny, nz, yy, yz, zz] to acc.
- * `geo` holds y, z and area of each fiber; `base` is the position of fiber 0 in the state arrays.
+ * `geo` holds y, z and area of each fiber; `base` is the position of fiber 0 in the state arrays, and `more` that of the
+ * longer histories of these fibers, counted from it.
  */
-export function sweep(m: UniaxialMaterial, geo: Float64Array, n0: number, n1: number, e0: number, ky: number, kz: number, c: Float64Array, t: Float64Array, base: number, acc: Float64Array): void {
+export function sweep(m: UniaxialMaterial, geo: Float64Array, n0: number, n1: number, e0: number, ky: number, kz: number, c: Float64Array, t: Float64Array, base: number, acc: Float64Array, more = 0): void {
   let N = 0, My = 0, Mz = 0, a = 0, b = 0, d = 0, f = 0, g = 0, h = 0;
-  const run = m.t === 'elastic' ? elastic : m.t === 'bilinear' ? bilinear : m.t === 'menegotto' ? menegotto : concrete;
+  const bar = m.t === 'rebar' ? rebarOf(m) : null, run = m.t === 'elastic' ? elastic : m.t === 'bilinear' ? bilinear : m.t === 'menegotto' ? menegotto : concrete;
   for (let i = n0; i < n1; i++) {
     const y = geo[3 * i], z = geo[3 * i + 1], A = geo[3 * i + 2], o = base + NS * i;
-    (run as Trial<UniaxialMaterial>)(m, e0 + z * ky - y * kz, c, t, o);
+    if (bar) bar.trial(e0 + z * ky - y * kz, c, t, o, base + more + REBAR_STATE * (i - n0)); else (run as Trial<UniaxialMaterial>)(m, e0 + z * ky - y * kz, c, t, o);
     const s = t[o + SIG] * A, k = t[o + TAN] * A;
     N += s; My += s * z; Mz -= s * y; a += k; b += k * z; d -= k * y; f += k * z * z; g -= k * y * z; h += k * y * y;
   }
@@ -142,9 +153,9 @@ export function recoverable(m: UniaxialMaterial, t: Float64Array, o: number): nu
 
 /** One material point driven by strain: for material tests, tables and charts. */
 export class UniaxialPoint {
-  readonly c = new Float64Array(NS); readonly t = new Float64Array(NS);
-  constructor(readonly m: UniaxialMaterial) { checkUniaxial(m); }
-  trial(e: number): number { const acc = new Float64Array(9); sweep(this.m, ONE, 0, 1, e, 0, 0, this.c, this.t, 0, acc); return acc[0]; }
+  readonly c: Float64Array; readonly t: Float64Array;
+  constructor(readonly m: UniaxialMaterial) { checkUniaxial(m); const n = NS + (m.t === 'rebar' ? REBAR_STATE : 0); this.c = new Float64Array(n); this.t = new Float64Array(n); }
+  trial(e: number): number { const acc = new Float64Array(9); sweep(this.m, ONE, 0, 1, e, 0, 0, this.c, this.t, 0, acc, NS); return acc[0]; }
   get stress(): number { return this.t[SIG]; }
   get tangent(): number { return this.t[TAN]; }
   commit(): void { this.c.set(this.t); }

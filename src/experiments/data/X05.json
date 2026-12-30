@@ -1,0 +1,519 @@
+{
+ "id": "X05",
+ "group": "Reinforced concrete",
+ "title": "Four more columns, chosen before the hardening law was run on any column",
+ "blind": true,
+ "source": "Ang, Priestley and Park 1981 (No. 4); Soesianawati, Park and Priestley 1986 (No. 2); Watson and Park 1989 (No. 7); Tanaka and Park 1990 (No. 5); all University of Canterbury.",
+ "data": "UW–PEER Structural Performance Database: https://nisee.berkeley.edu/spd/servlet/display?format=html&id=6, 8, 15 and 22, with the records ang81u4.txt, soes86u2.txt, wat89u7.txt and tana90u5.txt under https://depts.washington.edu/columdat/rectcol/txfiles/. The largest force of each half cycle is stored here, not the whole record.",
+ "builder": "rcColumn",
+ "axes": {
+  "d": "Lateral displacement",
+  "f": "Lateral force"
+ },
+ "specimens": [
+  {
+   "name": "Ang No. 4",
+   "params": {
+    "b": 400,
+    "h": 400,
+    "L": 1600,
+    "bar": 16,
+    "top": 4,
+    "side": 2,
+    "legs": 4,
+    "clearCover": 22.5,
+    "hoop": 10,
+    "spacing": 90,
+    "fyh": 280,
+    "fc": 25,
+    "fy": 427,
+    "fu": 670,
+    "P": 840
+   },
+   "protocol": [
+    7.2616,
+    -7.0769,
+    19.815,
+    -18.769,
+    19.446,
+    -18.461,
+    38.707,
+    -37.661,
+    39.014,
+    -37.724,
+    58.339,
+    -56.739,
+    58.461,
+    -57.107,
+    57.6,
+    -56.307
+   ],
+   "peaks": [
+    [
+     7.2616,
+     118.74
+    ],
+    [
+     -7.0769,
+     -121.08
+    ],
+    [
+     19.815,
+     168.06
+    ],
+    [
+     -18.769,
+     -162.41
+    ],
+    [
+     19.446,
+     161.24
+    ],
+    [
+     -18.461,
+     -149.35
+    ],
+    [
+     38.707,
+     169.23
+    ],
+    [
+     -37.661,
+     -156.36
+    ],
+    [
+     39.014,
+     154.61
+    ],
+    [
+     -37.724,
+     -147.2
+    ],
+    [
+     58.339,
+     156.56
+    ],
+    [
+     -56.739,
+     -145.25
+    ],
+    [
+     58.461,
+     146.42
+    ],
+    [
+     -57.107,
+     -125.76
+    ],
+    [
+     57.6,
+     140.38
+    ],
+    [
+     -56.307,
+     -120.3
+    ]
+   ],
+   "compare": [
+    {
+     "label": "Largest force, push",
+     "quantity": "max",
+     "measured": 169.23,
+     "unit": "kN"
+    },
+    {
+     "label": "Largest force, pull",
+     "quantity": "min",
+     "measured": -162.41,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the first cycle (7 mm)",
+     "quantity": "half1",
+     "measured": 118.74,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the last push (58 mm)",
+     "quantity": "half15",
+     "measured": 140.38,
+     "unit": "kN"
+    }
+   ]
+  },
+  {
+   "name": "Soesianawati No. 2",
+   "params": {
+    "b": 400,
+    "h": 400,
+    "L": 1600,
+    "bar": 16,
+    "top": 4,
+    "side": 2,
+    "legs": 4,
+    "clearCover": 13,
+    "hoop": 8,
+    "spacing": 78,
+    "fyh": 360,
+    "fc": 44,
+    "fy": 446,
+    "fu": 702,
+    "P": 2112
+   },
+   "protocol": [
+    5.7739,
+    -6.8915,
+    16.856,
+    -17.229,
+    16.67,
+    -16.949,
+    34.178,
+    -34.549,
+    33.899,
+    -34.549,
+    50.289,
+    -51.128,
+    50.195,
+    -51.034,
+    67.983,
+    -68.727,
+    68.169,
+    -68.542
+   ],
+   "peaks": [
+    [
+     5.7739,
+     189.38
+    ],
+    [
+     -6.8915,
+     -180.61
+    ],
+    [
+     16.856,
+     279.25
+    ],
+    [
+     -17.229,
+     -250.32
+    ],
+    [
+     16.67,
+     258.64
+    ],
+    [
+     -16.949,
+     -232.78
+    ],
+    [
+     34.178,
+     267.41
+    ],
+    [
+     -34.549,
+     -247.69
+    ],
+    [
+     33.899,
+     239.8
+    ],
+    [
+     -34.549,
+     -221.82
+    ],
+    [
+     50.289,
+     234.09
+    ],
+    [
+     -51.128,
+     -223.13
+    ],
+    [
+     50.195,
+     213.93
+    ],
+    [
+     -51.034,
+     -201.65
+    ],
+    [
+     67.983,
+     202.09
+    ],
+    [
+     -68.727,
+     -203.85
+    ],
+    [
+     68.169,
+     174.48
+    ],
+    [
+     -68.542,
+     -170.97
+    ]
+   ],
+   "compare": [
+    {
+     "label": "Largest force, push",
+     "quantity": "max",
+     "measured": 279.25,
+     "unit": "kN"
+    },
+    {
+     "label": "Largest force, pull",
+     "quantity": "min",
+     "measured": -250.32,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the first cycle (6 mm)",
+     "quantity": "half1",
+     "measured": 189.38,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the last push (68 mm)",
+     "quantity": "half17",
+     "measured": 174.48,
+     "unit": "kN"
+    }
+   ],
+   "note": "The record is used up to the first bar fracture."
+  },
+  {
+   "name": "Watson No. 7",
+   "params": {
+    "b": 400,
+    "h": 400,
+    "L": 1600,
+    "bar": 16,
+    "top": 4,
+    "side": 2,
+    "legs": 4,
+    "clearCover": 13,
+    "hoop": 12,
+    "spacing": 96,
+    "fyh": 308,
+    "fc": 42,
+    "fy": 474,
+    "fu": 633.3,
+    "P": 4704
+   },
+   "protocol": [
+    2.8557,
+    -3.2205,
+    8.9929,
+    -10.208,
+    8.8712,
+    -8.6281,
+    13.611,
+    -14.583,
+    13.489,
+    -14.705,
+    18.715,
+    -25.824
+   ],
+   "peaks": [
+    [
+     2.8557,
+     139.48
+    ],
+    [
+     -3.2205,
+     -132.49
+    ],
+    [
+     8.9929,
+     277.79
+    ],
+    [
+     -10.208,
+     -225.96
+    ],
+    [
+     8.8712,
+     295.55
+    ],
+    [
+     -8.6281,
+     -195.39
+    ],
+    [
+     13.611,
+     293.23
+    ],
+    [
+     -14.583,
+     -235.28
+    ],
+    [
+     13.489,
+     267.02
+    ],
+    [
+     -14.705,
+     -218.1
+    ],
+    [
+     18.715,
+     258.86
+    ],
+    [
+     -25.824,
+     -225.67
+    ]
+   ],
+   "compare": [
+    {
+     "label": "Largest force, push",
+     "quantity": "max",
+     "measured": 295.55,
+     "unit": "kN"
+    },
+    {
+     "label": "Largest force, pull",
+     "quantity": "min",
+     "measured": -235.28,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the first cycle (3 mm)",
+     "quantity": "half1",
+     "measured": 139.48,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the last push (19 mm)",
+     "quantity": "half11",
+     "measured": 258.86,
+     "unit": "kN"
+    }
+   ]
+  },
+  {
+   "name": "Tanaka No. 5",
+   "params": {
+    "b": 550,
+    "h": 550,
+    "L": 1650,
+    "bar": 20,
+    "top": 4,
+    "side": 2,
+    "legs": 4,
+    "clearCover": 40,
+    "hoop": 12,
+    "spacing": 110,
+    "fyh": 325,
+    "fc": 32,
+    "fy": 511,
+    "fu": 675,
+    "P": 968
+   },
+   "protocol": [
+    8.5283,
+    -15.621,
+    30.566,
+    -25.078,
+    28.539,
+    -24.909,
+    48.974,
+    -50.325,
+    49.144,
+    -50.325,
+    74.305,
+    -76.416,
+    73.713,
+    -76.586
+   ],
+   "peaks": [
+    [
+     8.5283,
+     266.15
+    ],
+    [
+     -15.621,
+     -261.42
+    ],
+    [
+     30.566,
+     385.62
+    ],
+    [
+     -25.078,
+     -371.43
+    ],
+    [
+     28.539,
+     306.37
+    ],
+    [
+     -24.909,
+     -359.6
+    ],
+    [
+     48.974,
+     382.67
+    ],
+    [
+     -50.325,
+     -383.84
+    ],
+    [
+     49.144,
+     361.96
+    ],
+    [
+     -50.325,
+     -364.33
+    ],
+    [
+     74.305,
+     385.62
+    ],
+    [
+     -76.416,
+     -377.34
+    ],
+    [
+     73.713,
+     361.96
+    ],
+    [
+     -76.586,
+     -363.15
+    ]
+   ],
+   "compare": [
+    {
+     "label": "Largest force, push",
+     "quantity": "max",
+     "measured": 385.62,
+     "unit": "kN"
+    },
+    {
+     "label": "Largest force, pull",
+     "quantity": "min",
+     "measured": -383.84,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the first cycle (9 mm)",
+     "quantity": "half1",
+     "measured": 266.15,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the last push (74 mm)",
+     "quantity": "half13",
+     "measured": 361.96,
+     "unit": "kN"
+    }
+   ]
+  }
+ ],
+ "assumptions": [],
+ "notModeled": [],
+ "finding": ""
+}
