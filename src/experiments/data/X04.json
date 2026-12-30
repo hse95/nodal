@@ -1,8 +1,8 @@
 {
  "id": "X04",
  "group": "Reinforced concrete",
- "title": "Three more columns, chosen before Nodal was run on them",
- "blind": true,
+ "title": "Three columns, the blind check of the previous version",
+ "blind": false,
  "source": "Soesianawati, Park and Priestley 1986 (No. 1); Zahn, Park and Priestley 1986 (No. 7); Watson and Park 1989 (No. 5); all University of Canterbury.",
  "data": "UW–PEER Structural Performance Database: https://nisee.berkeley.edu/spd/servlet/display?format=html&id=7, https://nisee.berkeley.edu/spd/servlet/display?format=html&id=11 and https://nisee.berkeley.edu/spd/servlet/display?format=html&id=13, with the records soes86u1.txt, zahn86u7.txt and wat89u5.txt under https://depts.washington.edu/columdat/rectcol/txfiles/. The largest force of each half cycle is stored here, not the whole record.",
  "builder": "rcColumn",
@@ -457,13 +457,13 @@
   "The specimen is half of a double-ended column, treated as a cantilever, as in the database. The force is the net shear; P-Δ is in the model.",
   "Slip of the bars in the foundation: 0.022 fy db is added to the end section (Priestley, Calvi and Kowalsky 2007).",
   "Four integration points: the end point stands for L/12, so the plastic hinge length is close to 0.08 L + 0.022 fy db.",
-  "Bars: elastic modulus 200 GPa and hardening of 1 %, the default of the app.",
+  "Bars: measured yield and ultimate strength. Hardening after Dodd and Restrepo-Posada (1995), with the mean values that Andriono and Park (1986) found for New Zealand Grade 380 bars: start at a strain of 0.0097 with a slope of 8391 MPa, ultimate strain 0.153. These three were not measured on the bars of these tests.",
   "Strain of the hoops at maximum stress 0.10, the default of the app."
  ],
  "notModeled": [
   "The confining effect of the foundation on the section next to it, which raises the strength in tests of this kind.",
   "Tension and tension stiffening of the concrete, which make the real column stiffer before yield.",
-  "Buckling and fracture of bars."
+  "Buckling and fracture of bars, so the force in late cycles comes out too large."
  ],
- "finding": "These columns were chosen before Nodal had solved them, and the model was not changed afterwards. The strength is 7 to 21 % too low in all three. Without bar slip the first-cycle force is 15 % above, 7 % above and 1 % below the test; with it, 4, 11 and 19 % below. The published slip length did not bring these curves closer on average."
+ "finding": "These columns were a blind check until the steel law was added, so they no longer count as one. The largest force lies between 19 % below and 1 % above the test; with a straight hardening line it was 7 to 21 % below."
 }

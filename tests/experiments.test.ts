@@ -7,10 +7,11 @@ import { hingeLength } from '../src/experiments/builders';
  * small: a change of the solver or of a law that moves one of them has to be noticed and explained.
  */
 const TODAY: Record<string, number[]> = {
-  'X01 No. 1': [-0.1344, -0.1304, -0.1203, -0.0338, -0.1961],
+  'X01 No. 1': [-0.1332, -0.1069, -0.1204, 0.1654, -0.0806],
   'X02 Frame 1': [-0.0522], 'X02 Frame 2': [-0.0472], 'X02 Frame 3': [-0.0298],
-  'X03 A3': [-0.0073, -0.2745], 'X03 B3': [-0.0212, -0.4044], 'X03 C3': [-0.0510, -0.2551],
-  'X04 Soesianawati No. 1': [-0.1085, -0.0662, -0.0425, -0.1127], 'X04 Zahn No. 7': [-0.2094, -0.1571, -0.1120, -0.0666], 'X04 Watson No. 5': [-0.1652, -0.1348, -0.1893, -0.1990],
+  'X03 A3': [-0.0073, -0.2745], 'X03 B3': [-0.0212, -0.4044], 'X03 C3': [-0.051, -0.2551],
+  'X04 Soesianawati No. 1': [-0.0676, 0.012, -0.0428, 0.0656], 'X04 Zahn No. 7': [-0.1856, -0.1035, -0.1123, 0.1217], 'X04 Watson No. 5': [-0.1509, -0.1113, -0.1883, -0.1938],
+  'X05 Ang No. 4': [-0.1123, -0.0673, -0.1039, 0.0701], 'X05 Soesianawati No. 2': [-0.1466, -0.0451, -0.1331, 0.0981], 'X05 Watson No. 7': [-0.2351, -0.0147, -0.5178, -0.1267], 'X05 Tanaka No. 5': [-0.08, -0.0892, 0.0956, -0.0972],
 };
 describe('laboratory tests', () => {
   it('has complete data', () => {
@@ -22,9 +23,9 @@ describe('laboratory tests', () => {
   it('stores the peaks of the test at the ends of the half cycles', () => {
     for (const e of EXPERIMENTS) for (const s of e.specimens) if (s.peaks) { expect(s.peaks.map(q => q[0])).toEqual(s.protocol); for (const c of s.compare) { const k = /^half(\d+)$/.exec(c.quantity), f = s.peaks.map(q => q[1]); expect(c.measured).toBe(k ? f[Number(k[1]) - 1] : c.quantity === 'max' ? Math.max(...f) : Math.min(...f)); } }
   });
-  it('reports the effect of the bar slip on the first cycle as the text says', { timeout: 120_000 }, () => {
-    const first = (id: string, k: number) => { const e = EXPERIMENTS.find(x => x.id === id)!, s = e.specimens[k]; return Math.round(100 * compareSpecimen(e, { ...s, compare: s.compare.filter(c => c.quantity === 'half1') }, simulate(e, { ...s, protocol: s.protocol!.slice(0, 1) }, { slip: 0 })).find(r => r.quantity === 'half1')!.difference); };
-    expect([first('X01', 0), first('X04', 0), first('X04', 1), first('X04', 2)]).toEqual([11, 15, 7, -1]);
+  it('says in its texts what the other two models would give', { timeout: 240_000 }, () => {
+    const e = EXPERIMENTS.find(x => x.id === 'X05')!, mean = (change: Record<string, number>) => { const d = e.specimens.flatMap(s => compareSpecimen(e, s, simulate(e, s, change)).filter(r => r.quantity === 'max' || r.quantity === 'min').map(r => Math.abs(r.difference))); return Math.round(100 * d.reduce((a, b) => a + b, 0) / d.length); };
+    expect([mean({}), mean({ fu: 0 }), mean({ slip: 0 })]).toEqual([10, 11, 6]); expect(e.finding).toMatch(/10 % on average.*11 %.*6 %/);
   });
   it('measures a loop correctly', () => {
     expect(work([0, 10, 10, 0, 0], [0, 0, 5, 5, 0])).toBeCloseTo(-0.05, 12); expect(quantity('dAtMax', { d: [0, 1, 2], f: [0, 5, 3] })).toBe(1); expect(hingeLength(1.6, 474, 0.02)).toBeCloseTo(0.3366, 4);

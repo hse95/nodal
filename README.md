@@ -42,7 +42,7 @@ The app shows each step, and so does the [user guide](docs/user-guide.md#ai-assi
 
 ## Verification
 
-All 111 benchmarks pass, most against closed-form solutions, the others against published values or OpenSees. Each shows its source, error and tolerance in the app and in the [verification report](docs/verification-report.md). Another 3,500 random models and analyses were compared with OpenSees, and none differ. Nonlinear results are [compared with ten laboratory tests](https://hse95.github.io/nodal/?experiments), with OpenSees on the same plots: the computed strength is 1 to 21 % below the tests. These analyses are for research and teaching. Errors found in released versions are in [known issues](docs/known-issues.md).
+All 112 benchmarks pass, most against closed-form solutions, the others against published values or OpenSees. Each shows its source, error and tolerance in the app and in the [verification report](docs/verification-report.md). Another 3,500 random models and analyses were compared with OpenSees, and none differ. Nonlinear results are [compared with 14 laboratory tests](https://hse95.github.io/nodal/?experiments), with OpenSees on the same plots: the computed strength lies between 24 % below and 1 % above the tests. These analyses are for research and teaching. Errors found in released versions are in [known issues](docs/known-issues.md).
 
 ## Limits
 
@@ -69,7 +69,7 @@ git clone https://github.com/hse95/nodal.git
 cd nodal
 npm install
 npm run dev        # development server
-npm test           # unit tests and all 111 benchmarks
+npm test           # unit tests and all 112 benchmarks
 npm run test:ui    # browser tests
 ```
 

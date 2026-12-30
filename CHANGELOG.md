@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.0 (2026-12-30)
+
+- **A realistic steel curve for reinforcing bars** (Dodd and Restrepo-Posada 1995): yield plateau, curved hardening up to the ultimate strength, and the softer curve after a reversal. Give *Bar Strength* in RC Fibers to use it, or a `rebar` line in Custom Fibers. Off unless you choose it.
+- **Four more laboratory columns** on the *Compared with experiments* page, chosen and stored before the new curve was run on any column. Their largest force comes out 10 % too low on average; with the straight hardening line it would be 11 %.
+- A new benchmark, B112 (112 in all).
+
+Existing models give the same results as before.
+
 ## 0.20.0 (2026-12-30)
 
 **Compared with experiments**

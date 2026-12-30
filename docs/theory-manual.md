@@ -494,6 +494,11 @@ Source: `src/fe/uniaxial.ts`. Used by the fiber sections of Section 8.4. Every f
 $$\sigma^* = b\varepsilon^* + \frac{(1-b)\,\varepsilon^*}{(1+|\varepsilon^*|^R)^{1/R}}, \quad \varepsilon^* = \frac{\varepsilon-\varepsilon_r}{\varepsilon_0-\varepsilon_r}, \quad \sigma^* = \frac{\sigma-\sigma_r}{\sigma_0-\sigma_r}, \quad R = R_0\left(1-\frac{c_{R1}\xi}{c_{R2}+\xi}\right), \quad \xi = \left|\frac{\varepsilon_m-\varepsilon_0}{\varepsilon_y}\right|,$$
 
   with $R_0 = 20$, $c_{R1} = 0.925$, $c_{R2} = 0.15$. Every reversal, however small, starts a new curve, and the curve that was left is not resumed. The stress after a small unloading and reloading is therefore a little too high. The memory of four curves suggested in 1983 is not included.
+- **Reinforcing steel** (Dodd & Restrepo-Posada 1995; `src/fe/rebar.ts`), in natural coordinates $\varepsilon' = \ln(1+\varepsilon)$, $f' = \sigma(1+\varepsilon)$: elastic, a yield plateau $\sigma = f_y$ up to $\varepsilon_{sh}$, then
+
+$$f' = A\,r^P-f_u'(\varepsilon_u'-x)+f_u', \quad r = \frac{\varepsilon_u'-x}{\varepsilon_u'-\varepsilon_{sh}'}, \quad A = f_{sh}'-f_u'+f_u'(\varepsilon_u'-\varepsilon_{sh}'),$$
+
+  where $f_u' = f_u(1+\varepsilon_u)$, $P$ gives the slope $E_{sh}$ at $\varepsilon_{sh}$, and $x$ is the strain from an origin that yielding in the other direction shifts. After a reversal the path is straight over the stress $f_y$ with $E_u = E\left[0.82+1/(5.55+1000\varepsilon_M)\right]$, then curved, $f_N = [1-(1-\varepsilon_N)^2]^{P'}$ in axes scaled between the start and a target point. $P' = 0.35$ within the plateau and for inner loops; after strain hardening it follows from the shape measure $\Omega$ of the authors, with the change of 2011 that is used in OpenSees ($\Omega$ no longer depends on $\varepsilon_u$). Beyond $\varepsilon_u$ the stress stays constant. Buckling and fracture are not modeled. Two points differ from OpenSees: a small unloading in strain hardening resumes the curve that was left, where OpenSees jumps back to it (by 55 MPa in one example); and the bend of the reversal curves is solved to rounding, where OpenSees stops after ten iterations. Along twelve strain histories the median difference is below 0.02 MPa and the largest 12 MPa, at such bends.
 - **Concrete.** Kent–Scott–Park envelope (Kent & Park 1971; Scott, Park & Priestley 1982) without tension: with $\eta = \varepsilon/\varepsilon_{c0}$, $f_c(2\eta-\eta^2)$ up to $\varepsilon_{c0}$, a straight line to $(\varepsilon_{cu}, f_{cu})$, then constant. Unloading and reloading follow one straight line to the plastic strain of Karsan & Jirsa (1969), $\varepsilon_p/\varepsilon_{c0} = 0.145\eta^2+0.13\eta$ for $\eta < 2$, continued by $0.707(\eta-2)+0.834$; the line is not steeper than $2f_c/\varepsilon_{c0}$. Beyond $\varepsilon_{cu}$ the formula is still used with the largest strain reached, $\varepsilon_m$. OpenSees `Concrete01` stops the growth of $\varepsilon_p$ at $\varepsilon_{cu}$ (found by comparison: with that change both programs agree to $4\times10^{-5}$ %).
 - **Confined concrete.** Mander, Priestley & Park (1988):
 
@@ -501,7 +506,7 @@ $$f_{cc} = f_c\left(-1.254+2.254\sqrt{1+\frac{7.94f_l'}{f_c}}-\frac{2f_l'}{f_c}\
 
   With different pressures in the two directions the smaller one is used, which is on the safe side. $\varepsilon_{cu} = 0.004+1.4\rho_sf_{yh}\varepsilon_{su}/f_{cc}$ (Priestley, Seible & Calvi 1996). The law above is used with $f_{cc}$ for $f_c$, $\varepsilon_{cc}$ for $\varepsilon_{c0}$, and the stress of Mander's curve at $\varepsilon_{cu}$ for $f_{cu}$. It then starts with the slope $2f_{cc}/\varepsilon_{cc}$, not with $E_c$.
 
-Verification: B57 (steel laws along a cyclic path), B58 (concrete envelope, unloading, plastic strain).
+Verification: B57 (steel laws along a cyclic path), B58 (concrete envelope, unloading, plastic strain), B112 (reinforcing steel on the monotonic curve and in unloading).
 
 ### 8.4 Fiber sections and force-based elements
 
@@ -521,7 +526,7 @@ over Gauss–Lobatto points, with the section deformations $\mathbf{e}$. For giv
 
 **Bars that slip in a footing.** The bars of a column go on yielding inside the footing, and the bar strain there turns the column at its base. *RC Fibers* and *Custom Fibers* can add this strain penetration at the member ends (input *Anchorage*, off unless chosen). The end section keeps its deformation over the further length $L_{sp} = 0.022f_yd_b$ (MPa; Priestley, Calvi & Kowalsky 2007): $w_1L$ becomes $w_1L+L_{sp}$, while the position of the point and the equilibrium stay as they are. With four points $w_1L = L/12$, so the plastic hinge length is close to $0.08L+0.022f_yd_b$. The same length is used at all stress levels, and it also acts in compression and axially. In the tests of Section 8.8 it did not improve the results on average.
 
-**Bars in layers.** Each layer has its own height, number of bars, diameter and yield stress. All bars share the hardening ratio.
+**Bars in layers.** Each layer has its own height, number of bars, diameter and yield stress. All bars share the hardening ratio, or the hardening curve.
 
 Verification: B59 (moment–curvature and plastic moment of a rectangle and an I shape), B60 (spread of plasticity and collapse of a cantilever), B61 (collapse loads by plastic limit analysis), B62 (reinforced concrete section), B71 (P-Δ with axial force–moment interaction after yield), B111 (strain penetration, closed form).
 
@@ -564,26 +569,33 @@ Verification of 8.6 and 8.7: B63 (elastic–plastic oscillator under a half-sine
 
 ### 8.8 Comparison with laboratory tests
 
-Source: `src/experiments`. In the app: Help → *Compared with experiments*, or [this link](https://hse95.github.io/nodal/?experiments). The benchmarks ask whether the equations are solved correctly. These tests ask how close the equations come to a real structure, so there is no pass or fail. Dimensions and strengths are the published ones and nothing was fitted to the measured curves. The same models, with the same fibers, laws and displacement steps, were solved in OpenSees (`scripts/crosscheck/experiments_opensees.py`): the largest difference at any point of any curve is 0.74 % of the largest force, in Watson No. 5, and the largest loads agree within 0.01 %. That difference comes from the plastic strain of concrete beyond its ultimate strain, which `Concrete01` holds constant.
+Source: `src/experiments`. In the app: Help → *Compared with experiments*, or [this link](https://hse95.github.io/nodal/?experiments). The benchmarks ask whether the equations are solved correctly. These tests ask how close the equations come to a real structure, so there is no pass or fail. Dimensions and strengths are the published ones and nothing was fitted to the measured curves. The same models, with the same fibers, laws and displacement steps, were solved in OpenSees (`scripts/crosscheck/experiments_opensees.py`): the largest loads agree within 0.1 %. In the twelve tests that ran with equal steps, the largest difference at any point of any curve is 1.0 % of the largest force. It comes from the bends of the steel law (Section 8.3) and from the plastic strain of concrete beyond its ultimate strain, which `Concrete01` holds constant. For Tanaka & Park No. 1 OpenSees needed smaller steps, and in No. 5 Nodal cut a few steps in two, so these two were compared by their peaks.
 
 | Test | Quantity | Test | Nodal | Difference |
 |---|---|---|---:|---:|
-| Column, Tanaka & Park 1990, No. 1 | largest force, push / pull | 166.8 / 167.1 kN | 144.4 / 145.3 kN | −13.4 / −13.0 % |
-| | first cycle (8 mm) / last push (130 mm) | 120.6 / 114.6 kN | 106.1 / 110.8 kN | −12.0 / −3.4 % |
-| | energy in all cycles | 116.9 kJ | 93.9 kJ | −19.6 % |
+| Column, Tanaka & Park 1990, No. 1 | largest force, push / pull | 166.8 / 167.1 kN | 144.6 / 149.2 kN | −13.3 / −10.7 % |
+| | first cycle (8 mm) / last push (130 mm) | 120.6 / 114.6 kN | 106.1 / 133.6 kN | −12.0 / +16.5 % |
+| | energy in all cycles | 116.9 kJ | 107.5 kJ | −8.1 % |
 | Portal frames, Wilkinson & Hancock 1999, 1 / 2 / 3 | collapse load | 68.2 / 71.5 / 45.7 kN | 64.6 / 68.1 / 44.3 kN | −5.2 / −4.7 / −3.0 % |
 | Beams, Vecchio & Shim 2004, A3 / B3 / C3 | largest load | 420 / 342 / 265 kN | 417 / 335 / 251 kN | −0.7 / −2.1 / −5.1 % |
 | | deflection at the largest load | 51.0 / 59.6 / 44.3 mm | 37.0 / 35.5 / 33.0 mm | −27.5 / −40.4 / −25.5 % |
-| Column, Soesianawati et al. 1986, No. 1 (blind) | largest force, push / pull | 199.6 / 186.2 kN | 177.9 / 173.9 kN | −10.8 / −6.6 % |
-| Column, Zahn et al. 1986, No. 7 (blind) | largest force, push / pull | 213.3 / 196.5 kN | 168.6 / 165.6 kN | −20.9 / −15.7 % |
-| Column, Watson & Park 1989, No. 5 (blind) | largest force, push / pull | 292.0 / 281.5 kN | 243.8 / 243.6 kN | −16.5 / −13.5 % |
+| Column, Soesianawati et al. 1986, No. 1 | largest force, push / pull | 199.6 / 186.2 kN | 186.1 / 188.4 kN | −6.8 / +1.2 % |
+| Column, Zahn et al. 1986, No. 7 | largest force, push / pull | 213.3 / 196.5 kN | 173.7 / 176.1 kN | −18.6 / −10.4 % |
+| Column, Watson & Park 1989, No. 5 | largest force, push / pull | 292.0 / 281.5 kN | 248.0 / 250.2 kN | −15.1 / −11.1 % |
+| Column, Ang et al. 1981, No. 4 (blind) | largest force, push / pull | 169.2 / 162.4 kN | 150.2 / 151.5 kN | −11.2 / −6.7 % |
+| Column, Soesianawati et al. 1986, No. 2 (blind) | largest force, push / pull | 279.3 / 250.3 kN | 238.3 / 239.0 kN | −14.7 / −4.5 % |
+| Column, Watson & Park 1989, No. 7 (blind) | largest force, push / pull | 295.6 / 235.3 kN | 226.1 / 231.8 kN | −23.5 / −1.5 % |
+| Column, Tanaka & Park 1990, No. 5 (blind) | largest force, push / pull | 385.6 / 383.8 kN | 354.8 / 349.6 kN | −8.0 / −8.9 % |
 
-The three blind columns were chosen before Nodal had solved them, and the model was not changed afterwards.
+The bars of the columns follow the law of Dodd and Restrepo-Posada with their measured $f_y$ and $f_u$. The other three values are means of New Zealand Grade 380 bars found by Andriono & Park (1986): $\varepsilon_{sh} = 0.0097$, $E_{sh} = 8391$ MPa, $\varepsilon_u = 0.153$ (three bars only). The four blind columns were stored in the repository before this law was run on any column, and the model was not changed afterwards. Watson No. 6 was the first choice for the third of them, but its data file could not be read. The three columns above them were the blind check of version 0.20.0, before the steel law was added.
 
 What this shows:
 
-- Every computed strength is on the low side. For the columns, two known effects are left out: the footing confines the section next to it, and real bars harden faster after yield than a straight line of 1 %.
-- Strain penetration makes the columns softer. The first-cycle force of the four columns is +11, +15, +7 and −1 % from the test without it, and −12, −4, −11 and −19 % with it.
+- Almost every computed strength is on the low side. For the blind columns the largest force is 10 % low on average. With a straight hardening line of 1 % it would be 11 %, so the hardening curve closes little of the gap.
+- The hardening curve changes the late cycles more. Their force comes out 7 to 17 % too large in five of eight columns, because buckling and fracture of the bars are not modeled. The energy of Tanaka No. 1 improves from −20 to −8 %.
+- Strain penetration makes the columns softer. Without it the largest force of the blind columns would be 6 % off on average, and the first cycle about as far off as with it (20 against 21 %). This was seen after the run, so it is a question for new tests and not a reason to leave the slip out.
+- The footing confines the section next to it, which the model leaves out.
+- At an axial load of 70 % of the concrete strength (Watson No. 7) the model is much too soft at first: the force of the first cycle is 52 % too low.
 - The deflection at the largest load of beams is not reliable. The model softens as soon as the cover crushes; the real beams went on.
 
 The data of the frames and beams were taken from later publications that quote them, and the column records from the UW–PEER Structural Performance Database. Each data file lists its sources and assumptions. To add a test, add a data file; the runner, the unit tests and the page in the app pick it up.
@@ -1004,7 +1016,7 @@ Nonlinear static and time history analysis (Sections 8.3 to 8.7), for research a
 - Horizontal ground motion is the same at all supports.
 - Section histories are kept for the 12 most strained sections (from the end sections only in larger models) and link loops for 60 links, at most 4,000 points each.
 - The consistent-mass ground load is $-\mathbf{M}_{ff}\mathbf{r}\,\ddot u_g$ as in the linear time history: the coupling $\mathbf{M}_{fs}$ to the supports is neglected in both. It vanishes with lumped mass and with mesh refinement.
-- Compared with ten laboratory tests only (Section 8.8): strength 1 to 21 % low; the deflection at the largest load of beams 26 to 40 % low.
+- Compared with fourteen laboratory tests only (Section 8.8): strength between 24 % low and 1 % high; the deflection at the largest load of beams 26 to 40 % low.
 
 ### 16.7 Moving loads and prestress
 
@@ -1091,6 +1103,7 @@ The full source of each benchmark is given in the verification report. The curve
 - AISC (2016, 2022). *Specification for Structural Steel Buildings*, ANSI/AISC 360-16 and 360-22.
 - AISC. *Companion to the Steel Construction Manual, Volume 1: Design Examples*, v15.1, and *First Semester Design Examples*, v16.0.
 - Alexander, R. (1977). Diagonally implicit Runge–Kutta methods for stiff O.D.E.'s. *SIAM Journal on Numerical Analysis* 14.
+- Andriono, T. & Park, R. (1986). Seismic design considerations of the properties of New Zealand manufactured steel reinforcing bars. *Bulletin of the New Zealand National Society for Earthquake Engineering* 19(3), 213–246.
 - ASCE (2017). *Minimum Design Loads and Associated Criteria for Buildings and Other Structures*, ASCE/SEI 7-16. American Society of Civil Engineers.
 - ASCE–WRC (1971). *Plastic Design in Steel: A Guide and Commentary*, 2nd ed. ASCE Manual 41. American Society of Civil Engineers.
 - Ashcraft, C., & Grimes, R. (1989). The influence of relaxed supernode partitions on the multifrontal method. *ACM Transactions on Mathematical Software*, 15(4).
@@ -1107,6 +1120,7 @@ The full source of each benchmark is given in the verification report. The curve
 - Crisfield, M. A. (1990). A consistent co-rotational formulation for non-linear, three-dimensional, beam-elements. *Computer Methods in Applied Mechanics and Engineering* 81, 131–150.
 - Davis, T. A. (2005). Algorithm 849: a concise sparse Cholesky factorization package. *ACM Transactions on Mathematical Software* 31(4), 587–591.
 - Der Kiureghian, A. (1981). A response spectrum method for random vibration analysis of MDF systems. *Earthquake Engineering and Structural Dynamics* 9(5), 419–435.
+- Dodd, L. L. & Restrepo-Posada, J. I. (1995). Model for predicting cyclic behavior of reinforcing steel. *Journal of Structural Engineering* 121(3), 433–445.
 - Duff, I. S., & Reid, J. K. (1983). The multifrontal solution of indefinite sparse symmetric linear equations. *ACM Transactions on Mathematical Software*, 9(3).
 - Dvorkin, E. N. & Bathe, K. J. (1984). A continuum mechanics based four-node shell element for general nonlinear analysis. *Engineering Computations* 1, 77–88.
 - EN 1992-1-1:2004. *Eurocode 2: Design of concrete structures, Part 1-1*.

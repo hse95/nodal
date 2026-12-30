@@ -4560,7 +4560,7 @@ _Example:_ I Section -> Beam -> Steel Fibers -> Assemble Model -> Nonlinear Time
 
 ### RC Fibers
 
-Gives frame elements with a solid rectangular or circular section a reinforced concrete fiber section: cover, core confined by the hoops (Mander, Priestley and Park 1988), and bars. Concrete follows the Kent–Scott–Park law without tension, bars the Giuffré–Menegotto–Pinto law. Local z is the depth. The slip of the bars in a footing can be added at the member ends. Slip along the member, bar buckling and shear failure are not modeled. In linear analyses the elements keep their gross section.
+Gives frame elements with a solid rectangular or circular section a reinforced concrete fiber section: cover, core confined by the hoops (Mander, Priestley and Park 1988), and bars. Concrete follows the Kent–Scott–Park law without tension, bars the Giuffré–Menegotto–Pinto law, or that of Dodd and Restrepo-Posada when their strength is given. Local z is the depth. The slip of the bars in a footing can be added at the member ends. Slip along the member, bar buckling and shear failure are not modeled. In linear analyses the elements keep their gross section.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -4582,6 +4582,10 @@ Gives frame elements with a solid rectangular or circular section a reinforced c
 | Steel Strain (εsu) | number |  | Strain of the hoop steel at its largest stress, for the ultimate strain of the core |
 | Layers (Ly) | text, list |  | More rows of bars, one per line: height above the bottom face, number of bars, diameter, and the yield stress if it is not fy. Set Top, Bottom and Side to 0 to use only these Optional. |
 | Anchorage (An) | integer |  | Where the bars go on into a footing or joint and slip there: 0 nowhere, 1 at the start of each member, 2 at its end, 3 at both. Adds the strain penetration 0.022 fy db of Priestley, Calvi and Kowalsky (2007) to the end section. With 4 points the plastic hinge is then close to 0.08 L + 0.022 fy db |
+| Bar Strength (fu) | number | MPa / ksi | Ultimate strength of the bars. Above 0 the bars follow the law of Dodd and Restrepo-Posada (1995): yield plateau, curved hardening and Bauschinger effect. 0 = the straight hardening line of Hardening |
+| Plateau End (εsh) | number |  | Strain of the bars where hardening starts (with Bar Strength) |
+| Hardening Modulus (Esh) | number | MPa / ksi | Slope of the bars where hardening starts (with Bar Strength). 8400 MPa is the mean of tests on Grade 380 bars by Andriono and Park (1986) |
+| Bar Strain (εu) | number |  | Strain of the bars at their ultimate strength (with Bar Strength) |
 
 | Output | Type | Unit | Description |
 |---|---|---|---|

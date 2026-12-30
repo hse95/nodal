@@ -89,13 +89,13 @@
   "The specimen is half of a double-ended column, treated as a cantilever, as in the database. The force is the net shear; P-Δ is in the model.",
   "Slip of the bars in the foundation: 0.022 fy db is added to the end section (Priestley, Calvi and Kowalsky 2007).",
   "Four integration points: the end point stands for L/12, so the plastic hinge length is close to 0.08 L + 0.022 fy db.",
-  "Bars: elastic modulus 200 GPa and hardening of 1 %, the default of the app.",
+  "Bars: measured yield and ultimate strength. Hardening after Dodd and Restrepo-Posada (1995), with the mean values that Andriono and Park (1986) found for New Zealand Grade 380 bars: start at a strain of 0.0097 with a slope of 8391 MPa, ultimate strain 0.153. These three were not measured on the bars of these tests.",
   "Strain of the hoops at maximum stress 0.10, the default of the app."
  ],
  "notModeled": [
   "The confining effect of the foundation on the section next to it, which raises the strength in tests of this kind.",
   "Tension and tension stiffening of the concrete, which make the real column stiffer before yield.",
-  "Buckling of bars, observed at 120 mm."
+  "Buckling and fracture of bars, so the force in late cycles comes out too large."
  ],
- "finding": "The strength is 13 % too low and the energy 20 % too low. The slip of the bars makes the column softer: the first-cycle force changes from 11 % above the test without slip to 12 % below it, so the slip alone does not explain the early stiffness."
+ "finding": "The largest force is 11 to 13 % too low and the dissipated energy 8 % too low; with a straight hardening line of 1 % the energy was 20 % too low. The last push is 17 % too high: the real bars buckled at 120 mm, which the model leaves out."
 }

@@ -1,7 +1,7 @@
 {
  "id": "X05",
  "group": "Reinforced concrete",
- "title": "Four more columns, chosen before the hardening law was run on any column",
+ "title": "Four more columns, chosen before the new steel law was run",
  "blind": true,
  "source": "Ang, Priestley and Park 1981 (No. 4); Soesianawati, Park and Priestley 1986 (No. 2); Watson and Park 1989 (No. 7); Tanaka and Park 1990 (No. 5); all University of Canterbury.",
  "data": "UW–PEER Structural Performance Database: https://nisee.berkeley.edu/spd/servlet/display?format=html&id=6, 8, 15 and 22, with the records ang81u4.txt, soes86u2.txt, wat89u7.txt and tana90u5.txt under https://depts.washington.edu/columdat/rectcol/txfiles/. The largest force of each half cycle is stored here, not the whole record.",
@@ -513,7 +513,17 @@
    ]
   }
  ],
- "assumptions": [],
- "notModeled": [],
- "finding": ""
+ "assumptions": [
+  "The specimen is half of a double-ended column, treated as a cantilever, as in the database. The force is the net shear; P-Δ is in the model.",
+  "Slip of the bars in the foundation: 0.022 fy db is added to the end section (Priestley, Calvi and Kowalsky 2007).",
+  "Four integration points: the end point stands for L/12, so the plastic hinge length is close to 0.08 L + 0.022 fy db.",
+  "Bars: measured yield and ultimate strength. Hardening after Dodd and Restrepo-Posada (1995), with the mean values that Andriono and Park (1986) found for New Zealand Grade 380 bars: start at a strain of 0.0097 with a slope of 8391 MPa, ultimate strain 0.153. These three were not measured on the bars of these tests.",
+  "Strain of the hoops at maximum stress 0.10, the default of the app."
+ ],
+ "notModeled": [
+  "The confining effect of the foundation on the section next to it, which raises the strength in tests of this kind.",
+  "Tension and tension stiffening of the concrete, which make the real column stiffer before yield.",
+  "Buckling and fracture of bars, so the force in late cycles comes out too large."
+ ],
+ "finding": "These columns were stored before the new steel law was run on any column, and run once. The largest force is 2 to 24 % too low, 10 % on average; with a straight hardening line it would be 11 %. So the better steel curve closes little of the gap. The worst case carries 70 % of the axial strength of its concrete, and there the model is also much too soft at first. Without bar slip the average would be 6 %. That was seen only after the run, so it needs new tests before it counts."
 }

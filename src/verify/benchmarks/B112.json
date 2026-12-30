@@ -1,0 +1,68 @@
+{
+  "id": "B112",
+  "number": 112,
+  "group": "Nonlinear",
+  "title": "Reinforcing steel: yield plateau, curved hardening and unloading",
+  "description": "A bar with the steel law of Dodd and Restrepo-Posada is pulled to 0.8 times the yield strain, 0.005 (plateau), 0.03 and 0.1 (hardening), and unloaded to 0.098. E = 200 GPa, fy = 440 MPa, fu = 674 MPa at 0.153; hardening starts at 0.0097 with the slope 8391 MPa. Reversal curves are compared with OpenSees in the unit tests.",
+  "source": "L. L. Dodd and J. I. Restrepo-Posada, Journal of Structural Engineering 121(3), 1995, 433–445. The values follow from the equations by hand.",
+  "builder": "nlBar",
+  "params": {
+    "law": 4,
+    "E": 200000000000.0,
+    "fy": 440000000.0,
+    "fu": 674000000.0,
+    "esh": 0.0097,
+    "Esh": 8391000000.0,
+    "esu": 0.153
+  },
+  "checks": [
+    {
+      "label": "Elastic, 0.8 εy",
+      "quantity": "s1",
+      "expected": {
+        "reference": "s1"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Plateau, 0.005",
+      "quantity": "s2",
+      "tex": "f_y",
+      "expected": {
+        "reference": "s2"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Hardening, 0.03",
+      "quantity": "s3",
+      "tex": "f'=A\\,r^P-f_u'(\\varepsilon_u'-\\varepsilon')+f_u'",
+      "expected": {
+        "reference": "s3"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Hardening, 0.1",
+      "quantity": "s4",
+      "expected": {
+        "reference": "s4"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Unloading, 0.098",
+      "quantity": "s5",
+      "tex": "E_u=E\\left[0.82+\\frac{1}{5.55+1000\\varepsilon_M}\\right]",
+      "expected": {
+        "reference": "s5"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    }
+  ]
+}

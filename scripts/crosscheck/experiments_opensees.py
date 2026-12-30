@@ -8,7 +8,7 @@ Writes one file with the curves of OpenSees per experiment (Xnn-opensees-curve.j
 research, education and internal use; it is not a dependency of Nodal and not shipped.
 Mapping: fiber elements -> forceBeamColumn with the same fibers and Gauss-Lobatto points; strain penetration -> the weight
 of the end point is raised by its length (UserDefined integration); concrete -> Concrete01; bars -> Steel02 without
-isotropic hardening, structural steel -> Steel01; P-Delta or corotational transformation as in Nodal.
+isotropic hardening, or Dodd_Restrepo; structural steel -> Steel01; P-Delta or corotational transformation as in Nodal.
 """
 import json, sys, glob, os
 import numpy as np
@@ -18,7 +18,16 @@ LOBATTO = {3: ([-1, 0, 1], [1 / 3, 4 / 3, 1 / 3]), 4: ([-1, -5 ** -.5, 5 ** -.5,
            5: ([-1, -(3 / 7) ** .5, 0, (3 / 7) ** .5, 1], [1 / 10, 49 / 90, 32 / 45, 49 / 90, 1 / 10])}
 
 
+def point(u, e=0.05):
+    """OpenSees takes a point (strain, stress) of the hardening curve in place of the slope Esh where it starts."""
+    sh, su, fu, g = np.log(1 + u['esh']), np.log(1 + u['esu']), u['fu'] * (1 + u['esu']), 1 + u['esh']
+    A = u['fy'] * g - fu + fu * (su - sh); P = (fu - g * (u['fy'] + g * u['Esh'])) * (su - sh) / A; x = np.log(1 + e)
+    return e, float((A * ((su - x) / (su - sh)) ** P - fu * (su - x) + fu) / (1 + e))
+
+
 def build(m, nl):
+    # Dodd_Restrepo stops its own iteration early, so tight tolerances of the element and the step cannot be met with it.
+    loose = any(u['t'] == 'rebar' for b in m['beams'] if b.get('fiber') for u in b['fiber']['mats'])
     X = np.array(m['nodes']).reshape(-1, 3); ops.wipe(); ops.model('basic', '-ndm', 3, '-ndf', 6)
     for i, p in enumerate(X): ops.node(i + 1, *map(float, p))
     fixed = np.zeros((len(X), 6), int)
@@ -32,6 +41,7 @@ def build(m, nl):
         mat[0] += 1; t = mat[0]
         if u['t'] == 'menegotto': ops.uniaxialMaterial('Steel02', t, u['fy'], u['E'], u['b'], u['R0'], u['cR1'], u['cR2'])
         elif u['t'] == 'bilinear': ops.uniaxialMaterial('Steel01', t, u['fy'], u['E'], u['b'])
+        elif u['t'] == 'rebar': ops.uniaxialMaterial('Dodd_Restrepo', t, u['fy'], u['fu'], u['esh'], u['esu'], u['E'], *point(u))
         elif u['t'] == 'concrete': ops.uniaxialMaterial('Concrete01', t, -u['fc'], -u['ec0'], -u['fcu'], -u['ecu'])
         else: ops.uniaxialMaterial('Elastic', t, u['E'])
         return t
@@ -49,7 +59,8 @@ def build(m, nl):
         n = f['nip']; xi, w = LOBATTO[n]; at = [(1 + q) / 2 for q in xi]; w = [q / 2 for q in w]; slip = f.get('slip') or [0, 0]
         w[0] += slip[0] / L; w[-1] += slip[1] / L
         rules += 1; ops.beamIntegration('UserDefined', rules, n, *([secs[key]] * n), *at, *w)
-        ops.element('forceBeamColumn', tag, a + 1, c + 1, tag, rules, '-iter', 50, 1e-12)
+        ops.element('forceBeamColumn', tag, a + 1, c + 1, tag, rules, '-iter', *((20, 1e-6) if loose else (50, 1e-12)))
+    return loose
 
 
 def loads(m, name, pattern):
@@ -69,8 +80,8 @@ def advance(node, dof, h, depth=0):
 
 
 def run(e):
-    m, nl = e['model'], e['nl']; build(m, nl); node = nl['node'] + 1; dof = 'xyz'.index(nl['direction']) + 1
-    ops.constraints('Plain'); ops.numberer('RCM'); ops.system('UmfPack'); ops.test('NormDispIncr', 1e-9, 60); ops.algorithm('Newton')
+    m, nl = e['model'], e['nl']; loose = build(m, nl); node = nl['node'] + 1; dof = 'xyz'.index(nl['direction']) + 1
+    ops.constraints('Plain'); ops.numberer('RCM'); ops.system('UmfPack'); ops.test('NormDispIncr', 1e-7 if loose else 1e-9, 60); ops.algorithm('Newton')
     if nl.get('gravity'):
         loads(m, nl['gravity'], 1); ops.integrator('LoadControl', 0.1); ops.analysis('Static'); assert ops.analyze(10) == 0; ops.loadConst('-time', 0.0)
     loads(m, nl['pattern'], 2); ops.integrator('LoadControl', 0.0); ops.analysis('Static'); u0 = ops.nodeDisp(node, dof); d, f, at, done = [0.0], [0.0], 0.0, True
@@ -97,9 +108,13 @@ def thin(d, f):
 
 curves = {}
 for path in sorted(glob.glob(os.path.join(sys.argv[1], 'X*.json'))):
-    e = json.load(open(path)); d, f, done = run(e); a, b = np.array(e['result']['d']), np.array(e['result']['f']); n = min(len(a), len(d))
-    same = np.allclose(a[:n], d[:n], atol=1e-4); pk = np.abs(f).max()
-    print(f"{e['id'] + ' ' + e['name']:26s} max {b.max():8.2f} / {f.max():8.2f}  min {b.min():8.2f} / {f.min():8.2f}  points {len(a)} / {len(d)}{'' if done else ' (stopped)'}  " + (f"largest difference {100 * np.abs(b[:n] - f[:n]).max() / pk:.2f} %, RMS {100 * np.sqrt(np.mean((b[:n] - f[:n]) ** 2)) / pk:.3f} %" if same else 'different steps'))
+    e = json.load(open(path)); d, f, done = run(e)
+    # Where the steel law stops the iteration, other steps get past it; the comparison point by point is then left out.
+    for share in (0.8, 0.6):
+        if not done: d, f, done = run({**e, 'nl': {**e['nl'], 'step': share * e['nl']['step']}})
+    a, b = np.array(e['result']['d']), np.array(e['result']['f']); n = min(len(a), len(d))
+    at = np.abs(a[:n] - d[:n]) < 1e-3; same = at.mean() > 0.99; pk = np.abs(f).max()      # Nodal may have cut a step in two
+    print(f"{e['id'] + ' ' + e['name']:26s} max {b.max():8.2f} / {f.max():8.2f}  min {b.min():8.2f} / {f.min():8.2f}  points {len(a)} / {len(d)}{'' if done else ' (stopped)'}  " + (f"largest difference {100 * np.abs(b[:n] - f[:n])[at].max() / pk:.2f} %, RMS {100 * np.sqrt(np.mean((b[:n] - f[:n])[at] ** 2)) / pk:.3f} %" if same else 'different steps'))
     k = thin(d, f); curves.setdefault(e['id'], {})[e['name']] = [[float(f'{d[i]:.5g}'), float(f'{f[i]:.5g}')] for i in k]
 if len(sys.argv) > 2:
     for x, c in curves.items(): json.dump(c, open(os.path.join(sys.argv[2], x + '-opensees-curve.json'), 'w'), separators=(',', ':'), ensure_ascii=False)
