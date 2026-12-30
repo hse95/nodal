@@ -60,7 +60,7 @@ The complete list is in the [theory manual, Section 16](theory-manual.md#16-know
 - **Stresses at inner corners, point loads and point supports of solids** grow without limit as the mesh is refined.
 - **A softening fiber section** gives results that depend on the element length and the number of integration points. The app warns.
 - **The nonlinear time history has no error control of the time step.** Run it again with half the step.
-- **The nonlinear analyses were not compared with laboratory tests.**
+- **Against ten laboratory tests the nonlinear analyses give strengths that are 1 to 21 % too low, and beams reach their largest load at a deflection that is 26 to 40 % too small.** See Section 8.8 of the theory manual.
 - **Time history values in Story Results** are taken at the stored times only. Set *Frames* to the number of steps to catch every peak.
 - **ASCE 7 and AASHTO**: the texts of the standards could not be opened. The constants come from secondary sources, and a few could not be confirmed; the theory manual names them (Sections 16.5 and 16.7).
 - **Creep and shrinkage** are averages. Measured values scatter by 20 to 30 % or more around both models. Shells and solids do not creep.

@@ -178,7 +178,11 @@ export interface BeamPart {
  * Fiber section (distributed plasticity): fibers [y, z, area, material index] in the section axes, uniaxial materials,
  * and the number of Gauss–Lobatto points along the element. Shear and torsion stay elastic.
  */
-export interface FiberSection { name: string; fibers: number[][]; mats: UniaxialMaterial[]; nip: number }
+export interface FiberSection {
+  name: string; fibers: number[][]; mats: UniaxialMaterial[]; nip: number;
+  /** Length [m] added to the first and the last point for bars that stretch and slip in the footing or joint there (strain penetration). */
+  slip?: [number, number];
+}
 /** Uniaxial stress–strain laws; stresses in Pa, compression negative. See fe/uniaxial.ts for the equations. */
 export type UniaxialMaterial =
   | { t: 'elastic'; E: number }

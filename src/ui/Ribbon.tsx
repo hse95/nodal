@@ -175,7 +175,7 @@ export function Ribbon(props: { onExample: (id: string) => void; onAllExamples: 
           </Show>
           <Show when={tab() === 'Verification'}>
             <div class="rb-group"><div class="rb-col">
-              <button class="primary" onClick={props.onVerify}>Run all checks…</button>
+              <button class="primary" onClick={props.onVerify}>Run all checks…</button><button title="Laboratory tests, Nodal and OpenSees on the same plots" onClick={() => setUi('dialog', 'experiments')}>Compared with experiments…</button>
               <div class="seg" role="group" aria-label="How a verification model opens"><button classList={{ on: !benchAsComponents() }} aria-pressed={!benchAsComponents()} title="Open the model as one Verification Model component" onClick={() => setBenchAsComponents(false)}>One component</button><button classList={{ on: benchAsComponents() }} aria-pressed={benchAsComponents()} title="Open the model built from ordinary components (points, lines, sections, supports, loads, analysis), so that it can be studied and changed" onClick={() => setBenchAsComponents(true)}>As components</button></div>
             </div><div class="rb-label">Open as</div></div>
             <div class="rb-group"><div class="rb-chips"><For each={BENCHMARKS}>{b => <button class="rb-card small" aria-label={`${b.id} ${b.title}`} onPointerEnter={e => hover(e, `${b.id} ${b.title}`, b.description ?? '')} onPointerLeave={leave} onClick={() => { leave(); props.onBenchmark(b.id, benchAsComponents()); }}><Thumb id={'b:' + b.builder} color="#3fae6b" /><span><b>{b.id}</b> {b.title}</span></button>}</For></div><div class="rb-label">{BENCHMARKS.length} verification models with known answers</div></div>

@@ -519,7 +519,11 @@ over Gauss–Lobatto points, with the section deformations $\mathbf{e}$. For giv
 
 **Localization.** A softening section concentrates the deformation in one integration point, and the result depends on the length that the point stands for, $w_1L$ ($0.05L$ for five points, $L/6$ for three). Choose the element length and the number of points so that $w_1L$ is a realistic plastic hinge length. The app warns when a section softens.
 
-Verification: B59 (moment–curvature and plastic moment of a rectangle and an I shape), B60 (spread of plasticity and collapse of a cantilever), B61 (collapse loads by plastic limit analysis), B62 (reinforced concrete section), B71 (P-Δ with axial force–moment interaction after yield).
+**Bars that slip in a footing.** The bars of a column go on yielding inside the footing, and the bar strain there turns the column at its base. *RC Fibers* and *Custom Fibers* can add this strain penetration at the member ends (input *Anchorage*, off unless chosen). The end section keeps its deformation over the further length $L_{sp} = 0.022f_yd_b$ (MPa; Priestley, Calvi & Kowalsky 2007): $w_1L$ becomes $w_1L+L_{sp}$, while the position of the point and the equilibrium stay as they are. With four points $w_1L = L/12$, so the plastic hinge length is close to $0.08L+0.022f_yd_b$. The same length is used at all stress levels, and it also acts in compression and axially. In the tests of Section 8.8 it did not improve the results on average.
+
+**Bars in layers.** Each layer has its own height, number of bars, diameter and yield stress. All bars share the hardening ratio.
+
+Verification: B59 (moment–curvature and plastic moment of a rectangle and an I shape), B60 (spread of plasticity and collapse of a cantilever), B61 (collapse loads by plastic limit analysis), B62 (reinforced concrete section), B71 (P-Δ with axial force–moment interaction after yield), B111 (strain penetration, closed form).
 
 ### 8.5 Links
 
@@ -556,7 +560,33 @@ Source: `solveNLHistory` in `src/fe/nonlinear.ts`. The elements and the geometry
 
 **Energy balance** from the start of the record, by the trapezoidal rule: input (work of $-\mathbf{M}\mathbf{r}\ddot u_g$ and of all loads, on displacements relative to the ground) = kinetic + Rayleigh damping + members + links + strain. Member and link work come from the section and link states, the input from the nodal displacements, so the error checks the state determination. It does not measure the error of the time step. With the Hilber–Hughes–Taylor method it contains the numerical dissipation.
 
-Verification of 8.6 and 8.7: B63 (elastic–plastic oscillator under a half-sine pulse), B64 to B72. Unit tests add equality with the linear static, second-order and time history analyses when nothing yields ($10^{-8}$ or better, with releases, offsets, settlement, temperature, rigid floors, mass source and Rayleigh damping); equality with the analysis of Section 8.1; the elastica; snap-through; a pendulum released from 60°; rotation of the model in plan with fibers, isolators, dampers and floors ($2\times10^{-5}$); tangents against finite differences; dampers for $\alpha$ from 0.2 to 2 against a fine integration; uplift of a rocking block; tension-only bracing; softening. Section 15.3 has the comparison with OpenSees. **The nonlinear analyses were not compared with laboratory tests.** The PEER/UW column database could not be reached from the build machine, and no data were digitized.
+Verification of 8.6 and 8.7: B63 (elastic–plastic oscillator under a half-sine pulse), B64 to B72. Unit tests add equality with the linear static, second-order and time history analyses when nothing yields ($10^{-8}$ or better, with releases, offsets, settlement, temperature, rigid floors, mass source and Rayleigh damping); equality with the analysis of Section 8.1; the elastica; snap-through; a pendulum released from 60°; rotation of the model in plan with fibers, isolators, dampers and floors ($2\times10^{-5}$); tangents against finite differences; dampers for $\alpha$ from 0.2 to 2 against a fine integration; uplift of a rocking block; tension-only bracing; softening. Section 15.3 has the comparison with OpenSees. Section 8.8 has the comparison with laboratory tests.
+
+### 8.8 Comparison with laboratory tests
+
+Source: `src/experiments`. In the app: Help → *Compared with experiments*, or [this link](https://hse95.github.io/nodal/?experiments). The benchmarks ask whether the equations are solved correctly. These tests ask how close the equations come to a real structure, so there is no pass or fail. Dimensions and strengths are the published ones and nothing was fitted to the measured curves. The same models, with the same fibers, laws and displacement steps, were solved in OpenSees (`scripts/crosscheck/experiments_opensees.py`): the largest difference at any point of any curve is 0.74 % of the largest force, in Watson No. 5, and the largest loads agree within 0.01 %. That difference comes from the plastic strain of concrete beyond its ultimate strain, which `Concrete01` holds constant.
+
+| Test | Quantity | Test | Nodal | Difference |
+|---|---|---|---:|---:|
+| Column, Tanaka & Park 1990, No. 1 | largest force, push / pull | 166.8 / 167.1 kN | 144.4 / 145.3 kN | −13.4 / −13.0 % |
+| | first cycle (8 mm) / last push (130 mm) | 120.6 / 114.6 kN | 106.1 / 110.8 kN | −12.0 / −3.4 % |
+| | energy in all cycles | 116.9 kJ | 93.9 kJ | −19.6 % |
+| Portal frames, Wilkinson & Hancock 1999, 1 / 2 / 3 | collapse load | 68.2 / 71.5 / 45.7 kN | 64.6 / 68.1 / 44.3 kN | −5.2 / −4.7 / −3.0 % |
+| Beams, Vecchio & Shim 2004, A3 / B3 / C3 | largest load | 420 / 342 / 265 kN | 417 / 335 / 251 kN | −0.7 / −2.1 / −5.1 % |
+| | deflection at the largest load | 51.0 / 59.6 / 44.3 mm | 37.0 / 35.5 / 33.0 mm | −27.5 / −40.4 / −25.5 % |
+| Column, Soesianawati et al. 1986, No. 1 (blind) | largest force, push / pull | 199.6 / 186.2 kN | 177.9 / 173.9 kN | −10.8 / −6.6 % |
+| Column, Zahn et al. 1986, No. 7 (blind) | largest force, push / pull | 213.3 / 196.5 kN | 168.6 / 165.6 kN | −20.9 / −15.7 % |
+| Column, Watson & Park 1989, No. 5 (blind) | largest force, push / pull | 292.0 / 281.5 kN | 243.8 / 243.6 kN | −16.5 / −13.5 % |
+
+The three blind columns were chosen before Nodal had solved them, and the model was not changed afterwards.
+
+What this shows:
+
+- Every computed strength is on the low side. For the columns, two known effects are left out: the footing confines the section next to it, and real bars harden faster after yield than a straight line of 1 %.
+- Strain penetration makes the columns softer. The first-cycle force of the four columns is +11, +15, +7 and −1 % from the test without it, and −12, −4, −11 and −19 % with it.
+- The deflection at the largest load of beams is not reliable. The model softens as soon as the cover crushes; the real beams went on.
+
+The data of the frames and beams were taken from later publications that quote them, and the column records from the UW–PEER Structural Performance Database. Each data file lists its sources and assumptions. To add a test, add a data file; the runner, the unit tests and the page in the app pick it up.
 
 ## 9 Results and sign conventions
 
@@ -974,7 +1004,7 @@ Nonlinear static and time history analysis (Sections 8.3 to 8.7), for research a
 - Horizontal ground motion is the same at all supports.
 - Section histories are kept for the 12 most strained sections (from the end sections only in larger models) and link loops for 60 links, at most 4,000 points each.
 - The consistent-mass ground load is $-\mathbf{M}_{ff}\mathbf{r}\,\ddot u_g$ as in the linear time history: the coupling $\mathbf{M}_{fs}$ to the supports is neglected in both. It vanishes with lumped mass and with mesh refinement.
-- Not compared with laboratory tests.
+- Compared with ten laboratory tests only (Section 8.8): strength 1 to 21 % low; the deflection at the largest load of beams 26 to 40 % low.
 
 ### 16.7 Moving loads and prestress
 
@@ -1116,6 +1146,7 @@ The full source of each benchmark is given in the verification report. The curve
 - NIST (2015). TN 1863-1, Harris, J. L. & Speicher, M. S., *Assessment of First Generation Performance-Based Seismic Design Methods for New Steel Buildings, Volume 1*.
 - Park, Y. J., Wen, Y. K. & Ang, A. H.-S. (1986). Random vibration of hysteretic systems under bi-directional ground motions. *Earthquake Engineering and Structural Dynamics* 14.
 - Piegl, L. & Tiller, W. (1997). *The NURBS Book*, 2nd ed. Springer.
+- Priestley, M. J. N., Calvi, G. M. & Kowalsky, M. J. (2007). *Displacement-Based Seismic Design of Structures*. IUSS Press.
 - Priestley, M. J. N., Seible, F. & Calvi, G. M. (1996). *Seismic Design and Retrofit of Bridges*. Wiley.
 - Przemieniecki, J. S. (1968). *Theory of Matrix Structural Analysis*. McGraw-Hill.
 - Schek, H.-J. (1974). The force density method for form finding and computation of general networks. *Computer Methods in Applied Mechanics and Engineering* 3, 115–134.

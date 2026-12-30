@@ -1,0 +1,76 @@
+{
+  "id": "B111",
+  "number": 111,
+  "group": "Nonlinear",
+  "title": "Strain penetration of bars into a footing",
+  "description": "An elastic cantilever of fibers with a tip load. The bars go on into the footing, so the end section keeps its curvature over a further length Ls = 0.2 m, which turns the whole member at its base. The tip moves by PL³/3EI and the rotation PL·Ls/EI times L. At the free tip the moment is zero, so a slip length there must change nothing.",
+  "source": "Closed form. The slip length itself, 0.022 fy db for a column in a footing, is from M. J. N. Priestley, G. M. Calvi and M. J. Kowalsky, Displacement-Based Seismic Design of Structures, IUSS Press, 2007.",
+  "builder": "nlSlip",
+  "params": {
+    "Ls": 0.2,
+    "nip": 4,
+    "end": 0
+  },
+  "checks": [
+    {
+      "label": "Tip displacement, 4 points",
+      "quantity": "tip",
+      "tex": "\\frac{PL^3}{3EI}+\\frac{PL^2L_s}{EI}",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 1e-08,
+      "params": {},
+      "unit": "m"
+    },
+    {
+      "label": "Tip displacement, 3 points",
+      "quantity": "tip",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 1e-08,
+      "params": {
+        "nip": 3
+      },
+      "unit": "m"
+    },
+    {
+      "label": "Tip displacement, 7 points",
+      "quantity": "tip",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 1e-08,
+      "params": {
+        "nip": 7
+      },
+      "unit": "m"
+    },
+    {
+      "label": "No slip",
+      "quantity": "tip",
+      "tex": "\\frac{PL^3}{3EI}",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 1e-08,
+      "params": {
+        "Ls": 0
+      },
+      "unit": "m"
+    },
+    {
+      "label": "Slip at the free tip",
+      "quantity": "tip",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 1e-08,
+      "params": {
+        "end": 1
+      },
+      "unit": "m"
+    }
+  ]
+}

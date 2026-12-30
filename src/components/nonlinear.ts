@@ -12,7 +12,7 @@ import type { FEResult } from '../fe/system';
 import type { NLOptions } from '../fe/nonlinear';
 import * as post from '../fe/post';
 import { checkUniaxial, mander, Confinement } from '../fe/uniaxial';
-import { circleBars, momentCurvature, outlineFibers, rcCircle, rcRect, rectBars, sectionSums, steelLaw } from '../fe/fiber';
+import { momentCurvature, outlineFibers, rcSection, sectionSums, steelLaw } from '../fe/fiber';
 import { checkLink } from '../fe/links';
 
 const U = (ctx: SolveContext): UnitSystem => unitSystem(ctx.units);
@@ -58,41 +58,41 @@ C('fe.fiber.steel', 'Steel Fibers', 'FibS', 'Structure', 'Gives frame elements a
     return [r.list, info];
   }, { noPreview: true, example: 'I Section -> Beam -> Steel Fibers -> Assemble Model -> Nonlinear Time History' });
 
-C('fe.fiber.rc', 'RC Fibers', 'FibRC', 'Structure', 'Gives frame elements with a solid rectangular or circular section a reinforced concrete fiber section: cover, core confined by the hoops (Mander, Priestley and Park 1988), and bars. Concrete follows the Kent–Scott–Park law without tension, bars the Giuffré–Menegotto–Pinto law. Local z is the depth. Bond slip, bar buckling and shear failure are not modeled. In linear analyses the elements keep their gross section.',
-  [els(), num('fc', 'Concrete strength (0 = the strength of the member\'s material)', 0, { u: 'stress', nick: 'fc' }), num('fy', 'Yield stress of the bars', 420, { u: 'stress', nick: 'fy' }), num('Cover', 'From the surface to the centerline of the hoops', 40, { u: 'dim', nick: 'c' }), num('Bar Diameter', 'Diameter of the longitudinal bars', 20, { u: 'dim', nick: 'db' }), int('Top', 'Bars in the top row (+z); for a circle: all bars', 3, { nick: 'nt' }), int('Bottom', 'Bars in the bottom row (−z)', 3, { nick: 'nb' }), int('Side', 'Bars on each side face between the rows', 1, { nick: 'ns' }), num('Hoop Diameter', 'Diameter of the hoops (0 = unconfined core)', 10, { u: 'dim', nick: 'dh' }), num('Hoop Spacing', 'Spacing of the hoops along the member', 100, { u: 'dim', nick: 's' }), int('Hoop Legs', 'Legs in each direction (rectangle)', 2, { nick: 'nl' }), num('Hoop fy', 'Yield stress of the hoops', 420, { u: 'stress', nick: 'fyh' }), num('Hardening', 'Stiffness of the bars after yield as a share of E', 0.01, { nick: 'b' }), int('Cells', 'Fiber cells over the depth of the core', 12, { nick: 'nf' }), nipPort(), num('Steel Strain', 'Strain of the hoop steel at its largest stress, for the ultimate strain of the core', 0.1, { nick: 'εsu' })],
+C('fe.fiber.rc', 'RC Fibers', 'FibRC', 'Structure', 'Gives frame elements with a solid rectangular or circular section a reinforced concrete fiber section: cover, core confined by the hoops (Mander, Priestley and Park 1988), and bars. Concrete follows the Kent–Scott–Park law without tension, bars the Giuffré–Menegotto–Pinto law. Local z is the depth. The slip of the bars in a footing can be added at the member ends. Slip along the member, bar buckling and shear failure are not modeled. In linear analyses the elements keep their gross section.',
+  [els(), num('fc', 'Concrete strength (0 = the strength of the member\'s material)', 0, { u: 'stress', nick: 'fc' }), num('fy', 'Yield stress of the bars', 420, { u: 'stress', nick: 'fy' }), num('Cover', 'From the surface to the centerline of the hoops', 40, { u: 'dim', nick: 'c' }), num('Bar Diameter', 'Diameter of the longitudinal bars', 20, { u: 'dim', nick: 'db' }), int('Top', 'Bars in the top row (+z); for a circle: all bars', 3, { nick: 'nt' }), int('Bottom', 'Bars in the bottom row (−z)', 3, { nick: 'nb' }), int('Side', 'Bars on each side face between the rows', 1, { nick: 'ns' }), num('Hoop Diameter', 'Diameter of the hoops (0 = unconfined core)', 10, { u: 'dim', nick: 'dh' }), num('Hoop Spacing', 'Spacing of the hoops along the member', 100, { u: 'dim', nick: 's' }), int('Hoop Legs', 'Legs in each direction (rectangle)', 2, { nick: 'nl' }), num('Hoop fy', 'Yield stress of the hoops', 420, { u: 'stress', nick: 'fyh' }), num('Hardening', 'Stiffness of the bars after yield as a share of E', 0.01, { nick: 'b' }), int('Cells', 'Fiber cells over the depth of the core', 12, { nick: 'nf' }), nipPort(), num('Steel Strain', 'Strain of the hoop steel at its largest stress, for the ultimate strain of the core', 0.1, { nick: 'εsu' }), txt('Layers', 'More rows of bars, one per line: height above the bottom face, number of bars, diameter, and the yield stress if it is not fy. Set Top, Bottom and Side to 0 to use only these', undefined, { opt: true, list: true, nick: 'Ly' }), int('Anchorage', 'Where the bars go on into a footing or joint and slip there: 0 nowhere, 1 at the start of each member, 2 at its end, 3 at both. Adds the strain penetration 0.022 fy db of Priestley, Calvi and Kowalsky (2007) to the end section. With 4 points the plastic hinge is then close to 0.08 L + 0.022 fy db', 0, { nick: 'An' })],
   elemOut([txt('Info', 'Confined concrete and reinforcement', undefined, { list: true, nick: 'i' })]),
-  ([list, fc0, fy, cover, db, nt, nb, ns, dh, s, legs, fyh, b, n, nip, esu], ctx) => {
+  ([list, fc0, fy, cover, db, nt, nb, ns, dh, s, legs, fyh, b, n, nip, esu, layers, anchor], ctx) => {
     checkPoints(nip); const u = U(ctx), d = u.dim.f, S = u.stress.f, info: string[] = [];
     if (!(fy > 0 && db > 0) || nt < 0 || nb < 0 || ns < 0) throw new Error('Bar diameter and yield stress must be positive');
-    const ab = Math.PI * (db * d) ** 2 / 4, ah = Math.PI * (dh * d) ** 2 / 4;
+    if (![0, 1, 2, 3].includes(anchor)) throw new Error('Anchorage must be 0, 1, 2 or 3');
+    const rows = lines(layers).map(l => { const x = l.split(/[\s,;]+/).map(Number); if (x.length < 3 || x.some(q => !Number.isFinite(q))) throw new Error(`Each layer needs its height above the bottom face, the number of bars and their diameter; "${l}" does not have them`); return { z: x[0] * d, n: Math.round(x[1]), db: x[2] * d, fy: (x[3] ?? fy) * S }; });
+    let slip = 0;
     const r = decorate(list, e => {
       const o = e.sec.shape?.outer, round = !!o && o.length >= 12 && /^Round/.test(e.sec.name), rect = !!o && o.length === 4 && !e.sec.shape?.inner && /^Rect/.test(e.sec.name);
       if (!round && !rect) throw new Error(`RC Fibers needs the Rectangular Section or the Circular Section component; "${e.sec.name}" is neither`);
-      const fc = fc0 > 0 ? fc0 * S : e.mat.fy, B = 2 * e.sec.cy, H = 2 * e.sec.cz, c = cover * d, ec0 = 0.002;
+      const fc = fc0 > 0 ? fc0 * S : e.mat.fy;
       if (!(fc > 0)) throw new Error('Give the concrete strength');
       if (fc > 120e6) throw new Error(`The concrete strength is ${g5(fc / S)} ${u.stress.label}. Give fc, or give the member a concrete material.`);
-      const dc = c + (dh + db) * d / 2, bars = round ? circleBars(H, dc, nt, ab) : rectBars(B, H, dc, nt, ab, nb, ab, ns, ab), Ac = round ? Math.PI * (H / 2 - c) ** 2 : (B - 2 * c) * (H - 2 * c), rho = bars.length * ab;
-      const coverLaw = { t: 'concrete' as const, fc, ec0, fcu: 0, ecu: 0.006 };
-      let core = { ...coverLaw, fcu: 0.2 * fc }, note = 'core not confined';
-      if (dh > 0) {
-        if (!(s > dh)) throw new Error('The hoop spacing must be larger than the hoop diameter');
-        const clear = (s - dh) * d, zone: Confinement = round ? { shape: 'circle', ds: H - 2 * c, s: s * d, sClear: clear, Asp: ah, fyh: fyh * S, spiral: false, rhoCC: rho / Ac }
-          : { shape: 'rect', bc: B - 2 * c, dc: H - 2 * c, s: s * d, sClear: clear, Asx: legs * ah, Asy: legs * ah, fyh: fyh * S, rhoCC: rho / Ac, w: clearGaps(bars, B - 2 * dc, H - 2 * dc, db * d) };
-        const m = mander(fc, ec0, esu, zone); core = { t: 'concrete', fc: m.fcc, ec0: m.ecc, fcu: m.residual, ecu: m.ecu };
-        note = `confined core fcc = ${g5(m.fcc / S)} ${u.stress.label} at ${g5(m.ecc)}, ultimate strain ${g5(m.ecu)} (ke = ${g5(m.ke)}, lateral pressure ${g5(m.fl / S)} ${u.stress.label})`;
-      }
-      const steel = steelLaw(200e9, fy * S, b, true), opt = { cover: coverLaw, core, steel, nz: Math.max(2, n), ny: Math.max(2, Math.round(n / 2)) }, f = round ? rcCircle(H, c, bars, opt) : rcRect(B, H, c, bars, opt);
-      f.mats.forEach(checkUniaxial);
-      info.push(`${e.sec.name}: ${f.fibers.length} fibers, ${bars.length} bars, reinforcement ratio ${(100 * rho / e.sec.A).toFixed(2)} %; ${note}`);
-      return { name: `RC ${e.sec.name}`, ...f, nip };
+      const f = rcSection({ round, B: 2 * e.sec.cy, H: 2 * e.sec.cz, cover: cover * d, fc, ec0: 0.002, fy: fy * S, db: db * d, top: nt, bottom: nb, side: ns, layers: rows, dh: dh * d, s: s * d, legs, fyh: fyh * S, esu, hard: b, cells: n }), m = f.confined;
+      slip = Math.max(slip, f.slip);
+      const note = m ? `confined core fcc = ${g5(m.fcc / S)} ${u.stress.label} at ${g5(m.ecc)}, ultimate strain ${g5(m.ecu)} (ke = ${g5(m.ke)}, lateral pressure ${g5(m.fl / S)} ${u.stress.label})` : 'core not confined';
+      info.push(`${e.sec.name}: ${f.fibers.length} fibers, ${f.bars.length} bars, reinforcement ratio ${(100 * f.rho / e.sec.A).toFixed(2)} %; ${note}`);
+      return { name: `RC ${e.sec.name}`, fibers: f.fibers, mats: f.mats, nip };
     });
-    return [r.list, info];
+    if (!anchor) return [r.list, info];
+    info.push(`Strain penetration at the ${['', 'start', 'end', 'start and end'][anchor]} of each member: 0.022 fy db = ${g5(slip / d)} ${u.dim.label}`);
+    return [anchored(r.list, anchor & 1 ? slip : 0, anchor & 2 ? slip : 0), info];
   }, { noPreview: true, example: 'Rectangular Section + concrete -> Beam -> RC Fibers -> Assemble Model' });
-/** Clear distances between neighboring bars around the core (the arches of the confinement model). */
-function clearGaps(bars: number[][], bx: number, dz: number, db: number): number[] {
-  const side = (pts: number[]) => { const q = [...new Set(pts.map(x => +x.toFixed(6)))].sort((a, b) => a - b); return q.slice(1).map((x, i) => Math.max(0, x - q[i] - db)); };
-  const near = (x: number, y: number) => Math.abs(x - y) < 1e-6;
-  return [...side(bars.filter(b => near(b[1], dz / 2)).map(b => b[0])), ...side(bars.filter(b => near(b[1], -dz / 2)).map(b => b[0])), ...side(bars.filter(b => near(b[0], bx / 2)).map(b => b[1])), ...side(bars.filter(b => near(b[0], -bx / 2)).map(b => b[1]))];
+/** Adds strain penetration at the first and the last element of every member. Elements with the same lengths share one section. */
+function anchored(list: ElementPart[], a: number, b: number): ElementPart[] {
+  const made = new Map<FiberSection, Map<string, FiberSection>>();
+  return list.map(e => {
+    if (e.kind !== 'beam' || !e.fiber) return e;
+    const slip: [number, number] = [(e.ci ?? 0) === 0 ? a : 0, (e.ci ?? 0) === (e.cn ?? 1) - 1 ? b : 0]; if (!slip[0] && !slip[1]) return e;
+    let m = made.get(e.fiber); if (!m) made.set(e.fiber, m = new Map());
+    const key = slip.join(); let f = m.get(key); if (!f) m.set(key, f = { ...e.fiber, slip });
+    return { ...e, fiber: f };
+  });
 }
 
 /** "bilinear E=200000 fy=355 b=0.01" -> law. Stresses in project units. */
@@ -121,14 +121,15 @@ function keyValues(parts: string[], line: string): Record<string, number> {
 }
 const lines = (t: string[] | undefined): string[] => (t ?? []).flatMap(l => String(l).split(/\r?\n/)).map(l => l.trim()).filter(l => l && !l.startsWith('#'));
 C('fe.fiber.custom', 'Custom Fibers', 'FibC', 'Structure', 'Gives frame elements a fiber section from a list: one fiber per line as y, z, area and the number of its material (starting at 1), in the local axes of the member. Materials are written one per line: "elastic E=200000", "bilinear E=200000 fy=355 b=0.01", "menegotto E=200000 fy=355 b=0.01 R0=20 cR1=0.925 cR2=0.15", or "concrete fc=30 ec0=0.002 fcu=6 ecu=0.006" (compression as positive numbers).',
-  [els(), txt('Fibers', 'y, z, area, material number per line', undefined, { list: true, nick: 'F' }), txt('Materials', 'One uniaxial law per line', 'bilinear E=200000 fy=355 b=0.01', { list: true, nick: 'M' }), nipPort(), txt('Name', 'Name of the section', 'Custom fibers', { nick: 'N' })],
+  [els(), txt('Fibers', 'y, z, area, material number per line', undefined, { list: true, nick: 'F' }), txt('Materials', 'One uniaxial law per line', 'bilinear E=200000 fy=355 b=0.01', { list: true, nick: 'M' }), nipPort(), txt('Name', 'Name of the section', 'Custom fibers', { nick: 'N' }), num('Slip Start', 'Strain penetration length at the start of each member (0 = none; 0.022 fy db for bars in a footing)', 0, { u: 'dim', nick: 'ls' }), num('Slip End', 'The same at the end of each member', 0, { u: 'dim', nick: 'le' })],
   elemOut([txt('Info', 'Area and stiffness of the layout', undefined, { list: true, nick: 'i' })]),
-  ([list, f, m, nip, name], ctx) => {
+  ([list, f, m, nip, name, ls, le], ctx) => {
     checkPoints(nip); const u = U(ctx), mats = lines(m).map(l => parseUniaxial(l, u.stress.f)); mats.forEach(checkUniaxial);
     const fibers = lines(f).map(l => { const x = l.split(/[\s,;]+/).map(Number); if (x.length < 4 || x.some(q => !Number.isFinite(q))) throw new Error(`Each fiber needs y, z, area and material number; "${l}" does not have them`); if (!(x[3] >= 1 && x[3] <= mats.length)) throw new Error(`"${l}" refers to material ${x[3]}, but ${mats.length} are given`); return [x[0] * u.dim.f, x[1] * u.dim.f, x[2] * u.area.f, x[3] - 1]; });
     if (!fibers.length) throw new Error('Give at least one fiber');
     const sec: FiberSection = { name, fibers, mats, nip }, s = sectionSums(sec);
-    return [decorate(list, () => sec).list, [`${fibers.length} fibers, area ${g5(s.A / u.area.f)} ${u.area.label}, centroid at y = ${g5(s.yc / u.dim.f)}, z = ${g5(s.zc / u.dim.f)} ${u.dim.label}`]];
+    if (!(ls >= 0 && le >= 0)) throw new Error('The slip lengths cannot be negative');
+    return [anchored(decorate(list, () => sec).list, ls * u.dim.f, le * u.dim.f), [`${fibers.length} fibers, area ${g5(s.A / u.area.f)} ${u.area.label}, centroid at y = ${g5(s.yc / u.dim.f)}, z = ${g5(s.zc / u.dim.f)} ${u.dim.label}`]];
   }, { noPreview: true, example: 'Panel with fiber rows -> Custom Fibers' });
 
 C('fe.fiber.mk', 'Moment–Curvature', 'M-κ', 'Structure', 'Moment–curvature analysis of a fiber section with a constant axial force: the first frame element with fibers that arrives is used. Reports the first yield, an equal-area bilinear idealization through it, and the ultimate point, where the concrete core or the steel reaches its ultimate strain or the moment falls to a share of its peak. Give several curvatures to load in cycles. The moment acts about local y turned by the angle towards local z; the moment about the perpendicular axis is kept at zero.',

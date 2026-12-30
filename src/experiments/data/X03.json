@@ -31,7 +31,13 @@
     "fyTop": 315,
     "dMax": 60,
     "b": 305,
-    "n1": 4
+    "n1": 4,
+    "hoop": 5.7,
+    "spacing": 168,
+    "legs": 2,
+    "fyh": 600,
+    "esu": 0.05,
+    "hard": 0.027
    },
    "compare": [
     {
@@ -69,7 +75,13 @@
     "fyTop": 315,
     "dMax": 60,
     "b": 229,
-    "n1": 3
+    "n1": 3,
+    "hoop": 5.7,
+    "spacing": 152,
+    "legs": 2,
+    "fyh": 600,
+    "esu": 0.05,
+    "hard": 0.027
    },
    "compare": [
     {
@@ -107,7 +119,13 @@
     "fyTop": 315,
     "dMax": 60,
     "b": 152,
-    "n1": 2
+    "n1": 2,
+    "hoop": 5.7,
+    "spacing": 168,
+    "legs": 2,
+    "fyh": 600,
+    "esu": 0.05,
+    "hard": 0.027
    },
    "compare": [
     {
@@ -127,13 +145,14 @@
  ],
  "assumptions": [
   "The tension bars lie in two layers 64 mm apart with their common centroid at the published effective depth of 457 mm; the top bars are 50 mm below the top. These two distances were not found in the sources.",
-  "Bars: hardening of 1 %, the default of the app. Concrete: strain at peak 0.0019 as published, no confinement (the stirrups are light).",
-  "Three integration points per half: the end point stands for 0.53 m, close to the plastic hinge length of Paulay and Priestley (1992), 0.54 m.",
+  "Bars: hardening of 2.7 %, the straight line from the published yield stress to the published strength at 5 % strain. Concrete: strain at peak 0.0019 as published; the light stirrups (two legs of 5.7 mm) confine the core.",
+  "Half of the beam is modeled, with symmetry at midspan. Four integration points: the end point stands for L/12, close to the 0.08 L of the plastic hinge length. No bar slip, because the bars run through midspan.",
   "Self-weight is left out."
  ],
  "notModeled": [
   "Tension stiffening and cracking of the concrete.",
   "Shear deformation and shear cracks.",
   "The confinement of the concrete under the loading plate, which delays crushing in the tests."
- ]
+ ],
+ "finding": "The loads are 1 to 5 % too low. The deflection at the largest load is 26 to 40 % too small: the model loses its concrete cover and starts to soften earlier than the real beams, and adding the stirrups did not change that."
 }

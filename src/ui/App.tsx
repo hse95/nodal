@@ -34,7 +34,7 @@ import { cancelSolver, autoCores } from './workers';
 import { TYPE_COLORS } from '../core/types';
 import { formatValue } from '../core/graph';
 
-export const VERSION = '0.19.0';
+export const VERSION = '0.20.0';
 
 /** Geometry currently shown in the 3D view, for the export commands. */
 function visibleGeometry(): GeometrySet {
@@ -140,6 +140,7 @@ export function openBenchmark(id: string, asComponents: boolean): void {
 function startState(): void { if (phone()) { openExample('quick-frame'); return; } if (!localStorage.getItem('nodal.tourDone')) startTour(); else openExample('quick-frame'); }
 
 const PhoneApp = lazy(() => import('./phone/PhoneApp'));
+const ExperimentsDialog = lazy(() => import('./ExperimentsDialog').then(m => ({ default: m.ExperimentsDialog })));
 
 /** Choices of the Solver menu: automatic, then 1, 2, 4, ... and all cores of this computer. */
 const coreChoices = [0, 1, ...[2, 4, 6, 8, 12, 16].filter(n => n < (navigator.hardwareConcurrency || 1)), ...((navigator.hardwareConcurrency || 1) > 1 ? [navigator.hardwareConcurrency] : [])];
@@ -181,6 +182,7 @@ export function App(): JSX.Element {
       toast('Restored your last session', 9000, { label: 'Undo', run: () => { toast(''); startState(); } });
     }
     else startState();
+    if (query.has('experiments')) setUi('dialog', 'experiments');     /* a link that opens the comparison with laboratory tests */
     forgetOpenRouter();
   });
   onCleanup(() => window.removeEventListener('keydown', onKey));
@@ -209,6 +211,7 @@ export function App(): JSX.Element {
       <Show when={ui.dialog === 'grasshopper'}><GrasshopperDialog /></Show>
       <Show when={ui.dialog === 'examples'}><ExamplesDialog /></Show>
       <Show when={ui.dialog === 'verification'}><VerificationDialog /></Show>
+      <Show when={ui.dialog === 'experiments'}><Suspense><ExperimentsDialog /></Suspense></Show>
       <Show when={ui.dialog === 'about'}><Dialog title="About Nodal"><div class="about">
         <p><b>Nodal {VERSION}</b>: parametric modeling and structural finite element analysis in the browser. Free and open source (MIT license). Everything runs on your computer.</p>
         <p>Visits are counted with GoatCounter, with no cookies and no personal data. It records the page, browser, screen size, country and referring site. Your models never leave your computer. (The optional AI Assistant sends your messages, images and the current model to Anthropic, with your own key, only when you use Claude.{relay() ? ' If you connect Claude itself, what it asks and what Nodal answers, the model and its results, pass through a relay at Cloudflare that stores no models.' : ''}) <a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener noreferrer">GoatCounter's privacy policy</a></p>
@@ -259,7 +262,7 @@ export function App(): JSX.Element {
             <div class="menu-title">Text size</div>
             <For each={TEXT_SCALES}>{([val, name]) => <Choice on={ui.textScale === val} label={name} onClick={() => setTextScale(val)} />}</For>
           </Menu>
-          <Menu name="help" label="Help"><Item label="Take the tour" onClick={startTour} /><Item label="Coming from Grasshopper…" onClick={() => setUi('dialog', 'grasshopper')} /><Item label="Examples…" onClick={() => setUi('dialog', 'examples')} /><Item label="Verification…" onClick={() => setUi('dialog', 'verification')} /><Item label="Keyboard shortcuts" onClick={() => setUi('dialog', 'shortcuts')} /><Item label="User guide" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/user-guide.md', '_blank', 'noopener')} /><Item label="Theory manual" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/theory-manual.md', '_blank', 'noopener')} /><Item label="About Nodal" onClick={() => setUi('dialog', 'about')} /></Menu>
+          <Menu name="help" label="Help"><Item label="Take the tour" onClick={startTour} /><Item label="Coming from Grasshopper…" onClick={() => setUi('dialog', 'grasshopper')} /><Item label="Examples…" onClick={() => setUi('dialog', 'examples')} /><Item label="Verification…" onClick={() => setUi('dialog', 'verification')} /><Item label="Compared with experiments…" title="Laboratory tests, Nodal and OpenSees on the same plots" onClick={() => setUi('dialog', 'experiments')} /><Item label="Keyboard shortcuts" onClick={() => setUi('dialog', 'shortcuts')} /><Item label="User guide" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/user-guide.md', '_blank', 'noopener')} /><Item label="Theory manual" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/theory-manual.md', '_blank', 'noopener')} /><Item label="About Nodal" onClick={() => setUi('dialog', 'about')} /></Menu>
         </nav>
         <div class="spacer" />
         <a class="embed-open" href={location.href.replace(/[?&]embed=1(&layout=[a-z]+)?/, '').replace(/\?#/, '#')} target="_blank" rel="noopener">Open in Nodal ↗</a>

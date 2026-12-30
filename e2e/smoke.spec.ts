@@ -110,3 +110,12 @@ test('themes, layouts and the tour work', async ({ page }) => {
   await expect(page.locator('.canvas')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('laboratory tests are plotted with Nodal and OpenSees', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('/?new=1&experiments'); await expect(page.locator('.dialog-head')).toContainText('Compared with experiments');
+  await expect(page.locator('.xp-sum b')).toContainText('below the tests', { timeout: 150_000 });
+  const n = await page.locator('.xp-card').count(); expect(n).toBeGreaterThanOrEqual(10);
+  await expect(page.locator('.xp-card .xp-n')).toHaveCount(n); await expect(page.locator('.xp-card .xp-o')).toHaveCount(n); expect((await page.locator('.xp-card table').allInnerTexts()).join()).not.toContain('…');
+  const saved = page.waitForEvent('download'); await page.getByRole('button', { name: 'Save the table (CSV)' }).click(); expect((await saved).suggestedFilename()).toBe('nodal-experiments.csv');
+});

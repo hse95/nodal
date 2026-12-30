@@ -80,6 +80,18 @@ const nlPureBending: Builder = (p): Built => {
   };
 };
 
+// ---- B111: strain penetration ----------------------------------------------------------------------------
+/** Elastic cantilever with fibers and tip load P; the end section keeps its deformation over the length Ls inside the footing (end 0) or beyond the free tip (end 1). */
+const nlSlip: Builder = (p): Built => {
+  const L = 2, b = 0.05, h = 0.1, E = 200e9, P = 1000, Ls = p.Ls ?? 0.2, n = 20, fibers = rectFibers(-b / 2, b / 2, -h / 2, h / 2, 1, n, 0), EI = E * fibers.reduce((s, f) => s + f[1] * f[1] * f[2], 0), w = P * L ** 3 / (3 * EI);
+  const els = fibered([beam(v(), v(L, 0, 0), material('Steel', E, 0.3, 0, 0, 0), secRect(b, h), { id: 'beam' })], { name: 'elastic', fibers, mats: [{ t: 'elastic', E }], nip: Math.round(p.nip ?? 4), slip: Math.round(p.end ?? 0) === 0 ? [Ls, 0] : [0, Ls] });
+  const model = mk(els, [support(v(), 'fixed')], [pointLoad(v(L, 0, 0), v(0, 0, -P), v(), 'P')]);
+  return {
+    model, options: { kind: 'nl-static', nl: { geometry: 'linear', pattern: 'P', direction: '-z', node: nearestNode(model, v(L, 0, 0)), control: 'load', protocol: [1], step: 0.5 } },
+    quantities: { tip: r => r.nl!.disp![r.nl!.disp!.length - 1] }, reference: () => ({ tip: w + (Math.round(p.end ?? 0) === 0 ? P * L * L * Ls / EI : 0) }),
+  };
+};
+
 // ---- B60, B61, B71: plastic members --------------------------------------------------------------------
 /** Rectangular cantilever, elastic–perfectly plastic, tip load P = p Py: spread of plasticity from the fixed end. */
 const nlCantilever: Builder = (p): Built => {
@@ -278,5 +290,5 @@ const nlThreeWay: Builder = (p): Built => {
     reference: () => Object.fromEntries(['ux', 'uy', 'uz'].map((q, d) => [q, exact(d, 2.7)])),
   };
 };
-Object.assign(BUILDERS, { nlBar, nlPureBending, nlCantilever, nlCollapse, nlPDelta, nlRCSection, nlPulse, nlDashpot, nlDamper, nlLoop, nlPendulum, nlImpact, nlBiaxial, nlThreeWay });
+Object.assign(BUILDERS, { nlBar, nlPureBending, nlSlip, nlCantilever, nlCollapse, nlPDelta, nlRCSection, nlPulse, nlDashpot, nlDamper, nlLoop, nlPendulum, nlImpact, nlBiaxial, nlThreeWay });
 export type { Params };

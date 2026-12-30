@@ -8,47 +8,43 @@ import { material, secRect, secRectHollow } from '../fe/model';
 import type { ElementPart, FEModel, FiberSection } from '../fe/model';
 import { beam, beamChain, support, pointLoad } from '../fe/parts';
 import { nearestNode } from '../fe/post';
-import { outlineFibers, rcRect, rectBars, steelLaw } from '../fe/fiber';
-import type { Bars } from '../fe/fiber';
-import { mander } from '../fe/uniaxial';
+import { outlineFibers, rcSection, steelLaw } from '../fe/fiber';
 import { mk } from '../verify/builders';
 import { runAnalysis } from '../fe/analysis';
 import type { AnalysisOptions } from '../fe/analysis';
+import type { FEResult } from '../fe/system';
 
 export type Params = Record<string, number>;
 /** Displacement [mm] and force [kN] of the computed response, as the test reports them. */
 export interface Response { d: number[]; f: number[]; notes: string[]; complete: boolean }
-export type ExperimentBuilder = (p: Params, protocol?: number[]) => Response;
+export type ExperimentBuilder = (p: Params, protocol?: number[]) => ExperimentSetup;
 
 const fibered = (els: ElementPart[], fiber: FiberSection): ElementPart[] => els.map(e => (e.kind === 'beam' ? { ...e, fiber } : e));
-const solve = (model: FEModel, o: AnalysisOptions, fScale: number, dScale: number): Response => {
-  const r = runAnalysis(model, o), nl = r.nl!;
-  return { d: nl.disp!.map(x => x * 1000 * dScale), f: nl.t.map(x => x * fScale), notes: r.messages, complete: !(r.messages).some(w => /stopped|not converge/i.test(w)) };
-};
+/** A model with its analysis. `sign` turns the monitored displacement into the direction in which the test reports it. */
+export interface ExperimentSetup { model: FEModel; nl: NonNullable<AnalysisOptions['nl']>; sign: number }
+export const responseOf = (r: FEResult, sign: number): Response => ({ d: Array.from(r.nl!.disp!, x => x * 1000 * sign), f: Array.from(r.nl!.t), notes: r.messages, complete: !r.messages.some(w => /stopped|not converge/i.test(w)) });
+export const solve = ({ model, nl, sign }: ExperimentSetup): Response => responseOf(runAnalysis(model, { kind: 'nl-static', nl }), sign);
 /** Plastic hinge length of Paulay and Priestley (1992): 0.08 L + 0.022 fy db [m, MPa]. */
 export const hingeLength = (L: number, fy: number, db: number): number => 0.08 * L + 0.022 * fy * db;
 
 /** Cantilever (or half of a double-ended specimen) with a constant axial load, cycled at its tip through the displacements of the test [mm]. */
 export const rcColumn: ExperimentBuilder = (p, protocol = []) => {
-  const b = p.b / 1000, h = p.h / 1000, L = p.L / 1000, dh = p.hoop / 1000, db = p.bar / 1000, c = p.clearCover / 1000 + dh / 2, ab = Math.PI * db * db / 4, ah = Math.PI * dh * dh / 4, fc = p.fc * 1e6;
-  const bars = rectBars(b, h, c + (dh + db) / 2, p.top, ab, p.top, ab, p.side, ab), bc = b - 2 * c, dc = h - 2 * c, s = p.spacing / 1000, gap = (b - 2 * (c + (dh + db) / 2)) / (p.top - 1) - db;
-  const m = mander(fc, 0.002, p.esu ?? 0.12, { shape: 'rect', bc, dc, s, sClear: s - dh, Asx: p.legs * ah, Asy: p.legs * ah, fyh: p.fyh * 1e6, rhoCC: bars.length * ab / (bc * dc), w: Array(4 * (p.top - 1)).fill(gap) });
-  const f = rcRect(b, h, c, bars, { cover: { t: 'concrete', fc, ec0: 0.002, fcu: 0, ecu: 0.006 }, core: { t: 'concrete', fc: m.fcc, ec0: m.ecc, fcu: m.residual, ecu: m.ecu }, steel: steelLaw(200e9, p.fy * 1e6, p.hard ?? 0.01, true), nz: 20, ny: 10 });
-  const conc = material('Concrete', 4700e6 * Math.sqrt(p.fc), 0.2, 0, fc, 0), els = fibered([beam(v(), v(0, 0, L), conc, secRect(b, h), { id: 'column' })], { name: 'RC', ...f, nip: p.nip ?? 3 });
+  const b = p.b / 1000, h = p.h / 1000, L = p.L / 1000, fc = p.fc * 1e6;
+  const f = rcSection({ round: false, B: b, H: h, cover: (p.clearCover + p.hoop / 2) / 1000, fc, ec0: 0.002, fy: p.fy * 1e6, db: p.bar / 1000, top: p.top, bottom: p.top, side: p.side, layers: [], dh: p.hoop / 1000, s: p.spacing / 1000, legs: p.legs, fyh: p.fyh * 1e6, esu: p.esu ?? 0.1, hard: p.hard ?? 0.01, cells: 20 });
+  const conc = material('Concrete', 4700e6 * Math.sqrt(p.fc), 0.2, 0, fc, 0), els = fibered([beam(v(), v(0, 0, L), conc, secRect(b, h), { id: 'column' })], { name: 'RC', fibers: f.fibers, mats: f.mats, nip: p.nip ?? 4, ...(p.slip === 0 ? {} : { slip: [f.slip, 0] as [number, number] }) });
   const model = mk(els, [support(v(), 'fixed'), support(v(0, 0, L), 'uy rx rz')], [pointLoad(v(0, 0, L), v(0, 0, -p.P * 1000), v(), 'G'), pointLoad(v(0, 0, L), v(1000, 0, 0), v(), 'H')]);
-  return solve(model, { kind: 'nl-static', nl: { geometry: 'pdelta', gravity: 'G', gravitySteps: 5, pattern: 'H', direction: 'x', node: nearestNode(model, v(0, 0, L)), protocol: protocol.map(x => x / 1000), step: 0.0005 } }, 1, 1);
+  return { model, sign: 1, nl: { geometry: 'pdelta', gravity: 'G', gravitySteps: 5, pattern: 'H', direction: 'x', node: nearestNode(model, v(0, 0, p.L / 1000)), protocol: protocol.map(x => x / 1000), step: 0.0005 } };
 };
 
-/** Simply supported beam with a point load at midspan; the bars lie in two layers whose centroid is at the published effective depth. */
+/** Half of a simply supported beam with a point load at midspan; the bars lie in two layers whose centroid is at the published effective depth. */
 export const rcBeam: ExperimentBuilder = p => {
-  const b = p.b / 1000, h = p.h / 1000, L = p.L / 1000, A1 = p.n1 * p.a1 * 1e-6, A2 = p.n2 * p.a2 * 1e-6, gap = p.layerGap / 1000, y1 = h - p.d / 1000 - A2 / (A1 + A2) * gap, fc = p.fc * 1e6;
-  // Compression at +z (top). The bars of a layer lie at one height, so their positions across the width do not matter here.
-  const lay: { bars: Bars; fy: number }[] = [{ bars: [[0, -h / 2 + y1, A1]], fy: p.fy1 }, { bars: [[0, -h / 2 + y1 + gap, A2]], fy: p.fy2 }, { bars: [[0, h / 2 - p.dTop / 1000, p.nTop * p.aTop * 1e-6]], fy: p.fyTop }];
-  const conc = { t: 'concrete' as const, fc, ec0: p.ec0 ?? 0.002, fcu: 0, ecu: 0.006 }, f = rcRect(b, h, 0, [], { cover: conc, core: conc, steel: steelLaw(200e9, 1, 0.01, true), nz: 40, ny: 1 });
-  const mats = [conc, conc, ...lay.map(l => steelLaw(200e9, l.fy * 1e6, p.hard ?? 0.01, true))], fibers = [...f.fibers, ...lay.flatMap((l, i) => l.bars.flatMap(q => [[q[0], q[1], -q[2], 1], [q[0], q[1], q[2], 2 + i]]))];
-  const mat = material('Concrete', p.Ec * 1e6, 0.2, 0, fc, 0), els = fibered([beam(v(), v(L / 2, 0, 0), mat, secRect(b, h), { id: 'left' }), beam(v(L / 2, 0, 0), v(L, 0, 0), mat, secRect(b, h), { id: 'right' })], { name: 'RC', fibers, mats, nip: p.nip ?? 3 });
-  const mid = v(L / 2, 0, 0), model = mk(els, [support(v(), 'ux uy uz rx rz'), support(v(L, 0, 0), 'uy uz rx rz'), support(mid, 'uy')], [pointLoad(mid, v(0, 0, -1000), v(), 'P')]);
-  return solve(model, { kind: 'nl-static', nl: { geometry: 'linear', pattern: 'P', direction: 'z', node: nearestNode(model, mid), protocol: [-(p.dMax ?? 60) / 1000], step: 0.0005 } }, 1, -1);
+  const b = p.b / 1000, h = p.h / 1000, L = p.L / 1000, A1 = p.n1 * p.a1, A2 = p.n2 * p.a2, gap = p.layerGap / 1000, y1 = h - p.d / 1000 - A2 / (A1 + A2) * gap, fc = p.fc * 1e6, dia = (a: number) => Math.sqrt(4 * a / Math.PI) / 1000, dt = dia(p.aTop), dh = p.hoop / 1000;
+  const f = rcSection({ round: false, B: b, H: h, cover: p.dTop / 1000 - (dh + dt) / 2, fc, ec0: p.ec0 ?? 0.002, fy: p.fyTop * 1e6, db: dt, top: p.nTop, bottom: 0, side: 0, layers: [{ z: y1, n: p.n1, db: dia(p.a1), fy: p.fy1 * 1e6 }, { z: y1 + gap, n: p.n2, db: dia(p.a2), fy: p.fy2 * 1e6 }],
+    dh, s: p.spacing / 1000, legs: p.legs, fyh: p.fyh * 1e6, esu: p.esu ?? 0.1, hard: p.hard ?? 0.01, cells: 40 });
+  const mat = material('Concrete', p.Ec * 1e6, 0.2, 0, fc, 0), els = fibered([beam(v(), v(L / 2, 0, 0), mat, secRect(b, h), { id: 'half' })], { name: 'RC', fibers: f.fibers, mats: f.mats, nip: p.nip ?? 4 });
+  // Half of the beam: with both halves, rounding decides after the peak whether one of them softens or both.
+  const mid = v(L / 2, 0, 0), model = mk(els, [support(v(), 'uy uz rx rz'), support(mid, 'ux uy rx ry rz')], [pointLoad(mid, v(0, 0, -500), v(), 'P')]);
+  return { model, sign: -1, nl: { geometry: 'linear', pattern: 'P', direction: 'z', node: nearestNode(model, mid), protocol: [-(p.dMax ?? 60) / 1000], step: 0.0005 } };
 };
 
 /** Pitched portal frame of rectangular hollow sections with rounded corners, pinned bases, half of V at the middle of each rafter and H at one eave. The force is V. */
@@ -70,6 +66,6 @@ export const rhsPortal: ExperimentBuilder = p => {
   const nodes = els.flatMap(x => (x.kind === 'beam' ? [x.a, x.b] : [])), H = 1000 / p.ratio;
   const model = mk(els, [support(A, 'ux uy uz rx rz'), support(G, 'ux uy uz rx rz'), ...nodes.map(q => support(q, 'uy'))], [pointLoad(C, v(0, 0, -500), v(), 'P'), pointLoad(E, v(0, 0, -500), v(), 'P'), pointLoad(p.hH ? v(0, 0, p.hH / 1000) : B, v(H, 0, 0), v(), 'P')]);
   const sway = p.sway === 1, node = nearestNode(model, sway ? F : D);
-  return solve(model, { kind: 'nl-static', nl: { geometry: p.first ? 'linear' : 'corot', pattern: 'P', direction: sway ? 'x' : 'z', node, protocol: [(sway ? 1 : -1) * (p.dMax ?? 250) / 1000], step: 0.002 } }, 1, sway ? 1 : -1);
+  return { model, sign: sway ? 1 : -1, nl: { geometry: p.first ? 'linear' : 'corot', pattern: 'P', direction: sway ? 'x' : 'z', node, protocol: [(sway ? 1 : -1) * (p.dMax ?? 250) / 1000], step: 0.002 } };
 };
 export const EXPERIMENT_BUILDERS: Record<string, ExperimentBuilder> = { rcColumn, rcBeam, rhsPortal };

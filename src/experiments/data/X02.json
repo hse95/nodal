@@ -127,5 +127,6 @@
  "notModeled": [
   "The rounded stress–strain curve and the larger strength of the cold-formed corners (about 20 %).",
   "Local buckling, which ended the tests after the peak."
- ]
+ ],
+ "finding": "All three collapse loads are 3 to 5 % too low. The model leaves out the stronger corners of cold-formed sections, which would raise them."
 }

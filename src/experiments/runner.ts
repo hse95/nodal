@@ -3,13 +3,13 @@
  * correctly; these ask how close the equations come to a real structure. There is no pass or fail against the test: the
  * difference is reported as it is. To add a test, put its measured data in data/Xnn.json and, if needed, a model in builders.ts.
  */
-import { EXPERIMENT_BUILDERS } from './builders';
-import type { Params, Response } from './builders';
+import { EXPERIMENT_BUILDERS, solve } from './builders';
+import type { ExperimentSetup, Params, Response } from './builders';
 
 export interface Comparison { label: string; quantity: string; measured: number | null; unit: string }
-export interface Specimen { name: string; params: Params; protocol?: number[]; curve?: string; compare: Comparison[]; setup?: { label: string; params: Params; value: number } }
-export interface ExperimentDef { id: string; group: string; title: string; source: string; data: string; builder: string; axes: { d: string; f: string }; specimens: Specimen[]; assumptions: string[]; notModeled: string[] }
-export interface ExperimentRow { specimen: string; label: string; computed: number; measured: number; difference: number; unit: string }
+export interface Specimen { name: string; params: Params; protocol?: number[]; curve?: string; /** Largest force of each half cycle [mm, kN], at the displacement where the half cycle ends, when the full record is not stored. */ peaks?: number[][]; note?: string; compare: Comparison[]; setup?: { label: string; params: Params; value: number } }
+export interface ExperimentDef { id: string; group: string; title: string; source: string; data: string; builder: string; axes: { d: string; f: string }; specimens: Specimen[]; assumptions: string[]; notModeled: string[]; /** Chosen and fixed before the first run; the model was not changed afterwards. */ blind?: boolean; /** What the comparison shows, in plain words. */ finding: string }
+export interface ExperimentRow { specimen: string; label: string; computed: number; measured: number; difference: number; unit: string; quantity: string }
 
 const files = import.meta.glob('./data/*.json', { eager: true, import: 'default' }) as Record<string, unknown>;
 const file = (name: string) => files[`./data/${name}.json`];
@@ -39,14 +39,19 @@ export function quantity(name: string, r: { d: number[]; f: number[] }, protocol
     default: throw new Error(`Unknown quantity "${name}"`);
   }
 }
-export function simulate(def: ExperimentDef, s: Specimen, change: Params = {}): Response {
+export function setupOf(def: ExperimentDef, s: Specimen, change: Params = {}): ExperimentSetup {
   const build = EXPERIMENT_BUILDERS[def.builder]; if (!build) throw new Error(`Unknown experiment builder "${def.builder}"`);
   return build({ ...s.params, ...change }, s.protocol);
 }
+export const simulate = (def: ExperimentDef, s: Specimen, change: Params = {}): Response => solve(setupOf(def, s, change));
 export function compareSpecimen(def: ExperimentDef, s: Specimen, r: Response = simulate(def, s)): ExperimentRow[] {
   const curve = measuredCurve(s), test = curve && { d: curve.map(q => q[0]), f: curve.map(q => q[1]) };
   return s.compare.map(c => {
     const measured = c.measured ?? (test ? quantity(c.quantity, test, s.protocol) : NaN), computed = quantity(c.quantity, r, s.protocol);
-    return { specimen: s.name, label: c.label, computed, measured, difference: computed / measured - 1, unit: c.unit };
+    return { specimen: s.name, label: c.label, computed, measured, difference: computed / measured - 1, unit: c.unit, quantity: c.quantity };
   });
+}
+/** The curve of OpenSees for the same model (scripts/crosscheck/experiments_opensees.py). */
+export function openSeesCurve(def: ExperimentDef, s: Specimen): { d: number[]; f: number[] } {
+  const c = (file(`${def.id}-opensees-curve`) as Record<string, number[][]>)[s.name]; return { d: c.map(q => q[0]), f: c.map(q => q[1]) };
 }

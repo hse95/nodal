@@ -86,13 +86,15 @@
  ],
  "assumptions": [
   "The specimen is half of a double-ended column, treated as a cantilever, as in the database. The force is the net shear; P-Δ is in the model.",
+  "Slip of the bars in the foundation: 0.022 fy db is added to the end section (Priestley, Calvi and Kowalsky 2007).",
+  "Four integration points: the end point stands for L/12, so the plastic hinge length is close to 0.08 L + 0.022 fy db.",
   "Bars: elastic modulus 200 GPa and hardening of 1 %, the default of the app.",
-  "Three integration points: the end point stands for 0.27 m, the closest choice to the plastic hinge length of Paulay and Priestley (1992), 0.34 m.",
-  "Strain of the hoops at maximum stress 0.12, the default of the app."
+  "Strain of the hoops at maximum stress 0.10, the default of the app."
  ],
  "notModeled": [
-  "Slip of the bars in the foundation, which makes the real column more flexible at first.",
-  "The confining effect of the foundation on the section next to it.",
+  "The confining effect of the foundation on the section next to it, which raises the strength in tests of this kind.",
+  "Tension and tension stiffening of the concrete, which make the real column stiffer before yield.",
   "Buckling of bars, observed at 120 mm."
- ]
+ ],
+ "finding": "The strength is 13 % too low and the energy 20 % too low. The slip of the bars makes the column softer: the first-cycle force changes from 11 % above the test without slip to 12 % below it, so the slip alone does not explain the early stiffness."
 }

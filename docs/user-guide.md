@@ -290,13 +290,13 @@ Beam → **Tendon**, then connect both **Elements** and **Loads** to Assemble Mo
 
 ### Yielding members, dampers and isolators
 
-1. Give frame elements a fiber section: **Steel Fibers** (from the member's own section and material), **RC Fibers** (rectangle or circle, cover, bars, hoops) or **Custom Fibers**. Look at it with **Moment–Curvature**.
+1. Give frame elements a fiber section: **Steel Fibers** (from the member's own section and material), **RC Fibers** (rectangle or circle, cover, bars, hoops; more rows of bars in *Layers*, and *Anchorage* for bars that slip in a footing) or **Custom Fibers**. Look at it with **Moment–Curvature**.
 2. Add **Damper**, **Isolator**, **Gap or Hook** or **General Link** along short lines or diagonals. An isolator goes from its bottom to its top.
 3. **Nonlinear Static** takes a gravity case, a pattern, a control point, and targets such as 20, −20, 40, −40.
 4. **Nonlinear Time History** takes a gravity case, ground motions in g for X, Y and Z, and a damping ratio. For isolated buildings give both damping periods. **Synthetic Ground Motion** makes a motion for teaching and testing; it is not a recorded earthquake.
 5. **Nonlinear Plot** draws the loops of links, the moment–curvature of the most strained sections, and the energies. Result View, tables and the animation work as for the linear time history.
 
-One element per member is enough for the spread of yielding between its ends; use two or more under strong member loads or for P-δ. Law 0 (bilinear) is several times faster than the curved law. Run again with half the time step before trusting a result. Nonlinear results depend on modeling choices. These analyses are for research and teaching and were not compared with laboratory tests. Example: *Steel frame with and without viscous dampers*.
+One element per member is enough for the spread of yielding between its ends; use two or more under strong member loads or for P-δ. Law 0 (bilinear) is several times faster than the curved law. Run again with half the time step before trusting a result. Nonlinear results depend on modeling choices. These analyses are for research and teaching; **Help → Compared with experiments** shows how far they are from ten laboratory tests. Example: *Steel frame with and without viscous dampers*.
 
 ### Solids
 
@@ -568,12 +568,16 @@ The chat is in Nodal, and your messages go straight to Anthropic.
 
 Each check in the Verification panel shows its reference formula typeset next to the computed and reference values. Opening a benchmark as an example gives the same comparison as a table in a panel.
 
-The **Verification** tab of the ribbon lists the 110 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
+The **Verification** tab of the ribbon lists the 111 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
 
 Clicking a benchmark opens it as a project, in one of two ways, chosen with the switch at the left of the tab:
 
 - **One component**: a single *Verification Model* component that builds the model internally, wired to a Result View and the comparison table. Quick to open and always in step with the benchmark file.
-- **As components**: the same model written out with the ordinary components you would use yourself: panels of coordinates, Line or Construct Mesh, Custom Material, a section, Beam, Truss, Cable or Shell, supports, loads, Assemble Model and the analysis. A *Verification Check* component at the end compares the result of that graph with the reference values. You can change any number and see the check respond, or copy parts of the graph into your own project. All 110 benchmarks are rebuilt this way and solved in the automated tests, and they pass the same checks. The same suite runs in the automated tests; the full table is in `docs/verification-report.md`.
+- **As components**: the same model written out with the ordinary components you would use yourself: panels of coordinates, Line or Construct Mesh, Custom Material, a section, Beam, Truss, Cable or Shell, supports, loads, Assemble Model and the analysis. A *Verification Check* component at the end compares the result of that graph with the reference values. You can change any number and see the check respond, or copy parts of the graph into your own project. All 111 benchmarks are rebuilt this way and solved in the automated tests, and they pass the same checks. The same suite runs in the automated tests; the full table is in `docs/verification-report.md`.
+
+### Compared with experiments
+
+**Help → Compared with experiments** (also in the Verification tab, on phones under More, and at [this link](https://hse95.github.io/nodal/?experiments)) plots laboratory tests of columns, beams and frames together with Nodal and OpenSees. Nodal's curves are solved when the page opens, in about 20 seconds. Under each group are the source, the assumptions and what the model leaves out. **Save the table (CSV)** writes the numbers.
 
 ### Processor cores
 

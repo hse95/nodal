@@ -1,0 +1,466 @@
+{
+ "id": "X04",
+ "group": "Reinforced concrete",
+ "title": "Three more columns, chosen before Nodal was run on them",
+ "blind": true,
+ "source": "Soesianawati, Park and Priestley 1986 (No. 1); Zahn, Park and Priestley 1986 (No. 7); Watson and Park 1989 (No. 5); all University of Canterbury.",
+ "data": "UW–PEER Structural Performance Database: https://nisee.berkeley.edu/spd/servlet/display?format=html&id=7, https://nisee.berkeley.edu/spd/servlet/display?format=html&id=11 and https://nisee.berkeley.edu/spd/servlet/display?format=html&id=13, with the records soes86u1.txt, zahn86u7.txt and wat89u5.txt under https://depts.washington.edu/columdat/rectcol/txfiles/. The largest force of each half cycle is stored here, not the whole record.",
+ "builder": "rcColumn",
+ "axes": {
+  "d": "Lateral displacement",
+  "f": "Lateral force"
+ },
+ "specimens": [
+  {
+   "name": "Soesianawati No. 1",
+   "params": {
+    "b": 400,
+    "h": 400,
+    "L": 1600,
+    "clearCover": 13,
+    "bar": 16,
+    "top": 4,
+    "side": 2,
+    "legs": 4,
+    "hoop": 7,
+    "spacing": 85,
+    "fyh": 364,
+    "fc": 46.5,
+    "fy": 446,
+    "P": 744
+   },
+   "protocol": [
+    6.95,
+    -7.25,
+    19.51,
+    -19.51,
+    19.51,
+    -19.2,
+    38.81,
+    -39.22,
+    39.33,
+    -38.92,
+    58.43,
+    -58.73,
+    58.32,
+    -59.14,
+    78.45,
+    -78.24,
+    78.04,
+    -78.34,
+    97.85,
+    -98.06
+   ],
+   "peaks": [
+    [
+     6.95,
+     137.04
+    ],
+    [
+     -7.25,
+     -124.15
+    ],
+    [
+     19.51,
+     197.2
+    ],
+    [
+     -19.51,
+     -181.92
+    ],
+    [
+     19.51,
+     191
+    ],
+    [
+     -19.2,
+     -167.6
+    ],
+    [
+     38.81,
+     199.59
+    ],
+    [
+     -39.22,
+     -186.22
+    ],
+    [
+     39.33,
+     189.08
+    ],
+    [
+     -38.92,
+     -185.27
+    ],
+    [
+     58.43,
+     194.34
+    ],
+    [
+     -58.73,
+     -182.4
+    ],
+    [
+     58.32,
+     182.88
+    ],
+    [
+     -59.14,
+     -171.9
+    ],
+    [
+     78.45,
+     186.22
+    ],
+    [
+     -78.24,
+     -174.76
+    ],
+    [
+     78.04,
+     178.58
+    ],
+    [
+     -78.34,
+     -164.26
+    ],
+    [
+     97.85,
+     173.33
+    ],
+    [
+     -98.06,
+     -148.98
+    ]
+   ],
+   "compare": [
+    {
+     "label": "Largest force, push",
+     "quantity": "max",
+     "measured": 199.59,
+     "unit": "kN"
+    },
+    {
+     "label": "Largest force, pull",
+     "quantity": "min",
+     "measured": -186.22,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the first cycle (7 mm)",
+     "quantity": "half1",
+     "measured": 137.04,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the last push (98 mm)",
+     "quantity": "half19",
+     "measured": 173.33,
+     "unit": "kN"
+    }
+   ],
+   "note": "The record is used up to the first bar fracture."
+  },
+  {
+   "name": "Zahn No. 7",
+   "params": {
+    "b": 400,
+    "h": 400,
+    "L": 1600,
+    "clearCover": 13,
+    "bar": 16,
+    "top": 4,
+    "side": 2,
+    "legs": 4,
+    "hoop": 10,
+    "spacing": 117,
+    "fyh": 466,
+    "fc": 28.3,
+    "fy": 440,
+    "P": 1010
+   },
+   "protocol": [
+    7.825,
+    -6.674,
+    22.324,
+    -21.634,
+    21.749,
+    -22.094,
+    44.994,
+    -52.243,
+    44.879,
+    -53.279,
+    75.372,
+    -92.174,
+    82.621,
+    -104.26,
+    97.008,
+    -118.18
+   ],
+   "peaks": [
+    [
+     7.825,
+     138.3
+    ],
+    [
+     -6.674,
+     -130.98
+    ],
+    [
+     22.324,
+     208.54
+    ],
+    [
+     -21.634,
+     -185.86
+    ],
+    [
+     21.749,
+     192.81
+    ],
+    [
+     -22.094,
+     -171.59
+    ],
+    [
+     44.994,
+     213.3
+    ],
+    [
+     -52.243,
+     -194.27
+    ],
+    [
+     44.879,
+     201.22
+    ],
+    [
+     -53.279,
+     -178.17
+    ],
+    [
+     75.372,
+     201.22
+    ],
+    [
+     -92.174,
+     -196.47
+    ],
+    [
+     82.621,
+     183.3
+    ],
+    [
+     -104.26,
+     -163.54
+    ],
+    [
+     97.008,
+     153.3
+    ],
+    [
+     -118.18,
+     -132.81
+    ]
+   ],
+   "compare": [
+    {
+     "label": "Largest force, push",
+     "quantity": "max",
+     "measured": 213.3,
+     "unit": "kN"
+    },
+    {
+     "label": "Largest force, pull",
+     "quantity": "min",
+     "measured": -196.47,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the first cycle (8 mm)",
+     "quantity": "half1",
+     "measured": 138.3,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the last push (97 mm)",
+     "quantity": "half15",
+     "measured": 153.3,
+     "unit": "kN"
+    }
+   ]
+  },
+  {
+   "name": "Watson No. 5",
+   "params": {
+    "b": 400,
+    "h": 400,
+    "L": 1600,
+    "clearCover": 13,
+    "bar": 16,
+    "top": 4,
+    "side": 2,
+    "legs": 4,
+    "hoop": 8,
+    "spacing": 81,
+    "fyh": 372,
+    "fc": 41,
+    "fy": 474,
+    "P": 3280
+   },
+   "protocol": [
+    6.5194,
+    -5.9761,
+    12.767,
+    -12.699,
+    12.835,
+    -12.631,
+    19.626,
+    -18.947,
+    19.626,
+    -19.083,
+    26.144,
+    -25.398,
+    26.01,
+    -25.603,
+    32.055,
+    -32.121,
+    32.055,
+    -32.189,
+    38.913,
+    -38.71,
+    38.438,
+    -34.973
+   ],
+   "peaks": [
+    [
+     6.5194,
+     211.6
+    ],
+    [
+     -5.9761,
+     -189.89
+    ],
+    [
+     12.767,
+     282.13
+    ],
+    [
+     -12.699,
+     -276.07
+    ],
+    [
+     12.835,
+     273.83
+    ],
+    [
+     -12.631,
+     -262.34
+    ],
+    [
+     19.626,
+     292.02
+    ],
+    [
+     -18.947,
+     -281.49
+    ],
+    [
+     19.626,
+     278.62
+    ],
+    [
+     -19.083,
+     -254.68
+    ],
+    [
+     26.144,
+     285.0
+    ],
+    [
+     -25.398,
+     -272.24
+    ],
+    [
+     26.01,
+     267.13
+    ],
+    [
+     -25.603,
+     -248.3
+    ],
+    [
+     32.055,
+     269.36
+    ],
+    [
+     -32.121,
+     -251.17
+    ],
+    [
+     32.055,
+     252.77
+    ],
+    [
+     -32.189,
+     -234.89
+    ],
+    [
+     38.913,
+     241.28
+    ],
+    [
+     -38.71,
+     -228.83
+    ],
+    [
+     38.438,
+     224.36
+    ],
+    [
+     -34.973,
+     -189.57
+    ]
+   ],
+   "compare": [
+    {
+     "label": "Largest force, push",
+     "quantity": "max",
+     "measured": 292.02,
+     "unit": "kN"
+    },
+    {
+     "label": "Largest force, pull",
+     "quantity": "min",
+     "measured": -281.49,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the first cycle (7 mm)",
+     "quantity": "half1",
+     "measured": 211.6,
+     "unit": "kN"
+    },
+    {
+     "label": "Peak of the last push (38 mm)",
+     "quantity": "half21",
+     "measured": 224.36,
+     "unit": "kN"
+    }
+   ]
+  }
+ ],
+ "assumptions": [
+  "The specimen is half of a double-ended column, treated as a cantilever, as in the database. The force is the net shear; P-Δ is in the model.",
+  "Slip of the bars in the foundation: 0.022 fy db is added to the end section (Priestley, Calvi and Kowalsky 2007).",
+  "Four integration points: the end point stands for L/12, so the plastic hinge length is close to 0.08 L + 0.022 fy db.",
+  "Bars: elastic modulus 200 GPa and hardening of 1 %, the default of the app.",
+  "Strain of the hoops at maximum stress 0.10, the default of the app."
+ ],
+ "notModeled": [
+  "The confining effect of the foundation on the section next to it, which raises the strength in tests of this kind.",
+  "Tension and tension stiffening of the concrete, which make the real column stiffer before yield.",
+  "Buckling and fracture of bars."
+ ],
+ "finding": "These columns were chosen before Nodal had solved them, and the model was not changed afterwards. The strength is 7 to 21 % too low in all three. Without bar slip the first-cycle force is 15 % above, 7 % above and 1 % below the test; with it, 4, 11 and 19 % below. The published slip length did not bring these curves closer on average."
+}

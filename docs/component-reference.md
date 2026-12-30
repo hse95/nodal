@@ -4560,7 +4560,7 @@ _Example:_ I Section -> Beam -> Steel Fibers -> Assemble Model -> Nonlinear Time
 
 ### RC Fibers
 
-Gives frame elements with a solid rectangular or circular section a reinforced concrete fiber section: cover, core confined by the hoops (Mander, Priestley and Park 1988), and bars. Concrete follows the Kent–Scott–Park law without tension, bars the Giuffré–Menegotto–Pinto law. Local z is the depth. Bond slip, bar buckling and shear failure are not modeled. In linear analyses the elements keep their gross section.
+Gives frame elements with a solid rectangular or circular section a reinforced concrete fiber section: cover, core confined by the hoops (Mander, Priestley and Park 1988), and bars. Concrete follows the Kent–Scott–Park law without tension, bars the Giuffré–Menegotto–Pinto law. Local z is the depth. The slip of the bars in a footing can be added at the member ends. Slip along the member, bar buckling and shear failure are not modeled. In linear analyses the elements keep their gross section.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -4580,6 +4580,8 @@ Gives frame elements with a solid rectangular or circular section a reinforced c
 | Cells (nf) | integer |  | Fiber cells over the depth of the core |
 | Points (n) | integer |  | Gauss–Lobatto integration points along each element (3 to 10). The weight of the end point times the element length is the plastic hinge length that a softening section works with. |
 | Steel Strain (εsu) | number |  | Strain of the hoop steel at its largest stress, for the ultimate strain of the core |
+| Layers (Ly) | text, list |  | More rows of bars, one per line: height above the bottom face, number of bars, diameter, and the yield stress if it is not fy. Set Top, Bottom and Side to 0 to use only these Optional. |
+| Anchorage (An) | integer |  | Where the bars go on into a footing or joint and slip there: 0 nowhere, 1 at the start of each member, 2 at its end, 3 at both. Adds the strain penetration 0.022 fy db of Priestley, Calvi and Kowalsky (2007) to the end section. With 4 points the plastic hinge is then close to 0.08 L + 0.022 fy db |
 
 | Output | Type | Unit | Description |
 |---|---|---|---|
@@ -4599,6 +4601,8 @@ Gives frame elements a fiber section from a list: one fiber per line as y, z, ar
 | Materials (M) | text, list |  | One uniaxial law per line |
 | Points (n) | integer |  | Gauss–Lobatto integration points along each element (3 to 10). The weight of the end point times the element length is the plastic hinge length that a softening section works with. |
 | Name (N) | text |  | Name of the section |
+| Slip Start (ls) | number | mm / in | Strain penetration length at the start of each member (0 = none; 0.022 fy db for bars in a footing) |
+| Slip End (le) | number | mm / in | The same at the end of each member |
 
 | Output | Type | Unit | Description |
 |---|---|---|---|

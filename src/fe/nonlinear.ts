@@ -158,7 +158,7 @@ class FiberEl extends El {
     super(core, e);
     const m = core.model, b = m.beams[e], mat = m.materials[b.mat], s = m.sections[b.sec], kin = core.sys.kin[e];
     this.kin = kin; this.L = kin.L; this.pd = core.geometry === 'pdelta';
-    this.fe = new FiberElement(sec, kin.L, b.fiber!.nip, mat.G * s.J, b.shear ? mat.G * s.Asy : 0, b.shear ? mat.G * s.Asz : 0, releasedBasic(b.id, b.rel));
+    this.fe = new FiberElement(sec, kin.L, b.fiber!.nip, mat.G * s.J, b.shear ? mat.G * s.Asy : 0, b.shear ? mat.G * s.Asz : 0, releasedBasic(b.id, b.rel), b.fiber!.slip);
     this.Tb = matMul(basicRows(kin.L), kin.Tg);
     ({ B: this.B, b0: this.b0 } = this.rows(this.Tb));
     ({ B: this.C, b0: this.c0 } = this.rows(matMul(chordRows(), kin.Tg)));
@@ -363,7 +363,7 @@ class CorotEl extends El {
   constructor(core: Core, e: number, sec: CompiledSection | null) {
     super(core, e);
     const m = core.model, b = m.beams[e], kin = core.sys.kin[e], mat = m.materials[b.mat], s = m.sections[b.sec]; this.kin = kin;
-    this.fe = sec ? new FiberElement(sec, kin.L, b.fiber!.nip, mat.G * s.J, b.shear ? mat.G * s.Asy : 0, b.shear ? mat.G * s.Asz : 0, releasedBasic(b.id, b.rel)) : null;
+    this.fe = sec ? new FiberElement(sec, kin.L, b.fiber!.nip, mat.G * s.J, b.shear ? mat.G * s.Asy : 0, b.shear ? mat.G * s.Asz : 0, releasedBasic(b.id, b.rel), b.fiber!.slip) : null;
     this.el = { n: b.n, R0: [0, 1, 2].flatMap(i => [0, 1, 2].map(j => kin.R[3 * j + i])), off: b.off ? [[...b.off[0]], [...b.off[1]]] : [[0, 0, 0], [0, 0, 0]], l0: kin.L, K7: localK7(kin.k, kin.released) };
     this.sp = new Float64Array(this.fe ? 3 * this.fe.nip : 0);
     this.X = b.n.map(n => { const q = nodeXYZ(m, n); return [q.x, q.y, q.z]; });

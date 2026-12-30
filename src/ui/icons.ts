@@ -402,6 +402,7 @@ const THUMBS: Record<string, string> = {
   'b:nlBar': 'p M8 4v24h34|a M8 28L16 9c1-2 3-3 8-3.4h14L31 26c-1 1.5-4 2-8 2',
   'b:nlPureBending': 'p M8 4v24h34|a M8 28L17 12c2-3.5 6-4 24-4',
   'b:nlCantilever': 'p M6 6v20M6 12h36v7H6z|F M6 12h12l-12 3zM6 19h12l-12-3z|a M42 3v9M39.5 9l2.5 3 2.5-3',
+  'b:nlSlip': 'p M6 22h20v9H6zM16 22V6|a M16 22C16 16 20 11 25 6|p M13 22v6M19 22v6',
   'b:nlCollapse': 'p M10 28V8h26v20M6 28h8M32 28h8|a M10 28L16 9h20l6 19|C 10 28 1.8|C 36 28 1.8|C 16 9 1.8|C 36 9 1.8',
   'b:nlPDelta': 'p M12 29h16M20 29V7|a M20 29C20 20 25 13 32 7M32 1v6M30 5l2 2 2-2',
   'b:nlRCSection': 'r 8 3 16 26 1|d 12 25|d 16 25|d 20 25|a M30 3v26M30 3h10c0 5-4 9-10 9',

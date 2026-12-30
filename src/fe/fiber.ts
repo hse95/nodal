@@ -75,7 +75,7 @@ export interface RCOptions {
   /** Cells over the depth and over the width of the core. */
   nz: number; ny: number;
 }
-/** Bars as [y, z, area]. */
+/** Bars as [y, z, area] or [y, z, area, material]; the material is 2 unless given. */
 export type Bars = number[][];
 /**
  * Reinforced concrete section: cover (material 0), core inside the hoop centerline (material 1) and bars (material 2).
@@ -100,7 +100,7 @@ export function rcCircle(d: number, c: number, bars: Bars, o: RCOptions): { fibe
 function withBars(f: number[][], bars: Bars, zone: (b: number[]) => number, ok: (b: number[]) => boolean): number[][] {
   for (const q of bars) {
     if (!ok(q)) throw new Error('A bar lies outside the section');
-    f.push([q[0], q[1], -q[2], zone(q)], [q[0], q[1], q[2], 2]);
+    f.push([q[0], q[1], -q[2], zone(q)], [q[0], q[1], q[2], q[3] ?? 2]);
   }
   return f;
 }
@@ -114,6 +114,54 @@ export function rectBars(b: number, h: number, dc: number, nTop: number, aTop: n
 export const circleBars = (d: number, dc: number, n: number, a: number): Bars => Array.from({ length: n }, (_, i) => { const t = 2 * Math.PI * (i + 0.5) / n; return [(d / 2 - dc) * Math.cos(t), (d / 2 - dc) * Math.sin(t), a]; });
 /** Steel law of a material: Giuffré–Menegotto–Pinto when `gmp`, else bilinear. */
 export const steelLaw = (E: number, fy: number, b: number, gmp: boolean): UniaxialMaterial => (gmp ? { t: 'menegotto', E, fy, b, R0: 20, cR1: 0.925, cR2: 0.15 } : { t: 'bilinear', E, fy, b });
+
+/** Strain penetration of bars into a footing or joint after Priestley, Calvi and Kowalsky (2007): 0.022 fy db, with fy in MPa. */
+export const strainPenetration = (fy: number, db: number): number => 0.022 * fy / 1e6 * db;
+/** A row of bars at the height z above the bottom face. */
+export interface BarLayer { z: number; n: number; db: number; fy: number }
+export interface RCInput {
+  round: boolean; B: number; H: number; cover: number; fc: number; ec0: number; fy: number; db: number; top: number; bottom: number; side: number; layers: BarLayer[];
+  dh: number; s: number; legs: number; fyh: number; esu: number; hard: number; cells: number;
+}
+export interface RCSection { fibers: number[][]; mats: UniaxialMaterial[]; bars: Bars; rho: number; confined: ManderResult | null; slip: number }
+/**
+ * Reinforced concrete section from its dimensions: cover to the hoop centerline, bars on the perimeter and in layers, core
+ * confined after Mander, Priestley and Park. Used by the component and by the models of the laboratory tests.
+ */
+export function rcSection(p: RCInput): RCSection {
+  const { round, B, H, cover: c, fc, ec0, db, dh } = p, ab = Math.PI * db * db / 4, ah = Math.PI * dh * dh / 4, dc = c + (dh + db) / 2, laws: UniaxialMaterial[] = [steelLaw(200e9, p.fy, p.hard, true)], fys = [p.fy];
+  if (round && p.layers.length) throw new Error('Layers of bars are for rectangular sections');
+  const bars: Bars = round ? circleBars(H, dc, p.top, ab) : rectBars(B, H, dc, p.top, ab, p.bottom, ab, p.side, ab);
+  for (const l of p.layers) {
+    if (!(l.n >= 1 && l.db > 0 && l.fy > 0)) throw new Error('A layer of bars needs its height, number of bars and diameter, all positive');
+    if (!(l.z > c && l.z < H - c)) throw new Error(`The layer at ${(l.z * 1000).toPrecision(4)} mm lies outside the hoops`);
+    let k = fys.indexOf(l.fy); if (k < 0) { k = fys.push(l.fy) - 1; laws.push(steelLaw(200e9, l.fy, p.hard, true)); }
+    const y = B / 2 - c - (dh + l.db) / 2, a = Math.PI * l.db * l.db / 4;
+    for (let i = 0; i < l.n; i++) bars.push([l.n === 1 ? 0 : -y + 2 * y * i / (l.n - 1), l.z - H / 2, a, 2 + k]);
+  }
+  if (!bars.length) throw new Error('The section has no bars');
+  const rho = bars.reduce((s, q) => s + q[2], 0), Ac = round ? Math.PI * (H / 2 - c) ** 2 : (B - 2 * c) * (H - 2 * c), cover = { t: 'concrete' as const, fc, ec0, fcu: 0, ecu: 0.006 };
+  let core = { ...cover, fcu: 0.2 * fc }, confined: ManderResult | null = null;
+  if (dh > 0) {
+    if (!(p.s > dh)) throw new Error('The hoop spacing must be larger than the hoop diameter');
+    const sClear = p.s - dh;
+    confined = mander(fc, ec0, p.esu, round ? { shape: 'circle', ds: H - 2 * c, s: p.s, sClear, Asp: ah, fyh: p.fyh, spiral: false, rhoCC: rho / Ac }
+      : { shape: 'rect', bc: B - 2 * c, dc: H - 2 * c, s: p.s, sClear, Asx: p.legs * ah, Asy: p.legs * ah, fyh: p.fyh, rhoCC: rho / Ac, w: clearGaps(bars) });
+    core = { t: 'concrete', fc: confined.fcc, ec0: confined.ecc, fcu: confined.residual, ecu: confined.ecu };
+  }
+  const o: RCOptions = { cover, core, steel: laws[0], nz: Math.max(2, p.cells), ny: Math.max(2, Math.round(p.cells / 2)) }, f = round ? rcCircle(H, c, bars, o) : rcRect(B, H, c, bars, o), mats = [...f.mats, ...laws.slice(1)];
+  mats.forEach(checkUniaxial);
+  return { fibers: f.fibers, mats, bars, rho, confined, slip: Math.max(p.top + p.bottom + p.side > 0 ? strainPenetration(p.fy, db) : 0, ...p.layers.map(l => strainPenetration(l.fy, l.db))) };
+}
+/** Clear distances between neighboring bars around the core (the arches of the confinement model). */
+function clearGaps(bars: Bars): number[] {
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6, dia = (q: number[]) => Math.sqrt(4 * q[2] / Math.PI), out: number[] = [], ends = (k: 0 | 1) => [Math.min(...bars.map(q => q[k])), Math.max(...bars.map(q => q[k]))];
+  for (const [on, along] of [[1, 0], [0, 1]] as [0 | 1, 0 | 1][]) for (const face of on === 1 ? ends(1).reverse() : ends(0).reverse()) {
+    const row = bars.filter(q => near(q[on], face)).sort((a, b) => a[along] - b[along]).filter((q, i, l) => i === 0 || !near(q[along], l[i - 1][along]));
+    for (let i = 1; i < row.length; i++) out.push(Math.max(0, row[i][along] - row[i - 1][along] - (dia(row[i]) + dia(row[i - 1])) / 2));
+  }
+  return out;
+}
 
 export function sectionSums(s: FiberSection): { A: number; EA: number; EIy: number; EIz: number; yc: number; zc: number } {
   let A = 0, EA = 0, Sy = 0, Sz = 0, Iy = 0, Iz = 0;
@@ -319,9 +367,11 @@ export class FiberElement {
    * @param GJ torsional rigidity, @param GAy @param GAz shear rigidities (0 = no shear deformation)
    * @param released released basic forces (true = always zero)
    */
-  constructor(readonly sec: CompiledSection, readonly L: number, nip: number, readonly GJ: number, GAy: number, GAz: number, readonly released: boolean[] = []) {
+  constructor(readonly sec: CompiledSection, readonly L: number, nip: number, readonly GJ: number, GAy: number, GAz: number, readonly released: boolean[] = [], slip: [number, number] = [0, 0]) {
     this.nip = nip;
     const g = gaussLobatto(nip); this.xi = Float64Array.from(g.x); this.wL = Float64Array.from(g.w, w => w * L);
+    // Strain penetration: the end section keeps its deformation over a further length inside the footing, which turns and stretches the end of the member.
+    this.wL[0] += slip[0]; this.wL[nip - 1] += slip[1];
     this.stride = NS * sec.n;
     this.e = new Float64Array(3 * nip); this.ec = new Float64Array(3 * nip); this.s = new Float64Array(3 * nip); this.sc = new Float64Array(3 * nip);
     this.ht = new Float64Array(nip * this.stride); this.hc = new Float64Array(nip * this.stride);

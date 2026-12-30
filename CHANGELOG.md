@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.20.0 (2026-12-30)
+
+**Compared with experiments**
+
+- A new page plots ten laboratory tests (four concrete columns, three concrete beams, three steel frames) with Nodal and OpenSees on the same axes. Nodal and OpenSees agree within 0.01 % on the largest loads. Both are 1 to 21 % below the tests. Three of the columns were a blind check. Open it from Help, the Verification tab, or `?experiments` in the address.
+
+**Reinforced concrete fiber sections**
+
+- *Anchorage* in RC Fibers: bars that slip in a footing (strain penetration, 0.022 fy db). Off unless you choose it. Custom Fibers has the same as two lengths.
+- *Layers* in RC Fibers: more rows of bars, each with its own height, number, diameter and yield stress.
+- A new benchmark, B111 (111 in all).
+
+Existing models give the same results as before.
+
 ## 0.19.0 (2026-12-29)
 
 **Compare Designs**

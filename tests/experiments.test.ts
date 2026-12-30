@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXPERIMENTS, compareSpecimen, halfCycles, measuredCurve, quantity, simulate, work } from '../src/experiments/runner';
+import { EXPERIMENTS, compareSpecimen, halfCycles, measuredCurve, openSeesCurve, quantity, simulate, work } from '../src/experiments/runner';
 import { hingeLength } from '../src/experiments/builders';
 
 /**
@@ -7,9 +7,10 @@ import { hingeLength } from '../src/experiments/builders';
  * small: a change of the solver or of a law that moves one of them has to be noticed and explained.
  */
 const TODAY: Record<string, number[]> = {
-  'X01 No. 1': [-0.1179, -0.1244, 0.1185, -0.0077, -0.0678],
+  'X01 No. 1': [-0.1344, -0.1304, -0.1203, -0.0338, -0.1961],
   'X02 Frame 1': [-0.0522], 'X02 Frame 2': [-0.0472], 'X02 Frame 3': [-0.0298],
-  'X03 A3': [-0.0209, -0.2353], 'X03 B3': [-0.0311, -0.3792], 'X03 C3': [-0.0567, -0.2212],
+  'X03 A3': [-0.0073, -0.2745], 'X03 B3': [-0.0212, -0.4044], 'X03 C3': [-0.0510, -0.2551],
+  'X04 Soesianawati No. 1': [-0.1085, -0.0662, -0.0425, -0.1127], 'X04 Zahn No. 7': [-0.2094, -0.1571, -0.1120, -0.0666], 'X04 Watson No. 5': [-0.1652, -0.1348, -0.1893, -0.1990],
 };
 describe('laboratory tests', () => {
   it('has complete data', () => {
@@ -17,6 +18,13 @@ describe('laboratory tests', () => {
     const s = EXPERIMENTS[0].specimens[0], c = measuredCurve(s)!, d = c.map(q => q[0]), f = c.map(q => q[1]);
     expect(c.length).toBe(593); expect([Math.max(...f), Math.min(...f), Math.max(...d)]).toEqual([166.83, -167.1, 129.5]);
     const h = halfCycles(d, f, s.protocol!); expect(h.length).toBe(19); h.forEach((x, i) => expect(x.d[x.d.length - 1]).toBeCloseTo(s.protocol![i], 6));
+  });
+  it('stores the peaks of the test at the ends of the half cycles', () => {
+    for (const e of EXPERIMENTS) for (const s of e.specimens) if (s.peaks) { expect(s.peaks.map(q => q[0])).toEqual(s.protocol); for (const c of s.compare) { const k = /^half(\d+)$/.exec(c.quantity), f = s.peaks.map(q => q[1]); expect(c.measured).toBe(k ? f[Number(k[1]) - 1] : c.quantity === 'max' ? Math.max(...f) : Math.min(...f)); } }
+  });
+  it('reports the effect of the bar slip on the first cycle as the text says', { timeout: 120_000 }, () => {
+    const first = (id: string, k: number) => { const e = EXPERIMENTS.find(x => x.id === id)!, s = e.specimens[k]; return Math.round(100 * compareSpecimen(e, { ...s, compare: s.compare.filter(c => c.quantity === 'half1') }, simulate(e, { ...s, protocol: s.protocol!.slice(0, 1) }, { slip: 0 })).find(r => r.quantity === 'half1')!.difference); };
+    expect([first('X01', 0), first('X04', 0), first('X04', 1), first('X04', 2)]).toEqual([11, 15, 7, -1]);
   });
   it('measures a loop correctly', () => {
     expect(work([0, 10, 10, 0, 0], [0, 0, 5, 5, 0])).toBeCloseTo(-0.05, 12); expect(quantity('dAtMax', { d: [0, 1, 2], f: [0, 5, 3] })).toBe(1); expect(hingeLength(1.6, 474, 0.02)).toBeCloseTo(0.3366, 4);
@@ -26,7 +34,10 @@ describe('laboratory tests', () => {
     for (const s of e.specimens) expect(Math.abs(quantity('max', simulate(e, s, s.setup!.params)) / s.setup!.value - 1), s.name).toBeLessThan(0.015);
   });
   for (const e of EXPERIMENTS) for (const s of e.specimens) it(`${e.id} ${s.name} gives the recorded differences`, { timeout: 120_000 }, () => {
-    const rows = compareSpecimen(e, s), was = TODAY[`${e.id} ${s.name}`];
+    const mine = simulate(e, s), rows = compareSpecimen(e, s, mine), was = TODAY[`${e.id} ${s.name}`], os = openSeesCurve(e, s), other = compareSpecimen(e, s, { ...os, notes: [], complete: true });
+    expect(mine.complete).toBe(true); expect(os.d[os.d.length - 1]).toBeCloseTo(mine.d[mine.d.length - 1], 2);
+    // The same model in OpenSees. The stored curve is thinned to 0.1 % of the largest force.
+    rows.forEach((r, i) => expect(Math.abs(other[i].computed / r.computed - 1), `${r.label}, OpenSees`).toBeLessThan(r.quantity === 'dAtMax' ? 0.02 : 0.005));
     if (process.env.SHOW) console.log(`${e.id} ${s.name}`, JSON.stringify(rows.map(r => +r.difference.toFixed(4))), rows.map(r => `${r.label}: ${r.computed.toFixed(1)} / ${r.measured.toFixed(1)}`).join('; '));
     expect(rows.length).toBe(was.length); rows.forEach((r, i) => expect(Math.abs(r.difference - was[i]), r.label).toBeLessThan(0.005));
   });
