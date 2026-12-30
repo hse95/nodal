@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.22.0 (2026-12-30)
+
+- **Bar slip that grows with the bar stress** in RC Fibers: *Slip Law* 1 together with *Anchorage* (Sezen and Setzler 2008). The fixed length stays the default. On the eight Canterbury columns the mean error of the largest force falls from 10 to 7 %, and of the first cycle from 16 to 9 %.
+- **Two columns from other laboratories**, Berkeley 1975 and Japan 1988, as a new blind check on the *Compared with experiments* page. There the new law is no better than the fixed length: the largest force is 14 % too low on average, against 15 %. The page now shows all columns with the new law.
+- **Displacement-controlled analyses no longer stop** where a crushed section cannot hold the axial load. The model moves on to the next state of equilibrium, and a message says where.
+- A new benchmark, B113 (113 in all).
+
+Existing models give the same results as before, except analyses that used to stop early at such a point.
+
 ## 0.21.0 (2026-12-30)
 
 - **A realistic steel curve for reinforcing bars** (Dodd and Restrepo-Posada 1995): yield plateau, curved hardening up to the ultimate strength, and the softer curve after a reversal. Give *Bar Strength* in RC Fibers to use it, or a `rebar` line in Custom Fibers. Off unless you choose it.

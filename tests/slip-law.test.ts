@@ -9,6 +9,7 @@ import { nearestNode } from '../src/fe/post';
 import { JOINT_DEPTH, barSlip, rectFibers } from '../src/fe/fiber';
 import { UniaxialPoint, checkUniaxial } from '../src/fe/uniaxial';
 import { runAnalysis } from '../src/fe/analysis';
+import { EXPERIMENTS, setupOf } from '../src/experiments/runner';
 
 type Slip = Extract<UniaxialMaterial, { t: 'slip' }>;
 const E = 200e9, fy = 446e6, fc = 46.5e6, db = 0.016, steel: UniaxialMaterial = { t: 'rebar', E, fy, fu: 702e6, esh: 0.0097, Esh: 8391e6, esu: 0.153 };
@@ -61,5 +62,16 @@ describe('the joint at the end of an element', () => {
     const exact = P * L ** 3 / (3 * E * I), more = P * L / (Ej * I) * h * L;
     for (const n of [3, 4, 5]) { expect(tip(null, true, n) / exact).toBeCloseTo(1, 8); expect(tip([true, false], true, n) / (exact + more)).toBeCloseTo(1, 8); expect(tip([false, true], false, n) / (exact + more)).toBeCloseTo(1, 8); expect(tip([true, true], true, n) / (exact + more)).toBeCloseTo(1, 8); expect(tip([false, true], true, n) / exact).toBeCloseTo(1, 8); }
     expect(tip([true, false], true, 4, 'corot') / (exact + more)).toBeCloseTo(1, 4);
+  });
+});
+
+describe('a section that cannot hold the axial load', () => {
+  it('snaps through to another state, and the path goes on in equilibrium', { timeout: 120_000 }, () => {
+    const e = EXPERIMENTS.find(x => x.id === 'X06')!, run = (step: number, slip: number) => { const x = setupOf(e, e.specimens[0], { slip }), r = runAnalysis(x.model, { kind: 'nl-static', nl: { ...x.nl, step } }); return { r, nl: r.nl!, said: r.messages.find(w => /snapped through/.test(w)) }; };
+    const a = run(0.0005, 0), b = run(0.0003, 0), end = (x: typeof a) => x.nl.t[x.nl.t.length - 1];
+    for (const x of [a, b]) { expect(x.nl.completed).toBe(true); expect(x.said).toMatch(/at -30\.\d+ mm the base shear went from -52\.78/); }
+    expect(end(a) / end(b)).toBeCloseTo(1, 3);
+    // The base carries the axial load of 267 kN after the drop as before it.
+    const c = a.r.cases[a.r.cases.length - 1]; expect(c.reactions.filter((_, i) => i % 6 === 2).reduce((s, q) => s + q, 0) / 1000).toBeCloseTo(267, 3);
   });
 });

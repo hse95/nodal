@@ -455,8 +455,8 @@
  ],
  "assumptions": [
   "The specimen is half of a double-ended column, treated as a cantilever, as in the database. The force is the net shear; P-Δ is in the model.",
-  "Slip of the bars in the foundation: 0.022 fy db is added to the end section (Priestley, Calvi and Kowalsky 2007).",
-  "Four integration points: the end point stands for L/12, so the plastic hinge length is close to 0.08 L + 0.022 fy db.",
+  "Slip of the bars in the foundation grows with their stress: uniform bond stress √fc, half of it where the bar has yielded (MPa; Sezen and Setzler 2008), in a joint 25.4 mm deep with confined concrete. This law was chosen from two published ones by the eight Canterbury columns: mean error of the largest forces and the first cycle 7.7 % against 8.0 %.",
+  "Four integration points: the end point stands for L/12, close to the plastic hinge length 0.08 L of Paulay and Priestley (1992) without its share for the slip.",
   "Bars: measured yield and ultimate strength. Hardening after Dodd and Restrepo-Posada (1995), with the mean values that Andriono and Park (1986) found for New Zealand Grade 380 bars: start at a strain of 0.0097 with a slope of 8391 MPa, ultimate strain 0.153. These three were not measured on the bars of these tests.",
   "Strain of the hoops at maximum stress 0.10, the default of the app."
  ],
@@ -465,5 +465,5 @@
   "Tension and tension stiffening of the concrete, which make the real column stiffer before yield.",
   "Buckling and fracture of bars, so the force in late cycles comes out too large."
  ],
- "finding": "These columns were a blind check until the steel law was added, so they no longer count as one. The largest force lies between 19 % below and 1 % above the test; with a straight hardening line it was 7 to 21 % below."
+ "finding": "The largest force lies between 14 % below and 4 % above the test; with a fixed slip length it was between 19 % below and 1 % above. These columns no longer count as a blind check, because the slip law was chosen on them. In the late cycles of Zahn No. 7 and Watson No. 5 OpenSees comes out softer: its concrete unloads differently once it is crushed far beyond its ultimate strain."
 }

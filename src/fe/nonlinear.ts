@@ -710,6 +710,33 @@ class Newton {
     }
     return false;
   }
+  /**
+   * Follows the unbalanced force to another state of equilibrium, for when a softening part cannot hold the loads and snaps
+   * through. M is a stiffness matrix of a stable state. Each move is M⁻¹ times the unbalance, longer while the unbalance keeps
+   * its direction and shorter when it turns round, which means that equilibrium lies in between; Newton's method then finds it.
+   */
+  settle(p: Problem, M: SymCSC): boolean {
+    const { core, r, r2, x0 } = this, ctl = p.control!, f = factorize(M, { cancelled: core.cancelled }), dP = f.solve(ctl.P), x1 = new Float64Array(core.neq), d = new Float64Array(core.neq);
+    const row = (x: Float64Array) => ctl.c.reduce((s, c) => s + c.c * x[c.q], 0); let m = 1, moved = 0, last = 0;
+    // Movement at the held displacement: the control row has the displacement still to go on its right-hand side.
+    const direction = (): boolean => { if (Number.isNaN(p.residual(r2))) return false; for (const c of ctl.c) r2[c.q] += ctl.stiff * c.c * ctl.gap(); const y = f.solve(r2), l = (ctl.gap() - row(y)) / row(dP); for (let i = 0; i < y.length; i++) d[i] = y[i] + l * dP[i]; moved = l; return true; };
+    try {
+      if (!direction()) return false;
+      for (let it = 0; it < 400; it++) {
+        if (core.cancelled?.()) throw new Error('Analysis cancelled');
+        x1.set(core.x); const old = Float64Array.from(d), dl = moved, step = it === 0 ? 1 : m;
+        for (let i = 0; i < d.length; i++) core.x[i] = x1[i] + step * old[i]; ctl.add(step * dl); core.conv.iterations++;
+        const fine = direction(); let along = 0; if (fine) for (let i = 0; i < d.length; i++) along += d[i] * old[i];
+        if (!fine) { core.x.set(x1); ctl.add(-step * dl); d.set(old); moved = dl; m = step / 4; if (m < 1e-3) return false; continue; }
+        if (along > 0) { m = 1.6 * step; last++; if (it === 0 || last < 3) continue; if (last % 8) continue; } else { m = step / 4; last = 0; }
+        // Newton's method from here; back to this point if it fails.
+        x0.set(core.x); const keep = Float64Array.from(core.x); let sum = 0; const add = ctl.add, q: Problem = { ...p, dirty: true, control: { ...ctl, add: l => { sum += l; add(l); } } };
+        this.release(); if (this.run(q)) { p.dirty = false; return true; }
+        this.release(); p.dirty = true; core.x.set(keep); add(-sum); if (!direction()) return false;
+      }
+      return false;
+    } finally { f.dispose?.(); }
+  }
 }
 
 // ---- recording -------------------------------------------------------------------------------------
@@ -816,6 +843,7 @@ export function solveNLStatic(model: FEModel, opt: AnalysisOptions, cancelled?: 
   if (!c.length) throw new ModelError('The control node is held by a support in the push direction. Choose a node that can move.');
   const disp = (x: Float64Array) => c.reduce((s, q) => s + q.c * x[q.q], 0), u0 = disp(core.xc);
   core.tangent(core.K); const diag = core.K.diagonal(); let stiff = 0; for (const q of c) stiff = Math.max(stiff, Math.abs(diag[q.q])); if (!(stiff > 0)) stiff = 1;
+  const K0 = core.K.like(); K0.val.set(core.K.val); for (const a of c) for (const b of c) if (a.q <= b.q) K0.add(a.q, b.q, stiff * a.c * b.c);
   const V = core.groups[2].cl, unit = [0, 0, 0]; { const F = Float64Array.from(V.F); sys.toGlobalAxes(F); for (let i = 0; i < F.length; i++) if (i % 6 < 3) unit[i % 6] += F[i]; }
   const shear1 = sg * unit[d];
   const rec = new Recorder(core, [node, ...(o.monitors ?? [])]), E = rec.energy, start = { ...core.work }, st0 = core.stored();
@@ -850,6 +878,14 @@ export function solveNLStatic(model: FEModel, opt: AnalysisOptions, cancelled?: 
   const hold = (K: SymCSC) => { if (byDisp) for (const a of c) for (const b of c) if (a.q <= b.q) K.add(a.q, b.q, stiff * a.c * b.c); }; let warned = false;
   const stability = () => { if (warned || !unstable(core, hold)) return; warned = true; sys.messages.push(`At a load factor of ${lambda.toPrecision(4)} (displacement ${(1000 * dis[dis.length - 1]).toPrecision(4)} mm) or shortly before: ${UNSTABLE}`); };
   const maxInc = Math.max(1, Math.round(opt.maxSteps ?? 20000)); let from = 0;
+  // Where a softening section cannot hold the loads, no equilibrium lies next to the present state. The structure then moves on
+  // under the unbalanced force, with the controlled displacement held a little further on, and the jump is reported.
+  const through: number[][] = [];
+  const snap = (at: number, next: number, l0: number): boolean => {
+    if (through.length >= 50) return false; goal = next; core.conv.increments++;
+    if (nw.settle(p, K0) && Math.abs(lambda - l0) < 0.25 * peak) { core.commit(); through.push([next, l0, lambda]); return true; }
+    core.revert(); setL(l0); nw.release(); p.dirty = true; return false;
+  };
   outer: for (const target of targets) {
     let at = from, h = step; const dir = Math.sign(target - from);
     while (Math.abs(target - at) > 1e-12 * Math.max(step, Math.abs(target))) {
@@ -863,6 +899,8 @@ export function solveNLStatic(model: FEModel, opt: AnalysisOptions, cancelled?: 
         if (o.drop && targets.length === 1 && Math.abs(lambda) < o.drop * peak) { stop = `the load fell to ${(100 * o.drop).toFixed(0)} % of its peak`; completed = true; break outer; }
       } else {
         core.revert(); setL(l0); nw.release(); core.conv.cuts++; h /= 2;
+        const on = at + dir * Math.min(step / 16, Math.abs(target - at));
+        if (h < step / 2 ** CUTS && byDisp && snap(at, on, l0)) { at = on; h = step; save(); continue; }
         if (h < step / 2 ** CUTS) { stop = byDisp ? `no convergence beyond a displacement of ${(1000 * at).toPrecision(5)} mm, even with increments of ${(1000 * h).toPrecision(2)} mm` : `no equilibrium found beyond a load factor of ${at.toPrecision(6)}: a collapse or limit load, or a loss of convergence. Displacement control can follow the path further`; break outer; }
       }
     }
@@ -870,6 +908,7 @@ export function solveNLStatic(model: FEModel, opt: AnalysisOptions, cancelled?: 
   }
   if (!stop) { stop = 'all targets were reached'; completed = true; }
   stability();
+  if (through.length) sys.messages.push(`A softening section could not hold the loads and snapped through to another state of equilibrium: ${through.slice(0, 4).map(([a, l, m]) => `at ${(1000 * a).toPrecision(4)} mm the base shear went from ${(l * shear1 / 1000).toPrecision(4)} to ${(m * shear1 / 1000).toPrecision(4)} kN`).join('; ')}${through.length > 4 ? `; and ${through.length - 4} more` : ''}. The movement in between is not part of a static analysis.`);
   if (!completed) sys.messages.push(`The analysis stopped early: ${stop}.`);
   if (snaps.length && (count - 1) % stride !== 0) snaps.push({ sn: core.snapshot(), label: `Step ${count - 1}: δ = ${(1000 * dis[dis.length - 1]).toPrecision(4)} mm, V = ${(shear[shear.length - 1] / 1000).toPrecision(4)} kN` });
   const cases = snaps.map(q => core.recover(q.label, q.sn, 1)); nw.release();

@@ -51,7 +51,7 @@ export function MoreTab(p: { a: Actions }): JSX.Element {
     <h3 class="ph-h">Help</h3>
     <div class="ph-list">
       <Item icon="help" label="User guide" go onClick={web(doc + 'user-guide.md')} />
-      <Item icon="shield" label="Verification" note="112 benchmarks, solved on this phone" go onClick={dialog('verification')} />
+      <Item icon="shield" label="Verification" note="113 benchmarks, solved on this phone" go onClick={dialog('verification')} />
       <Item icon="shield" label="Compared with experiments" note="Laboratory tests, Nodal and OpenSees" go onClick={dialog('experiments')} />
       <Item icon="page" label="Theory manual" go onClick={web(doc + 'theory-manual.md')} />
       <Item icon="info" label="About Nodal" value={p.a.version} go onClick={dialog('about')} />

@@ -112,7 +112,11 @@ export function parseUniaxial(line: string, S: number): UniaxialMaterial {
     case 'menegotto': return { t: 'menegotto', E: n('E') * S, fy: n('fy') * S, b: n('b', 0.01), R0: n('R0', 20), cR1: n('cR1', 0.925), cR2: n('cR2', 0.15) };
     case 'rebar': return { t: 'rebar', E: n('E') * S, fy: n('fy') * S, fu: n('fu') * S, esh: n('esh', 0.01), Esh: n('Esh') * S, esu: n('esu', 0.12) };
     case 'concrete': return { t: 'concrete', fc: n('fc') * S, ec0: n('ec0', 0.002), fcu: n('fcu', 0) * S, ecu: n('ecu', 0.006) };
-    default: throw new Error(`Unknown law "${t}". Use elastic, bilinear, menegotto, rebar or concrete.`);
+    case 'slip': {
+      const x = [0], f = [0]; for (let i = 1; `x${i}` in a; i++) { x.push(n(`x${i}`)); f.push(n(`f${i}`) * S); }
+      return { t: 'slip', x, f, k: n('k') * S, y: n('y') };
+    }
+    default: throw new Error(`Unknown law "${t}". Use elastic, bilinear, menegotto, rebar, concrete or slip.`);
   }
 }
 export function formatUniaxial(m: UniaxialMaterial, S: number): string {
@@ -121,7 +125,7 @@ export function formatUniaxial(m: UniaxialMaterial, S: number): string {
     case 'bilinear': return `bilinear E=${m.E / S} fy=${m.fy / S} b=${m.b}`;
     case 'menegotto': return `menegotto E=${m.E / S} fy=${m.fy / S} b=${m.b} R0=${m.R0} cR1=${m.cR1} cR2=${m.cR2}`;
     case 'rebar': return `rebar E=${m.E / S} fy=${m.fy / S} fu=${m.fu / S} esh=${m.esh} Esh=${m.Esh / S} esu=${m.esu}`;
-    case 'slip': throw new Error('A law of bar slip belongs to the joint that RC Fibers makes; it cannot be written as a line');
+    case 'slip': return `slip k=${m.k / S} y=${m.y} ${m.x.slice(1).map((x, i) => `x${i + 1}=${x} f${i + 1}=${m.f[i + 1] / S}`).join(' ')}`;
     case 'concrete': return `concrete fc=${m.fc / S} ec0=${m.ec0} fcu=${m.fcu / S} ecu=${m.ecu}`;
   }
 }

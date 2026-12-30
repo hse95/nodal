@@ -506,7 +506,7 @@ $$f_{cc} = f_c\left(-1.254+2.254\sqrt{1+\frac{7.94f_l'}{f_c}}-\frac{2f_l'}{f_c}\
 
   With different pressures in the two directions the smaller one is used, which is on the safe side. $\varepsilon_{cu} = 0.004+1.4\rho_sf_{yh}\varepsilon_{su}/f_{cc}$ (Priestley, Seible & Calvi 1996). The law above is used with $f_{cc}$ for $f_c$, $\varepsilon_{cc}$ for $\varepsilon_{c0}$, and the stress of Mander's curve at $\varepsilon_{cu}$ for $f_{cu}$. It then starts with the slope $2f_{cc}/\varepsilon_{cc}$, not with $E_c$.
 
-Verification: B57 (steel laws along a cyclic path), B58 (concrete envelope, unloading, plastic strain), B112 (reinforcing steel on the monotonic curve and in unloading).
+Verification: B57 (steel laws along a cyclic path), B58 (concrete envelope, unloading, plastic strain), B112 (reinforcing steel on the monotonic curve and in unloading), B113 (slip of a bar against its stress).
 
 ### 8.4 Fiber sections and force-based elements
 
@@ -524,7 +524,15 @@ over Gauss–Lobatto points, with the section deformations $\mathbf{e}$. For giv
 
 **Localization.** A softening section concentrates the deformation in one integration point, and the result depends on the length that the point stands for, $w_1L$ ($0.05L$ for five points, $L/6$ for three). Choose the element length and the number of points so that $w_1L$ is a realistic plastic hinge length. The app warns when a section softens.
 
-**Bars that slip in a footing.** The bars of a column go on yielding inside the footing, and the bar strain there turns the column at its base. *RC Fibers* and *Custom Fibers* can add this strain penetration at the member ends (input *Anchorage*, off unless chosen). The end section keeps its deformation over the further length $L_{sp} = 0.022f_yd_b$ (MPa; Priestley, Calvi & Kowalsky 2007): $w_1L$ becomes $w_1L+L_{sp}$, while the position of the point and the equilibrium stay as they are. With four points $w_1L = L/12$, so the plastic hinge length is close to $0.08L+0.022f_yd_b$. The same length is used at all stress levels, and it also acts in compression and axially. In the tests of Section 8.8 it did not improve the results on average.
+**Bars that slip in a footing.** The bars of a column go on yielding inside the footing, and the bar strain there turns the column at its base. *RC Fibers* can add this at the member ends (input *Anchorage*, off unless chosen), in one of two ways (input *Slip Law*).
+
+*Slip that grows with the bar stress* (Slip Law 1). Uniform bond stress $\sqrt{f_c}$ along the part of the bar that is elastic and $\frac12\sqrt{f_c}$ where it yields (MPa) gives the slip at the face of the footing (Sezen & Setzler 2008):
+
+$$s = \frac{\varepsilon_sf_sd_b}{8\sqrt{f_c}}\ (f_s\le f_y), \qquad s = s_y+\frac{(\varepsilon_s+\varepsilon_y)(f_s-f_y)d_b}{4\sqrt{f_c}}\ (f_s>f_y), \qquad s_y = \frac{\varepsilon_yf_yd_b}{8\sqrt{f_c}},$$
+
+with $f_s(\varepsilon_s)$ from the hardening law of the bar. The joint is one more section at the end of the element, in series with it. Its depth is $h = 25.4$ mm, the unit length of the zero-length section of Zhao & Sritharan (2007), and it enters the compatibility of the element as a point at $\xi = 0$ or 1 with the length $h$. The bars there follow $f_s(s)$ with $s = \varepsilon h$. All concrete of the joint is confined by the footing: the law of the core, with at least 80 % of its strength after the peak. Under cyclic loading, unloading has the slope $2f_y/s_y$ (steeper for slips below $s_y$, in the ratio of the secants), and reloading is a straight line to the largest slip so far on that side; on a side not loaded yet it aims at the largest slip of the other side, but not beyond $s_y$. This cyclic rule is an assumption of Nodal, because the publication gives the slip under rising stress only. Bars that are too short to anchor are not covered.
+
+*Fixed length* (Slip Law 0; also in *Custom Fibers*). The end section keeps its deformation over the further length $L_{sp} = 0.022f_yd_b$ (MPa; Priestley, Calvi & Kowalsky 2007): $w_1L$ becomes $w_1L+L_{sp}$, while the position of the point and the equilibrium stay as they are. With four points $w_1L = L/12$, so the plastic hinge length is close to $0.08L+0.022f_yd_b$. The same length is used at all stress levels, and it also acts in compression and axially, so bars that yield slip too much. In the tests of Section 8.8 it made the columns too soft.
 
 **Bars in layers.** Each layer has its own height, number of bars, diameter and yield stress. All bars share the hardening ratio, or the hardening curve.
 
@@ -553,7 +561,9 @@ Source: `solveNLStatic` in `src/fe/nonlinear.ts`. Frame elements with a fiber se
 - *P-Δ.* Fiber elements and one-way bars use $N/L$ times the chord offset (subdivide a member for P-δ: with one element the elastic buckling load of a cantilever is 22 % too high, with four 2 %, and a pin-ended column of one fiber element cannot buckle); elastic members use the consistent geometric stiffness with their current axial force, as in Section 6.1.
 - *Large displacements.* The co-rotational frame of Section 8.1 carries the fiber element or the elastic one; trusses and cables use their current chord. The tangent is the exact material part plus the geometric part by central differences.
 
-**Procedure.** Gravity, pretension and settlements come first (0 to 1), then load control or displacement control through one or more targets. Displacement control solves $\mathbf{K}\,\mathrm{d}\mathbf{x}-\mathbf{P}\,\mathrm{d}\lambda = \mathbf{r}$ with $\mathbf{c}^{\mathsf T}\mathrm{d}\mathbf{x} = g$, where $\sigma\mathbf{c}\mathbf{c}^{\mathsf T}$ is added on both sides so that a plastic mechanism does not make the matrix singular. The tangent is symmetric throughout: the coupling of friction with the axial force, and of $N$ with P-Δ, is left out of it, which costs iterations but not accuracy. A step that fails is halved, down to 1/4096 of the increment; then the analysis stops and says where.
+**Procedure.** Gravity, pretension and settlements come first (0 to 1), then load control or displacement control through one or more targets. Displacement control solves $\mathbf{K}\,\mathrm{d}\mathbf{x}-\mathbf{P}\,\mathrm{d}\lambda = \mathbf{r}$ with $\mathbf{c}^{\mathsf T}\mathrm{d}\mathbf{x} = g$, where $\sigma\mathbf{c}\mathbf{c}^{\mathsf T}$ is added on both sides so that a plastic mechanism does not make the matrix singular. The tangent is symmetric throughout: the coupling of friction with the axial force, and of $N$ with P-Δ, is left out of it, which costs iterations but not accuracy. A step that fails is halved, down to 1/4096 of the increment.
+
+*Snap-through.* A crushed section can lose the capacity to carry the axial load at the present displacement. Then no equilibrium lies next to the present state, and smaller steps do not help. Under displacement control the structure is moved along $\mathbf{K}_0^{-1}\mathbf{r}$, with the unbalance $\mathbf{r}$ and the initial stiffness $\mathbf{K}_0$, in growing steps while the unbalance keeps its direction. When it turns round, Newton's method finds the equilibrium in between. A message names the displacement and the change of the load. The movement in between is dynamic and not part of the analysis; the energy balance has a gap there. If no state is found, or the load changes by more than a quarter of its peak, the analysis stops and says where.
 
 **Stability.** Newton's method also finds equilibrium states above a buckling load. The tangent stiffness is therefore checked after the gravity stage and in the static analysis: a negative pivot gives the message that the state is not stable. Under displacement control the held displacement is included, so an ordinary falling branch gives no message. The message can come one step late. With large rotations and biaxial bending one element per member is not enough: at a drift of 0.1 the lateral load of a test column was 45 % too high with one elastic element and 5 % with four.
 
@@ -573,30 +583,46 @@ Source: `src/experiments`. In the app: Help → *Compared with experiments*, or 
 
 | Test | Quantity | Test | Nodal | Difference |
 |---|---|---|---:|---:|
-| Column, Tanaka & Park 1990, No. 1 | largest force, push / pull | 166.8 / 167.1 kN | 144.6 / 149.2 kN | −13.3 / −10.7 % |
-| | first cycle (8 mm) / last push (130 mm) | 120.6 / 114.6 kN | 106.1 / 133.6 kN | −12.0 / +16.5 % |
-| | energy in all cycles | 116.9 kJ | 107.5 kJ | −8.1 % |
+| Column, Tanaka & Park 1990, No. 1 | largest force, push / pull | 166.8 / 167.1 kN | 155.9 / 159.3 kN | −6.5 / −4.7 % |
+| | first cycle (8 mm) / last push (130 mm) | 120.6 / 114.6 kN | 121.6 / 149.8 kN | +0.8 / +30.6 % |
+| | energy in all cycles | 116.9 kJ | 138.7 kJ | +18.7 % |
 | Portal frames, Wilkinson & Hancock 1999, 1 / 2 / 3 | collapse load | 68.2 / 71.5 / 45.7 kN | 64.6 / 68.1 / 44.3 kN | −5.2 / −4.7 / −3.0 % |
 | Beams, Vecchio & Shim 2004, A3 / B3 / C3 | largest load | 420 / 342 / 265 kN | 417 / 335 / 251 kN | −0.7 / −2.1 / −5.1 % |
 | | deflection at the largest load | 51.0 / 59.6 / 44.3 mm | 37.0 / 35.5 / 33.0 mm | −27.5 / −40.4 / −25.5 % |
-| Column, Soesianawati et al. 1986, No. 1 | largest force, push / pull | 199.6 / 186.2 kN | 186.1 / 188.4 kN | −6.8 / +1.2 % |
-| Column, Zahn et al. 1986, No. 7 | largest force, push / pull | 213.3 / 196.5 kN | 173.7 / 176.1 kN | −18.6 / −10.4 % |
-| Column, Watson & Park 1989, No. 5 | largest force, push / pull | 292.0 / 281.5 kN | 248.0 / 250.2 kN | −15.1 / −11.1 % |
-| Column, Ang et al. 1981, No. 4 (blind) | largest force, push / pull | 169.2 / 162.4 kN | 150.2 / 151.5 kN | −11.2 / −6.7 % |
-| Column, Soesianawati et al. 1986, No. 2 (blind) | largest force, push / pull | 279.3 / 250.3 kN | 238.3 / 239.0 kN | −14.7 / −4.5 % |
-| Column, Watson & Park 1989, No. 7 (blind) | largest force, push / pull | 295.6 / 235.3 kN | 226.1 / 231.8 kN | −23.5 / −1.5 % |
-| Column, Tanaka & Park 1990, No. 5 (blind) | largest force, push / pull | 385.6 / 383.8 kN | 354.8 / 349.6 kN | −8.0 / −8.9 % |
+| Column, Soesianawati et al. 1986, No. 1 | largest force, push / pull | 199.6 / 186.2 kN | 192.1 / 193.3 kN | −3.8 / +3.8 % |
+| Column, Zahn et al. 1986, No. 7 | largest force, push / pull | 213.3 / 196.5 kN | 183.7 / 186.6 kN | −13.9 / −5.0 % |
+| Column, Watson & Park 1989, No. 5 | largest force, push / pull | 292.0 / 281.5 kN | 255.9 / 257.6 kN | −12.4 / −8.5 % |
+| Column, Ang et al. 1981, No. 4 | largest force, push / pull | 169.2 / 162.4 kN | 162.8 / 165.8 kN | −3.8 / +2.1 % |
+| Column, Soesianawati et al. 1986, No. 2 | largest force, push / pull | 279.3 / 250.3 kN | 244.8 / 253.0 kN | −12.3 / +1.1 % |
+| Column, Watson & Park 1989, No. 7 | largest force, push / pull | 295.6 / 235.3 kN | 238.8 / 245.2 kN | −19.2 / +4.2 % |
+| Column, Tanaka & Park 1990, No. 5 | largest force, push / pull | 385.6 / 383.8 kN | 365.4 / 371.5 kN | −5.2 / −3.2 % |
+| Column, Atalay & Penzien 1975, No. 1S1 (blind) | largest force, push / pull | 61.7 / 57.7 kN | 53.0 / 53.7 kN | −14.1 / −7.0 % |
+| | first cycle (9 mm) / last push (41 mm) | 42.4 / 58.0 kN | 43.1 / 50.6 kN | +1.6 / −12.8 % |
+| Column, Kanda et al. 1988, 85STC-1 (blind) | largest force, push / pull | 76.4 / 81.9 kN | 66.5 / 65.1 kN | −13.0 / −20.5 % |
+| | cycle at 2.5 mm / last push (52 mm) | 44.3 / 46.6 kN | 48.8 / 54.1 kN | +10.0 / +16.2 % |
 
-The bars of the columns follow the law of Dodd and Restrepo-Posada with their measured $f_y$ and $f_u$. The other three values are means of New Zealand Grade 380 bars found by Andriono & Park (1986): $\varepsilon_{sh} = 0.0097$, $E_{sh} = 8391$ MPa, $\varepsilon_u = 0.153$ (three bars only). The four blind columns were stored in the repository before this law was run on any column, and the model was not changed afterwards. Watson No. 6 was the first choice for the third of them, but its data file could not be read. The three columns above them were the blind check of version 0.20.0, before the steel law was added.
+The bars of the columns follow the law of Dodd and Restrepo-Posada with their measured $f_y$ and $f_u$. The other three values are means of New Zealand Grade 380 bars found by Andriono & Park (1986): $\varepsilon_{sh} = 0.0097$, $E_{sh} = 8391$ MPa, $\varepsilon_u = 0.153$ (three bars only). They are used for the two blind columns too, although these have other steels, because their hardening was not reported.
+
+**How the slip law was chosen.** Two published laws were run on the eight Canterbury columns: uniform bond (Sezen & Setzler 2008) and the fit to pull-out tests of Zhao & Sritharan (2007). The measure was set beforehand: the mean error of the largest forces and of the first cycle. Mean errors, computed against measured:
+
+| Bar slip | largest force | first cycle | last push |
+|---|---:|---:|---:|
+| uniform bond, grows with the stress (used) | 6.9 % | 9.3 % | 13.1 % |
+| fit to pull-out tests, grows with the stress | 6.8 % | 10.3 % | 14.3 % |
+| fixed length $0.022f_yd_b$ (up to version 0.21.0) | 10.4 % | 16.4 % | 11.7 % |
+| none | 6.2 % | 14.0 % | 15.6 % |
+
+**The blind check.** Two columns from laboratories outside New Zealand were then stored in the repository, with the rule for their choice, before the model was run on them. More series were considered, but their bar strength was not reported, their force had been measured in another way, or their record could not be read in full. Two columns are a small sample. On them the law gives a mean error of the largest force of 14 %, the fixed length 15 %; of the first larger cycle 6 % against 4 %.
 
 What this shows:
 
-- Almost every computed strength is on the low side. For the blind columns the largest force is 10 % low on average. With a straight hardening line of 1 % it would be 11 %, so the hardening curve closes little of the gap.
-- The hardening curve changes the late cycles more. Their force comes out 7 to 17 % too large in five of eight columns, because buckling and fracture of the bars are not modeled. The energy of Tanaka No. 1 improves from −20 to −8 %.
-- Strain penetration makes the columns softer. Without it the largest force of the blind columns would be 6 % off on average, and the first cycle about as far off as with it (20 against 21 %). This was seen after the run, so it is a question for new tests and not a reason to leave the slip out.
-- The footing confines the section next to it, which the model leaves out.
-- At an axial load of 70 % of the concrete strength (Watson No. 7) the model is much too soft at first: the force of the first cycle is 52 % too low.
+- The slip law that grows with the stress is better than the fixed length on the columns where it was chosen, and no better on the two new ones.
+- Almost every computed strength is on the low side, by up to 21 %. For the two blind columns this is so with every slip law, also without slip, so the reason lies elsewhere. Their hardening is assumed, and the footing confines the section next to it, which the model leaves out.
+- The late cycles come out too strong in most columns, because buckling and fracture of the bars are not modeled. For Tanaka No. 1 this is worse than with the fixed length: the last push is 31 % too high (before 17 %) and the energy 19 % too high (before 8 % too low). The larger fixed slip had hidden part of it.
+- At an axial load of 70 % of the concrete strength (Watson No. 7) the model is much too soft at first: the force of the first cycle is 39 % too low.
 - The deflection at the largest load of beams is not reliable. The model softens as soon as the cover crushes; the real beams went on.
+
+**Against OpenSees.** The largest forces of all sixteen tests agree within 0.4 %. In late cycles under high axial load single points of three columns differ by up to 18 % of the largest force (Zahn No. 7, Watson No. 5, Soesianawati No. 2). The core is crushed there far beyond $\varepsilon_{cu}$. OpenSees' Concrete01 then keeps the plastic strain that belongs to $\varepsilon_{cu}$, while in Nodal it goes on growing by the formula of Section 8.3. The slip and steel laws of both programs agree on the same strain paths.
 
 The data of the frames and beams were taken from later publications that quote them, and the column records from the UW–PEER Structural Performance Database. Each data file lists its sources and assumptions. To add a test, add a data file; the runner, the unit tests and the page in the app pick it up.
 
@@ -1004,7 +1030,7 @@ Pushover with plastic hinges (Section 8.2):
 
 Nonlinear static and time history analysis (Sections 8.3 to 8.7), for research and teaching:
 
-- Not modeled: bond slip, bar buckling and fracture, low-cycle fatigue, shear failure, shear–flexure interaction, warping, local buckling, residual stresses, concrete tension, creep, isotropic hardening of steel, strength degradation of links, temperature or velocity effects in bearings, velocity-dependent friction, vertical motion of a pendulum bearing.
+- Not modeled: bond slip along a member, bar buckling and fracture, low-cycle fatigue, shear failure, shear–flexure interaction, warping, local buckling, residual stresses, concrete tension, creep, isotropic hardening of steel, strength degradation of links, temperature or velocity effects in bearings, velocity-dependent friction, vertical motion of a pendulum bearing.
 - Shells, solids and two-node springs stay linear. Shell membrane forces cause no P-Δ effect.
 - Trusses do not yield; use a bilinear link for a buckling-restrained brace.
 - Channel and angle fibers include the coupling of both axes, but not the offset of the shear center.
@@ -1016,7 +1042,7 @@ Nonlinear static and time history analysis (Sections 8.3 to 8.7), for research a
 - Horizontal ground motion is the same at all supports.
 - Section histories are kept for the 12 most strained sections (from the end sections only in larger models) and link loops for 60 links, at most 4,000 points each.
 - The consistent-mass ground load is $-\mathbf{M}_{ff}\mathbf{r}\,\ddot u_g$ as in the linear time history: the coupling $\mathbf{M}_{fs}$ to the supports is neglected in both. It vanishes with lumped mass and with mesh refinement.
-- Compared with fourteen laboratory tests only (Section 8.8): strength between 24 % low and 1 % high; the deflection at the largest load of beams 26 to 40 % low.
+- Compared with sixteen laboratory tests only (Section 8.8): strength between 21 % low and 4 % high; the deflection at the largest load of beams 26 to 40 % low.
 
 ### 16.7 Moving loads and prestress
 
@@ -1165,6 +1191,7 @@ The full source of each benchmark is given in the verification report. The curve
 - Przemieniecki, J. S. (1968). *Theory of Matrix Structural Analysis*. McGraw-Hill.
 - Schek, H.-J. (1974). The force density method for form finding and computation of general networks. *Computer Methods in Applied Mechanics and Engineering* 3, 115–134.
 - Scott, B. D., Park, R. & Priestley, M. J. N. (1982). Stress–strain behavior of concrete confined by overlapping hoops at low and high strain rates. *ACI Journal*.
+- Sezen, H. & Setzler, E. J. (2008). Reinforcement slip in reinforced concrete columns. *ACI Structural Journal* 105(3), 280–289.
 - Simo, J. C. & Rifai, M. S. (1990). A class of mixed assumed strain methods and the method of incompatible modes. *International Journal for Numerical Methods in Engineering* 29, 1595–1638.
 - Spacone, E., Filippou, F. C. & Taucer, F. F. (1996). Fibre beam-column model for non-linear analysis of R/C frames: Part I. Formulation. *Earthquake Engineering and Structural Dynamics* 25.
 - StructurePoint. Interaction diagram and slenderness examples for ACI 318-19 (structurepoint.org).
@@ -1175,3 +1202,4 @@ The full source of each benchmark is given in the verification report. The curve
 - Wen, Y. K. (1976). Method for random vibration of hysteretic systems. *Journal of the Engineering Mechanics Division (ASCE)* 102.
 - Williams, F. W. (1964). An approach to the non-linear behaviour of the members of a rigid jointed plane framework with finite deflections. *Quarterly Journal of Mechanics and Applied Mathematics* 17(4), 451–469.
 - Wilson, E. L., Taylor, R. L., Doherty, W. P. & Ghaboussi, J. (1973). Incompatible displacement models. In *Numerical and Computer Methods in Structural Mechanics*, Academic Press, 43–57.
+- Zhao, J. & Sritharan, S. (2007). Modeling of strain penetration effects in fiber-based analysis of reinforced concrete structures. *ACI Structural Journal* 104(2), 133–141.

@@ -290,13 +290,13 @@ Beam → **Tendon**, then connect both **Elements** and **Loads** to Assemble Mo
 
 ### Yielding members, dampers and isolators
 
-1. Give frame elements a fiber section: **Steel Fibers** (from the member's own section and material), **RC Fibers** (rectangle or circle, cover, bars, hoops; more rows of bars in *Layers*, *Anchorage* for bars that slip in a footing, and *Bar Strength* for a yield plateau and curved hardening) or **Custom Fibers**. Look at it with **Moment–Curvature**.
+1. Give frame elements a fiber section: **Steel Fibers** (from the member's own section and material), **RC Fibers** (rectangle or circle, cover, bars, hoops; more rows of bars in *Layers*, *Anchorage* for bars that slip in a footing, with *Slip Law* 1 for slip that grows with the bar stress, and *Bar Strength* for a yield plateau and curved hardening) or **Custom Fibers**. Look at it with **Moment–Curvature**.
 2. Add **Damper**, **Isolator**, **Gap or Hook** or **General Link** along short lines or diagonals. An isolator goes from its bottom to its top.
 3. **Nonlinear Static** takes a gravity case, a pattern, a control point, and targets such as 20, −20, 40, −40.
 4. **Nonlinear Time History** takes a gravity case, ground motions in g for X, Y and Z, and a damping ratio. For isolated buildings give both damping periods. **Synthetic Ground Motion** makes a motion for teaching and testing; it is not a recorded earthquake.
 5. **Nonlinear Plot** draws the loops of links, the moment–curvature of the most strained sections, and the energies. Result View, tables and the animation work as for the linear time history.
 
-One element per member is enough for the spread of yielding between its ends; use two or more under strong member loads or for P-δ. Law 0 (bilinear) is several times faster than the curved law. Run again with half the time step before trusting a result. Nonlinear results depend on modeling choices. These analyses are for research and teaching; **Help → Compared with experiments** shows how far they are from fourteen laboratory tests. Example: *Steel frame with and without viscous dampers*.
+One element per member is enough for the spread of yielding between its ends; use two or more under strong member loads or for P-δ. Law 0 (bilinear) is several times faster than the curved law. Run again with half the time step before trusting a result. Nonlinear results depend on modeling choices. These analyses are for research and teaching; **Help → Compared with experiments** shows how far they are from sixteen laboratory tests. Example: *Steel frame with and without viscous dampers*.
 
 ### Solids
 
@@ -568,7 +568,7 @@ The chat is in Nodal, and your messages go straight to Anthropic.
 
 Each check in the Verification panel shows its reference formula typeset next to the computed and reference values. Opening a benchmark as an example gives the same comparison as a table in a panel.
 
-The **Verification** tab of the ribbon lists the 112 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
+The **Verification** tab of the ribbon lists the 113 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
 
 Clicking a benchmark opens it as a project, in one of two ways, chosen with the switch at the left of the tab:
 

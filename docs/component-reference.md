@@ -4586,6 +4586,7 @@ Gives frame elements with a solid rectangular or circular section a reinforced c
 | Plateau End (εsh) | number |  | Strain of the bars where hardening starts (with Bar Strength) |
 | Hardening Modulus (Esh) | number | MPa / ksi | Slope of the bars where hardening starts (with Bar Strength). 8400 MPa is the mean of tests on Grade 380 bars by Andriono and Park (1986) |
 | Bar Strain (εu) | number |  | Strain of the bars at their ultimate strength (with Bar Strength) |
+| Slip Law (SL) | integer |  | How much the bars slip where Anchorage puts a footing: 0 = the fixed length 0.022 fy db at every stress, 1 = slip that grows with the bar stress, from the uniform bond stress of Sezen and Setzler (2008) |
 
 | Output | Type | Unit | Description |
 |---|---|---|---|

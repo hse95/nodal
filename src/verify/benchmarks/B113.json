@@ -1,0 +1,77 @@
+{
+  "id": "B113",
+  "number": 113,
+  "group": "Nonlinear",
+  "title": "Slip of a bar in a footing, growing with its stress",
+  "description": "The slip law of a 20 mm bar (fy = 420 MPa, straight hardening of 1 %) in concrete of 30 MPa, over the depth of a joint of 25.4 mm. The bar is pulled to a quarter of the slip at yield, to yield and into hardening, unloaded, pushed to half of the yield slip on the other side, and pulled again.",
+  "source": "H. Sezen and E. J. Setzler, Reinforcement slip in reinforced concrete columns, ACI Structural Journal 105(3), 2008, 280–289, for the slip under rising stress; unloading and reloading as described in the theory manual, Section 8.4. The values follow by hand.",
+  "builder": "nlBar",
+  "params": {
+    "law": 5,
+    "E": 200000000000.0,
+    "fy": 420000000.0,
+    "b": 0.01,
+    "fc": 30000000.0,
+    "db": 0.02
+  },
+  "checks": [
+    {
+      "label": "Quarter of the slip at yield",
+      "quantity": "s1",
+      "tex": "s=\\frac{\\varepsilon_sf_sd_b}{8\\sqrt{f_c}}",
+      "expected": {
+        "reference": "s1"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Slip at yield",
+      "quantity": "s2",
+      "tex": "f_y",
+      "expected": {
+        "reference": "s2"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Hardening",
+      "quantity": "s3",
+      "tex": "s=\\frac{\\varepsilon_yf_yd_b}{8\\sqrt{f_c}}+\\frac{(\\varepsilon_s+\\varepsilon_y)(f_s-f_y)d_b}{4\\sqrt{f_c}}",
+      "expected": {
+        "reference": "s3"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Unloading",
+      "quantity": "s4",
+      "tex": "k=\\frac{2f_y}{s_y}",
+      "expected": {
+        "reference": "s4"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Towards yield on the other side",
+      "quantity": "s5",
+      "expected": {
+        "reference": "s5"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    },
+    {
+      "label": "Back towards the largest slip",
+      "quantity": "s6",
+      "expected": {
+        "reference": "s6"
+      },
+      "tolerance": 1e-09,
+      "unit": "Pa"
+    }
+  ]
+}

@@ -511,11 +511,13 @@
  ],
  "assumptions": [
   "Rule for the choice, set before any run: laboratories outside New Zealand; rectangular column that failed in flexure; bar strength reported; concrete below 60 MPa; force reported as shear; the first column of its series; and a record that could be read in full. Two series met all of it.",
-  "Same model and same inputs as for the Canterbury columns. The hardening of these bars was not reported, so start (0.0097), slope (8391 MPa) and ultimate strain (0.153) stay those of New Zealand Grade 380 bars, although these are other steels."
+  "Same model and same inputs as for the Canterbury columns. The hardening of these bars was not reported, so start (0.0097), slope (8391 MPa) and ultimate strain (0.153) stay those of New Zealand Grade 380 bars, although these are other steels.",
+  "Slip of the bars in the foundation grows with their stress: uniform bond stress √fc, half of it where the bar has yielded (MPa; Sezen and Setzler 2008), in a joint 25.4 mm deep with confined concrete. This law was chosen from two published ones by the eight Canterbury columns: mean error of the largest forces and the first cycle 7.7 % against 8.0 %.",
+  "Four integration points: the end point stands for L/12, close to the plastic hinge length 0.08 L of Paulay and Priestley (1992) without its share for the slip."
  ],
  "notModeled": [
   "Shear deformation beyond the elastic, buckling and fracture of bars, tension in the concrete.",
   "In the Berkeley test the bars run through a stub between two members; the slip law is that of a bar in a footing."
  ],
- "finding": ""
+ "finding": "The largest force is 7 to 21 % too low, 14 % on average; with a fixed slip length it would be 15 %. So the new slip law, which brought the error of the eight Canterbury columns from 10 to 7 %, does not close the gap here. The first larger cycles come out 2 and 10 % too high. In the first run the Berkeley column stopped at 36 mm, where its crushed section can no longer hold the axial load and drops to another equilibrium. The solver was then taught to follow that drop; the model and all results before that point stayed the same."
 }

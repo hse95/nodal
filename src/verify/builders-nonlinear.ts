@@ -7,7 +7,7 @@ import { v, V3 } from '../geom/vec';
 import { material, secRect, secI, FiberSection, UniaxialMaterial, LinkLaw, ElementPart, LoadPart, G_STANDARD } from '../fe/model';
 import { beam, beamChain, support, pointLoad, pointMass, link } from '../fe/parts';
 import { nearestNode } from '../fe/post';
-import { outlineFibers, rectFibers } from '../fe/fiber';
+import { JOINT_DEPTH, barSlip, outlineFibers, rectFibers } from '../fe/fiber';
 import { runAnalysis } from '../fe/analysis';
 import type { FEResult } from '../fe/system';
 import type { NLOptions } from '../fe/nonlinear';
@@ -24,14 +24,15 @@ const loop = (d: number[], f: number[], ia: number, ib: number): number => { let
 const bisect = (f: (x: number) => number, a: number, b: number): number => { let fa = f(a); for (let i = 0; i < 200; i++) { const m = (a + b) / 2, fm = f(m); if (fa * fm <= 0) b = m; else { a = m; fa = fm; } } return (a + b) / 2; };
 
 // ---- B57, B58: a bar under axial strain -----------------------------------------------------------
-/** Bar with one fiber material pulled through strains: law 1 bilinear, 2 Giuffré–Menegotto–Pinto, 3 concrete, 4 reinforcing steel. */
+/** Bar with one fiber material pulled through strains: law 1 bilinear, 2 Giuffré–Menegotto–Pinto, 3 concrete, 4 reinforcing steel, 5 slip of a bar over the depth of a joint. */
 const nlBar: Builder = (p): Built => {
   const L = 1, A = 0.01, law = Math.round(p.law), E = p.E ?? 200e9, fy = p.fy ?? 400e6, b = p.b ?? 0.02, ey = fy / E, fc = p.fc ?? 30e6, ec0 = p.ec0 ?? 0.002, fcu = p.fcu ?? 6e6, ecu = p.ecu ?? 0.006;
-  const m: UniaxialMaterial = law === 1 ? { t: 'bilinear', E, fy, b } : law === 2 ? { t: 'menegotto', E, fy, b, R0: 20, cR1: 0.925, cR2: 0.15 } : law === 4 ? { t: 'rebar', E, fy, fu: p.fu, esh: p.esh, Esh: p.Esh, esu: p.esu } : { t: 'concrete', fc, ec0, fcu, ecu };
-  const strains = law === 4 ? [0.8 * ey, 0.005, 0.03, 0.1, 0.098] : law === 3 ? [-0.5 * ec0, -1.5 * ec0, -ec0, -0.1 * ec0, -2.5 * ec0, -1.2 * ec0, -4 * ec0] : [4 * ey, 3 * ey, -4 * ey, -ey, 5 * ey];
+  const m: UniaxialMaterial = law === 1 ? { t: 'bilinear', E, fy, b } : law === 2 ? { t: 'menegotto', E, fy, b, R0: 20, cR1: 0.925, cR2: 0.15 } : law === 4 ? { t: 'rebar', E, fy, fu: p.fu, esh: p.esh, Esh: p.Esh, esu: p.esu } : law === 5 ? barSlip('bond', { t: 'bilinear', E, fy, b }, p.db, fc) : { t: 'concrete', fc, ec0, fcu, ecu };
+  const sy = ey * fy * (p.db ?? 0) / (8 * Math.sqrt(fc * 1e6)) / JOINT_DEPTH, e5 = ey + (0.1 - ey) / 9, x5 = sy + (e5 + ey) * b * E * (e5 - ey) * (p.db ?? 0) / (4 * Math.sqrt(fc * 1e6)) / JOINT_DEPTH;
+  const strains = law === 5 ? [sy / 4, sy, x5, x5 - 0.3 * sy, -sy / 2, 0.9 * x5] : law === 4 ? [0.8 * ey, 0.005, 0.03, 0.1, 0.098] : law === 3 ? [-0.5 * ec0, -1.5 * ec0, -ec0, -0.1 * ec0, -2.5 * ec0, -1.2 * ec0, -4 * ec0] : [4 * ey, 3 * ey, -4 * ey, -ey, 5 * ey];
   const els = fibered([beam(v(), v(L, 0, 0), material('Bar', E, 0.3, 0, fy, 0), secRect(0.1, 0.1), { id: 'bar' })], { name: 'bar', fibers: rectFibers(-0.05, 0.05, -0.05, 0.05, 1, 1, 0), mats: [m], nip: 3 });
   const model = mk(els, [support(v(), 'fixed'), support(v(L, 0, 0), 'uy uz rx ry rz')], [pointLoad(v(L, 0, 0), v(1000, 0, 0), v(), 'P')]);
-  const nl: NLOptions = { geometry: 'linear', pattern: 'P', direction: 'x', node: nearestNode(model, v(L, 0, 0)), protocol: strains, step: law === 4 ? ey : (law === 3 ? ec0 : ey) / 4 };
+  const nl: NLOptions = { geometry: 'linear', pattern: 'P', direction: 'x', node: nearestNode(model, v(L, 0, 0)), protocol: strains, step: law === 5 ? sy / 4 : law === 4 ? ey : (law === 3 ? ec0 : ey) / 4 };
   const q: Built['quantities'] = {}; strains.forEach((_, i) => { q[`s${i + 1}`] = r => r.nl!.shear![reached(r, strains)[i]] / A; });
   return {
     model, options: { kind: 'nl-static', nl }, quantities: q,
@@ -52,6 +53,10 @@ const nlBar: Builder = (p): Built => {
         const { fu, esh, Esh, esu } = p, F = fu * (1 + esu), a = Math.log(1 + esh), z = Math.log(1 + esu), C = fy * (1 + esh) - F * (1 - z + a), P = (F - (1 + esh) * fy - (1 + esh) ** 2 * Esh) * (z - a) / C;
         const hard = (e: number) => { const n = Math.log(1 + e); return (C * ((z - n) / (z - a)) ** P + F * (1 - z + n)) / (1 + e); }, s4 = hard(0.1), f4 = 1.1 * s4, Eu = E * (0.82 + 1 / (5.55 + 1000 * (Math.log(1.1) - f4 / E)));
         s.push(E * Math.log(1 + strains[0]) / (1 + strains[0]), fy, hard(0.03), s4, (f4 + Eu * Math.log(1.098 / 1.1)) / 1.098);
+      } else if (law === 5) {
+        // √fc of bond stress: half of the yield stress at a quarter of the slip at yield. Unloading 2 fy/sy, then straight lines: to yield on the side not loaded yet, and back to the largest slip.
+        const top = fy + b * E * (e5 - ey), zero = x5 - top / (2 * fy) * sy, low = -fy * (zero + sy / 2) / (zero + sy), back = -sy / 2 - low / (2 * fy) * sy;
+        s.push(fy / 2, fy, top, top - 0.6 * fy, low, top * (0.9 * x5 - back) / (x5 - back));
       } else {
         const env = (e: number) => (e <= ec0 ? fc * (2 * e / ec0 - (e / ec0) ** 2) : e < ecu ? fc + (fcu - fc) * (e - ec0) / (ecu - ec0) : fcu);
         const plastic = (e: number) => { const n = e / ec0; return ec0 * (n < 2 ? 0.145 * n * n + 0.13 * n : 0.707 * (n - 2) + 0.834); };
