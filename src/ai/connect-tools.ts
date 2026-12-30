@@ -10,6 +10,7 @@ const HINTS: Record<string, Hints> = {
   list_component_types: ['List component types', true, false], describe_components: ['Describe components', true, false], get_graph: ['Read the canvas', true, false],
   set_parameter: ['Set a value', false, false], connect: ['Connect components', false, false], disconnect: ['Remove a wire', false, true], delete_component: ['Delete a component', false, true],
   arrange: ['Tidy the layout', false, false], run_analysis: ['Solve the model', true, false], get_results: ['Read results', true, false],
+  compare_designs: ['Compare designs', false, false],
   load_template: ['Add a template', false, false], load_example: ['Open an example', false, true],
 };
 export const GUIDE_TOOL = 'modeling_guide', ADD_MANY = 'add_components', MAX_ADD = 80;

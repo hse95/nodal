@@ -2,6 +2,7 @@
  * Inspector: settings, help and data for the selected component, and the full
  * results of a structural node or element picked in the 3D view.
  */
+import { openCompare } from './compare';
 import { createMemo, createSignal, For, Show, JSX, Switch, Match } from 'solid-js';
 import { project, mutate, selection, runTick, engine, ui, setUi, registry, portsOf, unwrap, download, pickFile, toast, saveClusterToLibrary, pushUndo } from './store';
 import { TYPE_COLORS } from '../core/types';
@@ -176,6 +177,7 @@ function StatePanel(props: { n: NodeData; setState: (k: string, v: any) => void;
     <Match when={n().type === 'cluster'}><div class="ins-sec"><h4>Cluster</h4><label class="field"><span>Name</span><input type="text" value={project.clusters[s().clusterId]?.name ?? ''} onChange={e => mutate(p => { const c = p.clusters[s().clusterId]; if (c) c.name = e.currentTarget.value; }, { run: false })} /></label>
       <p class="muted">{project.clusters[s().clusterId]?.graph.nodes.length ?? 0} components inside.</p><div class="row"><button onClick={() => { const c = unwrap(project).clusters[s().clusterId]; if (c) { saveClusterToLibrary(JSON.parse(JSON.stringify(c))); toast('Saved to your cluster library.'); } }}>Save to library</button>
         <button onClick={() => { const c = unwrap(project).clusters[s().clusterId]; if (!c) return; pushUndo(); const off = { x: n().x, y: n().y + 120 }, map = new Map<string, string>(); mutate(p => { const inner = c.graph.nodes.filter(q => !q.type.startsWith('cluster.')); const minX = Math.min(...inner.map(q => q.x)), minY = Math.min(...inner.map(q => q.y)); for (const q of inner) { const id = q.id + '_x' + Date.now().toString(36); map.set(q.id, id); p.graph.nodes.push({ ...JSON.parse(JSON.stringify(q)), id, x: q.x - minX + off.x, y: q.y - minY + off.y }); } for (const w of c.graph.wires) if (map.has(w.from) && map.has(w.to)) p.graph.wires.push({ ...w, id: w.id + '_x', from: map.get(w.from)!, to: map.get(w.to)! }); }, { undo: false }); toast('The contents were copied onto the canvas below the cluster.'); }}>Unpack a copy</button></div></div></Match>
+    <Match when={n().type === 'opt.compare'}><div class="ins-sec"><h4>Compare designs</h4><p class="muted">Choose what to vary, what to measure and the limits in the panel. It opens over the canvas, beside the 3D view.</p><div class="row"><button class="primary" onClick={() => openCompare(n().id)}>{(s().rows ?? []).length ? 'Open the designs' : 'Set up and run'}</button></div></div></Match>
     <Match when={n().type === 'opt.evolve'}><div class="ins-sec"><h4>Optimizer</h4>
       <p class="muted">Sliders the optimizer may change:</p>
       <div class="gene-list"><For each={sliders()} fallback={<p class="muted">Add Number Slider components first.</p>}>{sl => <label class="check"><input type="checkbox" checked={(s().genes ?? []).includes(sl.id)} onChange={e => props.setState('genes', e.currentTarget.checked ? [...(s().genes ?? []), sl.id] : (s().genes ?? []).filter((x: string) => x !== sl.id))} />{sl.label ?? 'Slider'} <span class="muted">({fmtNum(sl.state.min)} to {fmtNum(sl.state.max)})</span></label>}</For></div>

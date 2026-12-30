@@ -46,6 +46,7 @@ export function nodeLayout(n: NodeData, def: ComponentDef | undefined, ins: Port
   else if (def?.widget === 'graph') extra = 60;
   else if (def?.widget === 'text') extra = n.type === 'math.expr' ? 26 + EXPR_TEX : 26;
   else if (def?.widget === 'optimizer') extra = 58;
+  else if (def?.widget === 'compare') extra = 62;
   else if (def?.widget === 'chart') { extra = 140; w = n.w ?? def.width ?? 260; }
   const name = n.label ?? def?.name ?? n.type;
   const plain = !def?.widget, full = plain && mode.endsWith('full'), wantIcon = plain && mode.startsWith('icon');

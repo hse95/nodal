@@ -13,6 +13,8 @@ import { emptyProject } from '../core/graph';
 import type { ProjectFile } from '../core/types';
 import { Canvas, layouts, CATEGORY_COLORS } from './Canvas';
 import { SidePanel } from './SidePanel';
+import { ComparePanel } from './ComparePanel';
+import { openCompare } from './compare';
 import { ReportDialog, ShareDialog, GrasshopperDialog } from './Dialogs';
 import { sharedCode, decodeProject } from './share';
 import { Ribbon } from './Ribbon';
@@ -121,6 +123,9 @@ export function openExample(id: string): void {
   openProject(built.project);
   setUi('dialog', null);
   setSelection([]);
+  // An example about comparing designs starts with its panel.
+  const compare = built.project.graph.nodes.find(n => n.type === 'opt.compare');
+  if (compare) openCompare(compare.id);
 }
 
 /** Open a verification benchmark: as its single component, or rebuilt from ordinary components. */
@@ -281,7 +286,7 @@ export function App(): JSX.Element {
       <Ribbon onExample={openExample} onAllExamples={() => setUi('dialog', 'examples')} onVerify={() => setUi('dialog', 'verification')} onBenchmark={openBenchmark} />
       <div class="body">
         <main class="main" ref={main}>
-          <div class="pane" style={paneStyle('canvas')}><Canvas /></div>
+          <div class="pane" style={paneStyle('canvas')}><Canvas /><ComparePanel /></div>
           <Show when={ui.layout === 'split' || ui.layout === 'stack'}><div class="divider" style={{ order: 1 }} role="separator" aria-label="Resize panes" onPointerDown={startSplit} /></Show>
           <div class="pane" style={paneStyle('view')}><Viewport /></div>
         </main>

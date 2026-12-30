@@ -400,28 +400,28 @@ export function check(s: SteelShape, m: MemberData, dem: Demand, o: { w?: CheckW
     // the point in both the required and the available stress, so each term is a ratio of moments; a point on an axis has no stress from it.
     const sg = (x: number, M: number) => (Math.abs(x) <= 1e-6 * s.d * M ? 0 : Math.sign(x));
     let best = 0, at = ''; for (const [n, p] of [['toe of the long leg', g.A], ['heel', g.B], ['toe of the short leg', g.C]] as [string, [number, number]][]) { const c = -Math.sign(P) * R.axial + sg(Mw * p[1], Math.abs(Mw)) * R.mx + sg(Mz * p[0], Math.abs(Mz)) * R.my; if (Math.abs(c) > best) { best = Math.abs(c); at = n; } }
-    R.combined = best; out.equation = 'H2-1'; combinedText = `Largest at the ${at}: $|f_{ra}/F_{ca} + f_{rbw}/F_{cbw} + f_{rbz}/F_{cbz}|$ = ${q3(best)}  ${verdict(best)}  (H2-1)`;
+    R.combined = best; out.equation = 'H2-1'; if (o.w) combinedText = `Largest at the ${at}: $|f_{ra}/F_{ca} + f_{rbw}/F_{cbw} + f_{rbz}/F_{cbz}|$ = ${q3(best)}  ${verdict(best)}  (H2-1)`;
   } else {
     for (const [k, M, name] of [['mx', Mx, 'x'], ['my', My, 'y']] as ['mx' | 'my', number, 'x' | 'y'][]) {
       if (M === 0) continue;
       let ref = ''; const w = step(round ? 'Flexure (resultant moment)' : `Flexure about the ${name} axis`, () => ref), r = out[k] = use(get(`${k}${M > 0}`, () => flexure(s, m, name, M > 0, w)));
-      ref = r.governs.ref.replace(/-\d+$/, ''); R[k] = Math.abs(M) / r.avail; signs[k] = Math.sign(M);
+      if (w) ref = r.governs.ref.replace(/-\d+$/, ''); R[k] = Math.abs(M) / r.avail; signs[k] = Math.sign(M);
       w?.(f => `$M_{r${name}}/M_{c${name}}$ = ${f.M(Math.abs(M))} / ${f.M(r.avail)} = ${q3(R[k])}  ${verdict(R[k])}`);
     }
     const b = R.mx + R.my, a = R.axial;
     R.combined = a >= 0.2 ? a + 8 / 9 * b : a / 2 + b; out.equation = a >= 0.2 ? 'H1-1a' : 'H1-1b';
-    combinedText = a >= 0.2 ? `$P_r/P_c + (8/9)(M_{rx}/M_{cx} + M_{ry}/M_{cy})$ = ${q3(a)} + 8/9 (${q3(R.mx)} + ${q3(R.my)}) = ${q3(R.combined)}  ${verdict(R.combined)}  (H1-1a)` : `$P_r/(2P_c) + (M_{rx}/M_{cx} + M_{ry}/M_{cy})$ = ${q3(a)}/2 + (${q3(R.mx)} + ${q3(R.my)}) = ${q3(R.combined)}  ${verdict(R.combined)}  (H1-1b)`;
+    if (o.w) combinedText = a >= 0.2 ? `$P_r/P_c + (8/9)(M_{rx}/M_{cx} + M_{ry}/M_{cy})$ = ${q3(a)} + 8/9 (${q3(R.mx)} + ${q3(R.my)}) = ${q3(R.combined)}  ${verdict(R.combined)}  (H1-1a)` : `$P_r/(2P_c) + (M_{rx}/M_{cx} + M_{ry}/M_{cy})$ = ${q3(a)}/2 + (${q3(R.mx)} + ${q3(R.my)}) = ${q3(R.combined)}  ${verdict(R.combined)}  (H1-1b)`;
   }
   for (const [k, V, d] of [['vy', Vy, 'y'], ['vx', Vx, 'x']] as ['vx' | 'vy', number, 'x' | 'y'][]) {
     if (V === 0) continue;
     let ref = ''; const w = step(round ? 'Shear (resultant)' : d === 'y' ? 'Shear along the depth' : 'Shear along the width', () => ref), r = out[k] = use(get(k, () => shear(s, m, d, w)));
-    ref = r.governs.ref.replace(/-\d+$/, ''); R[k] = V / r.avail; w?.(f => `$V_r/V_c$ = ${f.F(V)} / ${f.F(r.avail)} = ${q3(R[k])}  ${verdict(R[k])}`);
+    if (w) ref = r.governs.ref.replace(/-\d+$/, ''); R[k] = V / r.avail; w?.(f => `$V_r/V_c$ = ${f.F(V)} / ${f.F(r.avail)} = ${q3(R[k])}  ${verdict(R[k])}`);
   }
   const hss = s.kind === 'RHS' || round; let h36 = false;
   if (T !== 0 && hss) {
     let ref = ''; const w = step('Torsion', () => ref), r = out.torsion = use(get('tor', () => torsion(s, m, w))); ref = 'H3.1'; R.torsion = T / r.avail;
     w?.(f => `$T_r/T_c$ = ${f.M(T)} / ${f.M(r.avail)} = ${q3(R.torsion)}  ${verdict(R.torsion)}${R.torsion <= 0.2 ? '; not more than 0.2, so torsion may be neglected in the interaction (H3.2)' : ''}`);
-    if (R.torsion > 0.2) { h36 = true; const a = R.axial + R.mx + R.my, v = Math.max(R.vx, R.vy) + R.torsion; R.combined = a + v * v; out.equation = 'H3-6'; combinedText = `$T_r > 0.2T_c$: $(P_r/P_c + M_{rx}/M_{cx} + M_{ry}/M_{cy}) + (V_r/V_c + T_r/T_c)^2$ = ${q3(a)} + ${q3(v)}² = ${q3(R.combined)}  ${verdict(R.combined)}  (H3-6)`; }
+    if (R.torsion > 0.2) { h36 = true; const a = R.axial + R.mx + R.my, v = Math.max(R.vx, R.vy) + R.torsion; R.combined = a + v * v; out.equation = 'H3-6'; if (o.w) combinedText = `$T_r > 0.2T_c$: $(P_r/P_c + M_{rx}/M_{cx} + M_{ry}/M_{cy}) + (V_r/V_c + T_r/T_c)^2$ = ${q3(a)} + ${q3(v)}² = ${q3(R.combined)}  ${verdict(R.combined)}  (H3-6)`; }
   } else if (T !== 0) {
     const tau = T * Math.max(s.tf, s.tw) / s.J, c = avail(m, 0.6 * m.Fy, 0.9, 1.67);
     if (tau > 0.05 * c) notes.push(`${s.name} carries torsion (St. Venant shear stress about ${(100 * tau / c).toFixed(0)} % of the available shear stress). Torsion of open sections is not checked.`);

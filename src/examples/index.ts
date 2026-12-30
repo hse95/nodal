@@ -515,6 +515,49 @@ function benchmarkExample(id: string) {
   return { project: g.p, expected: [g.exp('All checks of this benchmark pass', 'bm', 3, 'first', 1, 0, '')] };
 }
 
+function compareFrames() {
+  const g = new GB('Which frame is lightest?', 'The same four-story steel building three times: a moment frame, one with X-braces and one with chevron braces in the first bay. All share the bay width, the column shape and the beam shape. Compare Designs tries every combination, checks the wind drift of every story and the AISC 360-22 strength of every member, and shows the lightest building that passes at each bay width. Open it, press Run, and click a dot: the model becomes that design.');
+  const list = (key: string, label: string, col: number, row: number, names: string[], index: number) => g.n(key, 'param.valuelist', col, row, { label, state: { items: names.map(n => ({ name: n, value: n })), index }, w: 190 });
+  g.slider('b', 'Bay width [m]', 0, 0, 8, 4, 14, 0.5); list('sc', 'Column shape', 0, 1.4, ['W10x33', 'W12x53', 'W12x79', 'W14x109', 'W14x159'], 2); list('sb', 'Beam shape', 0, 2.8, ['W12x26', 'W16x36', 'W18x50', 'W21x68', 'W24x94'], 2);
+  g.slider('W', 'Wind on columns [kN/m]', 0, 4.4, 4, 0, 20, 0.5); g.slider('D', 'Dead load on beams [kN/m]', 0, 5.6, 16, 0, 60, 1); g.slider('Q', 'Live load on beams [kN/m]', 0, 6.8, 12, 0, 60, 1);
+  const ns = 4, H = 3.8;
+  g.n('grid', 'fe.gen.frame', 1, 0, { consts: { 'Bays X': 2, 'Bays Y': 1, Stories: ns, 'Bay Y': 6, Height: H } }); g.w('b', 'grid', 'Bay X');
+  g.n('mat', 'fe.material', 1, 3, { state: { index: 2 } }); g.n('SC', 'fe.sec.aisc', 1, 4.6, { label: 'Column section' }); g.w('sc', 'SC', 'Name'); g.n('SB', 'fe.sec.aisc', 1, 6.4, { label: 'Beam section' }); g.w('sb', 'SB', 'Name'); g.n('ST', 'fe.sec.aisc', 1, 8.2, { consts: { Name: 'W14x30' }, label: 'Tie beam section' }); g.n('SD', 'fe.sec.aisc', 1, 10, { consts: { Name: 'HSS5x5x5/16' }, label: 'Brace section' });
+  g.n('col', 'fe.beam', 2, 0, { consts: { ID: 'column', Size: 1.9 }, label: 'Columns' }); g.w('grid', 'col', 'Curve', 'Columns').w('SC', 'col', 'Section').w('mat', 'col', 'Material');
+  g.n('half', 'math.div', 1, 11.8, { consts: { B: 2 }, label: 'Half a bay' }); g.w('b', 'half', 'A');
+  g.n('bx', 'fe.beam', 2, 3.6, { consts: { ID: 'beam' }, label: 'Main beams' }); g.w('grid', 'bx', 'Curve', 'Beams X').w('SB', 'bx', 'Section').w('mat', 'bx', 'Material').w('half', 'bx', 'Size');
+  g.n('by', 'fe.beam', 2, 7.2, { consts: { ID: 'tie', Size: 3 }, label: 'Tie beams' }); g.w('grid', 'by', 'Curve', 'Beams Y').w('ST', 'by', 'Section').w('mat', 'by', 'Material');
+  g.n('sup', 'fe.support', 2, 10.8, { consts: { Conditions: 'fixed' }, label: 'Bases' }); g.w('grid', 'sup', 'Point', 'Bases');
+  // Braces: from the foot of each story to its top, in both frames.
+  const lines = [0, 6].flatMap(y => Array.from({ length: ns }, (_, k) => [y, k * H] as const)), text = (z: number) => lines.map(([, z0]) => String(Number((z0 + z).toFixed(2)))).join('\n');
+  g.n('py', 'param.panel', 2, 12.6, { label: 'Y of the braces', state: { text: lines.map(([y]) => y).join('\n') }, w: 120, h: 150 }); g.n('z0', 'param.panel', 2, 15.2, { label: 'Z of the feet', state: { text: text(0) }, w: 120, h: 150 }); g.n('z1', 'param.panel', 2, 17.8, { label: 'Z of the tops', state: { text: text(H) }, w: 120, h: 150 });
+  const pt = (key: string, row: number, x: string | null, z: string, label: string) => { g.n(key, 'vec.point', 3, row, { label, consts: x ? {} : { X: 0 } }); if (x) g.w(x, key, 'X'); g.w('py', key, 'Y').w(z, key, 'Z'); };
+  pt('A0', 11, null, 'z0', 'Left foot'); pt('B0', 12.8, 'b', 'z0', 'Right foot'); pt('A1', 14.6, null, 'z1', 'Left top'); pt('B1', 16.4, 'b', 'z1', 'Right top'); pt('M1', 18.2, 'half', 'z1', 'Middle of the beam');
+  const brace = (key: string, row: number, label: string, ends: [string, string][]) => { ends.forEach(([a, b], i) => { g.n(key + i, 'crv.line', 4, row + 1.4 * i); g.w(a, key + i, 'A').w(b, key + i, 'B'); }); g.n(key, 'fe.truss', 5, row, { consts: { ID: 'brace' }, label }); ends.forEach((_, i) => g.w(key + i, key, 'Curve')); g.w('SD', key, 'Section').w('mat', key, 'Material'); };
+  brace('X', 11, 'X-braces', [['A0', 'B1'], ['B0', 'A1']]); brace('V', 14.6, 'Chevron braces', [['A0', 'M1'], ['B0', 'M1']]);
+  // Loads and combinations.
+  for (const [k, row] of [['D', 0], ['Q', 1.6]] as [string, number][]) { g.n('n' + k, 'math.neg', 3, row); g.w(k, 'n' + k, 'X'); g.n('v' + k, 'vec.vector', 4, row); g.w('n' + k, 'v' + k, 'Z'); }
+  g.n('vW', 'vec.vector', 4, 3.2); g.w('W', 'vW', 'X');
+  g.n('sw', 'fe.load.gravity', 5, 0, { consts: { Case: 'D' } }); g.n('lD', 'fe.load.line', 5, 1.4, { consts: { Case: 'D', IDs: 'beam' }, label: 'Dead load' }); g.w('vD', 'lD', 'Load'); g.n('lQ', 'fe.load.line', 5, 3.4, { consts: { Case: 'L', IDs: 'beam' }, label: 'Live load' }); g.w('vQ', 'lQ', 'Load'); g.n('lW', 'fe.load.line', 5, 5.4, { consts: { Case: 'W', IDs: 'column' }, label: 'Wind' }); g.w('vW', 'lW', 'Load');
+  g.n('combos', 'fe.load.asce7', 5, 7.4, { consts: { D: 'D', L: 'L', W: 'W' } }); g.n('notional', 'fe.load.notional', 6, 2); for (const k of ['sw', 'lD', 'lQ', 'lW', 'combos']) g.w(k, 'notional', 'Loads');
+  g.n('set', 'fe.design.member', 6, 5, { consts: { IDs: 'beam', Braces: [0.25, 0.5, 0.75] }, label: 'Beams braced at quarter points' });
+  g.n('area', 'math.mul', 1, 13.6, { consts: { B: 2 * 6 * ns }, label: 'Floor area [m²]' }); g.w('b', 'area', 'A');
+  const systems = ['Moment frame', 'X-braced', 'Chevron-braced'];
+  g.n('cmp', 'opt.compare', 11, 3, { label: 'Compare Designs', state: { vary: ['b', 'sc', 'sb'].map((k, i) => ({ id: 'ex_' + k, values: i ? '' : '6 to 12 step 2' })), systems, goal: 0, maximize: false,
+    measures: [{ name: 'Steel', unit: 'kg/m²', limit: '' }, { name: 'Wind drift', limit: 'max', value: 0.0025 }, { name: 'Strength ratio', limit: 'max', value: 1 }], rows: [], ran: [], key: '' } });
+  systems.forEach((name, i) => {
+    const r = 6.2 * i, k = String(i);
+    g.n('model' + k, 'fe.assemble', 7, r, { label: `${name}: model` }); for (const e of ['col', 'bx', 'by', ...(i ? [i === 1 ? 'X' : 'V'] : [])]) g.w(e, 'model' + k, 'Elements'); g.w('sup', 'model' + k, 'Supports').w('notional', 'model' + k, 'Loads');
+    g.n('st' + k, 'fe.static', 8, r, { label: `${name}: wind`, preview: false }); g.w('model' + k, 'st' + k, 'Model'); g.n('story' + k, 'fe.story', 9, r, { consts: { Direction: 'x', Case: 'W' }, label: `${name}: drift` }); g.w('st' + k, 'story' + k, 'Result');
+    g.n('dam' + k, 'fe.direct', 8, r + 2.6, { label: `${name}: direct analysis`, preview: false }); g.w('model' + k, 'dam' + k, 'Model'); g.n('des' + k, 'fe.design.steel', 9, r + 3.6, { label: `${name}: AISC 360 check` }); g.w('dam' + k, 'des' + k, 'Result').w('set', 'des' + k, 'Settings');
+    g.n('view' + k, 'fe.view', 10, r + 3.6, { state: { utilization: true, diagram: 'none', values: false, loads: false, reactions: false, caseIndex: 4 }, label: `${name}: view`, preview: i === 0 }); g.w('des' + k, 'view' + k, 'Result', 'Result');
+    g.n('per' + k, 'math.div', 9, r + 1.8, { label: `${name}: steel per floor area` }); g.w('model' + k, 'per' + k, 'A', 'Mass').w('area', 'per' + k, 'B');
+    g.w('per' + k, 'cmp', 3 * i).w('story' + k, 'cmp', 3 * i + 1, 'Drift Ratio').w('des' + k, 'cmp', 3 * i + 2, 'Ratio');
+  });
+  g.group('Inputs', ['b', 'sc', 'sb', 'W', 'D', 'Q'], GREEN); g.group('Frame and braces', ['grid', 'mat', 'SC', 'SB', 'ST', 'SD', 'col', 'half', 'bx', 'by', 'sup', 'area', 'py', 'z0', 'z1', 'A0', 'B0', 'A1', 'B1', 'M1', 'X0', 'X1', 'X', 'V0', 'V1', 'V'], BLUE); g.group('Loads', ['nD', 'nQ', 'vD', 'vQ', 'vW', 'sw', 'lD', 'lQ', 'lW', 'combos', 'notional', 'set'], ORANGE);
+  g.group('Three systems, analyzed and checked', [0, 1, 2].flatMap(i => ['model', 'st', 'story', 'per', 'dam', 'des', 'view'].map(k => k + i)), PURPLE);
+  return { project: g.p, expected: [g.exp('Steel of the moment frame', 'model0', 2, 'first', 1, 1, 'kg')] };
+}
 const LIST: Example[] = [
   { id: 'quick-frame', title: 'Quick start: a small steel building', group: 'Start here', summary: 'Sliders, floor loads and wind, moments and sway.', description: 'Expected for the defaults: the vertical reactions add up to 2,340 kN (20 kN/m on 117 m of beams) and the horizontal ones to −126 kN (2 kN/m on 63 m of columns). The first mode sways sideways; add stories and its period grows.', build: quickFrame },
   { id: 'quick-truss', title: 'A simple truss', group: 'Start here', summary: 'Three bars, two supports, one load.', description: 'The smallest complete workflow: points → lines → truss elements → supports and a load → model → analysis → results. Expected: rafters −7.07 kN, tie +5.00 kN for the default sliders.', benchmark: 'B10', build: quickTruss },
@@ -536,6 +579,7 @@ const LIST: Example[] = [
   { id: 'hl93-girder', title: 'Three-span bridge girder under HL-93', group: 'Parametric structures', summary: 'Moving load envelope with exact truck positions, and a truck to drive.', description: 'Expected for the defaults (100, 140 and 100 ft, one lane, 33 % dynamic allowance): −2,768 kip ft over the piers from two trucks with lane load, about 2,730 kip ft in the main span, and a pier reaction of 224.6 kip.', build: hl93Girder },
   { id: 'tower', title: 'Tower with lateral loads and modal analysis', group: 'Parametric structures', summary: 'Static sway and natural frequencies of a tapered frame tower.', description: 'Expected for the defaults (30 m high): first natural frequency about 1.10 Hz and a sway of about 76 mm at the top under 1 kN per node. The tower has no diagonal bracing, so it is a flexible frame.', benchmark: 'B18', build: tower },
   { id: 'sizing', title: 'Cross-section sizing of a truss', group: 'Optimization', summary: 'Lightest tubes per member group under a stress target.', description: 'Expected for the defaults: the sized truss weighs about 1,013 kg with a largest utilization of about 0.81 (target 0.9), compared with about 4,537 kg for a uniform 219 × 8 tube.', build: sizing },
+  { id: 'compare-frames', title: 'Which frame is lightest? 300 designs compared', group: 'Optimization', summary: 'Three systems, four bay widths, 25 pairs of shapes, checked for drift and strength.', description: 'TODO', build: compareFrames },
   { id: 'evolve-beam', title: 'Evolutionary optimization of a beam', group: 'Optimization', summary: 'Minimum weight under a deflection limit.', description: 'Starting point: 300 × 600 mm, 3,600 kg, 5.99 mm deflection (limit 32 mm). After running the optimizer the width should reach 100 mm and the depth about 495 mm, giving about 990 kg.', benchmark: 'B03', build: evolve },
   ...BENCHMARKS.map(b => ({ id: 'bench-' + b.id.toLowerCase(), title: `${b.id} ${b.title}`, group: `Verification: ${b.group}`, summary: b.checks.length + ' checks against ' + (b.source.split(/[;(]/)[0].trim().slice(0, 70)), description: b.description, benchmark: b.id, build: () => benchmarkExample(b.id) })),
 ];

@@ -6,9 +6,10 @@
  * (`u`), and values are converted between the project's display units and the
  * solver's SI units here and nowhere else.
  */
+import * as cmp from '../core/compare';
 import { P, formatValue, registry } from '../core/graph';
 import { DataTree } from '../core/tree';
-import type { NodeData, PortSpec, ProjectFile, SolveContext } from '../core/types';
+import type { NodeData, PortSpec, ProjectFile, SolveContext, TableValue } from '../core/types';
 import { C, num, int, pt, vec } from './basic';
 import { toMesh } from './geometry';
 import { V3, v, mul, add, sub, len, dist, Z, O, Plane } from '../geom/vec';
@@ -370,6 +371,22 @@ C('ff.dr', 'Dynamic Relaxation', 'DR', 'Form-Finding', 'Relaxes a network of ela
 C('opt.evolve', 'Evolutionary Optimizer', 'Evolve', 'Optimization', 'Searches slider values that minimize (or maximize) a number. Select this component, choose the sliders it may change in the inspector, then press Run. Uses a genetic algorithm with an optional local search, and keeps the best designs so any of them can be reinstated.',
   [num('Fitness', 'The number to minimize or maximize', undefined, { nick: 'F' })], [num('Fitness', 'The current fitness value', undefined, { nick: 'F' })], ([f]) => [f],
   { widget: 'optimizer', state: { genes: [], population: 20, generations: 15, maximize: false, localSearch: true, seed: 1, history: [], top: [] }, width: 200, noPreview: true, example: 'Mass + penalty -> Fitness; sliders for depth and width as genes' });
+
+C('opt.compare', 'Compare Designs', 'Compare', 'Optimization', 'Tries every combination of the inputs you choose (spans, sizes, loads), measures each design and checks it against your limits. The plot and the table show which designs pass and which is best; click one and the model becomes it. Several systems on the same canvas can be compared at once. Open it to set it up.',
+  [P('Mass', 'number', 'A number to measure', { tree: true, opt: true })],
+  [P('Table', 'any', 'The best designs as a table (connect a Panel)', { nick: 'Tab' }), num('Best', 'The goal value of the best design that meets every limit', undefined, { nick: 'B' }), int('Passing', 'How many designs meet every limit', undefined, { nick: 'n' })], null,
+  {
+    widget: 'compare', state: JSON.parse(JSON.stringify(cmp.EMPTY_COMPARE)), width: 230, noPreview: true, example: 'Mass, Drift and Utilization of a frame -> Compare Designs; sliders for span and sizes',
+    ports: n => { const c = cmp.compareState(n), units = c.systems.flatMap(() => c.measures); return { inputs: cmp.portNames(c).map((name, i) => P(name, 'number', `A number to measure${units[i].unit ? ` [${units[i].unit}]` : ''}. When several values arrive, the governing one counts: the smallest for "at least", else the largest.`, { tree: true, opt: true })), outputs: registry.get('opt.compare')!.outputs }; },
+    solveTrees: (_in, ctx) => {
+      const c = cmp.compareState(ctx.node), b = cmp.best(c), pass = c.rows.filter(r => cmp.passes(r, c)).length;
+      if (!c.rows.length) return [new DataTree(), new DataTree(), DataTree.of(0)];
+      const vars = c.vary.map(v => ctx.project.graph.nodes.find(n => n.id === v.id)), many = c.systems.length > 1, unit = (m: cmp.Measure) => (m.unit ? ` [${m.unit}]` : '');
+      const table: TableValue = { k: 'table', title: `${c.rows.length} designs, ${pass} meet every limit`, head: ['', ...(many ? ['System'] : []), ...vars.map(n => n?.label ?? 'Input'), ...c.measures.map(m => m.name + unit(m))],
+        rows: cmp.ranked(c).slice(0, 12).map(r => [cmp.passes(r, c) ? 'OK' : 'fails', ...(many ? [c.systems[r.s]] : []), ...r.x.map((x, k) => cmp.valueText(vars[k], x)), ...r.m.map(cmp.show)]), summary: b ? `Best of ${c.rows.length} designs: ${c.measures[c.goal]?.name} ${cmp.show(b.m[c.goal])}` : `None of ${c.rows.length} designs meets every limit` };
+      return [DataTree.of<any>(table), b && b.m[c.goal] !== null ? DataTree.of<any>(b.m[c.goal]) : new DataTree(), DataTree.of(pass)];
+    },
+  });
 
 /** Helper functions available inside user scripts for building geometry values. */
 export const SCRIPT_PRELUDE = 'const pt = (x, y, z = 0) => ({ x, y, z }); const line = (a, b) => ({ k: "line", a, b }); const polyline = (pts, closed = false) => ({ k: "polyline", pts, closed });';

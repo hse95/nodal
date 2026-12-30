@@ -18,8 +18,8 @@ interface Job { id: number; job: FEJob; memory: number; resolve: (r: FEJobResult
 let seq = 0;
 const solvers: Solver[] = [], waiting: Job[] = [];
 
-/** Cores used when the choice is automatic: one less than the computer has, at most 8 (2 on phones). */
-export const autoCores = (): number => Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, phone() ? 2 : 8));
+/** Cores used when the choice is automatic: one less than the computer has, at most 8, or 12 on computers whose real cores (half of what the browser counts) are that many. 2 on phones. */
+export const autoCores = (): number => { const n = navigator.hardwareConcurrency || 2; return Math.max(1, Math.min(n - 1, phone() ? 2 : Math.min(12, Math.max(8, Math.floor(n / 2))))); };
 /** Cores the solver may use: the choice in the Solver menu, or the automatic number. */
 export const coreCount = (): number => (ui.cores > 0 ? Math.min(ui.cores, Math.max(1, navigator.hardwareConcurrency || 1)) : autoCores());
 const busy = (): Solver[] => solvers.filter(s => s.job);

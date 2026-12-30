@@ -10,6 +10,7 @@ import { engine, project, redo, runTick, solvingNode, toastAction, ui, undo } fr
 import { Sparkle } from '../AiIcon';
 import { UiIcon, UiName } from '../UiIcon';
 import { PhoneTab, setTab, tab } from '../phoneMode';
+import { ComparePanel } from '../ComparePanel';
 import { ModelTab } from './ModelTab';
 import { GraphTab } from './GraphTab';
 import { NewTab } from './NewTab';
@@ -75,6 +76,7 @@ export default function PhoneApp(p: { a: Actions; dialogs: JSX.Element }): JSX.E
     </main>
     <nav class="ph-tabs" aria-label="Parts of Nodal"><For each={TABS}>{([t, name, icon]) => <button classList={{ on: tab() === t }} aria-current={tab() === t ? 'page' : undefined} onClick={() => go(t)}><Show when={icon} fallback={<Sparkle size={26} />}><UiIcon name={icon!} size={26} /></Show><span>{name}</span><Show when={t === 'graph' && wrong()}><i class="ph-badge">{wrong()}</i></Show></button>}</For></nav>
     <Show when={ui.toast}><div class="toast ph-toast" role="alert"><span>{ui.toast}</span><Show when={toastAction()}>{a => <button class="toast-act" onClick={() => a().run()}>{a().label}</button>}</Show></div></Show>
+    <ComparePanel />
     {p.dialogs}
   </div>;
 }

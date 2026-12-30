@@ -31,23 +31,24 @@ export function kinOf(m: FEModel, e: number): BeamKin {
   if (!list) { list = []; kinCache.set(m, list); }
   return (list[e] ??= beamKinematics(m, m.beams[e]));
 }
-/** [N, Vy, Vz, T, My, Mz] at distance x along element e. */
-export function memberForces(m: FEModel, c: CaseResult, e: number, x: number): number[] {
-  const kin = kinOf(m, e), L = kin.L, w1 = Array.from(c.beamW.subarray(6 * e, 6 * e + 3)), w2 = Array.from(c.beamW.subarray(6 * e + 3, 6 * e + 6));
-  const f = sectionForces(c.beamQ.subarray(12 * e, 12 * e + 12), w1, w2, L, x);
+/** Reads [N, Vy, Vz, T, My, Mz] at any distance x along one element of one case. */
+export interface ForceReader { (x: number): number[]; /** The same without the second-order part of the moments (N times the deflection): enough for N, the shears and T. */ first(x: number): number[] }
+/** For many points of the same element: what does not depend on x is computed once. The case must not change afterwards. */
+export function forceReader(m: FEModel, c: CaseResult, e: number): ForceReader {
+  const kin = kinOf(m, e), L = kin.L, w1 = Array.from(c.beamW.subarray(6 * e, 6 * e + 3)), w2 = Array.from(c.beamW.subarray(6 * e + 3, 6 * e + 6)), ends = Array.from(c.beamQ.subarray(12 * e, 12 * e + 12));
+  const first = (x: number) => sectionForces(ends, w1, w2, L, x), N = c.axial?.[e] ?? 0;
+  if (N === 0 || m.beams[e].type !== 'beam') return Object.assign((x: number) => first(x), { first });
   // Second order: the end forces are in equilibrium on the deflected element, so the moment at x also has N times the deflection since the start.
-  const N = c.axial?.[e] ?? 0;
-  if (N !== 0 && m.beams[e].type === 'beam') {
-    const b = m.beams[e], o = c.axialFrom, less = (a: Float64Array, z: Float64Array | undefined, i: number, k: number) => Array.from(a.subarray(i, i + k), (y, j) => y - (z ? z[i + j] : 0));
-    const d = less(c.beamD, o?.beamD, 12 * e, 12), p1 = less(c.beamW, o?.beamW, 6 * e, 3), p2 = less(c.beamW, o?.beamW, 6 * e + 3, 3), at = (xi: number) => localDeflection(kin, d, p1, p2, m.materials[b.mat], m.sections[b.sec], xi), a = at(0), q = at(x / L);
-    f[4] += N * (q[2] - a[2]); f[5] += N * (q[1] - a[1]);
-  }
-  return f;
+  const b = m.beams[e], o = c.axialFrom, mat = m.materials[b.mat], sec = m.sections[b.sec], less = (a: Float64Array, z: Float64Array | undefined, i: number, k: number) => Array.from(a.subarray(i, i + k), (y, j) => y - (z ? z[i + j] : 0));
+  const d = less(c.beamD, o?.beamD, 12 * e, 12), p1 = less(c.beamW, o?.beamW, 6 * e, 3), p2 = less(c.beamW, o?.beamW, 6 * e + 3, 3), a = localDeflection(kin, d, p1, p2, mat, sec, 0);
+  return Object.assign((x: number) => { const f = first(x), q = localDeflection(kin, d, p1, p2, mat, sec, x / L); f[4] += N * (q[2] - a[2]); f[5] += N * (q[1] - a[1]); return f; }, { first });
 }
+/** [N, Vy, Vz, T, My, Mz] at distance x along element e. */
+export const memberForces = (m: FEModel, c: CaseResult, e: number, x: number): number[] => forceReader(m, c, e)(x);
 /** Forces at n+1 equally spaced stations. */
 export function memberStations(m: FEModel, c: CaseResult, e: number, n = 10): { x: number[]; f: number[][] } {
-  const L = kinOf(m, e).L, x: number[] = [], f: number[][] = [];
-  for (let i = 0; i <= n; i++) { x.push(L * i / n); f.push(memberForces(m, c, e, L * i / n)); }
+  const L = kinOf(m, e).L, x: number[] = [], f: number[][] = [], at = forceReader(m, c, e);
+  for (let i = 0; i <= n; i++) { x.push(L * i / n); f.push(at(L * i / n)); }
   return { x, f };
 }
 /** Global position of the deflected member axis at xi (scale multiplies the displacement). */

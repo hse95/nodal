@@ -4,7 +4,7 @@
  */
 import { FEModel, nodeXYZ, memberAxes, beamEnds } from '../fe/model';
 import type { CaseResult } from '../fe/system';
-import { kinOf, memberForces } from '../fe/post';
+import { kinOf, forceReader, ForceReader } from '../fe/post';
 import { V3, add, mul, sub, dot, unit, v } from '../geom/vec';
 
 export interface PhysicalMember {
@@ -69,10 +69,17 @@ export function physicalMembers(m: FEModel): PhysicalMember[] {
 /** Point on the member axis at distance x from its start. */
 export function memberPoint(m: FEModel, p: PhysicalMember, x: number): V3 { const a = nodeXYZ(m, p.nodes[0]), b = nodeXYZ(m, p.nodes[p.nodes.length - 1]), t = p.L > 0 ? x / p.L : 0; return add(mul(a, 1 - t), mul(b, t)); }
 
+/** One reader for each element of a finished case: the checks read each element at hundreds of points. */
+const readers = new WeakMap<FEModel, WeakMap<CaseResult, ForceReader[]>>();
+function readerOf(m: FEModel, c: CaseResult, e: number): ForceReader {
+  let byCase = readers.get(m); if (!byCase) readers.set(m, byCase = new WeakMap());
+  let list = byCase.get(c); if (!list) byCase.set(c, list = []);
+  return (list[e] ??= forceReader(m, c, e));
+}
 /** Internal forces [N, Vy, Vz, T, My, Mz] of the member at distance x, in the axes of its first element. `after` picks the element after a node. */
-export function forcesAt(m: FEModel, c: CaseResult, p: PhysicalMember, x: number, after = false): number[] {
+export function forcesAt(m: FEModel, c: CaseResult, p: PhysicalMember, x: number, after = false, shearOnly = false): number[] {
   let i = p.els.length - 1; while (i > 0 && (after ? x < p.at[i] - 1e-9 * p.L : x <= p.at[i] + 1e-9 * p.L)) i--;
-  const { e, flip, sz, sy } = p.els[i], L = kinOf(m, e).L, s = Math.min(L, Math.max(0, x - p.at[i])), f = memberForces(m, c, e, flip ? L - s : s), sx = flip ? -1 : 1;
+  const { e, flip, sz, sy } = p.els[i], L = kinOf(m, e).L, s = Math.min(L, Math.max(0, x - p.at[i])), r = readerOf(m, c, e), at = flip ? L - s : s, f = shearOnly ? r.first(at) : r(at), sx = flip ? -1 : 1;
   // Moments follow the side in compression, so their signs go with the z and y axes; shears and torque also with the direction.
   return [f[0], f[1] * sy * sx, f[2] * sz * sx, f[3], f[4] * sz, f[5] * sy];
 }
@@ -88,7 +95,7 @@ export function stations(m: FEModel, c: CaseResult, p: PhysicalMember, n = 20): 
     for (let k = 0; k <= per; k++) row.push({ x: a + L * k / per, f: forcesAt(m, c, p, a + L * k / per, k === 0) });
     for (let k = 0; k < per; k++) for (const q of [1, 2]) {
       const u = row[k].f[q], w = row[k + 1].f[q]; if (u * w >= 0) continue;
-      let lo = row[k].x, hi = row[k + 1].x; for (let it = 0; it < 40; it++) { const mid = (lo + hi) / 2; if (forcesAt(m, c, p, mid)[q] * u > 0) lo = mid; else hi = mid; }
+      let lo = row[k].x, hi = row[k + 1].x; for (let it = 0; it < 40; it++) { const mid = (lo + hi) / 2; if (forcesAt(m, c, p, mid, false, true)[q] * u > 0) lo = mid; else hi = mid; }
       out.push({ x: (lo + hi) / 2, f: forcesAt(m, c, p, (lo + hi) / 2) });
     }
     out.push(...row);

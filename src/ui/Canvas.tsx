@@ -3,6 +3,8 @@
  * menu and minimap. Components are DOM elements inside one transformed layer,
  * so panning and zooming only change a single CSS transform.
  */
+import { openCompare } from './compare';
+import { best, compareState, show } from '../core/compare';
 import { UiIcon } from './UiIcon';
 import { phone } from './phoneMode';
 import { FRAME } from './untangle';
@@ -472,6 +474,9 @@ function NodeView(props: { n: NodeData; onDown: (e: PointerEvent, n: NodeData) =
       <Show when={def()?.widget === 'optimizer'}><div class="widget below opt" style={{ top: HEADER + l().body + 'px' }}>
         <svg viewBox="0 0 100 30" preserveAspectRatio="none"><Show when={(n.state.history ?? []).length > 1}><path d={sparkline(n.state.history)} /></Show></svg>
         <small>{(n.state.genes ?? []).length} sliders · {(n.state.history ?? []).length ? 'best ' + formatValue(n.state.history[n.state.history.length - 1]) : 'select to set up'}</small></div></Show>
+      <Show when={def()?.widget === 'compare'}><div class="widget below cmp-node" style={{ top: HEADER + l().body + 'px' }}>
+        <button onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); openCompare(n.id); }}>{(n.state.rows ?? []).length ? 'Open the designs' : 'Set up and run'}</button>
+        <small>{compareLine(n)}</small></div></Show>
       <Show when={def()?.widget === 'panel' || def()?.widget === 'note'}><div class="resize" onPointerDown={e => {
         e.stopPropagation(); e.preventDefault(); pushUndo();
         const w0 = l().w, h0 = l().body, x0 = e.clientX, y0 = e.clientY;
@@ -481,6 +486,11 @@ function NodeView(props: { n: NodeData; onDown: (e: PointerEvent, n: NodeData) =
       }} /></Show>
     </div>
   );
+}
+/** One line about a comparison, on the component. */
+function compareLine(n: NodeData): string {
+  const c = compareState(n), b = best(c);
+  return !c.rows.length ? (c.vary.length ? `${c.vary.length} input${c.vary.length > 1 ? 's' : ''} to vary` : 'nothing to vary yet') : `${c.rows.length} designs, ${b ? `best ${show(b.m[c.goal])} ${c.measures[c.goal]?.unit ?? ''}` : 'none passes'}`;
 }
 export function sparkline(h: number[]): string {
   const f = h.filter(Number.isFinite);

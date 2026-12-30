@@ -70,7 +70,8 @@ function planOf(m: FEModel, p: PhysicalMember, s: SteelSettings, opt: SteelOptio
 }
 const withArea = (d: MemberData, s: SteelSettings, A: number): MemberData => (s.Fu > 0 && s.ae > 0 ? { ...d, Ae: s.ae * A } : d);
 /** Strengths that depend on the unbraced segment and its moments are kept apart from those of the whole member. */
-const layered = (base: Map<string, Strength>, tag: string): Map<string, Strength> => { const key = (k: string) => (/^(C|T|vx|vy|tor)$/.test(k) ? k : `${tag}|${k}`); return { get: (k: string) => base.get(key(k)), set: (k: string, v: Strength) => base.set(key(k), v) } as unknown as Map<string, Strength>; };
+const WHOLE = new Set(['C', 'T', 'vx', 'vy', 'tor']);
+const layered = (base: Map<string, Strength>): Map<string, Strength> => { const own = new Map<string, Strength>(), of = (k: string) => (WHOLE.has(k) ? base : own); return { get: (k: string) => of(k).get(k), set: (k: string, v: Strength) => of(k).set(k, v) } as unknown as Map<string, Strength>; };
 
 interface Worst { r: MemberCheck; x: number; combo: string; data: MemberData; demand: Demand }
 /** The governing check of one member for one shape. With `stop`, returns as soon as a ratio above it is found (or the shape is not covered). */
@@ -85,15 +86,15 @@ function governing(m: FEModel, p: PhysicalMember, s: SteelShape, plan: Plan, cas
       const tip = (i === 0 && p.free[0]) || (i === plan.segs.length - 1 && p.free[1]);      // cantilever with an unbraced tip: Cb = 1 (F1)
       const Cb = plan.autoCb ? (tip || !(peak > 0) ? 1 : Math.max(1, cbFactor(peak, at(0.25), at(0.5), at(0.75)))) : plan.data.Cb!;
       const lo = Math.min(...inside), hi = Math.max(...inside), small = 1e-6 * peak;
-      return { Cb, neg: lo < -small, pos: hi > small };
+      return { Cb, neg: lo < -small, pos: hi > small, cache: layered(base) };
     });
     for (const t of list) {
       const dem = demandOf(t.f);
       // A station at a brace belongs to the segments on both sides.
       plan.segs.forEach((q, i) => {
         if (t.x < q.a - 1e-9 * p.L || t.x > q.b + 1e-9 * p.L) return;
-        const { Cb, neg, pos } = info[i], data: MemberData = { ...data0, Lb: q.Lb / IN, Cb, reversed: s.kind === 'L' ? pos : neg };
-        const r = check(s, data, dem, { cache: layered(base, `${c}|${i}`) }); r.notes.forEach(n => notes.add(n));
+        const { Cb, neg, pos, cache } = info[i], data: MemberData = { ...data0, Lb: q.Lb / IN, Cb, reversed: s.kind === 'L' ? pos : neg };
+        const r = check(s, data, dem, { cache }); r.notes.forEach(n => notes.add(n));
         if (!best || r.ratio > best.r.ratio || (!r.covered && best.r.covered)) best = { r, x: t.x, combo: cases[c].name, data, demand: dem };
       });
       if (best && (best as Worst).r.ratio > stop) return best;

@@ -30,6 +30,6 @@ export const ALIASES: Record<string, string[]> = {
   'Steel Design': ['Steel Code Check', 'Unity Check'], 'Concrete Design': ['Concrete Frame Design'], 'Column Check': ['PMM Interaction', 'Interaction Diagram'], 'Steel Member Check': ['AISC 360-22'], 'Direct Analysis': ['Direct Analysis Method', 'DAM', 'Tau-b'], 'Notional Loads': ['Fictitious Loads'], 'Stiffness Modifiers': ['Property Modifiers', 'Cracked Sections'],
   'Truss Generator': ['Pratt Truss', 'Howe Truss', 'Warren Truss'], 'Frame Grid': ['Building Frame', 'Grid Structure'],
   // Tools
-  'Dynamic Relaxation': ['Form Finding', 'Solver', 'Bouncy Solver', 'Particle Spring'], 'Force Density': ['Cable Net', 'FDM'], 'Evolutionary Optimizer': ['Galapagos', 'Evolutionary Solver', 'Genetic Algorithm'], 'Script': ['GhPython', 'C# Script', 'Python', 'JavaScript'],
+  'Dynamic Relaxation': ['Form Finding', 'Solver', 'Bouncy Solver', 'Particle Spring'], 'Force Density': ['Cable Net', 'FDM'], 'Compare Designs': ['Parametric Study', 'Design Space', 'Colibri', 'Trade Study', 'Design Explorer', 'Alternatives'], 'Evolutionary Optimizer': ['Galapagos', 'Evolutionary Solver', 'Genetic Algorithm'], 'Script': ['GhPython', 'C# Script', 'Python', 'JavaScript'],
   'Sun Position': ['Sun', 'Solar Position'], 'Sun Path': ['SunPath'], 'Shadow': ['Shadow Study', 'Sunlight Hours'],
 };

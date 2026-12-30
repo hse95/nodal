@@ -15,6 +15,8 @@ import { graphInUS } from '../templates/units';
 import { TEMPLATES } from '../templates';
 import { EXAMPLES } from '../examples';
 import { isBlocked } from './catalogue';
+import type { Row } from '../core/compare';
+import { compareTool } from './compare-tool';
 
 export interface GraphHost {
   /** The current project as plain data (read only). */
@@ -24,6 +26,10 @@ export interface GraphHost {
   /** Resolves when the solver has finished everything queued. */
   settle(): Promise<void>;
   engine: Engine;
+  /** Runs a comparison for at most `ms` and says how far it is; it goes on after that. The tests have none and run it to the end. */
+  compare?(id: string, ms: number): Promise<{ done: number; total: number; running: boolean }>;
+  /** Makes the open model this design of a comparison. */
+  useDesign?(id: string, row: Row): void;
 }
 export interface ToolDef { name: string; description: string; input_schema: Record<string, unknown> }
 /** One line for the list of actions shown under an assistant message. */
@@ -43,12 +49,14 @@ export const TOOL_DEFS: ToolDef[] = [
   { name: 'arrange', description: 'Tidy the layout left to right in data-flow order. With no ids, arranges everything.', input_schema: obj({ ids: { type: 'array', items: S } }) },
   { name: 'run_analysis', description: 'Solve the graph (including the structural analysis) and report the state of every component that has an error or a warning.', input_schema: obj({}) },
   { name: 'get_results', description: 'Read values computed by Nodal, with units. With an id: the outputs of that component (tables with their first rows; for an analysis, the largest displacement, member forces by element ID, reactions). Without an id: a summary of every analysis on the canvas. Ask for the component that answers the question.', input_schema: obj({ id: ID }) },
+  { name: 'compare_designs', description: 'Solve every combination of a few inputs and find the best design that meets the limits: "try spans of 6 to 12 m and three systems, and show the lightest that meets drift". Adds a Compare Designs component (or updates the one with `id`), runs it, shows a plot and a table in Nodal, and returns the best designs. `vary`: sliders, value lists or toggles with their values ("6 to 12 step 2", [6, 8, 10], names of a value list; leave out for a whole list or a toggle). `measures`: numbers to read from component outputs, with at_most or at_least as limits; when an output has several values the governing one counts. `systems`: several models on the same canvas that share the inputs, each with its own source for every measure. Call again with only `id` when it says it is still running.',
+    input_schema: obj({ id: ID, label: S, vary: { type: 'array', maxItems: 6, items: obj({ id: ID, values: {} }, ['id']) }, measures: { type: 'array', maxItems: 6, items: obj({ name: S, unit: S, at_most: { type: 'number' }, at_least: { type: 'number' }, from: obj({ from: ID, output: S }, ['from']) }, ['name']) }, goal: { type: 'string', description: 'Name of the measure to make as low as possible (the first one by default)' }, maximize: { type: 'boolean', description: 'Make the goal as high as possible instead' }, systems: { type: 'array', maxItems: 6, items: obj({ name: S, measures: { type: 'object', description: 'For every measure name: {"from": id or label, "output": name}' } }, ['name', 'measures']) }, apply_best: { type: 'boolean', description: 'Put the best design in the model when finished' } }) },
   { name: 'load_template', description: 'Add a ready-made group of components to the canvas, in the units of the project. Call with no name to list the templates.', input_schema: obj({ name: S }) },
   { name: 'load_example', description: 'Replace the WHOLE canvas (and its units) with a ready-made example model. Call with no name to list the examples.', input_schema: obj({ name: S }) },
 ];
 
 class Reject extends Error {}
-const reject = (msg: string): never => { throw new Reject(msg); };
+export const reject = (msg: string): never => { throw new Reject(msg); };
 const CONST_TYPES = new Set(['number', 'integer', 'boolean', 'text', 'point', 'vector', 'domain', 'color', 'any']);
 const MAX_TEXT = 4000;
 
@@ -80,7 +88,7 @@ function def(type: unknown): ComponentDef {
   }
   return d;
 }
-function node(h: GraphHost, id: unknown): NodeData {
+export function node(h: GraphHost, id: unknown): NodeData {
   const nodes = h.project().graph.nodes, n = typeof id === 'string' ? nodes.find(x => x.id === id) : undefined;
   if (n) return n;
   const key = String(id).trim().toLowerCase(), named = nodes.filter(x => (x.label ?? registry.get(x.type)?.name ?? '').toLowerCase() === key);
@@ -88,7 +96,7 @@ function node(h: GraphHost, id: unknown): NodeData {
   if (named.length > 1) return reject(`${named.length} components are called "${String(id)}". Use the id: ${named.slice(0, 8).map(x => x.id).join(', ')}.`);
   return reject(`There is no component with id or label "${String(id)}".${meant(String(id), nodes.map(x => x.label ?? '').filter(Boolean))} If the call that adds it failed, correct that call first. get_graph shows all ids.`);
 }
-function findPort(list: PortSpec[], name: unknown, what: string, of: string): number {
+export function findPort(list: PortSpec[], name: unknown, what: string, of: string): number {
   const key = String(name).trim().toLowerCase();
   let i = list.findIndex(p => p.name.toLowerCase() === key);
   if (i < 0) i = list.findIndex(p => p.nick.toLowerCase() === key);
@@ -354,6 +362,7 @@ async function run(h: GraphHost, name: string, a: any): Promise<ToolOutcome> {
       h.mutate(q => { for (const n of q.graph.nodes) { const t = pos.get(n.id); if (t) { n.x = t.x; n.y = t.y; } } });
       return { result: { ok: true, arranged: pos.size }, action: `arrange ${pos.size} components` };
     }
+    case 'compare_designs': return compareTool(h, a);
     case 'run_analysis': {
       await h.settle();
       const q = h.project(), issues: Record<string, unknown>[] = []; let ok = 0;

@@ -559,7 +559,7 @@ Clicking a benchmark opens it as a project, in one of two ways, chosen with the 
 
 ### Processor cores
 
-Nodal uses several processor cores by itself. Analyses that do not depend on each other run at the same time, and large analyses are shared between cores. **Solver → Processor cores** sets the number. Automatic is one less than the computer has, at most 8 (at most 2 on phones); 1 switches sharing off. Results do not depend on the setting. When an analysis was shared, the time line of its statistics ends with, for example, "on 4 cores". To measure your computer, add `?bench=cores` to the address of the app (`&quick=1` for small models). It prints a table of times for 1, 2, 4 and more cores.
+Nodal uses several processor cores by itself. Analyses that do not depend on each other run at the same time, and large analyses are shared between cores. **Solver → Processor cores** sets the number. Automatic is one less than the computer has, at most 8, or up to 12 on processors with that many real cores (at most 2 on phones); 1 switches sharing off. Results do not depend on the setting. When an analysis was shared, the time line of its statistics ends with, for example, "on 4 cores". To measure your computer, add `?bench=cores` to the address of the app (`&quick=1` for small models). It prints a table of times for 1, 2, 4 and more cores.
 
 ## 11 Troubleshooting
 

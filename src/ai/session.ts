@@ -5,6 +5,7 @@
  * File > New, starts a new conversation. It is never put in .nodal files or share links.
  * The API key is not handled here: the panel passes it in for each turn, exactly as before.
  */
+import { compareFor, useDesign } from '../ui/compare';
 import { createSignal } from 'solid-js';
 import { createStore, produce, unwrap } from 'solid-js/store';
 import { project, mutate, settled, engine, beginUndoGroup, endUndoGroup, undoDepth, undoTo, setAiTouched, saveChat, loadChat, clearChat, onProjectOpened, chatResetSinceLoad, autosave, insertFragment, freeSpot, removeNodes } from '../ui/store';
@@ -28,7 +29,7 @@ export interface Shown { role: 'user' | 'assistant'; text: string; images: strin
 export interface PendingImage { block: ImageBlock; url: string }
 
 /** The editor's own command layer, as the assistant's tools see it. */
-export const host: GraphHost = { project: () => unwrap(project), mutate: fn => mutate(fn), settle: settled, engine };
+export const host: GraphHost = { project: () => unwrap(project), mutate: fn => mutate(fn), settle: settled, engine, compare: compareFor, useDesign };
 
 export const [shown, setShown] = createStore<Shown[]>([]);
 export const [draft, setDraftValue] = createSignal('');

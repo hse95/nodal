@@ -340,6 +340,123 @@
    }
   },
   {
+   "name": "compare_designs",
+   "title": "Compare designs",
+   "description": "Solve every combination of a few inputs and find the best design that meets the limits: \"try spans of 6 to 12 m and three systems, and show the lightest that meets drift\". Adds a Compare Designs component (or updates the one with `id`), runs it, shows a plot and a table in Nodal, and returns the best designs. `vary`: sliders, value lists or toggles with their values (\"6 to 12 step 2\", [6, 8, 10], names of a value list; leave out for a whole list or a toggle). `measures`: numbers to read from component outputs, with at_most or at_least as limits; when an output has several values the governing one counts. `systems`: several models on the same canvas that share the inputs, each with its own source for every measure. Call again with only `id` when it says it is still running.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Component id, or its label if no other component has that label"
+     },
+     "label": {
+      "type": "string"
+     },
+     "vary": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Component id, or its label if no other component has that label"
+        },
+        "values": {}
+       },
+       "required": [
+        "id"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "measures": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "unit": {
+         "type": "string"
+        },
+        "at_most": {
+         "type": "number"
+        },
+        "at_least": {
+         "type": "number"
+        },
+        "from": {
+         "type": "object",
+         "properties": {
+          "from": {
+           "type": "string",
+           "description": "Component id, or its label if no other component has that label"
+          },
+          "output": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "from"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "name"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "goal": {
+      "type": "string",
+      "description": "Name of the measure to make as low as possible (the first one by default)"
+     },
+     "maximize": {
+      "type": "boolean",
+      "description": "Make the goal as high as possible instead"
+     },
+     "systems": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "measures": {
+         "type": "object",
+         "description": "For every measure name: {\"from\": id or label, \"output\": name}"
+        }
+       },
+       "required": [
+        "name",
+        "measures"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "apply_best": {
+      "type": "boolean",
+      "description": "Put the best design in the model when finished"
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Compare designs",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
    "name": "load_template",
    "title": "Add a template",
    "description": "Add a ready-made group of components to the canvas, in the units of the project. Call with no name to list the templates.",
