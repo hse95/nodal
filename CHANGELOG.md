@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.25.0
+
+**Any concrete section**
+
+- New component *Reinforced Section*: a T, L, box, circle, precast or custom outline with its bars written in plain rows, and bonded strands if wanted. It draws itself with its bars.
+- *Section Strength* (ACI 318-19): φMn in all four directions with an axial force, by strain compatibility on the true shape, with minimum steel and every step written out. *Interaction Diagram* for any direction and demands about both axes. *Cracked Section*: stresses under service loads, Icr, Mcr, Ie and bar spacing, with prestress and axial force. *Section Moment–Curvature* with concrete tension and the initial strain of the strands.
+- *Prestressed Beam*: losses by the method of Zia and others, stresses at transfer and in service, camber and deflection of a simple span. It passes the section on with the calculated effective stress.
+- *Composite Steel Beam* (AISC 360-22, Chapter I): full and partial composite action, studs, deck ribs, lower-bound moment of inertia.
+- A template, *Concrete T-section*.
+
+**Correction**
+
+- Column Check: for bars given as points that are not symmetric about the center, the ratio under axial tension or compression with little or no moment was too low. The neutral axis is now searched in all directions. Symmetric layouts, and so Concrete Design, are not affected.
+
 ## 0.24.0 (2027-01-01)
 
 **Corrections to the load rating.** Ratings made with 0.23.0 should be repeated.

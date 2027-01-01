@@ -401,6 +401,7 @@ const THUMBS: Record<string, string> = {
   'frame-portal': 'a M10 27V9h28v18|p M6 27h8M34 27h8|p M2 9h6M6 7l2 2-2 2|L 12 4.5 36 4.5|p M16 4.5v3M24 4.5v3M32 4.5v3',
   'column-buckling': 'p M18 28h12M24 1v4M22.5 3.5L24 5l1.5-1.5|l 24 28 24 6|a M24 28c-8-8-8-14 0-22',
   'plate': 'F M6 24l10-12h26l-10 12z|p M19 4v7M26 4v7M33 4v7M17.5 9l1.5 2 1.5-2M24.5 9l1.5 2 1.5-2M31.5 9l1.5 2 1.5-2',
+  'concrete-tee': 'F M6 5h26v6.5H22.5V27h-7V11.5H6z|C 17.3 24.3 1.2|C 20.7 24.3 1.2|a M36 27V9M33.5 11.5L36 9l2.5 2.5|p M42 27V5',
   'block-section': 'F M7 5h13v3.5h-4.5v15H20V27H7v-3.5h4.5v-15H7z|r 28 8 14 14 2|a M28 14l6-6M28 20l12-12M34 22l8-8',
   'block-loads': 'a M8 7h32M10 7v11M20 7v11M30 7v11M38 7v11M8.5 16l1.5 2 1.5-2M18.5 16l1.5 2 1.5-2M28.5 16l1.5 2 1.5-2M36.5 16l1.5 2 1.5-2|p M6 24h36',
   'block-results': 'l 6 11 42 11|F M6 11c9 16 27 16 36 0z|p M6 11l-2.5 4h5zM42 11l-2.5 4h5z',

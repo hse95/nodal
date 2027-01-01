@@ -844,6 +844,34 @@ Code: `src/bridge`. Sources are listed in `refs.ts` and printed with each report
 
 That is little more than a guess, and it fails where it matters: of 8 bridges with an official rating below 20 tons, 6 were estimated at twice that or more. Plans for 100 of these bridges were looked for on the web; about four gave a usable section, and open photos none.
 
+### 11.6 Any concrete section, and the composite steel beam
+
+Source: `src/design/section.ts`, `cracked.ts`, `section-curvature.ts`, `prestressed-beam.ts` and `composite-beam.ts`; the strength functions are those of `column.ts` (Section 11.4). Everything is about the centroid of the gross concrete.
+
+**Strength (ACI 318-19).** The outline may have holes and re-entrant corners; the stress block is cut from it exactly, for every direction of the neutral axis, and circles are true circles. The strain of a bonded strand is $\varepsilon_{ps} = f_{se}/E_p + \varepsilon_{ce} + 0.003(d_p - c)/c$, where $\varepsilon_{ce}$ is the compression strain of the concrete beside it under the effective prestress alone, from $P_e/A + M_ey/I$ of the gross section. Curves for strand, $E_p$ = 28,500 ksi: those of the PCI Design Handbook, $f_{ps} = 270 - 0.04/(\varepsilon - 0.007)$ ksi above $\varepsilon$ = 0.0086 (Grade 250: $250 - 0.04/(\varepsilon - 0.0064)$ above 0.0076), or the lower bound of Devalapura and Tadros, $f_{ps} = \varepsilon[887 + 27613/(1 + (112.4\varepsilon)^{7.36})^{1/7.36}] \le 270$ ksi, which just meets ASTM A416. $\phi$ follows the steel with the largest net tensile strain, with $\varepsilon_{ty}$ = 0.002 for strands. For bending about one axis the neutral axis turns until the moment about the other axis is zero; of several states with $\phi P_n = P_u$ the one with the smallest $\phi M_n$ counts. When the steel is not symmetric, an axial force alone strains the section unevenly: the largest axial force at the centroid is then searched over all directions, and can be far below that of all the steel.
+
+**Minimum steel.** 9.6.1.2 with the bars in the tension half and $b_w$, the smallest width between them and the centroid of the stress block, unless it is given; 9.6.2.1 ($\phi M_n \ge 1.2M_{cr}$) with strands; 10.6.1.1 from $P_u = 0.10f_c'A_g$.
+
+**Cracked section.** Linear concrete without tension, linear steel, plane strains: $\varepsilon = \varepsilon_0 + az + by$ with the compressed part cut from the outline, solved by Newton's method for given $P$, $M_y$, $M_z$. The prestress enters through the initial strain of the strands, so decompression needs no extra step. $I_{cr}$ is that of the transformed section in bending without axial force. $I_e$ follows Table 24.2.3.5, and Equation 24.2.3.9a with strands; $M_{cr} = (f_r + f_{pe} + P/A_g)I_g/y_t$.
+
+**Moment–curvature** uses the fibers of Section 8.3 with tension of the concrete up to $f_r$ and a falling branch. With strands the curve starts at the curvature for which the moment is zero.
+
+**Prestressed beam.** Losses after Zia, Preston, Scott and Workman (1979) for pretensioned members at midspan: $f_{cir} = 0.9(P_i/A + P_ie^2/I) - M_ge/I$, $ES = (E_p/E_{ci})f_{cir}$, $CR = K_{cr}(E_p/E_c)(f_{cir} - f_{cds})$, $SH = 8.2\cdot10^{-6}E_p(1 - 0.06V/S)(100 - RH)$, $RE = [K_{re} - J(SH + CR + ES)]C$ with $K_{re}$, $J$ and $C$ for low-relaxation strand. Stresses are those of the gross section, at 50 strand diameters from the end, at the hold-down points and where the tension in service is largest. Multipliers for the camber: Martin (1977), without composite topping.
+
+**Composite beam (AISC 360-22, I3).** Plastic stress distribution with the slab force $\min(0.85f_c'A_c, F_yA_s, \Sigma Q_n)$; the fillets of rolled shapes are bands with the area that the three plates lack. Studs by I8.2a; lower-bound moment of inertia by Equation C-I3-1 of the Commentary. The concrete in the ribs is left out.
+
+Verification (`tests/section-engine.test.ts`, 50 tests):
+
+| Check | Reference | Nodal |
+|---|---|---|
+| T-section, 9 #11 and 5 #8, StructurePoint 4.4.5: $M_n$ | 2240.1 kip·ft | 2240.4 kip·ft |
+| T-section, 8 #8, StructurePoint 4.4.1: $M_n$ | 770 kip·ft | 769.9 kip·ft |
+| Two layers of strand, Purdue CE 572, Example 24.4: $M_n$ | 365 kip·ft | within 0.3 % |
+| W21x50 with slab, AISC Design Example I.1: $\phi M_n$; $I_{LB}$ | 769 kip·ft; 2520 in⁴ | within 0.2 %; 0.5 % |
+| Bar spacing for $f_s$ = 40 ksi and 2 in. cover, R24.3.2 | 10 in. | 10 in. |
+
+Further checks: rectangles and circles against the older functions ($10^{-9}$), T-sections against the bridge rating ($10^{-9}$), a pretensioned T-section against the LRFD formula (2 %), an L-shape with a hole against a million cells (0.2 %) and, cracked, against the fiber code (0.3 %, concrete stress 1 %), cracked rectangles, T-sections and prestressed sections against closed forms ($10^{-9}$), camber against double integration ($10^{-5}$).
+
 ## 12 Form-finding
 
 Source: `src/geom/formfind.ts`.
@@ -1120,10 +1148,17 @@ Steel:
 
 Concrete:
 
-- Not covered: T-sections, beams with axial tension, torsion above the threshold (reported), two-way slabs, walls, joints, bar spacing, laps and development, crack control, deflection, Chapter 18, prestress, lightweight concrete, limits of high-strength bars that depend on $f_c'$.
+- Concrete Design and Column Check do not cover: T-sections, beams with axial tension, torsion above the threshold (reported), two-way slabs, walls, joints, bar spacing, laps and development, crack control, deflection, Chapter 18, prestress, lightweight concrete, limits of high-strength bars that depend on $f_c'$.
 - Slenderness from a linear analysis is for nonsway frames only; the program does not decide whether a frame is nonsway. Sway frames need a second-order analysis with reduced stiffness set by the user. The limit of 1.4 on second-order over first-order moments (6.2.5.3) is not checked.
 - Beam shear is taken at the node, not at $d$ from the support; this is on the safe side. Compression steel is not counted in the strength of given beams.
 - $f_y$ above 80 ksi is limited only in $P_o$; bars above 100 ksi are refused (Table 20.2.2.4(a)).
+
+Any concrete section, and the composite beam (Section 11.6):
+
+- Not covered: unbonded and post-tensioned tendons, shear and torsion, development and the transfer length in the strength, slenderness, confined concrete, time-dependent cracked sections, composite topping on prestressed beams, debonded strands, continuous prestressed beams.
+- Composite steel beams: no negative moment, no elastic method for slender webs, no check of the steel alone under wet concrete, of shear or of the stud spacing.
+- The constants of ACI 318-19 in psi are used in SI projects too; ACI 318M rounds them slightly differently.
+- Losses are an estimate for usual members; their scatter in tests is large. The camber multipliers are averages.
 
 The utilization of Section 9 is a simplified stress ratio, not a code check.
 
@@ -1228,6 +1263,9 @@ The full source of each benchmark is given in the verification report. The curve
 - Taylor, R. L., Beresford, P. J. & Wilson, E. L. (1976). A non-conforming element for stress analysis. *International Journal for Numerical Methods in Engineering* 10, 1211–1219.
 - Timoshenko, S. P. & Gere, J. M. (1961). *Theory of Elastic Stability*, 2nd ed. McGraw-Hill.
 - Timoshenko, S. P. & Goodier, J. N. *Theory of Elasticity*. McGraw-Hill.
+- Devalapura, R. K. & Tadros, M. K. (1992). Stress-strain modeling of 270 ksi low-relaxation prestressing strands. *PCI Journal* 37(2), 100–106.
+- Martin, L. D. (1977). A rational method for estimating camber and deflection of precast prestressed members. *PCI Journal* 22(1), 100–108.
+- Zia, P., Preston, H. K., Scott, N. L. & Workman, E. B. (1979). Estimating prestress losses. *Concrete International* 1(6), 32–38.
 - Timoshenko, S. P. & Woinowsky-Krieger, S. (1959). *Theory of Plates and Shells*, 2nd ed. McGraw-Hill.
 - Wen, Y. K. (1976). Method for random vibration of hysteretic systems. *Journal of the Engineering Mechanics Division (ASCE)* 102.
 - Williams, F. W. (1964). An approach to the non-linear behaviour of the members of a rigid jointed plane framework with finite deflections. *Quarterly Journal of Mechanics and Applied Mathematics* 17(4), 451–469.

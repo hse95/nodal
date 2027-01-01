@@ -39,7 +39,7 @@ describe('reinforced section', () => {
   });
   it('bars around a rectangle and a circle are those of Column Check; 12 bars on a square go 4 to a side', () => {
     const key = (l: Bar[]) => l.map(q => `${q.y.toFixed(6)} ${q.z.toFixed(6)}`.replace(/-0\.000000/g, '0.000000')).sort().join('|'), at = (t: string, s: Section) => key(make(s, { bars: [t] }).bars);
-    expect(at('around 3x4 #9 at 2.5', rect(16, 24))).toBe(key(rectBars(16, 24, 3, 4, 1, 2.5))); expect(at('around 12 #9 at 2.5', rect(20, 20))).toBe(key(rectBars(20, 20, 4, 4, 1, 2.5))); expect(at('around 8 #10 at 2.635', secCircle(20 * IN))).toBe(key(ringBars(20, 8, 1.27, 2.635)));
+    expect(at('around 3x4 #9 at 2.5', rect(16, 24))).toBe(key(rectBars(16, 24, 3, 4, 1, 2.5))); expect(at('around 3 × 4 #9 at 2.5', rect(16, 24))).toBe(at('around 3x4 #9 at 2.5', rect(16, 24))); expect(at('around 12 #9 at 2.5', rect(20, 20))).toBe(key(rectBars(20, 20, 4, 4, 1, 2.5))); expect(at('around 8 #10 at 2.635', secCircle(20 * IN))).toBe(key(ringBars(20, 8, 1.27, 2.635)));
   });
   it('a row is shared by the stems of a double tee and the webs of a box', () => {
     const d = make(secOutline('DT', doubleTeeOutline(24 * IN, 96 * IN, 2 * IN, 48 * IN, 5.75 * IN, 3.75 * IN)), { strands: ['2 x 0.5 at 3', '2 x 0.5 at 5'], fse: 150000 }); expect(d.strands.map(q => Math.round(q.y * 1e6) / 1e6)).toEqual([-24, 24, -24, 24]); near(d.strands[0].A, 0.153);

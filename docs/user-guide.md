@@ -250,6 +250,19 @@ Connections, torsion of open sections and serviceability are not checked. Exampl
 
 **Beam Reinforcement** and **Column Reinforcement** describe the bars for each ID. **Concrete Design** checks every beam and column by ACI 318-19 and lists the steel that the beams need. A *Linear Static* result is magnified as for a nonsway frame. For sway frames put **Stiffness Modifiers** (0.35 for beams, 0.70 for columns) on the model and use *Second-Order Analysis*. The program does not decide whether a frame is nonsway. To see worked columns and beams, open the benchmarks B80 to B84.
 
+### Any concrete section, and composite beams
+
+For one cross-section no model is needed. Connect any section (Tee, Double Tee, Precast, Circular, Custom …) to **Reinforced Section** and write the bars, one row per line:
+
+- `bottom 4 #8 cover 1.5 in` or `bottom 4 Ø25 mm cover 40 mm` (clear cover), `top 2 #5 at 60 mm` (to the bar centers)
+- `around 8 #9 cover 1.5 in`, `around 3x4 #9 cover 1.5 in` (along width x depth of a rectangle)
+- `point 0 60 mm #8` (from the vertical axis, above the bottom)
+- strands: `6 x 0.5 in at 2 in` (number, diameter, height above the bottom)
+
+The Inspector draws the section with its bars. Then connect what you need: **Section Strength** (φMn in four directions, with every step), **Interaction Diagram** (axial force and bending about both axes), **Cracked Section** (service stresses, Icr, Ie, bar spacing) and **Section Moment–Curvature**. Connect *Report* or *Table* to a Panel. For a pretensioned beam leave *Effective Stress* at 0 and put **Prestressed Beam** behind Reinforced Section: it calculates the losses, checks the stresses and gives the camber, and its *Section* output goes on to the strength.
+
+**Composite Steel Beam** takes an AISC shape with a concrete slab, on deck or solid, by AISC 360-22. The template *Concrete T-section* shows the chain. Shear, unbonded tendons and slenderness are not covered.
+
 ### Pushover
 
 1. Pass the frame elements that may yield through **Plastic Hinges**. The plastic moments default to Z·fy (Z is known for the parametric sections, AISC shapes, and Generic Sections where you give Zy and Zz); give *Mp y* and *Mp z* otherwise. *Hardening* is the stiffness of a hinge after yield (0 = elastic–perfectly plastic). *Interaction* reduces the plastic moment for the axial force: 1 for wide-flange shapes bent about the strong axis, 2 for solid rectangles.

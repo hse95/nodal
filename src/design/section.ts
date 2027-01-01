@@ -142,10 +142,10 @@ function readBars(lines: string[], rings: Ring[], lo: number, hi: number, side: 
   for (const line of lines) {
     let m = new RegExp(`^point\\s+${N}[\\s,]+${N}[\\s,]+(.+)$`, 'i').exec(line);
     if (m) { const [d, A] = r.size(m[5].trim()), u2 = m[4], u1 = m[2] ?? u2; out.push({ y: length(m[1], u1, r.f), z: lo + length(m[3], u2, r.f), A, d }); continue; }
-    m = new RegExp(`^(bottom|top|around)\\s+(\\d+(?:\\s*x\\s*\\d+)?)\\s*[x×-]?\\s*(.+?)\\s+(cover|at)\\s*${N}(?:\\s+side\\s*${N})?$`, 'i').exec(line); if (!m) throw new Error(`"${line}" is not understood. ${HELP}.`);
+    m = new RegExp(`^(bottom|top|around)\\s+(\\d+(?:\\s*[x×]\\s*\\d+)?)\\s*[x×-]?\\s*(.+?)\\s+(cover|at)\\s*${N}(?:\\s+side\\s*${N})?$`, 'i').exec(line); if (!m) throw new Error(`"${line}" is not understood. ${HELP}.`);
     const where = m[1].toLowerCase(), [d, A] = r.size(m[3].trim()), x = length(m[5], m[6], r.f), at = m[4].toLowerCase() === 'at' ? x : x + d / 2, sd = m[7] !== undefined ? length(m[7], m[8], r.f) : m[4].toLowerCase() === 'cover' ? x : side; if (!(at > 0) || sd < 0) throw new Error(`"${line}": the distances must be positive`);
-    if (where === 'around') { for (const [y, z] of around(rings, m[2].replace(/\s/g, ''), d, at, line)) out.push({ y, z, A, d }); continue; }
-    if (/x/i.test(m[2])) throw new Error(`"${line}": give one number of bars for a row`); const n = Number(m[2]); if (!(n >= 1 && n <= 500)) throw new Error(`"${line}": the number of bars must be at least 1`);
+    if (where === 'around') { for (const [y, z] of around(rings, m[2].replace(/\s/g, '').replace('×', 'x'), d, at, line)) out.push({ y, z, A, d }); continue; }
+    if (/[x×]/i.test(m[2])) throw new Error(`"${line}": give one number of bars for a row`); const n = Number(m[2]); if (!(n >= 1 && n <= 500)) throw new Error(`"${line}": the number of bars must be at least 1`);
     const z = where === 'bottom' ? lo + at : hi - at; for (const y of rowAt(rings, z, n, d, sd, null, line)) out.push({ y, z, A, d });
   }
   return out;
