@@ -13,3 +13,4 @@ describe('worked problems', () => {
   });
   it('ids are unique and plain', () => { expect(new Set(PROBLEMS.map(p => p.id)).size).toBe(PROBLEMS.length); for (const p of PROBLEMS) expect(p.id).toMatch(/^[a-z0-9-]+$/); });
 });
+describe('pages of the worked problems', () => { it('public/learn holds a page for every problem, made from the present text (npm run learn)', async () => { const { readFileSync } = await import('node:fs'); for (const p of PROBLEMS) { const html = readFileSync(new URL(`../public/learn/${p.id}/index.html`, import.meta.url), 'utf8'), esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); for (const t of [p.title, p.question, p.ask[1], ...p.steps.map(s => s[0])]) expect(html).toContain(esc(t)); expect(html).not.toMatch(/NaN|undefined/); } expect(readFileSync(new URL('../public/learn/index.html', import.meta.url), 'utf8').match(/<li>/g)!.length).toBe(PROBLEMS.length); }); });
