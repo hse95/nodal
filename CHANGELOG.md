@@ -4,8 +4,17 @@
 
 **Corrections to the load rating.** Ratings made with 0.23.0 should be repeated.
 
-- 13 published worked examples with 176 values (state DOT manuals, FHWA, NSBA) were recalculated. Bending agreed; shear did not always, and some errors were on the unsafe side. Corrected: shear of prestressed girders under LRFR now follows the strain-based method of LRFD 5.7.3.4.2; wheels over a support count in full for LFR shear; the reduction for slender webs (Rb); the order of construction at the piers of composite steel girders; bridges with two or three girders; sections close to supports no longer depend on the mesh.
+- 13 published worked examples with 176 values (state DOT manuals, FHWA, NSBA) were recalculated during development. Bending agreed; shear did not always, and some errors were on the unsafe side. Corrected: shear of prestressed girders under LRFR now follows the strain-based method of LRFD 5.7.3.4.2; wheels over a support count in full for LFR shear; the reduction for slender webs (Rb); the order of construction at the piers of composite steel girders; bridges with two or three girders; sections close to supports no longer depend on the mesh.
 - Not checked, and said so: the outer girder when it takes more load than the inner ones, the strand anchorage at the support, legal and permit trucks.
+
+**After an independent review**
+
+- A bridge that is closed, has a load limit, or has a deck, superstructure or substructure in poor condition is named as such above every result, and its estimate says not to rely on it. Before, this was not shown.
+- Giving the girder no longer makes the result look complete: *Partly assumed* names what is still missing and, for steel girders, what they carry if the deck does not help.
+- Impossible values (a strength in MPa, a negative skew, more prestress than a strand can take) and results that are negative or not finite are refused.
+- The estimate goes by the method of the official rating, LFR or LRFR, as it was tested.
+- The range is the largest number on the page. The Rating ID also stands for the range and the method.
+- The page says that weak bridges are often overestimated.
 
 **Closer estimates, with a range**
 

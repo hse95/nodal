@@ -1,83 +1,47 @@
-import { describe, it, expect } from 'vitest';
-import { movingLoads, aashto, vehicle } from '../src/fe/moving';
-import { makeTendon, TendonOptions } from '../src/fe/tendon';
-import { runAnalysis, AnalysisOptions } from '../src/fe/analysis';
-import { buildModel, secGeneric, material, BeamPart, ElementPart, LoadPart } from '../src/fe/model';
-import { beam, beamChain, support, pointLoad, lineLoad, combo } from '../src/fe/parts';
-import { registry } from '../src/core/graph';
-import '../src/components/bridge';
-import { V3, v } from '../src/geom/vec';
+/** What an independent review found before the first announcement (January 2027). Each of these was wrong in silence, most on the unsafe side. */
+import { describe, expect, it } from 'vitest';
+import { estimate, rateBridge, WEAK, type Rated } from '../src/bridge/rating';
+import { alertsOf, handRecord, readRecord, type BridgeRecord } from '../src/bridge/record';
+import { rank } from '../src/bridge/similar';
+import { SAMPLES } from '../src/bridge/samples';
+import { reportHtml } from '../src/bridge/report';
+import type { Known } from '../src/bridge/infer';
 
-/** Cases added by an independent review: each of them failed before the matching correction. */
-const mat = material('Concrete', 30e9, 0.2, 2500, 40e6, 1e-5), sec = secGeneric('s', 1, 0.2, 0.1, 0.7);
-const spec = (o: Partial<TendonOptions>): TendonOptions => ({ force: 5e6, area: 0.0035, E: 195e9, mu: 0.2, K: 0.0012, slip: 0, jack: 'start', ...o });
+const H = (o: any = {}) => handRecord({ name: 'Test', lat: 0, lon: 0, form: 'steel girder', continuous: false, spans: [65], width: 35, roadway: 32, skew: 0, built: 1985, load: 'HS20', condition: 7, surface: '0', ...o });
+const S = (o: any = {}) => H({ form: 'concrete slab', spans: [25], built: 1965, ...o }), steel = SAMPLES[2];
+const numbers = (q: Rated) => JSON.stringify([q.inferred, q.lfr, q.lrfr]), closed = (o: Partial<BridgeRecord>): BridgeRecord => ({ ...steel, ...o });
 
-describe('two-truck combination with turned local axes', () => {
-  const env = (angle: number, response: string) => {
-    const x = [0, 30, 62, 88], m = buildModel(x.slice(1).flatMap((q, i) => beamChain(v(x[i], 0, 0), v(q, 0, 0), 2, mat, secGeneric('q', 1, 0.2, 0.2, 0.7), { id: 'g', angle })), x.map((q, i) => support(v(q, 0, 0), i ? 'uy uz' : 'ux uy uz rx')), []);
-    return movingLoads(m, { response, vehicles: aashto('HL-93', false), stations: 22 }).stations;
-  };
-  it('hogging gets the two trucks whatever the sign of the moment is called: section turned by 180° and by ±90°', () => {
-    const ref = env(0, 'My'); expect(ref.some(s => s.min.vehicle.includes('two trucks'))).toBe(true);
-    for (const [angle, name, sign] of [[Math.PI, 'My', -1], [Math.PI / 2, 'Mz', 1], [-Math.PI / 2, 'Mz', -1]] as [number, string, number][]) {
-      const q = env(angle, name);
-      for (const s of [0, 15, 30, 31, 46, 62, 75]) {
-        const a = ref.find(k => Math.abs(k.s - s) < 1.1)!, b = q.find(k => Math.abs(k.s - a.s) < 1e-9)!, [hog, sag] = sign > 0 ? [b.min, b.max] : [b.max, b.min];
-        expect(sign * hog.value / 1e6, `${name} turned by ${angle} at ${s} m`).toBeCloseTo(a.min.value / 1e6, 8); expect(sign * sag.value / 1e6).toBeCloseTo(a.max.value / 1e6, 8); expect(hog.vehicle).toBe(a.min.vehicle);
-      }
+describe('warnings on record', () => {
+  it('a closed bridge, a load limit and poor parts are named and no estimate is called fair, but no number changes', () => {
+    const sound = { deck: 7, superstructure: 7, substructure: 7 }, plain = rateBridge(closed({ posted: 'A', postingEval: '5', condition: sound }), { range: [0.8, 1, 1.2] }); expect(plain.alerts).toEqual([]); expect(estimate(plain)!.label).toBe('Fair estimate');
+    for (const [o, word] of [[{ posted: 'K' }, 'closed'], [{ posted: 'P' }, 'load limit is posted'], [{ posted: 'B' }, 'recommended'], [{ postingEval: '2' }, 'needs a load limit'], [{ condition: { ...sound, deck: 3 } }, 'deck is in serious'], [{ condition: { ...sound, substructure: 2 } }, 'substructure is in critical']] as [any, string][]) {
+      const q = rateBridge(closed({ posted: 'A', postingEval: '5', condition: sound, ...o }), { range: [0.8, 1, 1.2] }), e = estimate(q)!; expect(q.alerts.join(), word).toContain(word); expect(e.label).toBe('Do not rely on this estimate'); expect(numbers(q)).toBe(numbers(plain)); expect(reportHtml(q, { seen: [], picture: null, photo: null, push: null, tex: s => s, style: '', date: '' })).toContain(word);
     }
   });
+  it('they stay when the girder is given', () => { for (const c of [0, 2, 4]) { const q = rateBridge(H({ condition: c }), { girder: 'W36X150' }); expect(estimate(q)!.label).toBe('Do not rely on this result'); expect(estimate(q)!.text).toContain('superstructure is in'); } });
+  it('a real record is read', () => expect(alertsOf(readRecord({ ...SAMPLES[0].raw, OPEN_CLOSED_POSTED_041: 'K' }))[0]).toMatch(/closed/));
 });
-
-describe('tendon', () => {
-  it('overlapping slip zones that meet at a kink: every side of the kink has its own force', () => {
-    // Two straight legs of 10 m, kink α over the middle, jacked at both ends. By symmetry the zones meet at the kink, and each leg loses the slip:
-    // P (1 − e^−Kl)/K − c (e^Kl − 1)/K = Δ E A, with the force c e^Kl on both sides of the kink.
-    const a = 0.4, o = spec({ ecc: [0, a, 0], shape: 'straight', slip: 0.012, jack: 'both' }), t = makeTendon([beam(v(0, 0, 0), v(20, 0, 0), mat, sec, { id: 'g' })], o), l = Math.hypot(10, a), K = o.K, c = (o.force * (1 - Math.exp(-K * l)) / K - o.slip * o.E * o.area) * K / (Math.exp(K * l) - 1), mid = t.stations.filter(s => Math.abs(s.s - 10) < 1e-9);
-    expect(mid).toHaveLength(2); for (const s of mid) expect(s.P / (c * Math.exp(K * l))).toBeCloseTo(1, 9); expect(t.stations[0].P / c).toBeCloseTo(1, 9);
+describe('a girder that is given does not make the rest known', () => {
+  it('names what is still assumed, and what the girder carries if the deck does not help', () => {
+    const q = rateBridge(H(), { girder: 'W36X150' }), e = estimate(q)!; expect(e.trust).toBe('part'); expect(e.text).toMatch(/Still assumed: .*Until they are known/); expect(e.low).toBeCloseTo(36 * rateBridge(H(), { girder: 'W36X150', composite: 0 }).lfr.inventory, 6); expect(e.low).toBeLessThan(0.6 * e.high);
+    expect(estimate(rateBridge(H(), { girder: 'W36X150', composite: 1 }))!.low).toBeCloseTo(e.high, 6); expect(estimate(rateBridge(S(), { bottom: [1.6] }))!.text).toContain('slab depth');
   });
-  it('members whose local z axes point to opposite sides are refused, since the eccentricity would change sides; a V and a frame corner are fine', () => {
-    const go = (p: [V3, V3][]) => () => makeTendon(p.map(([a, b]) => beam(a, b, mat, sec, { id: 'c' })), spec({ ecc: [0.2, 0.2], shape: 'straight' }));
-    expect(go([[v(0, 0, 0), v(0, 0, 5)], [v(0, 0, 10), v(0, 0, 5)]])).toThrow(/local z axes.*opposite sides/);
-    expect(go([[v(0, 0, 0), v(0, 0, 5)], [v(0, 0, 5), v(0, 0, 10)]])).not.toThrow();
-    expect(go([[v(0, 0, 10), v(2, 0, 0)], [v(2, 0, 0), v(4, 0, 10)]])).not.toThrow();
-    expect(go([[v(0, 0, 5), v(8, 0, 5)], [v(8, 0, 5), v(8, 0, 0)]])).not.toThrow();
-    expect(go([[v(0, 0, 5), v(8, 0, 5)], [v(8, 0, 0), v(8, 0, 5)]])).toThrow(/opposite sides/);
-  });
+  it('nothing is left to say when every input is given', () => { let k: Known = { bottom: [1.6] }, r = S(); for (const f of rateBridge(r, k).inferred.facts) if (f.source === 'rule' && f.key !== 'reserve') k = { ...k, [f.key]: f.value }; expect(estimate(rateBridge(r, k))).toBeNull(); });
+  it('weak bridges: the estimate says that it is often too high', () => expect(estimate(rateBridge(H()))!.text).toContain(WEAK));
 });
-
-describe('prestress in analyses with geometric stiffness', () => {
-  const t = makeTendon([beam(v(0, 0, 0), v(20, 0, 0), mat, sec, { id: 'g' })], spec({ ecc: [0, 0.4, 0], lc: 'PT' })), sup = [support(v(0, 0, 0), 'ux uy uz rx'), support(v(20, 0, 0), 'uy uz')];
-  const model = (extra: LoadPart[] = []) => buildModel(t.elements as ElementPart[], sup, [...t.loads, pointLoad(v(20, 0, 0), v(-1e6, 0, 0), v(), 'AX'), lineLoad(v(0, 0, -1e4), undefined, { lc: 'DL' }), ...extra]);
-  it('a load set with tendon forces is refused with the reason; sets without them run', () => {
-    const m = model();
-    for (const kind of ['second-order', 'buckling', 'nonlinear'] as AnalysisOptions['kind'][]) {
-      expect(() => runAnalysis(m, { kind, loadSet: 'PT', steps: 1 }), kind).toThrow(/"PT" contains tendon forces.*inside the member/s);
-      expect(() => runAnalysis(m, { kind, loadSet: 'AX', steps: 1, modes: 1 }), kind).not.toThrow();
-    }
-    expect(() => runAnalysis(m, { kind: 'second-order' })).toThrow(/tendon forces/);                     // all cases
-    const c = model([combo('U', { PT: 1, DL: 1.2 }), combo('S', { AX: 1, DL: 1, PT: 0 })]);
-    expect(() => runAnalysis(c, { kind: 'second-order', loadSet: 'U' })).toThrow(/"U" contains tendon forces/); expect(() => runAnalysis(c, { kind: 'second-order', loadSet: 'S' })).not.toThrow();
-    // The Euler load is that of the axial load alone: π²EI/L² over 1 MN.
-    expect(runAnalysis(m, { kind: 'buckling', loadSet: 'AX', modes: 1 }).modes[0].value / (Math.PI ** 2 * 30e9 * 0.1 / 400 / 1e6)).toBeCloseTo(1, 4);
-    expect(() => runAnalysis(m, { kind: 'static' })).not.toThrow(); expect(() => runAnalysis(m, { kind: 'modal', modes: 1 })).not.toThrow();
+describe('impossible inputs', () => {
+  it('skew counts by its size, whatever its sign', () => { const a = rateBridge(H({ spans: [50], skew: -20 })), b = rateBridge(H({ spans: [50], skew: 20 })); expect(a.lrfr.inventory).toBe(b.lrfr.inventory); expect(a.fingerprint).toBe(b.fingerprint); expect(() => H({ skew: 85 })).toThrow(/skew must lie/); });
+  it('wrong units and impossible values are refused, in words', () => {
+    for (const k of [{ girder: 'W36X150', Fy: 250 }, { Fy: 360 }, { fc: -3 }, { fc: NaN }, { spacing: 0.1 }, { spacing: -7 }, { count: 1 }, { count: 0 }, { count: 4.5 }, { spacing: 10, count: 20 }, { overlay: -100 }, { barrier: -900 }, { deckDepth: 0 }, { deckDepth: 200 }, { spans: [1000] }] as Known[]) expect(() => rateBridge(H(), k), JSON.stringify(k)).toThrow(/must|do not fit/);
+    for (const k of [{ bottom: [1600] }, { fy: 420 }, { depth: 200 }] as Known[]) expect(() => rateBridge(S(), k)).toThrow(/must lie/); const ps = H({ form: 'prestressed girder', spans: [75] }); for (const k of [{ fpe: 400, Aps: 4.59 }, { fpe: 225, fpu: 250 }, { fpu: 0 }] as Known[]) expect(() => rateBridge(ps, k)).toThrow(/must lie|less than 0.8/);
+    for (const o of [{ spans: [1000] }, { spans: [3] }, { built: 0 }, { width: 400 }, { width: 20, roadway: 60 }, { condition: 12 }]) expect(() => H(o)).toThrow(/must lie/);
   });
-  it('pushover: refused only when P-Δ uses gravity loads that hold a tendon', () => {
-    const o: AnalysisOptions = { kind: 'pushover', gravity: 'PT', pattern: 'DL', direction: 'z', control: 5, target: 0.01 };
-    expect(() => runAnalysis(model(), { ...o, pDelta: true })).toThrow(/tendon forces/);
-    let text = ''; try { runAnalysis(model(), o); } catch (e) { text = String(e); } expect(text).not.toMatch(/tendon/);
-  });
-  it('the mark stays on the loads when a moving load divides the members', () => {
-    const q = movingLoads(model(), { response: 'My', vehicles: [vehicle('a', [{ P: 1e5, gap: [0, 0] }])], stations: 7 });
-    expect(() => runAnalysis(q.model, { kind: 'second-order', loadSet: 'PT' })).toThrow(/tendon forces/); expect(() => runAnalysis(q.model, { kind: 'second-order', loadSet: 'LL max' })).not.toThrow();
-  });
+  it('a bridge that cannot carry its own weight gets no rating', () => expect(() => rateBridge(H({ spans: [130] }), { girder: 'W24X55' })).toThrow(/weight of the bridge/));
+  it('no result of any kind is infinite, missing or negative', () => { for (const form of ['concrete slab', 'concrete T-beam', 'prestressed girder', 'steel girder']) for (const skew of [0, 30, 60]) for (const span of [25, 45]) { const q = rateBridge(H({ form, skew, spans: [span, span], continuous: true })); for (const m of [q.lfr, q.lrfr]) { expect(m.inventory).toBeGreaterThan(0); for (const p of m.lines) expect([p.dead, p.live, p.C, p.inventory].every(Number.isFinite)).toBe(true); } } });
 });
-
-describe('Vehicle component', () => {
-  it('a lane load given for the deflection rule acts only in the combination that has a lane load', () => {
-    const d = registry.get('fe.vehicle')!, run = (type: string, lane?: number) => (d.solve as any)([type, undefined, undefined, 0, lane, undefined, true, 'x'], { units: 'SI', warn() {} })[0];
-    const q = run('HL-93 deflection', 12); expect(q[0].lane).toBe(0); expect(q[1].lane).toBeCloseTo(12e3, 6);      // the truck alone stays alone
-    expect(run('HL-93 truck', 12)[0].lane).toBeCloseTo(12e3, 6); expect(run('HL-93', 12).map((k: any) => k.lane)).toEqual([12e3, 12e3, 12e3]);
-  });
+describe('method, ID and similar bridges', () => {
+  const as = (method: string, inventory: number): BridgeRecord => ({ ...steel, rating: { method, inventory, operating: null, tons: true } });
+  it('the estimate goes by the official method, and only the name of that method is used', () => { const a = rateBridge(as('1', 20)), b = rateBridge(as('8', 20)); expect([a.by, b.by]).toEqual(['LFR', 'LRFR']); expect(estimate(b)!.best).toBeCloseTo(36 * b.lrfr.inventory, 9); expect(numbers(a)).toBe(numbers(b)); expect(numbers(rateBridge(as('8', 90)))).toBe(numbers(b)); expect(rateBridge(as('8', 90)).fingerprint).toBe(b.fingerprint); });
+  it('the ID changes with the range', () => expect(rateBridge(steel, { range: [0.7, 1, 1.4] }).fingerprint).not.toBe(rateBridge(steel, { range: [0.8, 1, 1.4] }).fingerprint));
+  it('a typed record with a wrong number or place is still not its own similar bridge', () => { const me = readRecord(steel.raw), typed = { ...H({ spans: [me.maxSpan], width: me.deck, built: me.built }), source: 'nbi' as const, state: me.state, kind: me.kind, type: me.type, id: '100-' }; expect(rank(typed, [{ ...me, rating: { method: '1', inventory: 30, operating: 50, tons: true } }])).toEqual([]); expect(rank({ ...typed, lat: me.lat, lon: me.lon, built: me.built + 3 }, [{ ...me, rating: { method: '1', inventory: 30, operating: 50, tons: true } }])).toEqual([]); });
 });
-export type { BeamPart };

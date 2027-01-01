@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import '../src/components';
 import { Engine } from '../src/core/graph';
 import { bridgeOnCanvas, bridgeProject } from '../src/bridge/canvas';
-import { rateBridge } from '../src/bridge/rating';
+import { estimate, rateBridge } from '../src/bridge/rating';
 import { handRecord, readPlace, readWords, wordsWhere, bridgeName, type HandBridge } from '../src/bridge/record';
 import { SAMPLES } from '../src/bridge/samples';
 import type { Known } from '../src/bridge/infer';
@@ -13,7 +13,8 @@ describe('a rated bridge as a Nodal file', () => {
   for (const [name, record, known] of cases) it(`${name}: the canvas gives the same rating as the page, and the file survives saving`, async () => {
     const q = rateBridge(record, known), p = JSON.parse(JSON.stringify(bridgeProject(q, known, []))), e = new Engine(); for (const n of p.graph.nodes) if (n.type === 'bridge.limit' || n.type === 'disp.plot') n.enabled = false; await e.run(p);
     const out = (id: string, i: number) => e.outputs('ex_' + id)[i]?.first() as any; for (const n of p.graph.nodes) if (n.enabled !== false) expect(e.status(n.id).state === 'error' ? e.status(n.id).messages.join() : '', n.type).toBe('');
-    expect(out('lfr', 0)).toBeCloseTo(q.lfr.inventory, 10); expect(out('lfr', 2)).toBeCloseTo(q.lfr.tons!.inventory, 8); expect(out('lrfr', 1)).toBeCloseTo(q.lrfr.operating, 10); expect(out('inputs', 4)).toBe(q.fingerprint); expect(out('lfr', 4)).toBe(`${q.lfr.governing.where}, ${q.lfr.governing.check}`); expect(e.outputs('ex_lfrLoad')[0].allItems()).toEqual(e.outputs('ex_lfrCap')[0].allItems()); for (const t of [out('lfr', 5), out('lfrLoad', 5), out('lfrCap', 2), out('lrfrLoad', 5), out('lrfrCap', 2)]) { expect(t.rows.length).toBeGreaterThan(0); expect(JSON.stringify(t.rows)).not.toMatch(/\\\\|NaN|undefined/); }
+    const own = q.by === 'LRFR' ? q.lrfr : q.lfr; expect(out('inputs', 7)).toBe(q.by); expect(out('factor', 0)).toBeCloseTo(own.inventory, 10); expect(out('factor', 3)).toBeCloseTo(36 * own.operating, 8); expect(out('inputs', 4)).toBe(q.fingerprint); expect(out('factor', 4)).toBe(`${own.governing.where}, ${own.governing.check}`); expect(e.outputs('ex_load')[0].allItems()).toEqual(e.outputs('ex_cap')[0].allItems()); for (const t of [out('factor', 5), out('load', 5), out('cap', 2)]) { expect(t.rows.length).toBeGreaterThan(0); expect(JSON.stringify(t.rows)).not.toMatch(/\\\\|NaN|undefined/); }
+    const est = estimate(q); expect(out('factor', 6)).toMatch(est ? new RegExp(`^${est.trust === 'part' ? 'Partly assumed' : est.label}`) : /^[\d.]+ tons$/);
     const back = bridgeOnCanvas(p, id => e.outputs(id)[0]?.first())!; expect(rateBridge(back.record, back.known, back.seen).fingerprint).toBe(q.fingerprint); expect(bridgeName(back.record)).toBe(bridgeName(record));
   }, 60_000);
 });

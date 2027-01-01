@@ -27,6 +27,16 @@ export interface BridgeRecord {
   raw: Record<string, unknown>;
   /** Public record, or entered by hand (then the spans are given one by one). */
   source: 'nbi' | 'hand'; spanList?: number[]; name?: string;
+  /** What warns against trusting a calculated rating: see `alertsOf`. */ alerts?: string[];
+  /** The method by which bridges like this one are rated officially; the estimates were tested with it. */ by?: 'LFR' | 'LRFR';
+}
+const STATUS: Record<string, string> = { K: 'This bridge is on record as closed to traffic.', P: 'A load limit is posted at this bridge.', R: 'This bridge is posted for another restriction.', B: 'A load limit is recommended for this bridge but not in place.', D: 'Without temporary supports this bridge would be posted or closed.', E: 'A temporary structure carries the traffic at this bridge.', G: 'This bridge is not open to traffic yet.' };
+const STATE = ['failed', 'about to fail', 'critical', 'serious', 'poor'];
+/** Warnings from the record: closed or posted (items 41 and 70), and parts in poor condition or worse (items 58 to 60). They never change a number, only how far it may be trusted. */
+export function alertsOf(r: BridgeRecord): string[] {
+  const c = r.condition, out = STATUS[r.posted] ? [STATUS[r.posted]] : []; if (/^[0-4]$/.test(r.postingEval) && !['K', 'P'].includes(r.posted)) out.push('The public record says that this bridge needs a load limit.');
+  for (const [part, x] of [['superstructure', c.superstructure], ['deck', c.deck], ['substructure', c.substructure]] as const) if (x !== null && x <= 4) out.push(`The ${part} is in ${['failed', 'about to fail'][x] ? `the worst state (${STATE[x]})` : `${STATE[x]} condition`}, ${x} of 9. Damage is not in the calculation.`);
+  return out;
 }
 const LOADS: Record<string, OldLoad | 'HL-93'> = { 1: 'H10', 2: 'H15', 3: 'HS15', 4: 'H20', 5: 'HS20', 6: 'HS20', 9: 'HS25', A: 'HL-93', B: 'HL-93' };
 export const KINDS: Record<string, string> = { 1: 'concrete', 2: 'continuous concrete', 3: 'steel', 4: 'continuous steel', 5: 'prestressed concrete', 6: 'continuous prestressed concrete', 7: 'timber', 8: 'masonry', 9: 'aluminum or iron', 0: 'other' };
@@ -42,7 +52,7 @@ export function readRecord(a: Record<string, any>): BridgeRecord {
   return {
     id: s('STRUCTURE_NUMBER_008'), state: s('STATE_CODE_001'), county: s('COUNTY_CODE_003'), carries: s('FACILITY_CARRIED_007').replace(/\s+/g, ' ').replace(/^'|'$/g, ''), crosses: s('FEATURES_DESC_006A').replace(/\s+/g, ' ').replace(/^'|'$/g, ''), location: s('LOCATION_009').replace(/^'|'$/g, ''), lat: n('LATDD'), lon: n('LONGDD'),
     built: n('YEAR_BUILT_027'), rebuilt: n('YEAR_RECONSTRUCTED_106'), lanes: n('TRAFFIC_LANES_ON_028A'), adt: n('ADT_029'), adtYear: n('YEAR_ADT_030'), trucks: n('PERCENT_ADT_TRUCK_109'),
-    loadCode: s('DESIGN_LOAD_031'), load: LOADS[s('DESIGN_LOAD_031')] ?? null, skew: n('DEGREES_SKEW_034') === 99 ? 0 : n('DEGREES_SKEW_034'), kind: s('STRUCTURE_KIND_043A'), type: s('STRUCTURE_TYPE_043B').padStart(2, '0'), spans: n('MAIN_UNIT_SPANS_045'), approachSpans: n('APPR_SPANS_046'),
+    loadCode: s('DESIGN_LOAD_031'), load: LOADS[s('DESIGN_LOAD_031')] ?? null, skew: n('DEGREES_SKEW_034') === 99 ? 0 : Math.abs(n('DEGREES_SKEW_034')), kind: s('STRUCTURE_KIND_043A'), type: s('STRUCTURE_TYPE_043B').padStart(2, '0'), spans: n('MAIN_UNIT_SPANS_045'), approachSpans: n('APPR_SPANS_046'),
     maxSpan: r2(n('MAX_SPAN_LEN_MT_048') * M), length: r2(n('STRUCTURE_LEN_MT_049') * M), roadway: r2(n('ROADWAY_WIDTH_MT_051') * M), deck: r2((n('DECK_WIDTH_MT_052') || n('ROADWAY_WIDTH_MT_051')) * M),
     condition: { deck: c('DECK_COND_058'), superstructure: c('SUPERSTRUCTURE_COND_059'), substructure: c('SUBSTRUCTURE_COND_060') }, surface: s('SURFACE_TYPE_108A'), owner: s('OWNER_022').replace(/^0+/, ''), deckType: s('DECK_STRUCTURE_TYPE_107'), posted: s('OPEN_CLOSED_POSTED_041'), postingEval: s('POSTING_EVAL_070'), inspected: s('DATE_OF_INSPECT_090'),
     rating: { method, inventory: value(inv), operating: value(op), tons: !FACTOR.has(method) || Number(op) > 5 }, raw: a, source: 'nbi',
@@ -64,8 +74,10 @@ export interface HandBridge { name: string; lat: number; lon: number; form: Form
 /** A bridge described by someone, in the same form as a public record. Lengths in ft; official ratings, if known, in US tons of the HS20 truck. */
 export function handRecord(h: HandBridge): BridgeRecord {
   const i = FORMS.findIndex(f => f.toLowerCase() === String(h.form).trim().toLowerCase()); if (i < 0) throw new Error(`Type must be one of: ${FORMS.join(', ')}.`); if (!h.spans.length || h.spans.some(s => !(s > 0))) throw new Error('Give the length of every span.'); if (!(h.width > 0)) throw new Error('Give the width of the deck.');
+  const within = (name: string, x: number, lo: number, hi: number, unit: string) => { if (!(x >= lo && x <= hi)) throw new Error(`${name} must lie between ${lo} and ${hi}${unit}. Check the value and its unit.`); };
+  h.spans.forEach(s => within('A span', s, 5, 400, ' ft')); within('The width of the deck', h.width, 8, 250, ' ft'); if (h.roadway) within('The width between the curbs', h.roadway, 8, h.width, ' ft, not more than the deck'); within('The skew', Math.abs(h.skew || 0), 0, 75, '°'); within('The year', h.built, 1800, 2100, ''); within('The condition', h.condition, -1, 9, '');
   const load = (h.load || '').toUpperCase().replace(/\s|-44/g, '').replace('HL93', 'HL-93'), known = Object.values(LOADS).includes(load as OldLoad), c = h.continuous && h.spans.length > 1; if (load && !known) throw new Error('Design load must be H10, H15, HS15, H20, HS20, HS25 or HL-93, or empty when it is not known.');
-  return { id: '', state: '', county: '', carries: '', crosses: '', location: '', name: h.name || 'Bridge', lat: h.lat, lon: h.lon, built: h.built, rebuilt: 0, lanes: 0, adt: 0, adtYear: 0, trucks: 0, loadCode: '', load: load ? (load as OldLoad) : null, skew: h.skew, kind: ['1', '1', '5', '3'][i] === '1' ? (c ? '2' : '1') : i === 2 ? (c ? '6' : '5') : c ? '4' : '3', type: ['01', '04', '02', '02'][i],
+  return { id: '', state: '', county: '', carries: '', crosses: '', location: '', name: h.name || 'Bridge', lat: h.lat, lon: h.lon, built: h.built, rebuilt: 0, lanes: 0, adt: 0, adtYear: 0, trucks: 0, loadCode: '', load: load ? (load as OldLoad) : null, skew: Math.abs(h.skew || 0), kind: ['1', '1', '5', '3'][i] === '1' ? (c ? '2' : '1') : i === 2 ? (c ? '6' : '5') : c ? '4' : '3', type: ['01', '04', '02', '02'][i],
     spans: h.spans.length, approachSpans: 0, maxSpan: Math.max(...h.spans), length: r2(h.spans.reduce((a, b) => a + b, 0)), roadway: h.roadway || h.width, deck: h.width, condition: { deck: null, superstructure: h.condition >= 0 ? h.condition : null, substructure: null }, surface: h.surface || '0', posted: '', postingEval: '', inspected: '',
     rating: { method: '', inventory: h.inventory ? h.inventory * 0.90718474 : null, operating: h.operating ? h.operating * 0.90718474 : null, tons: true }, raw: {}, source: 'hand', spanList: h.spans };
 }

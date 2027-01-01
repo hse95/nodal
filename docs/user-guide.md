@@ -328,9 +328,11 @@ Open **Bridge Rating** in the ribbon, or add `?bridge` to the address.
 3. **Read the rating.** HS20 by load factors (LFR) or HL-93 by load and resistance factors (LRFR). Select a check to see its formulas with their numbers and sources.
 4. **Report**, **Save to share** (an ordinary Nodal file; whoever opens it gets the same bridge and the same rating), or **Open on the canvas**, where every step is a component.
 
-**An estimate or a rating?** The public record does not hold the bars, the strands or the size of the girders. While these are assumed, the page gives an estimate with a range. Nodal rates the ten most alike bridges of the same state first and learns from their official ratings. *Fair estimate*, *Rough estimate* or *Do not rely on this estimate* says how far to trust it. In a test on 169 bridges in all 50 states, 70 % of the estimates were within 25 % of the official inventory rating, and the official rating lay inside the range for 78 %. An estimate is not for posting or permits.
+**An estimate or a rating?** The public record does not hold the bars, the strands or the size of the girders. While these are assumed, the page gives an estimate with a range. Nodal rates the ten most alike bridges of the same state first and learns from their official ratings. *Fair estimate*, *Rough estimate* or *Do not rely on this estimate* says how far to trust it. In a test on 169 bridges in all 50 states, 70 % of the estimates were within 25 % of the official inventory rating, and the official rating lay inside the range for 78 %. Weak bridges are often overestimated: of 8 test bridges with an official rating below 20 tons, 6 were estimated at twice that or more. An estimate is not for posting, permits or deciding whether a vehicle may cross.
 
-Everything that is assumed is listed first. Change any of it, and the model and the rating are made again at once. With values from plans or measurements it becomes a calculation of that bridge.
+Warnings from the public record come first: a closed bridge, a load limit, or a part in poor condition. Nodal cannot see damage.
+
+Everything that is assumed is listed first. Change any of it, and the model and the rating are made again at once. With every input from plans or measurements it becomes a calculation of that bridge; until then it says *Partly assumed* and names what is missing.
 
 **The official rating** is never used. It appears after the calculation, to compare.
 

@@ -5410,6 +5410,8 @@ What is known about a bridge, entered by hand: where it is, its type, spans, wid
 | Surface (S) | text |  | Wearing surface: none, bituminous, gravel or concrete |
 | Number (N) | text |  | Number in the US National Bridge Inventory, if it is there Optional. |
 | State (State) | text |  | State, for the public record Optional. |
+| Warnings (W) | text, list |  | What the public record or an inspection warns of, for example that the bridge is closed or has a load limit. Shown with every result; changes no number Optional. |
+| Method (M) | text |  | Official method, LFR or LRFR; empty: LRFR for bridges designed for HL-93, otherwise LFR Optional. |
 
 | Output | Type | Unit | Description |
 |---|---|---|---|
@@ -5478,7 +5480,8 @@ Everything the rating needs. What the record does not say comes from fixed rules
 | Design (D) | text |  | How unknown steel was found |
 | Rating ID (RID) | text |  | Stands for the bridge and the rules: the same ID means the same rating |
 | Certainty (C) | text |  | Whether the main steel is known, and in which range the official rating probably lies if it is not |
-| Range (Range) | number, list |  | Lower end, most likely value and upper end as multiples of the calculated rating; a 0 behind them: do not rely on it; 1, 1, 1 when the main steel is given |
+| Range (Range) | number, list |  | Lower end, most likely value and upper end as multiples of the calculated rating. A fourth number: 0, do not rely on it; 1, a rough estimate; 2, other inputs are still assumed |
+| Method (M) | text |  | LFR or LRFR: the method of the official ratings of such bridges. Range belongs to it. Connect it to Load Effects and Capacity |
 
 _Example:_ Bridge Record -> Bridge Inputs -> Load Rating
 

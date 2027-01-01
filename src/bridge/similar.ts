@@ -12,7 +12,9 @@ export interface Twin { record: BridgeRecord; /** 0: the same in every respect *
 export interface Practice { /** official over calculated, weighted median of the similar bridges */ ratio: number; /** lower end, most likely value and upper end, as multiples of the calculated rating */ range: [number, number, number]; used: { record: BridgeRecord; miles: number; calculated: number; official: number; ratio: number }[] }
 export const TWINS = 10, FEWEST = 4;
 const GROUP: Record<string, string> = { 1: "'1','2'", 2: "'1','2'", 3: "'3','4'", 4: "'3','4'", 5: "'5','6'", 6: "'5','6'" };
-const yearOf = (r: BridgeRecord) => Math.max(r.built, r.rebuilt), bare = (id: string) => id.trim().toUpperCase().replace(/^0+/, '');
+const yearOf = (r: BridgeRecord) => Math.max(r.built, r.rebuilt), bare = (id: string) => id.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/^0+/, '');
+/** The bridge itself. A record that was typed in may carry a wrong number or place, so there a bridge at the same spot, or of the same year and size, counts as itself. */
+const itself = (r: BridgeRecord, q: BridgeRecord, miles: number): boolean => q.state === r.state && (bare(q.id) === bare(r.id) || (!!r.spanList && (miles < 0.15 || (yearOf(q) === yearOf(r) && Math.abs(q.maxSpan / r.maxSpan - 1) < 0.01 && Math.abs(q.deck / r.deck - 1) < 0.02))));
 
 /** The condition for a bridge that may count as similar: same state, material and type, a span within 25 %, built within 15 years, with a calculated rating on record. */
 export function similarWhere(r: BridgeRecord): string {
@@ -25,7 +27,7 @@ export function unlike(a: BridgeRecord, b: BridgeRecord): { distance: number; mi
   return { miles, distance: ln(a.maxSpan, b.maxSpan) / 0.1 + Math.abs(yearOf(a) - yearOf(b)) / 6 + (a.loadCode === b.loadCode ? 0 : 1) + (a.kind === b.kind ? 0 : 0.7) + ((a.owner ?? '') === (b.owner ?? '') ? 0 : 0.5) + Math.min(miles, 120) / 120 + ln(a.deck, b.deck) };
 }
 export function rank(r: BridgeRecord, all: BridgeRecord[], n = TWINS): Twin[] {
-  return all.filter(q => Math.abs(yearOf(q) - yearOf(r)) <= 15 && !(q.state === r.state && bare(q.id) === bare(r.id)) && q.rating.inventory && q.rating.tons).map(q => ({ record: q, ...unlike(r, q) })).sort((a, b) => a.distance - b.distance || (bare(a.record.id) < bare(b.record.id) ? -1 : 1)).slice(0, n);
+  return all.filter(q => Math.abs(yearOf(q) - yearOf(r)) <= 15 && !itself(r, q, unlike(r, q).miles) && q.rating.inventory && q.rating.tons).map(q => ({ record: q, ...unlike(r, q) })).sort((a, b) => a.distance - b.distance || (bare(a.record.id) < bare(b.record.id) ? -1 : 1)).slice(0, n);
 }
 /** Asks the public record, page by page. */
 export async function findSimilar(r: BridgeRecord, n = TWINS): Promise<Twin[]> {
