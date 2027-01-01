@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { flexure, lfdImpact, lfdWheelWidth, lrfdStrip, rateSlab, type SlabBridge } from '../src/bridge/slab';
+import { readRecord, recordQuery } from '../src/bridge/record';
+import { inferSlab, notCovered } from '../src/bridge/infer';
+import { kansasEstimate } from '../src/bridge/kansas';
+
+const near = (a: number, b: number, tol: number) => expect(Math.abs(a / b - 1), `${a} vs ${b}`).toBeLessThan(tol);
+/**
+ * Wisconsin DOT Bridge Manual, examples E18-1 (design) and E45-1 and E45-5 (rating): haunched slab 38 – 51 – 38 ft. The
+ * manual gives the haunch as 8 ft from the pier and 28 in deep; the full depth is taken over the width of the pier (2.5 ft).
+ */
+const WIS: SlabBridge = { spans: [38, 51, 38], depth: 17, haunch: { depth: 28, length: 8, flat: 1.25 }, width: 42.5, roadway: 40, skew: 6, fc: 4, fy: 60, wc: 150, bottom: [{ As: 1.71, d: 14.94 }, { As: 2, d: 14.94 }, { As: 1.71, d: 14.94 }], top: [{ As: 1.88, d: 25.5 }, { As: 1.88, d: 25.5 }], dc: 24, dw: 0, condition: 1 };
+/** Riley County, Kansas, as in the National Bridge Inventory. */
+const riley = (id: string, year: number, load: string, kind: string, spans: number, L: number, len: number, road: number, deck: number, skew: number, surf: string, cond: string, m: string, op: number, inv: number) => readRecord({ STATE_CODE_001: '20', STRUCTURE_TYPE_043B: '01', STRUCTURE_NUMBER_008: id, YEAR_BUILT_027: year, DESIGN_LOAD_031: load, STRUCTURE_KIND_043A: kind, MAIN_UNIT_SPANS_045: spans, MAX_SPAN_LEN_MT_048: L, STRUCTURE_LEN_MT_049: len, ROADWAY_WIDTH_MT_051: road, DECK_WIDTH_MT_052: deck, DEGREES_SKEW_034: skew, SURFACE_TYPE_108A: surf, SUPERSTRUCTURE_COND_059: cond, OPR_RATING_METH_063: m, INV_RATING_METH_065: m, OPERATING_RATING_064: op, INVENTORY_RATING_066: inv });
+const KS = [riley('810070', 2003, '5', '2', 3, 12.8, 36, 8.5, 9.2, 0, '0', '7', '1', 60.9, 36.5), riley('810250', 2007, '5', '2', 3, 15.8, 40.4, 8.5, 9.1, 0, '0', '8', '1', 80.6, 48.3), riley('810260', 2005, '5', '2', 3, 10.9, 28.3, 11, 11.6, 22, '0', '7', '1', 68.4, 41),
+  riley('810270', 1980, '4', '2', 3, 18.2, 46.5, 11, 11.5, 0, '0', '6', '1', 43.5, 26), riley('810360', 1955, '2', '2', 3, 12.1, 32.3, 7.3, 8.7, 0, '0', '7', '1', 38.6, 23.1), riley('810420', 2008, '5', '2', 3, 13.4, 34.3, 11, 11.6, 15, '0', '8', '1', 77, 46.1), riley('810450', 2008, '5', '2', 3, 10, 28.3, 11, 11.6, 0, '0', '8', '1', 70.3, 42.1)];
+
+describe('slab rating against a published example', () => {
+  it('widths, impact and strength', () => {
+    const a = lrfdStrip(38, 42.5, 40, 6), b = lrfdStrip(51, 42.5, 40, 6); near(a.single, 178.8, 1e-3); near(a.multi, 141.9, 1e-3); near(b.single, 205.6, 1e-3); near(b.multi, 151, 1e-3);
+    near(1 / lfdWheelWidth(38), 0.159, 3e-3); near(1 / lfdWheelWidth(51), 0.143, 3e-3); expect(lfdImpact(38)).toBe(0.3); near(lfdImpact(51), 0.284, 1e-3);
+    near(flexure(1.71, 14.94, 4, 60).Mn, 117, 1e-3); near(flexure(1.88, 25.5, 4, 60).Mn, 226.7, 1e-3); near(flexure(1.71, 14.94, 4, 60).a, 2.51, 3e-3);
+  });
+  it('LRFR for HL-93: moments within 1 %, rating factors 1.04 and 1.35', () => {
+    const r = rateSlab(WIS, 'LRFR', [0.4, 0.5]), p = (w: string) => r.points.find(q => q.where === w)!, s1 = p('Span 1, 0.4 L'), pier = p('Pier 1'), s2 = p('Span 2, 0.5 L');
+    near(s1.MDC, 18.1, 0.006); near(pier.MDC, -59.2, 0.005); near(s2.MDC, 19.6, 0.005); near(s1.MLL, 45.4, 0.006); expect(s1.vehicle).toMatch(/tandem/);
+    // The manual uses the width of the end spans everywhere.
+    near(pier.MLL * pier.E / 141.9, -55.4, 0.01); near(s2.MLL * s2.E / 141.9, 45.6, 0.005);
+    near(s1.inventory, 1.04, 0.01); near(s1.operating, 1.35, 0.01); expect(r.governing.where).toMatch(/Span [13]/);
+  });
+  it('LFR for HS20: the published factors follow from the published moments; its truck moment is 4 % below the one of the same manual for LRFR', () => {
+    const r = rateSlab(WIS, 'LFR', [0.4, 0.5]), s = r.points[0]; near(s.MLL / 1.3, 24.01, 0.045); expect(s.MLL / 1.3).toBeGreaterThan(24.01);
+    near((0.9 * 117 - 1.3 * 18.1) / (2.17 * 24.01 * 1.3), 1.207, 1e-3); near((s.C - 1.3 * s.MDC) / (2.17 * s.MLL), s.inventory, 1e-12); expect(s.inventory).toBeGreaterThan(1.207 * 0.955); expect(s.inventory).toBeLessThan(1.207); near(s.operating / s.inventory, 2.17 / 1.3, 1e-12);
+  });
+});
+
+describe('the same bridge always gets the same rating', () => {
+  it('is identical to the last digit, in any order and from a copy of the record', () => {
+    const all = () => KS.map(r => { const q = inferSlab(r), a = rateSlab(q.bridge, 'LFR'), b = rateSlab(q.bridge, 'LRFR'); return [a.inventory, a.operating, b.inventory, b.operating, ...q.bridge.bottom.map(x => x.As)]; });
+    const first = all(); KS.slice().reverse().forEach(r => rateSlab(inferSlab(readRecord(JSON.parse(JSON.stringify(r.raw)))).bridge, 'LFR')); expect(all()).toEqual(first);
+  });
+  it('no clock, no chance and no network anywhere in the calculation', async () => {
+    const fs = await import('node:fs'); for (const f of ['slab', 'infer', 'kansas', 'record']) expect(fs.readFileSync(`src/bridge/${f}.ts`, 'utf8'), f).not.toMatch(/Math\.random|Date\b|performance\.now|fetch\(|crypto/);
+  });
+});
+
+describe('Kansas bridges from their public record', () => {
+  it('calculated ratings are on the safe side of the official ones and within a third of them', () => {
+    for (const r of KS) { const f = rateSlab(inferSlab(r).bridge, 'LFR').tons!, k = 0.90718474, inv = f.inventory * k, op = f.operating * k; expect(inv / r.rating.inventory!, r.id).toBeLessThan(1.001); expect(inv / r.rating.inventory!, r.id).toBeGreaterThan(0.66); expect(op / r.rating.operating!, r.id).toBeGreaterThan(0.66); expect(op / r.rating.operating!, r.id).toBeLessThan(1.001); }
+  });
+  it('the official ratings lie in the 95 % range of the University of Kansas study', () => {
+    for (const r of KS) { const e = kansasEstimate(r); if ('reason' in e) throw new Error(e.reason); expect(r.rating.inventory!).toBeGreaterThan(e.inventory.low); expect(r.rating.inventory!).toBeLessThan(e.inventory.high); expect(r.rating.operating!).toBeLessThan(e.operating.high); }
+    const e = kansasEstimate(KS[0]); if ('reason' in e) throw new Error(e.reason); near(e.inventory.value, 0.79 * (-591.345 + 0.313 * 2003 + 1.437 * 5 - 1.08 * 2 + 0.413 * 9.2 - 0.907), 1e-3);
+  });
+  it('values from plans replace the rules and say so; what is not covered is refused with a reason', () => {
+    const a = inferSlab(KS[0]), b = inferSlab(KS[0], { depth: 16, bottom: [1.6], fy: 60, from: { depth: 'measured' } }); expect(a.facts.find(f => f.key === 'depth')!.source).toBe('rule'); expect(b.facts.find(f => f.key === 'depth')!.source).toBe('measured'); expect(b.facts.find(f => f.key === 'bottom')!.source).toBe('plans'); expect(b.bridge.bottom.map(x => x.As)).toEqual([1.6, 1.6, 1.6]);
+    expect(rateSlab({ ...b.bridge, bottom: b.bridge.bottom.map(x => ({ ...x, As: 2 * x.As })) }, 'LFR', [0.4]).points[0].inventory).toBeGreaterThan(rateSlab(b.bridge, 'LFR', [0.4]).points[0].inventory);
+    for (const f of a.facts) expect(f.why.length, f.key).toBeGreaterThan(10);
+    expect(notCovered({ ...KS[0], type: '02' })).toMatch(/slab/); expect(() => inferSlab({ ...KS[0], kind: '5' })).toThrow(/prestressed/); expect(kansasEstimate({ ...KS[0], state: '19' })).toHaveProperty('reason'); expect(() => rateSlab({ ...WIS, top: [] }, 'LFR')).toThrow(/pier/);
+  });
+  it('asks the public service for bridges around a point or by number', () => { expect(recordQuery({ lat: 39.1, lon: -96.6, radius: 500 })).toMatch(/geometry=-96\.6%2C39\.1.*distance=500/); expect(recordQuery({ state: '20', id: "81'0270" })).toMatch(/LIKE\+%27%25810270%25%27/); });
+});
