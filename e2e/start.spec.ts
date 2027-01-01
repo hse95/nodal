@@ -21,6 +21,8 @@ test('US units: round numbers, kept for the next project; the form builds in fee
   await page.locator('.toast button', { hasText: 'Undo' }).click(); await expect(page.locator('.node', { hasText: 'Span [ft]' })).toBeVisible();
   // A template dropped into a US project is a US template.
   await page.goto('/?new=1'); await expect(page.getByRole('button', { name: 'Units: US' })).toBeVisible(); await page.getByText('Insert a simply supported beam').click(); await expect(page.locator('.node', { hasText: 'Span [ft]' })).toBeVisible(); await expect(page.locator('.node', { hasText: 'I Section' })).toContainText('12 in');
+  // So is a component added by hand.
+  await page.goto('/?new=1'); await page.keyboard.press('Control+k'); await page.locator('.popup.search input').fill('I Section'); await page.keyboard.press('Enter'); await expect(page.locator('.node')).toHaveCount(1); await expect(page.locator('.node')).toContainText('12 in');
 });
 
 test('a concrete section opens with room for its steps, and can be printed', async ({ page }) => {

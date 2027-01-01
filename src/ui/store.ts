@@ -6,6 +6,7 @@
 import { createSignal } from 'solid-js';
 import { redactKeys } from '../ai/redact';
 import { createStore, produce, unwrap, reconcile } from 'solid-js/store';
+import { graphInUS } from '../templates/units';
 import { Engine, emptyProject, makeNode, newId, portsOf, wouldCycle, registry } from '../core/graph';
 import { SCHEMA_VERSION } from '../core/types';
 import type { ClusterDef, GraphDoc, NodeData, ProjectFile, WireData } from '../core/types';
@@ -389,7 +390,9 @@ export function pickFile(accept: string): Promise<File | null> {
 // ---- graph editing helpers ----------------------------------------------------------
 export const nodeById = (id: string): NodeData | undefined => project.graph.nodes.find(n => n.id === id);
 export function addNode(type: string, x: number, y: number, init: Partial<NodeData> = {}): string {
-  const node = makeNode(type, Math.round(x / 10) * 10, Math.round(y / 10) * 10, init);
+  let node = makeNode(type, Math.round(x / 10) * 10, Math.round(y / 10) * 10, init);
+  // The defaults of the components are metric; in a US project a new one starts with round US values (12 in, 60 ksi), not with 300 in.
+  if (project.units === 'US') node = { ...graphInUS({ nodes: [node], wires: [], groups: [] }).nodes[0], ...init, id: node.id };
   mutate(p => { p.graph.nodes.push(node); });
   setSelection([node.id]);
   return node.id;
