@@ -8,6 +8,7 @@ import './seismic';
 import './nonlinear';
 import './members';
 import './sections';
+import './section-checks';
 import './bridge';
 import './bridges';
 import './solids';

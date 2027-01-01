@@ -11,6 +11,7 @@ import '../src/components/seismic';
 import '../src/components/nonlinear';
 import '../src/components/members';
 import '../src/components/sections';
+import '../src/components/section-checks';
 import '../src/components/bridge';
 import '../src/components/bridges';
 import '../src/components/solids';

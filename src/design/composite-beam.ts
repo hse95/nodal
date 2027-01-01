@@ -8,11 +8,14 @@
  *   I8.2a    Qn = 0.5 Asa √(f′c Ec) <= Rg Rp Asa Fu,  Ec = wc^1.5 √f′c
  *   C-I3-1   lower-bound moment of inertia for deflection: ILB = Is + As (YENA − d3)² + (ΣQn/Fy)(2 d3 + d1 − YENA)²
  *
+ *   I4.2     shear: the web of the steel section alone, Section G2
+ *   I3.1b    before the concrete has hardened: the steel section alone, Section F2 with its unbraced length (functions of aisc360.ts)
+ *
  * The concrete in the ribs of a deck is left out in both directions. The fillets of a rolled shape are bands between flange and web
  * with the area that is missing in its three plates, so the plastic moment of the steel agrees with the tabulated Zx.
  */
 import type { SteelShape } from './shapes';
-import type { Method } from './aisc360';
+import { flexure, MemberData, Method, shear, Strength, Writer } from './aisc360';
 
 const E = 29000;
 export interface CompositeInput {
@@ -21,12 +24,17 @@ export interface CompositeInput {
   fc: number; /** Weight of the concrete [lb/ft³]. */ wc: number;
   /** Studs: diameter, length after welding [in], strength; number between the largest and the zero moment; in one rib; at the favorable side of the rib (at least 2 in. of concrete in the direction of the load). */ ds: number; Hs: number; Fu: number; n: number; perRib: number; strong: boolean;
   method: Method; /** Required moment [kip·in] and the uniform load that acts on the composite beam, for the deflection of a simple span [kip/in]. */ Mu: number; w: number;
+  /** Required shear [kip] (null = the strength is only shown). */ Vu?: number | null; /** The steel alone under the wet concrete: required moment [kip·in] (null = not checked) and unbraced length of the top flange [in] (0 = held by the deck all along). */ wetMu?: number | null; wetLb?: number;
 }
 export interface CompositeResult {
   bl: number; br: number; b: number; Ec: number; Asa: number; Rg: number; Rp: number; Qn1: number; QnMax: number; Qn: number; sumQ: number; Cconc: number; Csteel: number; V: number; governs: 'concrete' | 'steel' | 'studs'; share: number;
   a: number; /** Arm of the slab force above the top of the steel; plastic neutral axis below it (negative: in the slab). */ Y2: number; pna: number; Mn: number; Mavail: number; /** Plastic moment of the steel alone. */ Mp: number;
-  lamW: number; limW: number; d1: number; d3: number; Yena: number; ILB: number; defl: number; ratio: number; ok: boolean; notes: string[];
+  lamW: number; limW: number; d1: number; d3: number; Yena: number; ILB: number; defl: number; /** Largest of the ratios that are given: composite moment, shear, steel alone. */ ratio: number; ratioM: number; shear: Strength; ratioV: number | null; wet: Strength | null; ratioWet: number | null; ok: boolean; notes: string[];
 }
+/** Data of the steel alone for the functions of aisc360.ts. */
+const alone = (o: CompositeInput): MemberData => ({ Fy: o.Fy, method: o.method, Lcx: 0, Lcy: 0, Lb: o.wetLb ?? 0, Cb: 1 });
+export const webShear = (s: SteelShape, o: CompositeInput, w?: Writer): Strength => shear(s, alone(o), 'y', w);
+export const steelAlone = (s: SteelShape, o: CompositeInput, w?: Writer): Strength => flexure(s, alone(o), 'x', true, w);
 /** Bands of the steel from the top: depth, area. */
 function bands(s: SteelShape): [number, number][] {
   const flange: [number, number] = [s.tf, s.bf * s.tf], k = s.kind === 'I' && s.k && s.k > s.tf ? s.k : s.tf, hf = k - s.tf, web = s.d - 2 * k, rest = (s.A - 2 * flange[1] - web * s.tw) / 2;
@@ -46,5 +54,7 @@ export function compositeBeam(s: SteelShape, o: CompositeInput): CompositeResult
   const a = V / (0.85 * o.fc * b), Y2 = o.hr + o.tc - a / 2, moment = (force: number): { M: number; y: number } => { let left = (Csteel - force) / (2 * o.Fy), y = 0, Q = 0; for (const [h, A] of bands(s)) { const f = Math.min(1, left / A); if (!(f > 0)) break; Q += A * f * (y + f * h / 2); y += f * h; left -= A * f; } return { M: Csteel * s.d / 2 - 2 * o.Fy * Q, y }; };
   const steel = moment(V), Mp = moment(0).M, Mn = V * Y2 + steel.M, Mavail = o.method === 'LRFD' ? 0.9 * Mn : Mn / 1.67, d3 = s.d / 2, d1 = Y2, Ax = V / o.Fy, Yena = (s.A * d3 + Ax * (2 * d3 + d1)) / (s.A + Ax), ILB = s.Ix + s.A * (Yena - d3) ** 2 + Ax * (2 * d3 + d1 - Yena) ** 2, defl = 5 * o.w * o.L ** 4 / (384 * E * ILB);
   if (share < 0.25) notes.push('Less than 25 % composite action: below the range in which the lower-bound moment of inertia and the plastic method are used.'); else if (share < 0.5) notes.push('Less than 50 % composite action: the studs need enough slip capacity, which is not checked here (Commentary to I3.2d).');
-  const ratio = Math.abs(o.Mu) / Mavail; return { bl, br, b, Ec, Asa, Rg, Rp, Qn1, QnMax, Qn, sumQ, Cconc, Csteel, V, governs, share, a, Y2, pna: V >= Csteel * (1 - 1e-12) ? -(o.hr + o.tc - a) : steel.y, Mn, Mavail, Mp, lamW, limW, d1, d3, Yena, ILB, defl, ratio, ok: ratio <= 1, notes };
+  need((o.wetLb ?? 0) >= 0, 'The unbraced length cannot be negative'); const V1 = webShear(s, o), given = (x: number | null | undefined): x is number => x !== null && x !== undefined, wet = given(o.wetMu) ? steelAlone(s, o) : null, ratioM = Math.abs(o.Mu) / Mavail, ratioV = given(o.Vu) ? Math.abs(o.Vu) / V1.avail : null, ratioWet = wet ? Math.abs(o.wetMu!) / wet.avail : null, ratio = Math.max(ratioM, ratioV ?? 0, ratioWet ?? 0);
+  if (ratioV !== null && ratioV > 1) notes.push('The web is not enough for the shear (G2).'); if (ratioWet !== null && ratioWet > 1) notes.push('The steel beam alone cannot carry the wet concrete (I3.1b): brace it, shore it or take a larger beam.'); if (wet && !wet.covered) notes.push(...wet.notes);
+  return { bl, br, b, Ec, Asa, Rg, Rp, Qn1, QnMax, Qn, sumQ, Cconc, Csteel, V, governs, share, a, Y2, pna: V >= Csteel * (1 - 1e-12) ? -(o.hr + o.tc - a) : steel.y, Mn, Mavail, Mp, lamW, limW, d1, d3, Yena, ILB, defl, ratio, ratioM, shear: V1, ratioV, wet, ratioWet, ok: ratio <= 1 && (!wet || wet.covered), notes };
 }

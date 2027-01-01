@@ -19,7 +19,13 @@
 - *Section Strength* (ACI 318-19): φMn in all four directions with an axial force, by strain compatibility on the true shape, with minimum steel and every step written out. *Interaction Diagram* for any direction and demands about both axes. *Cracked Section*: stresses under service loads, Icr, Mcr, Ie and bar spacing, with prestress and axial force. *Section Moment–Curvature* with concrete tension and the initial strain of the strands.
 - *Prestressed Beam*: losses by the method of Zia and others, stresses at transfer and in service, camber and deflection of a simple span. It passes the section on with the calculated effective stress.
 - *Composite Steel Beam* (AISC 360-22, Chapter I): full and partial composite action, studs, deck ribs, lower-bound moment of inertia.
-- A template, *Concrete T-section*.
+- *Section Shear* (ACI 318-19, 22.5): reinforced and prestressed sections, round sections, axial force, the size effect, Vci and Vcw, minimum stirrups and their spacing. Stirrups are written like bars: `#4 2 legs at 8 in`.
+- *Section Torsion* (22.7): solid and hollow sections, torsion with shear, equilibrium or compatibility torsion, closed stirrups and longitudinal steel. Shapes for which the stirrup cannot be derived from the outline are refused, or need its size.
+- *Slender Column* (6.6.4): magnified moments for any section in nonsway and sway frames, about both axes, with the limit of 1.4, against the exact interaction surface.
+- *Bar Development* (25.4, 25.5): straight bars, hooks, compression and Class B lap splices.
+- Unbonded tendons in *Reinforced Section*: bending strength with the stress of Table 20.3.2.4.1, the bonded bars of 9.6.2.3, service stresses. Components that cannot treat them say so and stop.
+- *Composite Steel Beam* also gives the shear strength of the steel web and, when asked, checks the steel beam alone under the wet concrete.
+- Two templates, *Concrete T-section* and *Concrete beam: bending, shear and deflection*.
 - Guards: steel that overlaps is refused; close bars, thin cover, a flange wider than 8 times its thickness on a side, and lightweight concrete without its modulus give a warning. Strands in axial tension count with 0.9 fpu at most, and the stress under sustained loads is checked over the whole span.
 
 **Corrections**

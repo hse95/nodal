@@ -8,7 +8,7 @@
  */
 import { momentCurvature, MKResult, outlineFibers } from '../fe/fiber';
 import type { FiberSection, UniaxialMaterial } from '../fe/model';
-import { EP, ES, needStress, polygonOf, RCSection, ruptureOf, strandStress } from './section';
+import { bondedOnly, EP, ES, needStress, polygonOf, RCSection, ruptureOf, strandStress } from './section';
 
 const IN = 0.0254, LB = 4.4482216152605, PSI = LB / IN ** 2;
 export interface CurvatureInput {
@@ -36,7 +36,7 @@ export interface Curvature extends MKResult { /** Curvature without load (camber
 /** Largest total strain of a strand: the least elongation that ASTM A416 asks for. */
 export const STRAND_END = 0.035;
 export function sectionCurvature(s: RCSection, o: CurvatureInput): Curvature {
-  needStress(s); const bad = (ok: boolean, why: string) => { if (!ok) throw new Error(why); };
+  bondedOnly(s, 'the strain of an unbonded tendon follows the deformation of the whole member, not the curvature of one section. Use Section Strength and Cracked Section, or a model of the member.'); needStress(s); const bad = (ok: boolean, why: string) => { if (!ok) throw new Error(why); };
   bad(o.ec0 > 0.0005 && o.ec0 < 0.01, 'The strain of the concrete at its peak is about 0.002'); bad(o.e20 > o.ec0, 'The crushing strain must be larger than the strain at the peak'); bad(o.residual >= 0 && o.residual <= 1, 'The residual stress is a share of f′c between 0 and 1'); bad(o.ecu > 0, 'The ultimate concrete strain must be positive'); bad(o.kmax >= 0, 'Give the curvature as a positive number, or 0 to go on until a limit is reached'); bad(o.cells >= 4 && o.cells <= 200, 'Cells must lie between 4 and 200');
   // The angle of fe/fiber.ts is that of the moment vector from +y to +z; positive curvature there puts tension at the top.
   const def = fibersOf(s, o), N = -o.P * LB, angle = o.want + Math.PI / 2, D = s.col.h * Math.abs(Math.sin(o.want)) + s.col.b * Math.abs(Math.cos(o.want)), run = (path: number[], dk = 0) => momentCurvature(def, { N, angle, path, dk, ecu: o.ecu, esu: o.esu });

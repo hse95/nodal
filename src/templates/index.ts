@@ -186,6 +186,27 @@ function concreteTee() {
   return { project: g.p, expected: [g.exp('φMn = 0.9 As fy (d − a/2)', 'str', 0, 'first', 0.9 * As * 420 * (d - a / 2) / 1e6, 1e-5, 'kN m'), g.exp('Steel stress M/[As (d − c/3)] of the cracked section', 'cr', 0, 'first', 200e6 / (As * (d - x / 3)), 1e-5, 'MPa')] };
 }
 
+/** A simply supported rectangular beam from its loads to bending, shear, crack control and deflection by ACI 318-19. */
+function concreteBeam() {
+  const g = new GB('Concrete beam', ''), ex = (k: string, label: string, col: number, row: number, expr: string, ins: string[]) => { g.n(k, 'math.expr', col, row, { label, state: { expr } }); ins.forEach(i => { const [from, to] = i.split('>'); g.w(from, k, to ?? from); }); };
+  g.slider('L', 'Span [m]', 0, 0, 6.5, 2, 20, 0.1); g.slider('b', 'Width [mm]', 0, 1, 300, 150, 1000, 10); g.slider('h', 'Depth [mm]', 0, 2, 550, 200, 2000, 10); g.slider('fc', 'Concrete strength [MPa]', 0, 3, 30, 20, 60, 1);
+  g.slider('D', 'Dead load without own weight [kN/m]', 0, 4, 15, 0, 200, 1); g.slider('Q', 'Live load [kN/m]', 0, 5, 12, 0, 200, 1); g.n('bars', 'param.panel', 0, 6, { label: 'Bars, one row per line', w: 190, h: 64, state: { text: 'bottom 4 Ø25 mm cover 50 mm\ntop 2 Ø12 mm cover 50 mm' } }); g.n('ties', 'param.panel', 0, 8, { label: 'Stirrups', w: 190, h: 46, state: { text: 'Ø10 mm 2 legs at 200 mm' } });
+  ex('g0', 'Own weight [kN/m]', 1, 0, '25*b*h/10^6', ['b', 'h']); ex('wu', 'Factored load [kN/m]', 1, 2, 'max(1.2*(g + D) + 1.6*Q, 1.4*(g + D))', ['g0>g', 'D', 'Q']);
+  ex('Mu', 'Factored moment [kN m]', 2, 0, 'w*L^2/8', ['wu>w', 'L']); ex('Vu', 'Shear at 0.8h from the support [kN]', 2, 2, 'w*(L/2 - 0.8*h/1000)', ['wu>w', 'L', 'h']); ex('Md', 'Dead load moment [kN m]', 2, 4, '(g + D)*L^2/8', ['g0>g', 'D', 'L']); ex('Ms', 'Service moment [kN m]', 2, 6, '(g + D + Q)*L^2/8', ['g0>g', 'D', 'Q', 'L']);
+  g.n('sec', 'fe.sec.rect', 1, 5); g.w('b', 'sec', 'Width').w('h', 'sec', 'Depth'); g.n('rc', 'fe.rc.section', 2, 9, { consts: { fy: 420 } }); g.w('sec', 'rc', 'Section').w('fc', 'rc', 'fc').w('bars', 'rc', 'Bars');
+  g.n('str', 'fe.rc.strength', 3, 0, { label: 'Bending' }); g.w('rc', 'str', 'Section').w('Mu', 'str', 'Mu'); g.n('sh', 'fe.rc.shear', 3, 4, { label: 'Shear' }); g.w('rc', 'sh', 'Section').w('ties', 'sh', 'Stirrups').w('Vu', 'sh', 'Vu'); g.n('crD', 'fe.rc.cracked', 3, 9, { label: 'Cracked, dead load' }); g.w('rc', 'crD', 'Section').w('Md', 'crD', 'My'); g.n('crS', 'fe.rc.cracked', 3, 13, { label: 'Cracked, all loads' }); g.w('rc', 'crS', 'Section').w('Ms', 'crS', 'My');
+  // 5 M L²/(48 Ec Ie) with Ec = 57000√f′c (psi) = 4733√f′c (MPa); Ie in cm⁴.
+  const defl = '5*M*L^2*10^8/(48*4733*sqrt(fc)*I)'; ex('dD', 'Dead load deflection [mm]', 4, 9, defl, ['Md>M', 'L', 'fc']); g.w('crD', 'dD', 'I', 'Ie'); ex('dS', 'Deflection, all loads [mm]', 4, 11, defl, ['Ms>M', 'L', 'fc']); g.w('crS', 'dS', 'I', 'Ie');
+  ex('dL', 'Live load deflection [mm]', 5, 9, 'S - D', ['dS>S', 'dD>D']); ex('dT', 'Creep and shrinkage (factor 2) plus live load [mm]', 5, 11, '2*D + Q', ['dD>D', 'dL>Q']); ex('l1', 'Limit L/360 [mm]', 5, 13, '1000*L/360', ['L']); ex('l2', 'Limit L/240 [mm]', 5, 14.5, '1000*L/240', ['L']);
+  g.n('p1', 'param.panel', 4, 0, { label: 'Bending, step by step', w: 520, h: 240 }); g.w('str', 'p1', 'Data', 'Report'); g.n('p2', 'param.panel', 4, 4.5, { label: 'Shear, step by step', w: 520, h: 240 }); g.w('sh', 'p2', 'Data', 'Report'); g.n('p3', 'param.panel', 4, 14, { label: 'Crack control and service stresses', w: 420, h: 200 }); g.w('crS', 'p3', 'Data', 'Table');
+  for (const [i, [k, t]] of ([['dL', 'Live load deflection [mm]'], ['l1', 'Limit L/360 [mm]'], ['dT', 'Long-term deflection with live load [mm]'], ['l2', 'Limit L/240 [mm]']] as [string, string][]).entries()) { g.n('q' + i, 'param.panel', 6, 9 + 1.3 * i, { label: t, w: 220, h: 46 }); g.w(k, 'q' + i, 'Data'); }
+  g.group('Concrete beam: bending, shear and deflection', Object.keys(g.ids), BLUE);
+  // By hand: 4 Ø25 at d = 550 − 62.5 mm and 2 Ø12 at 56 mm, uncracked, cracked and at the strength.
+  const A = Math.PI / 4 * 625 * 4, B = Math.PI / 4 * 144 * 2, d = 487.5, d2 = 56, b = 300, PSI = 0.00689475729317, fc = 30, Ec = 57000 * Math.sqrt(fc / PSI) * PSI, Es = 29e6 * PSI, n = Es / Ec, b1 = 0.85 - 0.05 * (fc / PSI - 4000) / 1000, zero = (f: (x: number) => number) => { let lo = 1, hi = 540; for (let i = 0; i < 100; i++) { const m = (lo + hi) / 2; if (f(m) < 0) lo = m; else hi = m; } return lo; };
+  const fs2 = (c: number) => Math.max(-420, Math.min(420, 0.003 * Es * (c - d2) / c)) - (b1 * c >= d2 ? 0.85 * fc : 0), c = zero(x => 0.85 * fc * b * b1 * x + B * fs2(x) - A * 420), a = b1 * c, phiM = 0.9 * (0.85 * fc * b * a * (d - a / 2) + B * fs2(c) * (d - d2)) / 1e6, x = zero(q => b * q * q / 2 + (n - 1) * B * (q - d2) - n * A * (d - q)), Icr = b * x ** 3 / 3 + (n - 1) * B * (x - d2) ** 2 + n * A * (d - x) ** 2, Ig = b * 550 ** 3 / 12, Mcr = 7.5 * Math.sqrt(fc / PSI) * PSI * Ig / 275 / 1e6, w0 = 25 * 0.165 + 15, ie = (M: number) => Icr / (1 - (2 / 3 * Mcr / M) ** 2 * (1 - Icr / Ig)), D = (w: number) => { const M = w * 6.5 ** 2 / 8; return 5 * M * 1e6 * 6500 ** 2 / (48 * Ec * ie(M)); };
+  return { project: g.p, expected: [g.exp('Mu = wL²/8', 'Mu', 0, 'first', (1.2 * w0 + 1.6 * 12) * 6.5 ** 2 / 8, 1e-9, 'kN m'), g.exp('φMn with compression steel', 'str', 0, 'first', phiM, 1e-5, 'kN m'), g.exp('φVn = 0.75 (2√f′c b d + Av fyt d/s)', 'sh', 0, 'first', 0.75 * (2 * Math.sqrt(fc / PSI) * PSI * b * d + Math.PI / 2 * 100 * 60000 * PSI * d / 200) / 1000, 1e-5, 'kN'), g.exp('Live load deflection with Ie of Table 24.2.3.5', 'dL', 0, 'first', D(w0 + 12) - D(w0), 1e-3, 'mm')] };
+}
+
 function blockSection() {
   const g = new GB('Material and section', '');
   g.n('mat', 'fe.material', 0, 0); g.n('sec', 'fe.sec.i', 0, 1.2);
@@ -221,6 +242,7 @@ const LIST: Template[] = [
   { id: 'column-buckling', title: 'Column buckling', group: 'Complete models', summary: 'Buckling factor and critical load.', build: columnBuckling },
   { id: 'plate', title: 'Rectangular plate', group: 'Complete models', summary: 'Simply supported shell under pressure.', build: plate },
   { id: 'concrete-tee', title: 'Concrete T-section', group: 'Complete models', summary: 'From the bars to bending strength, service stresses and moment–curvature.', build: concreteTee },
+  { id: 'concrete-beam', title: 'Concrete beam: bending, shear and deflection', group: 'Complete models', summary: 'Simple span by ACI 318-19 from the loads to strength, stirrups, crack control and deflection.', build: concreteBeam },
   { id: 'block-section', title: 'Material and section', group: 'Building blocks', summary: 'With a readout of the section properties.', build: blockSection },
   { id: 'block-loads', title: 'Load cases and combination', group: 'Building blocks', summary: 'Dead load, live load and a factored combination.', build: blockLoads },
   { id: 'block-results', title: 'Results readout', group: 'Building blocks', summary: 'Result view, reactions and moment envelope.', build: blockResults },

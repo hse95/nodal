@@ -11,11 +11,15 @@
  *
  * The same functions work for a section of any outline with holes and with bonded strands (shape 'any', made in section.ts).
  */
+import { moments } from '../fe/outline';
+
 export interface Bar { y: number; z: number; A: number }
 /** A closed line of the concrete outline: corners in order, or a true circle. */
 export type Ring = number[][] | { y: number; z: number; r: number };
 /** A bonded strand: `e0` is its strain while the concrete beside it has none, `stress` its stress–strain curve, `fse` its stress with the prestress alone. */
 export interface Strand extends Bar { fse: number; e0: number; Ep: number; stress: (strain: number) => number }
+/** Unbonded tendons: all strands of the section. They slip in their ducts, so their stress is the same along the tendon and does not follow the strain of one section. `long`: span over depth above 35. */
+export interface Unbonded { fse: number; fpu: number; long: boolean }
 /** Yield strain of all prestressed reinforcement in Table 21.2.2 (21.2.2.2). */
 const EPTY = 0.002;
 export interface ColumnSection {
@@ -24,7 +28,7 @@ export interface ColumnSection {
   /** Transverse reinforcement of Table 21.2.2 and Section 22.4.2.1: spirals by 25.7.3, or ties. */
   spiral?: boolean;
   /** Shape 'any': the outline and then its holes, about the centroid; b and h are then the overall width and depth. */
-  rings?: Ring[]; strands?: Strand[];
+  rings?: Ring[]; strands?: Strand[]; /** The strands are unbonded tendons. */ unbonded?: Unbonded;
 }
 const ES = 29e6, ECU = 0.003;
 export const beta1Of = (fc: number) => (fc <= 4000 ? 0.85 : Math.max(0.65, 0.85 - 0.05 * (fc - 4000) / 1000));
@@ -35,6 +39,10 @@ export const grossArea = (s: ColumnSection) => (s.shape === 'circle' ? Math.PI *
 export function reach(s: ColumnSection, theta: number): number {
   const cy = Math.cos(theta), cz = Math.sin(theta); if (s.shape === 'circle') return s.h / 2; if (s.shape === 'rect') return (Math.abs(cy) * s.b + Math.abs(cz) * s.h) / 2;
   const o = s.rings![0]; return Array.isArray(o) ? o.reduce((m, p) => Math.max(m, p[0] * cy + p[1] * cz), -Infinity) : o.y * cy + o.z * cz + o.r;
+}
+/** [A, ∫z, ∫y, ∫z², ∫y², ∫yz] of the concrete about the axes, for the whole section. */
+export function ringMoments(rings: Ring[]): number[] {
+  return rings.map(r => { if (Array.isArray(r)) return moments(r); const A = Math.PI * r.r ** 2, I = A * r.r ** 2 / 4; return [A, A * r.z, A * r.y, I + A * r.z ** 2, I + A * r.y ** 2, A * r.y * r.z]; }).reduce((s, m, i) => (i ? s.map((x, k) => x - m[k]) : m), [] as number[]);
 }
 /** The part of a polygon with cy·y + cz·z >= t. Parts of a concave polygon stay joined by edges of no area, so sums over the edges are exact. */
 export function clipRing(p: number[][], cy: number, cz: number, t: number): number[][] {
@@ -65,6 +73,20 @@ export function blockArea(s: ColumnSection, theta: number, t: number): [number, 
   return out;
 }
 export interface Point { c: number; theta: number; Pn: number; My: number; Mz: number; /** Largest net tensile strain of the bars and strands, without that of the prestress, and the yield strain that goes with it in Table 21.2.2. */ epsT: number; epsTy: number; phi: number }
+/** Yield strength of low-relaxation strand as a share of fpu (ASTM A416). */
+const FPY = 0.9;
+export interface UnbondedStress { /** Stress at nominal flexural strength [psi]. */ fps: number; /** Tendons in the tension half: area, depth of their centroid, width of the compressed concrete, ρp. */ Aps: number; dp: number; b: number; rho: number; /** The three values of Table 20.3.2.4.1. */ rows: [number, number, number] }
+/**
+ * Stress of unbonded tendons at nominal flexural strength, Table 20.3.2.4.1: the least of fse + 10,000 + f′c/(100 ρp), fse + 60,000
+ * and fpy for a span over depth of at most 35, and of fse + 10,000 + f′c/(300 ρp), fse + 30,000 and fpy above it [psi]. The
+ * width b in ρp = Aps/(b dp) is the mean width of the stress block: that of the compression face as long as the block lies in the
+ * flange, and less after that. Tendons in the half of the depth next to the compression face keep fse. Null without tendons in tension.
+ */
+export function unbondedStress(s: ColumnSection, theta: number, c: number): UnbondedStress | null {
+  const u = s.unbonded!, cy = Math.cos(theta), cz = Math.sin(theta), top = reach(s, theta), H = top + reach(s, theta + Math.PI), t = s.strands!.filter(b => top - b.y * cy - b.z * cz > H / 2), Aps = t.reduce((q, b) => q + b.A, 0); if (!(Aps > 0)) return null;
+  const dp = top - t.reduce((q, b) => q + b.A * (b.y * cy + b.z * cz), 0) / Aps, a = Math.min(H, beta1Of(s.fc) * c), b = blockArea(s, theta, top - a)[0] / a, rho = Aps / (b * dp), rows: [number, number, number] = [u.fse + 10000 + s.fc / ((u.long ? 300 : 100) * rho), u.fse + (u.long ? 30000 : 60000), FPY * u.fpu];
+  return { fps: Math.min(...rows), Aps, dp, b, rho, rows };
+}
 /** Nominal strength for a neutral axis at depth c from the most compressed point, with the compression side in direction θ (from +y toward +z). */
 export function strengthAt(s: ColumnSection, theta: number, c: number): Point {
   const cy = Math.cos(theta), cz = Math.sin(theta), top = reach(s, theta), a = beta1Of(s.fc) * c;
@@ -73,14 +95,16 @@ export function strengthAt(s: ColumnSection, theta: number, c: number): Point {
     const d = top - (b.y * cy + b.z * cz), eps = c === Infinity ? ECU : ECU * (c - d) / c, fs = Math.max(-s.fy, Math.min(s.fy, ES * eps)), F = b.A * (fs - (d <= a ? f : 0));
     P += F; My += F * b.z; Mz += F * b.y; epsT = Math.max(epsT, -eps);
   }
-  for (const b of s.strands ?? []) {
+  if (s.unbonded && s.strands?.length) {
+    // The tendons are forces that do not depend on the strain here. φ follows the bonded bars in the tension half; without any, the strain at the depth of the tendons.
+    const H = top + reach(s, theta + Math.PI), q = unbondedStress(s, theta, c), deep = (b: Bar) => top - (b.y * cy + b.z * cz), free = !s.bars.some(b => deep(b) > H / 2); if (free) epsT = -Infinity;
+    for (const b of s.strands) { const d = deep(b), F = -b.A * ((q && d > H / 2 ? q.fps : s.unbonded.fse) + (d <= a ? f : 0)), e = c === Infinity ? -ECU : ECU * (d - c) / c; P += F; My += F * b.z; Mz += F * b.y; if (free && e > epsT) { epsT = e; epsTy = EPTY; } }
+  } else for (const b of s.strands ?? []) {
     const d = top - (b.y * cy + b.z * cz), eps = c === Infinity ? ECU : ECU * (c - d) / c, F = -b.A * (b.stress(b.e0 - eps) + (d <= a ? f : 0));
     P += F; My += F * b.z; Mz += F * b.y; if (-eps > epsT + 1e-12) { epsT = -eps; epsTy = EPTY; } else if (-eps > epsT - 1e-12) epsTy = Math.max(epsTy, EPTY);
   }
   return { c, theta, Pn: P, My, Mz, epsT, epsTy, phi: phiOf(epsT, epsTy, !!s.spiral) };
 }
-/** Yield strength of low-relaxation strand as a share of fpu (ASTM A416). */
-const FPY = 0.9;
 /** Po of Equation 22.4.2.2 (fy at most 80,000 psi), with strands 22.4.2.3, the largest design axial strength φPn,max (Table 22.4.2.1), and pure tension, in which a strand counts with fpy at most (22.4.3.1). */
 export function axialLimits(s: ColumnSection): { Po: number; phiPmax: number; phiPt: number; Ast: number } {
   const Ast = s.bars.reduce((t, b) => t + b.A, 0), St = s.strands ?? [], Apt = St.reduce((t, b) => t + b.A, 0), Po = 0.85 * s.fc * (grossArea(s) - Ast - Apt) + Math.min(s.fy, 80000) * Ast - St.reduce((t, b) => t + b.A * (b.fse - ECU * b.Ep), 0);
@@ -167,22 +191,25 @@ export function strengthSurface(s: ColumnSection, nt = 36, nc = 36): (Pu: number
 }
 
 // ---- slenderness (6.6.4) -----------------------------------------------------------------------------------------------
-export interface SlenderInput { /** Unsupported length [in] and effective length factor. */ lu: number; k: number; Pu: number; /** End moments with M2 the larger in absolute value and M1/M2 negative for single curvature (6.6.4.5.3). */ M1: number; M2: number; /** Transverse loads between the supports: Cm = 1. */ transverse?: boolean; betaDns?: number; /** Stiffness: (a) 0.4 Ec Ig, (b) with the bars. */ stiffness?: 'a' | 'b' }
-export interface Slender { r: number; klr: number; limit: number; slender: boolean; Cm: number; EI: number; Pc: number; delta: number; M2min: number; Mc: number; tooSlender: boolean }
+export interface SlenderInput { /** Unsupported length [in] and effective length factor. */ lu: number; k: number; Pu: number; /** End moments with M2 the larger in absolute value and M1/M2 negative for single curvature (6.6.4.5.3). */ M1: number; M2: number; /** Transverse loads between the supports: Cm = 1. */ transverse?: boolean; betaDns?: number; /** Stiffness of 6.6.4.4.4: (a) 0.4 Ec Ig, (b) with the bars, (c) Ec I with I of Table 6.6.3.1.1(b). */ stiffness?: 'a' | 'b' | 'c'; /** Modulus of the concrete [psi], if not 57,000 √f′c. */ Ec?: number; /** Column of a sway frame: its effective length factor with sidesway, for the limit of 22 on klu/r (6.2.5.1(a)). */ kSway?: number }
+export interface Slender { r: number; klr: number; limit: number; slender: boolean; Cm: number; EI: number; Pc: number; delta: number; M2min: number; Mc: number; tooSlender: boolean; /** Gross moment of inertia, that of the bars, and I of stiffness (c). */ Ig: number; Ise: number; I: number }
 /** Modulus of normalweight concrete (19.2.2.1(b)) [psi]. */
 export const EcOf = (fc: number) => 57000 * Math.sqrt(fc);
 /** Moment of inertia of the gross section and of the bars for bending about y (compression on ±z) or z. */
 export function inertias(s: ColumnSection, axis: 'y' | 'z'): { Ig: number; Ise: number } {
+  if (s.shape === 'any') { const m = ringMoments(s.rings!); return { Ig: axis === 'y' ? m[3] : m[4], Ise: s.bars.reduce((t, b) => t + b.A * (axis === 'y' ? b.z : b.y) ** 2, 0) }; }
   return { Ig: s.shape === 'circle' ? Math.PI * s.h ** 4 / 64 : axis === 'y' ? s.b * s.h ** 3 / 12 : s.h * s.b ** 3 / 12, Ise: s.bars.reduce((t, b) => t + b.A * (axis === 'y' ? b.z : b.y) ** 2, 0) };
 }
-/** Magnified moment of a column in a nonsway frame about one axis. Lengths in, forces lb, moments lb·in. */
+/** I of a column for stiffness (c), Table 6.6.3.1.1(b): (0.80 + 25 Ast/Ag)(1 − Mu/(Pu h) − 0.5 Pu/Po) Ig, between 0.35 Ig and 0.875 Ig. */
+export function columnInertia(s: ColumnSection, h: number, Ig: number, Pu: number, Mu: number): number { const { Po, Ast } = axialLimits(s), k = (0.8 + 25 * Ast / grossArea(s)) * (1 - Math.abs(Mu) / (Pu * h) - 0.5 * Pu / Po); return Ig * Math.min(0.875, Math.max(0.35, k)); }
+/** Magnified moment of a column about one axis, in a nonsway frame or along the length of a column in a sway frame (6.6.4.5, 6.6.4.6.4). Lengths in, forces lb, moments lb·in. */
 export function magnify(s: ColumnSection, axis: 'y' | 'z', o: SlenderInput): Slender {
-  const h = s.shape === 'circle' || axis === 'y' ? s.h : s.b, { Ig, Ise } = inertias(s, axis), r = Math.sqrt(Ig / grossArea(s)), klr = o.k * o.lu / r, M2 = Math.abs(o.M2), q = M2 > 0 ? o.M1 / o.M2 : -1, ratio = M2 > 0 ? Math.max(-1, Math.min(1, q)) : -1;
-  const limit = Math.min(40, 34 + 12 * (o.transverse ? -1 : ratio)), M2min = Math.max(0, o.Pu) * (0.6 + 0.03 * h), slender = klr > limit && o.Pu > 0;
+  const h = s.shape === 'circle' || axis === 'y' ? s.h : s.b, { Ig, Ise } = inertias(s, axis), r = Math.sqrt(Ig / grossArea(s)), klr = (o.kSway ?? o.k) * o.lu / r, M2 = Math.abs(o.M2), q = M2 > 0 ? o.M1 / o.M2 : -1, ratio = M2 > 0 ? Math.max(-1, Math.min(1, q)) : -1;
+  const limit = o.kSway !== undefined ? 22 : Math.min(40, 34 + 12 * (o.transverse ? -1 : ratio)), M2min = Math.max(0, o.Pu) * (0.6 + 0.03 * h), slender = klr > limit && o.Pu > 0;
   // With the minimum moment above the calculated one, Cm is 1 or that of the calculated end moments; 1 is the safe choice (6.6.4.5.4).
-  const Cm = o.transverse || M2min > M2 ? 1 : 0.6 - 0.4 * ratio, bd = 1 + (o.betaDns ?? 0.6), Ec = EcOf(s.fc), EI = (o.stiffness ?? 'b') === 'a' ? 0.4 * Ec * Ig / bd : (0.2 * Ec * Ig + ES * Ise) / bd, Pc = o.k * o.lu > 0 ? Math.PI ** 2 * EI / (o.k * o.lu) ** 2 : Infinity;
+  const Cm = o.transverse || M2min > M2 ? 1 : 0.6 - 0.4 * ratio, bd = 1 + (o.betaDns ?? 0.6), Ec = o.Ec ?? EcOf(s.fc), I = o.stiffness === 'c' ? columnInertia(s, h, Ig, Math.max(1e-9, o.Pu), Math.max(M2, M2min)) : 0, EI = o.stiffness === 'a' ? 0.4 * Ec * Ig / bd : o.stiffness === 'c' ? Ec * I / bd : (0.2 * Ec * Ig + ES * Ise) / bd, Pc = o.k * o.lu > 0 ? Math.PI ** 2 * EI / (o.k * o.lu) ** 2 : Infinity;
   const den = 1 - Math.max(0, o.Pu) / (0.75 * Pc), tooSlender = slender && den <= 0, delta = !slender ? 1 : tooSlender ? Infinity : Math.max(1, Cm / den);
-  return { r, klr, limit, slender, Cm, EI, Pc, delta, M2min, Mc: slender ? delta * Math.max(M2, M2min) : M2, tooSlender };
+  return { r, klr, limit, slender, Cm, EI, Pc, delta, M2min, Mc: slender ? delta * Math.max(M2, M2min) : M2, tooSlender, Ig, Ise, I };
 }
 
 // ---- shear (22.5) ---------------------------------------------------------------------------------------------------------
