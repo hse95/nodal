@@ -670,8 +670,8 @@ Straight cantilever (L = 1 m, EI = 210 kN m²) with an end moment M = 2πEI/L ap
 
 | Check | Formula | Computed | Reference | Error | Tolerance | Result |
 |---|---|---|---|---|---|---|
-| Full turn: horizontal distance of the tip from the support | $x_{tip}+u_x=0$ | -5.90639e-14 m | 0 m | 5.9e-14 (absolute) | 0.000001 (absolute) | pass |
-| Full turn: tip vertical displacement | $u_z=0$ | -2.61602e-14 m | 0 m | 2.6e-14 (absolute) | 0.000001 (absolute) | pass |
+| Full turn: horizontal distance of the tip from the support | $x_{tip}+u_x=0$ | -5.92859e-14 m | 0 m | 5.9e-14 (absolute) | 0.000001 (absolute) | pass |
+| Full turn: tip vertical displacement | $u_z=0$ | -2.63039e-14 m | 0 m | 2.6e-14 (absolute) | 0.000001 (absolute) | pass |
 | Full turn: tip rotation | $\phi=ML/EI=2\pi$ | 6.283185 rad | 6.283185 rad | < 1e-10 % | 0.0001 % | pass |
 | Half turn: tip vertical displacement | $u_z=2EI/M$ | 0.6372747 m | 0.6366198 m | 0.103 % | 0.2 % | pass |
 | Half turn: tip rotation | $\phi=\pi$ | 3.141593 rad | 3.141593 rad | < 1e-10 % | 0.0001 % | pass |

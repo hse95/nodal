@@ -11,7 +11,7 @@
  * axis falls on a cell boundary. Circular parts are rings of equally spaced fibers at the radius √((r1² + r2²)/2),
  * which also makes A and I exact.
  */
-import type { FiberSection, Section, UniaxialMaterial } from './model';
+import { holesOf, type FiberSection, type Section, type UniaxialMaterial } from './model';
 import { REBAR_STATE } from './rebar';
 import { NS, UniaxialPoint, checkUniaxial, initialModulus, recoverable, referenceStrain, referenceStress, sweep, mander, Confinement, ManderResult } from './uniaxial';
 
@@ -39,30 +39,56 @@ const inside = (poly: number[][], y: number, z: number): boolean => {
   return c;
 };
 /**
+ * Fibers of an outline with sloping edges. The depth is cut into layers at every corner and evenly between them; each
+ * layer is cut where the edges cross it, and every trapezoid between two edges becomes one or more fibers with its exact
+ * area and centroid. The area and the centroid of the section are exact; the second moments converge with the layers.
+ */
+function slopedFibers(rings: number[][][], zs: number[], H: number, B: number, n: number, mat: number): number[][] {
+  const out: number[][] = [];
+  for (let j = 0; j + 1 < zs.length; j++) {
+    const layers = Math.max(2, Math.ceil(2 * n * (zs[j + 1] - zs[j]) / H));
+    for (let k = 0; k < layers; k++) {
+      const a = zs[j] + (zs[j + 1] - zs[j]) * k / layers, b = zs[j] + (zs[j + 1] - zs[j]) * (k + 1) / layers, m = (a + b) / 2, h = b - a, cut: { y: number; s: number }[] = [];
+      for (const r of rings) r.forEach((p, i) => { const q = r[(i + 1) % r.length]; if ((p[1] > m) !== (q[1] > m)) { const s = (q[0] - p[0]) / (q[1] - p[1]); cut.push({ y: p[0] + s * (m - p[1]), s }); } });
+      cut.sort((x, y) => x.y - y.y);
+      for (let i = 0; i + 1 < cut.length; i += 2) {
+        const L = cut[i], R = cut[i + 1], parts = Math.max(1, Math.round(n * (R.y - L.y) / B)) * 2;
+        for (let t = 0; t < parts; t++) {
+          // A trapezoid of width w = w0 + w1 ζ at the height ζ from the middle of the layer.
+          const edge = (f: number) => ({ y: L.y + (R.y - L.y) * f, s: L.s + (R.s - L.s) * f }), e = edge(t / parts), g = edge((t + 1) / parts), w0 = g.y - e.y, w1 = g.s - e.s, I = h ** 3 / 12;
+          out.push([(e.y + g.y) / 2 + (e.s + g.s) / 2 * w1 * I / (w0 * h), m + w1 * I / (w0 * h), w0 * h, mat]);
+        }
+      }
+    }
+  }
+  return out;
+}
+/**
  * Fibers of a section of one material from its outline: solid and hollow rectangles, I, channel and angle shapes (any
- * outline with edges parallel to y and z), round bars and tubes. `n` is the number of cells over the depth and over the
+ * outline with edges parallel to y and z), round bars and tubes; other outlines go through slopedFibers. `n` is the number of cells over the depth and over the
  * width; thin plates have one cell (two rows of fibers) through their thickness. Rolled W shapes have fillets that the outline does
  * not show: the missing area is added at the four web–flange corners, at the centroid of a circular fillet.
  */
 export function outlineFibers(sec: Section, n: number, mat = 0): number[][] {
   const sh = sec.shape;
-  if (!sh?.outer?.length || /^Generic/.test(sec.name)) throw new Error(`The section "${sec.name}" has no outline, so it cannot be divided into fibers. Use a parametric or AISC section.`);
+  if (!sh?.outer?.length || sh.standIn) throw new Error(`The section "${sec.name}" has no outline, so it cannot be divided into fibers. Use a section with a shape: a parametric, precast, AISC or Custom Section, or give this one an Outline.`);
   n = Math.max(2, Math.round(n));
   if (isCircle(sh.outer)) {
     const r1 = Math.hypot(sh.outer[0][0], sh.outer[0][1]), r0 = sh.inner ? Math.hypot(sh.inner[0][0], sh.inner[0][1]) : 0;
     return ringFibers(r0, r1, Math.max(2, Math.round(n * (r1 - r0) / (2 * r1))), 4 * Math.max(4, n), mat);
   }
-  const uniq = (k: number) => [...sh.outer, ...(sh.inner ?? [])].map(p => p[k]).sort((a, b) => a - b).filter((x, i, l) => i === 0 || x - l[i - 1] > 1e-9);
+  const holes = holesOf(sh), rings = [sh.outer, ...holes];
+  const uniq = (k: number) => rings.flat().map(p => p[k]).sort((a, b) => a - b).filter((x, i, l) => i === 0 || x - l[i - 1] > 1e-9);
   const ys = uniq(0), zs = uniq(1), H = zs[zs.length - 1] - zs[0], B = ys[ys.length - 1] - ys[0], out: number[][] = [];
-  for (const p of [sh.outer, sh.inner ?? []]) for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; if (Math.abs(p[i][0] - q[0]) > 1e-9 && Math.abs(p[i][1] - q[1]) > 1e-9) throw new Error(`The outline of "${sec.name}" has sloping edges, which the fiber layout does not support.`); }
+  if (rings.some(p => p.some((a, i) => { const q = p[(i + 1) % p.length]; return Math.abs(a[0] - q[0]) > 1e-9 && Math.abs(a[1] - q[1]) > 1e-9; }))) return slopedFibers(rings, zs, H, B, n, mat);
   // An even number of cells keeps the centroid of a symmetric section on a cell boundary; one cell through a thin plate.
   const cells = (len: number, all: number) => { if (len < 0.12 * all) return 1; const k = Math.max(2, Math.ceil(n * len / all - 1e-9)); return k + (k % 2); };
   for (let i = 0; i + 1 < ys.length; i++) for (let j = 0; j + 1 < zs.length; j++) {
     const y = (ys[i] + ys[i + 1]) / 2, z = (zs[j] + zs[j + 1]) / 2;
-    if (inside(sh.outer, y, z) && !(sh.inner && inside(sh.inner, y, z))) out.push(...rectFibers(ys[i], ys[i + 1], zs[j], zs[j + 1], cells(ys[i + 1] - ys[i], B), cells(zs[j + 1] - zs[j], H), mat));
+    if (inside(sh.outer, y, z) && !holes.some(p => inside(p, y, z))) out.push(...rectFibers(ys[i], ys[i + 1], zs[j], zs[j + 1], cells(ys[i + 1] - ys[i], B), cells(zs[j + 1] - zs[j], H), mat));
   }
   const A0 = out.reduce((s, f) => s + f[2], 0), dA = sec.A - A0;
-  if (sh.outer.length === 12 && !sh.inner && dA > 1e-4 * A0 && dA < 0.12 * A0) {
+  if (sh.outer.length === 12 && !holes.length && dA > 1e-4 * A0 && dA < 0.12 * A0) {
     // Fillet of radius r: area (1 − π/4) r², centroid 0.2234 r from each face.
     const r = Math.sqrt(dA / 4 / (1 - Math.PI / 4)), y = ys[2] + 0.2234 * r, z = zs[2] - 0.2234 * r;
     for (const a of [-1, 1]) for (const b of [-1, 1]) out.push([a * y, b * z, dA / 4, mat]);

@@ -29,7 +29,7 @@ export function catalogueLine(d: ComponentDef): string {
  */
 export const LISTED_IN_FULL = new Set(['param.slider', 'param.panel', 'math.expr', 'math.series', 'math.neg', 'math.div', 'math.bounds', 'vec.point', 'vec.vector', 'crv.line', 'crv.polyline', 'crv.explode', 'crv.divide', 'crv.ends', 'list.item', 'list.cullindex', 'srf.plane', 'mesh.naked', 'xform.move', 'disp.plot']);
 /** Structure components that are seldom wanted, or that a newer one replaces. */
-export const NAMED_ONLY = new Set(['fe.sec.table', 'fe.sec.generic', 'fe.offset', 'fe.load.mesh', 'fe.check.aisc', 'fe.check.aci', 'fe.res.deformed', 'fe.res.modes', 'fe.res.table', 'fe.benchmark', 'fe.benchmark.check', 'fe.fiber.custom', 'fe.link.general', 'fe.solid', 'fe.solid.loft', 'fe.creep.curve', 'fe.creep.rate', 'fe.capacity', 'fe.sizing', 'fe.nonlinear', 'fe.res.axial', 'fe.moving.step']);
+export const NAMED_ONLY = new Set(['fe.sec.table', 'fe.sec.generic', 'fe.sec.angle', 'fe.sec.channel', 'fe.sec.circle', 'fe.offset', 'fe.load.mesh', 'fe.check.aisc', 'fe.check.aci', 'fe.res.deformed', 'fe.res.modes', 'fe.res.table', 'fe.benchmark', 'fe.benchmark.check', 'fe.fiber.custom', 'fe.link.general', 'fe.solid', 'fe.solid.loft', 'fe.creep.curve', 'fe.creep.rate', 'fe.capacity', 'fe.sizing', 'fe.nonlinear', 'fe.res.axial', 'fe.moving.step']);
 const inFull = (d: ComponentDef): boolean => (d.category === 'Structure' ? !NAMED_ONLY.has(d.id) : LISTED_IN_FULL.has(d.id));
 /** Categories in the order a structural model is usually built; any other category follows. */
 const ORDER = ['Structure', 'Params', 'Math', 'Vector', 'Curve', 'Lists', 'Trees', 'Surface', 'Mesh', 'Transform', 'Display', 'Form-Finding', 'Optimization', 'Environment', 'Script'];

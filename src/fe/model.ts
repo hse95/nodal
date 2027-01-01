@@ -31,6 +31,12 @@ export interface Material {
   /** Creep and shrinkage (used by the staged construction analysis only). */
   creep?: CreepLaw;
 }
+/**
+ * Outline of a section in (y, z) about its centroid: the outer face, the hole of a hollow section, and any more holes.
+ * `standIn` marks a rectangle that only stands for the real shape: a section given by its properties alone.
+ */
+export interface SectionShape { outer: number[][]; inner?: number[][]; more?: number[][][]; standIn?: boolean }
+export const holesOf = (s: SectionShape): number[][][] => (s.inner ? [s.inner, ...(s.more ?? [])] : []);
 export interface Section {
   k: 'section'; name: string;
   A: number;      // area [m2]
@@ -42,7 +48,7 @@ export interface Section {
   cy: number;     // extreme-fiber distance along y [m]
   cz: number;     // extreme-fiber distance along z [m]
   /** Outline used to draw the section in 3D: polygon(s) in (y, z). */
-  shape?: { outer: number[][]; inner?: number[][] };
+  shape?: SectionShape;
   /** Plastic section moduli for bending about local y and z [m3], where known (plastic hinges use Mp = Z fy). */
   Zy?: number; Zz?: number;
 }
@@ -69,7 +75,7 @@ const circlePoly = (d: number, n = 20) => Array.from({ length: n }, (_, i) => [d
  * Plastic section modulus of a polygonal outline (points [y, z]) for bending about local y (c = z) or z (c = y):
  * the plastic neutral axis c0 halves the area (found by bisection), and Z = ∫|c − c0| dA.
  */
-export function plasticModulus(outer: number[][], axis: 'y' | 'z', inner?: number[][]): number {
+export function plasticModulus(outer: number[][], axis: 'y' | 'z', holes: number[][][] = []): number {
   const k = axis === 'y' ? 1 : 0;
   // Area and first moment (about c = c0) of the part of a polygon with c above (side +1) or below (side −1) c0.
   const part = (poly: number[][], c0: number, side: number): [number, number] => {
@@ -83,8 +89,8 @@ export function plasticModulus(outer: number[][], axis: 'y' | 'z', inner?: numbe
     for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length], cr = a[0] * b[1] - b[0] * a[1]; A += cr / 2; S += (a[k] + b[k] - 2 * c0) * cr / 6; }
     return A < 0 ? [-A, -S] : [A, S];
   };
-  const side = (c0: number, sd: number): [number, number] => { const o = part(outer, c0, sd), i = inner ? part(inner, c0, sd) : [0, 0]; return [o[0] - i[0], o[1] - i[1]]; };
-  const cs = [...outer, ...(inner ?? [])].map(p => p[k]);
+  const side = (c0: number, sd: number): [number, number] => { const o = part(outer, c0, sd); for (const h of holes) { const i = part(h, c0, sd); o[0] -= i[0]; o[1] -= i[1]; } return o; };
+  const cs = outer.map(p => p[k]);
   let lo = Math.min(...cs), hi = Math.max(...cs);
   const total = side(lo, 1)[0];
   for (let it = 0; it < 200 && hi - lo > 1e-15 * (Math.abs(hi) + Math.abs(lo) + 1e-300); it++) { const mid = (lo + hi) / 2; if (side(mid, 1)[0] > total / 2) lo = mid; else hi = mid; }
@@ -153,7 +159,7 @@ export function secAngle(h: number, b: number, t: number): Section {
 export function secGeneric(name: string, A: number, Iy: number, Iz: number, J: number, Asy = 0, Asz = 0, cy = 0, cz = 0): Section {
   // With no fiber distances given, estimate them from an equivalent solid rectangle so stresses can still be reported.
   const h = Math.sqrt(12 * Iy / A), b = Math.sqrt(12 * Iz / A);
-  return { k: 'section', name, A, Iy, Iz, J, Asy: Asy || 5 / 6 * A, Asz: Asz || 5 / 6 * A, cy: cy || b / 2, cz: cz || h / 2, shape: { outer: rectPoly(b, h) } };
+  return { k: 'section', name, A, Iy, Iz, J, Asy: Asy || 5 / 6 * A, Asz: Asz || 5 / 6 * A, cy: cy || b / 2, cz: cz || h / 2, shape: { outer: rectPoly(b, h), standIn: true } };
 }
 function fmt(x: number): string { return String(Math.round(x * 1e4) / 10); }   // meters -> millimeters for names
 
@@ -309,17 +315,18 @@ export class NodeMerger {
   readonly coords: number[] = [];
   private cells = new Map<string, number[]>();
   constructor(readonly tol: number) {}
+  /** The node closest to p within the tolerance; with `create`, a new one if there is none. */
   find(p: V3, create: boolean): number {
-    const h = Math.max(this.tol, 1e-9), cx = Math.floor(p.x / h), cy = Math.floor(p.y / h), cz = Math.floor(p.z / h);
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
-      for (const j of this.cells.get(`${cx + dx},${cy + dy},${cz + dz}`) ?? []) {
-        if (Math.hypot(this.coords[3 * j] - p.x, this.coords[3 * j + 1] - p.y, this.coords[3 * j + 2] - p.z) <= this.tol) return j;
-      }
+    // Cells much larger than the tolerance: nearly always the point and everything within reach of it share one cell.
+    const h = 16 * Math.max(this.tol, 1e-9), t = this.tol, at = (x: number) => Math.floor(x / h);
+    let best = -1, bd = Infinity;
+    for (let i = at(p.x - t); i <= at(p.x + t); i++) for (let j = at(p.y - t); j <= at(p.y + t); j++) for (let k = at(p.z - t); k <= at(p.z + t); k++) {
+      const cell = this.cells.get(`${i},${j},${k}`); if (!cell) continue;
+      for (const n of cell) { const x = this.coords[3 * n] - p.x, y = this.coords[3 * n + 1] - p.y, z = this.coords[3 * n + 2] - p.z, d = Math.sqrt(x * x + y * y + z * z); if (d <= t && d < bd) { bd = d; best = n; } }
     }
-    if (!create) return -1;
-    const idx = this.coords.length / 3;
+    if (best >= 0 || !create) return best;
+    const idx = this.coords.length / 3, key = `${at(p.x)},${at(p.y)},${at(p.z)}`, cell = this.cells.get(key);
     this.coords.push(p.x, p.y, p.z);
-    const key = `${cx},${cy},${cz}`, cell = this.cells.get(key);
     if (cell) cell.push(idx); else this.cells.set(key, [idx]);
     return idx;
   }
@@ -337,11 +344,13 @@ function nearestHint(coords: number[], p: V3): string {
 export function buildModel(elements: ElementPart[], supports: (SupportPart | DiaphragmPart)[], loads: LoadPart[], tol = 1e-4, g = G_STANDARD): FEModel {
   const merger = new NodeMerger(tol), warnings: string[] = [];
   const materials: Material[] = [], sections: Section[] = [];
+  // Members share their material and section objects, so the object itself is looked up first; equal ones are joined by their contents.
+  const seen = new Map<unknown, number>(), keys = new Map<unknown[], Map<string, number>>([[materials, new Map()], [sections, new Map()]]);
   const indexOf = <T>(list: T[], item: T): number => {
-    const key = JSON.stringify(item);
-    let i = list.findIndex(x => JSON.stringify(x) === key);
-    if (i < 0) { i = list.length; list.push(item); }
-    return i;
+    let i = seen.get(item); if (i !== undefined) return i;
+    const known = keys.get(list)!, key = JSON.stringify(item); i = known.get(key);
+    if (i === undefined) { i = list.length; list.push(item); known.set(key, i); }
+    seen.set(item, i); return i;
   };
   const beams: FEBeam[] = [], shells: FEShell[] = [], springs: FESpring[] = [], masses: FEMass[] = [], solids: FESolid[] = [], links: FELink[] = [];
   let turned = 0, skewed = 0;
@@ -380,19 +389,19 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
     if (node < 0) { warnings.push(`A point mass at ${p3(e.p)} does not touch any node of the model and was ignored. Move it onto an element end.`); continue; }
     masses.push({ node, m: e.m, I: [...e.I] });
   }
-  const fsup: FESupport[] = [];
+  const fsup: FESupport[] = [], supportAt = new Map<number, FESupport>();
   for (const s of supports) {
     if (s.kind === 'diaphragm') continue;          // after the supports
     const node = merger.find(s.p, false);
     if (node < 0) { warnings.push(`A support at ${p3(s.p)} does not touch any node of the model and was ignored. Move it onto an element end or increase the merge tolerance.${nearestHint(merger.coords, s.p)}`); continue; }
-    const existing = fsup.find(x => x.node === node);
+    const existing = supportAt.get(node);
     const axes = s.axes ? [s.axes.x.x, s.axes.x.y, s.axes.x.z, s.axes.y.x, s.axes.y.y, s.axes.y.z, s.axes.z.x, s.axes.z.y, s.axes.z.z] : null;
     if (existing) {
       // Two supports on one node: union of fixities.
       existing.fix = existing.fix.map((f, i) => f || s.fix[i]);
       if (s.disp) existing.disp = (existing.disp ?? [0, 0, 0, 0, 0, 0]).map((d, i) => d + s.disp![i]);
       if (s.spring) existing.spring = (existing.spring ?? [0, 0, 0, 0, 0, 0]).map((d, i) => d + s.spring![i]);
-    } else fsup.push({ node, fix: [...s.fix], axes, disp: s.disp ? [...s.disp] : null, spring: s.spring ? [...s.spring] : null });
+    } else { const q: FESupport = { node, fix: [...s.fix], axes, disp: s.disp ? [...s.disp] : null, spring: s.spring ? [...s.spring] : null }; fsup.push(q); supportAt.set(node, q); }
   }
   const diaphragms: FEDiaphragm[] = [];
   for (const d of supports) {

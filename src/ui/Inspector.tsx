@@ -24,6 +24,8 @@ import { exprToTex } from '../core/expr';
 import { phone, setWiring } from './phoneMode';
 import { deleteWire } from './store';
 import { Tex } from './Tex';
+import { portLabel } from './portLabels';
+import { SectionPicture, sectionOfNode } from './SectionPic';
 
 export function Inspector(): JSX.Element {
   const node = createMemo(() => (selection().length === 1 ? project.graph.nodes.find(n => n.id === selection()[0]) : undefined));
@@ -69,7 +71,7 @@ function PickPanel(): JSX.Element {
           </tbody></table>; })()}</Match>
         <Match when={data().pk.kind === 'beam' && m().beams[data().pk.index]}>{(() => { const e = data().pk.index, b = m().beams[e], s = m().sections[b.sec], mat = m().materials[b.mat], U = u(), L = post.kinOf(m(), e).L, W = sectionModuli(s);
           const st = () => (cr() ? post.memberStations(m(), cr()!, e, 4) : null), ut = () => (cr() ? post.memberUtilization(m(), cr()!, e) : null);
-          return <><table class="kv"><tbody>
+          return <><Show when={s.shape?.outer.length}><SectionPicture section={s} /></Show><table class="kv"><tbody>
             {row('ID', b.id)}{row('Type', b.type === 'beam' ? (b.shear ? 'Beam (Timoshenko)' : 'Beam (Euler–Bernoulli)') : b.type)}{row(`Length [${U.len.label}]`, L / U.len.f)}{row('Section', s.name)}{row('Material', mat.name)}
             {row(`A [${U.area.label}]`, s.A / U.area.f)}{row(`Iy [${U.inertia.label}]`, s.Iy / U.inertia.f)}{row(`Iz [${U.inertia.label}]`, s.Iz / U.inertia.f)}{row(`Wy [${U.dim.label}³]`, W.Wy / U.dim.f ** 3)}
             <Show when={b.rel.some(Boolean)}>{row('Releases', ['ux', 'uy', 'uz', 'rx', 'ry', 'rz'].map((k, i) => (b.rel[i] ? k + '(start)' : b.rel[i + 6] ? k + '(end)' : '')).filter(Boolean).join(' '))}</Show>
@@ -117,6 +119,7 @@ function NodePanel(props: { n: NodeData }): JSX.Element {
       <p>{phone() && n().type === 'param.slider' ? 'A number you can drag. Its range is set below.' : def()?.desc}</p>
       <Show when={status().messages.length}><div class="msg" classList={{ [status().state]: true }}><For each={status().messages}>{m => <p>{m}</p>}</For></div></Show>
       <Show when={optRunning() === null && (status().state === 'pending')}><button onClick={() => cancelSolver()}>Cancel analysis</button></Show>
+      <Show when={sectionOfNode(n().id, n().type)}>{s => <SectionPicture section={s()} />}</Show>
       <label class="field"><span>Label</span><input type="text" value={n().label ?? ''} placeholder={def()?.name} onChange={e => edit(x => { x.label = e.currentTarget.value || undefined; }, false)} /></label>
       <div class="row">
         <label class="check"><input type="checkbox" checked={previewOn(n()) && !hiddenBy()} onChange={e => edit(x => { x.preview = e.currentTarget.checked; }, false)} />Preview in 3D</label>
@@ -128,7 +131,7 @@ function NodePanel(props: { n: NodeData }): JSX.Element {
     <StatePanel n={n()} setState={setState} edit={edit} />
     <Show when={ports().inputs.length}><div class="ins-sec"><h4>Inputs</h4>
       <For each={ports().inputs}>{(p, i) => <div class="port-row">
-        <div class="port-name"><i style={{ background: TYPE_COLORS[p.type] }} /><b>{p.name}</b><Show when={unitLabel(p)}><span class="unit">{unitLabel(p)}</span></Show>
+        <div class="port-name"><i style={{ background: TYPE_COLORS[p.type] }} /><b>{portLabel(n().type, p)}</b><Show when={portLabel(n().type, p) !== p.name}><span class="unit">{p.name}</span></Show><Show when={unitLabel(p)}><span class="unit">{unitLabel(p)}</span></Show>
           <Show when={!phone() || treeOptions() || Object.values(n().mods?.[p.name] ?? {}).some(Boolean)}><span class="mods" role="group" aria-label={`Tree options for ${p.name}`}><For each={[['flatten', 'F', 'Flatten: put all items in one list'], ['graft', 'G', 'Graft: one branch per item'], ['simplify', 'S', 'Simplify branch paths'], ['reverse', 'R', 'Reverse item order']] as [keyof PortMods, string, string][]}>{([k, l, t]) => <button classList={{ on: !!n().mods?.[p.name]?.[k] }} title={t} aria-pressed={!!n().mods?.[p.name]?.[k]} onClick={() => toggleMod(p, k)}>{l}</button>}</For></span></Show></div>
         <Show when={!wired().has(i())} fallback={<small class="muted">{phone() ? '' : 'wired · '}{p.desc}</small>}>
           <Show when={editable(p)} fallback={<small class="muted">{p.optional ? 'optional · ' : 'needs a wire · '}{p.desc}</small>}>
@@ -141,7 +144,7 @@ function NodePanel(props: { n: NodeData }): JSX.Element {
       </div>}</For>
       <Show when={phone() && def()?.solve}><button class="link" aria-expanded={treeOptions()} onClick={() => setTreeOptions(!treeOptions())}>{treeOptions() ? 'Hide list options' : 'List options: flatten, graft, simplify, reverse'}</button></Show></div></Show>
     <Show when={ports().outputs.length}><div class="ins-sec"><h4>Outputs</h4>
-      <For each={ports().outputs}>{(p, i) => <div class="port-row"><div class="port-name"><i style={{ background: TYPE_COLORS[p.type] }} /><b>{p.name}</b><Show when={unitLabel(p)}><span class="unit">{unitLabel(p)}</span></Show></div><small class="muted">{p.desc}</small><small class="data">{outSummary(i())}</small><Show when={phone()}><PortWires id={n().id} port={i()} out={true} /></Show></div>}</For></div></Show>
+      <For each={ports().outputs}>{(p, i) => <div class="port-row"><div class="port-name"><i style={{ background: TYPE_COLORS[p.type] }} /><b>{portLabel(n().type, p)}</b><Show when={portLabel(n().type, p) !== p.name}><span class="unit">{p.name}</span></Show><Show when={unitLabel(p)}><span class="unit">{unitLabel(p)}</span></Show></div><small class="muted">{p.desc}</small><small class="data">{outSummary(i())}</small><Show when={phone()}><PortWires id={n().id} port={i()} out={true} /></Show></div>}</For></div></Show>
     <ResultTables id={n().id} />
     <Show when={def()?.example}><div class="ins-sec"><h4>Example</h4><p class="muted">{def()!.example}</p></div></Show>
   </>;

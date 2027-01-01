@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.23.0 (2026-12-31)
+
+**Sections are drawn in their true shape**
+
+- *Double Tee Section*, *Tee Section*, *Precast Section* (PCI double tees, AASHTO I-beams I to VI and bulb-tees, by name) and *Custom Section*: any outline, with holes. Before, such members could only be given by their properties, and the 3D view drew a plain rectangle. The computed area, centroid and moment of inertia agree with the published tables within 0.1 %, and the torsion constant with an independent finite element program within 0.5 %.
+- *Generic Section* takes an *Outline*. Without one it says that the picture is only a stand-in.
+- The shape is shown on the component, in the Inspector with its dimensions, and beside a beam in the 3D view. A beam with a wide section opens in the 3D view instead of from the front, and tendons are visible inside the concrete.
+- Fiber sections can have sloping sides, so tees and girders work in nonlinear analyses.
+- A new example, *Prestressed double tee*.
+
+**Clearer components**
+
+- Names instead of letters on every component: *Start* and *End* instead of *A* and *B*, *Yield Fy* instead of *Fy*. Components with a chart, such as *Tendon*, show full names too.
+- An input that is not wired shows its value and unit beside its name.
+
+**Faster**
+
+- Large-displacement analyses: the element is five times faster, whole analyses up to four times. Building a large model takes half the time or less.
+- An update of the app no longer downloads the parts that have not changed.
+
+Existing models give the same results as before.
+
 ## 0.22.2 (2026-12-30)
 
 - The tools for Claude state the type of every parameter, and their descriptions say only what each tool does, as Claude's directory asks.

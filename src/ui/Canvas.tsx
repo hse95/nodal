@@ -14,24 +14,26 @@ import { spreadOut, setSide } from './store';
 import { project, mutate, pushUndo, aiTouched, animated, toggleSliderAnimation, selection, setSelection, selectedWire, setSelectedWire, runTick, engine, ui, setUi, addNode, connect, deleteSelection, copySelection, paste, groupSelection, clusterSelection, alignSelection, solvingNode, registry, portsOf, unwrap, clusterLibrary, insertCluster, toast, deleteWire, insertFragment, freeSpot, nodeById } from './store';
 import { TYPE_COLORS } from '../core/types';
 import type { NodeData, PortSpec, ComponentDef, TableValue, DType } from '../core/types';
-import { formatValue, typesCompatible } from '../core/graph';
+import { fmtNum, formatValue, typesCompatible } from '../core/graph';
 import { exprToTex } from '../core/expr';
 import { Tex, RichText, hasMath } from './Tex';
 import { TEMPLATES, Template } from '../templates';
 import { thumbFor } from './icons';
 import { Icon, IconImg, Thumb } from './Icon';
+import { portLabel, portTitle } from './portLabels';
+import { SectionIcon, sectionOfNode } from './SectionPic';
 import { ALIASES } from '../core/aliases';
 import { pathText } from '../core/tree';
 import { graphMap } from '../components/basic';
 import { unitSystem } from '../fe/units';
 
-import { nodeLayout, Layout, HEADER, ROW, EXPR_TEX, setTextMeasurer, TextKind } from './nodeSize';
+import { nodeLayout, inputRoom, textWidth, Layout, HEADER, ROW, EXPR_TEX, setTextMeasurer, TextKind } from './nodeSize';
 
 // Component sizes use the widths of their names and labels in the real font of this browser.
 {
   const ctx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
   if (ctx) {
-    const cache = new Map<string, number>(), FONT: Record<TextKind, string> = { name: '600 12px ', label: '11px ', caption: '9.5px ' };
+    const cache = new Map<string, number>(), FONT: Record<TextKind, string> = { name: '600 12px ', label: '11.5px ', caption: '10.5px ' };
     let family = '';
     setTextMeasurer((t, k) => {
       const key = k + '|' + t; let v = cache.get(key);
@@ -429,6 +431,15 @@ function NodeView(props: { n: NodeData; onDown: (e: PointerEvent, n: NodeData) =
   const title = () => { const s = status(); return [def()?.desc ?? 'Unknown component', s.messages.length ? '\n' + s.messages.join('\n') : '', s.ms > 20 ? `\n(${s.ms.toFixed(0)} ms)` : ''].join(''); };
   const u = () => unitSystem(project.units);
   const exprTex = createMemo(() => { if (n.type !== 'math.expr') return ''; try { return exprToTex(String(n.state.expr ?? '')); } catch { return ''; } });
+  /** What an input is set to, shown beside its name when nothing is wired to it and there is room. */
+  const valueOf = (p: PortSpec, i: number): string => {
+    const c = n.consts[p.name] ?? (p.optional ? undefined : p.default); if (wired().has(i) || c === undefined || c === null || c === '' || (c === 0 && (n.consts[p.name] === undefined || /\b0 = /.test(p.desc)))) return '';   // 0 mostly means "automatic"
+    const one = (x: unknown): string => (typeof x === 'number' ? fmtNum(x, 5) : typeof x === 'boolean' ? (x ? 'yes' : 'no') : formatValue(x as any).replace(/[{}]/g, '').replace(/^material: /, '')), unit = p.unit ? (u() as any)[p.unit]?.label ?? '' : '', t = Array.isArray(c) ? (c.length > 4 ? `${c.length} values` : c.map(one).join('; ')) : one(c);
+    return t && unit && !Array.isArray(c) && !/[a-z]/i.test(t.replace(/e[+-]?\d+$/i, '')) ? `${t} ${unit}` : t;
+  };
+  const valueRoom = (p: PortSpec, i: number): number => { const r = inputRoom(l(), n.type, i) - Math.min(l().linMax ?? 1e9, textWidth(l().full ? portLabel(n.type, p) : p.nick, 'label')) - 5; return r >= 26 ? r : 0; };
+  // A section component shows its true shape in place of the icon.
+  const section = createMemo(() => { const s = sectionOfNode(n.id, n.type); return s && !s.shape!.standIn ? s : null; });
   // A note that contains $...$ mathematics is shown typeset; double-click it to edit the text.
   const [editingNote, setEditingNote] = createSignal(false);
   return (
@@ -440,12 +451,12 @@ function NodeView(props: { n: NodeData; onDown: (e: PointerEvent, n: NodeData) =
           <Show when={n.matching && n.matching !== 'longest'}><span class="badge" title={`Matching: ${n.matching}`}>{n.matching === 'cross' ? '×' : '≤'}</span></Show>
           <Show when={status().state === 'error' || status().state === 'warning'}><span class="flag" title={status().messages.join('\n')}>!</span></Show></div>
       </Show>
-      <For each={l().ins}>{(p, i) => <div class="port in" data-port={`${n.id}|${i()}|i`} style={{ top: portY(i()) - ROW / 2 + 'px' }} title={`${p.name} (${p.type}${p.unit ? ', ' + (u() as any)[p.unit]?.label : ''})\n${p.desc}`} onPointerDown={e => props.onPort(e, n.id, i(), false)}>
-        <i style={{ background: TYPE_COLORS[p.type], '--pt': TYPE_COLORS[p.type] }} classList={{ empty: !wired().has(i()) }} /><label style={l().linMax ? { 'max-width': l().linMax + 'px' } : undefined}>{l().full ? p.name : p.nick}<Show when={n.mods?.[p.name]}><sup>{['flatten', 'graft', 'simplify', 'reverse'].filter(k => (n.mods![p.name] as any)[k]).map(k => k[0].toUpperCase()).join('')}</sup></Show></label></div>}</For>
-      <For each={l().outs}>{(p, i) => <div class="port out" data-port={`${n.id}|${i()}|o`} style={{ top: portY(i()) - ROW / 2 + 'px' }} title={`${p.name} (${p.type}${p.unit ? ', ' + (u() as any)[p.unit]?.label : ''})\n${p.desc}`} onPointerDown={e => props.onPort(e, n.id, i(), true)}>
-        <label style={l().loutMax ? { 'max-width': l().loutMax + 'px' } : undefined}>{l().full ? p.name : p.nick}</label><i style={{ background: TYPE_COLORS[p.type] }} /></div>}</For>
+      <For each={l().ins}>{(p, i) => <div class="port in" data-port={`${n.id}|${i()}|i`} style={{ top: portY(i()) - ROW / 2 + 'px' }} title={`${portTitle(n.type, p)} (${p.type}${p.unit ? ', ' + (u() as any)[p.unit]?.label : ''})\n${p.desc}`} onPointerDown={e => props.onPort(e, n.id, i(), false)}>
+        <i style={{ background: TYPE_COLORS[p.type], '--pt': TYPE_COLORS[p.type] }} classList={{ empty: !wired().has(i()) }} /><label style={l().linMax ? { 'max-width': l().linMax + 'px' } : undefined}><Show when={!l().bare}>{l().full ? portLabel(n.type, p) : p.nick}</Show><Show when={n.mods?.[p.name]}><sup>{['flatten', 'graft', 'simplify', 'reverse'].filter(k => (n.mods![p.name] as any)[k]).map(k => k[0].toUpperCase()).join('')}</sup></Show></label><Show when={!l().bare && valueRoom(p, i()) > 0 && valueOf(p, i())}>{t => <em style={{ 'max-width': valueRoom(p, i()) + 'px' }}>{t()}</em>}</Show></div>}</For>
+      <For each={l().outs}>{(p, i) => <div class="port out" data-port={`${n.id}|${i()}|o`} style={{ top: portY(i()) - ROW / 2 + 'px' }} title={`${portTitle(n.type, p)} (${p.type}${p.unit ? ', ' + (u() as any)[p.unit]?.label : ''})\n${p.desc}`} onPointerDown={e => props.onPort(e, n.id, i(), true)}>
+        <label style={l().loutMax ? { 'max-width': l().loutMax + 'px' } : undefined}><Show when={!l().bare}>{l().full ? portLabel(n.type, p) : p.nick}</Show></label><i style={{ background: TYPE_COLORS[p.type] }} /></div>}</For>
       <Show when={l().icon}>{ic => <div class="node-mid" style={{ left: ic().x + 'px', top: ic().y + 'px' }} aria-hidden="true">
-        <IconImg id={n.type} nick={def()?.nick} color={CATEGORY_COLORS[def()?.category ?? '']} size={ic().size} />
+        <Show when={section()} fallback={<IconImg id={n.type} nick={def()?.nick} color={CATEGORY_COLORS[def()?.category ?? '']} size={ic().size} />}>{s => <SectionIcon section={s()} color={CATEGORY_COLORS[def()?.category ?? '']} size={ic().size} />}</Show>
         <Show when={ic().caption}><small style={{ 'max-width': ic().capW + 'px' }}>{ic().caption}</small></Show></div>}</Show>
       <Show when={def()?.widget === 'slider'}><div class="widget slider">
         <input type="range" min={n.state.min} max={n.state.max} step={n.state.integer ? 1 : n.state.step || 'any'} value={n.state.value} aria-label={n.label ?? 'Slider'}

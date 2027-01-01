@@ -67,6 +67,8 @@ export function previewPlan(): PreviewPlan {
     let found: string | null = null;
     for (const cid of consumers.get(key) ?? []) {
       const c = nodes.get(cid);
+      // The outline of a cross-section belongs to the plane of the section, not to the model.
+      if (geometry && alive(c) && c.type === 'fe.sec.outline') { found = c.label ?? registry.get(c.type)!.name; break; }
       if (!alive(c) || (nodeRank.get(cid) ?? -1) <= r) continue;
       if (geometry && registry.get(c.type)?.category !== 'Structure') continue;
       // The consumer takes over the drawing, whether or not its own preview is on: switching a Result View off

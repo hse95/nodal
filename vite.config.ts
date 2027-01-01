@@ -16,8 +16,9 @@ function offline(): import('vite').Plugin {
       let h = 5381; for (const ch of files.join('|')) h = ((h << 5) + h + ch.charCodeAt(0)) >>> 0;
       const sw = `// Generated at build time. Offline support for Nodal: everything the app needs is kept in a cache.
 const CACHE = 'nodal-${h.toString(36)}';
+// Files in assets/ carry a hash of their content in the name, so a copy from the version before is still right.
 const FILES = ${JSON.stringify(['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', ...files])};
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f => c.add(new Request(f, { cache: 'reload' })).catch(() => undefined)))).then(() => self.skipWaiting())); });
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f => (f.startsWith('assets/') ? caches.match(f) : Promise.resolve()).then(old => old ? c.put(f, old) : c.add(new Request(f, { cache: 'reload' }))).catch(() => undefined)))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('nodal-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
@@ -40,11 +41,19 @@ self.addEventListener('fetch', e => {
     },
   };
 }
+/**
+ * The parts that seldom change get files of their own: the 3D library and the steel tables with the verification
+ * models. They load side by side with the app, and a returning visitor does not fetch them again with every update.
+ */
+function split(id: string): string | undefined {
+  if (/node_modules\/three\/build/.test(id)) return 'three';
+  if (/src\/data\/aisc|src\/verify\/benchmarks\//.test(id)) return 'tables';
+}
 export default defineConfig({
   base: './',
   plugins: [solid(), offline()],
   worker: { format: 'es' },
   // rhino3dm's loader contains a Node-only `require("ws")`; point it at an empty module for the browser build.
   resolve: { alias: [{ find: /^ws$/, replacement: fileURLToPath(new URL('./src/io/empty.ts', import.meta.url)) }] },
-  build: { target: 'es2022', chunkSizeWarningLimit: 1100, rollupOptions: { input: { index: 'index.html', connect: 'connect.html' } } },
+  build: { target: 'es2022', chunkSizeWarningLimit: 1100, rollupOptions: { input: { index: 'index.html', connect: 'connect.html' }, output: { manualChunks: split } } },
 });

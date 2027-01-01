@@ -13,7 +13,7 @@ Place components on a canvas, wire them together, and drag a slider: the geometr
 
 ## What it does
 
-- **Model**: 351 components for geometry, meshes, structures, form-finding and optimization ([coming from Grasshopper?](docs/grasshopper.md)).
+- **Model**: 355 components for geometry, meshes, structures, form-finding and optimization ([coming from Grasshopper?](docs/grasshopper.md)).
 - **Analyze**: frames, trusses, cables, shells and solids; linear, second-order, buckling, modal, pushover, response spectrum, time history, influence lines and construction stages.
 - **Design**: steel members by AISC 360-22, concrete beams and columns by ACI 318-19, ASCE 7 seismic and wind loads, AASHTO HL-93 moving loads.
 - **Compare**: every combination of spans, shapes and systems, checked against your limits.

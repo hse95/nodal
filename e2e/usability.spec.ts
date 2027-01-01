@@ -112,8 +112,8 @@ test('templates and components come from the ribbon, by click and by dragging', 
   await page.locator('.rb-btn[aria-label="Panel"]').click();
   await expect(page.locator('.node')).toHaveCount(20);
   // Every component shows its icon once: in the middle (default display) or, for sliders, panels and the like, in the header.
-  await expect(page.locator('.node img.ico-img')).toHaveCount(20);
-  await expect(page.locator('.node .hd img.ico-img, .node .node-mid img.ico-img')).toHaveCount(20);
+  await expect(page.locator('.node .ico-img')).toHaveCount(20);
+  await expect(page.locator('.node .hd .ico-img, .node .node-mid .ico-img')).toHaveCount(20);
   expect(errors).toEqual([]);
 });
 

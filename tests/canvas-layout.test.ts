@@ -6,7 +6,8 @@ import { EXAMPLES } from '../src/examples';
 import { TEMPLATES } from '../src/templates';
 import { BENCHMARKS } from '../src/verify/load';
 import { benchmarkAsComponents } from '../src/verify/explode';
-import { nodeLayout, COMP_LABELS, HEADER, CompLabels, textWidth, headerNeed } from '../src/ui/nodeSize';
+import { nodeLayout, COMP_LABELS, HEADER, CompLabels, textWidth, headerNeed, inputRoom, ROW } from '../src/ui/nodeSize';
+import { portLabel } from '../src/ui/portLabels';
 
 /**
  * Every graph that Nodal lays out itself (examples, templates, benchmarks opened as components) is laid out in
@@ -49,12 +50,15 @@ function insideTrouble(p: ProjectFile, mode: CompLabels): string[] {
     const ic = l.icon; if (!ic) continue;
     const half = ic.size / 2, name = n.label ?? def?.name ?? n.type;
     if (ic.x - half < 0 || ic.x + half > l.w || ic.y - half < HEADER || ic.y + half > HEADER + l.body) out.push(`${name}: icon outside the body`);
-    // Labels start 11 units in from each edge; their widths are those the layout used (capped where it cut them short).
-    const lin = l.linMax ?? Math.max(0, ...inputs.map(q => textWidth(l.full ? q.name : q.nick, 'label')));
-    const lout = l.loutMax ?? Math.max(0, ...outputs.map(q => textWidth(l.full ? q.name : q.nick, 'label')));
-    if (ic.x - half < 11 + lin || ic.x + half > l.w - 11 - lout) out.push(`${name}: icon touches a port label`);
-    if (ic.caption && (ic.x - ic.capW / 2 < 11 + lin || ic.x + ic.capW / 2 > l.w - 11 - lout)) out.push(`${name}: caption touches a port label`);
-    if (ic.caption && ic.capW < 40) out.push(`${name}: caption too narrow`);
+    // Labels start 11 units in from each edge; only the rows beside the icon and its caption matter.
+    const top = ic.y - half - (ic.caption ? 6 : 0), end = ic.y + half + (ic.caption ? 6 : 0), text = (q: any, max?: number) => (q ? Math.min(max ?? 1e9, textWidth(l.full ? portLabel(n.type, q) : q.nick, 'label')) : 0);
+    for (let r = 0; r * ROW < l.body; r++) {
+      const y0 = HEADER + r * ROW + 4, y1 = y0 + ROW - 8; if (y1 <= top || y0 >= end) continue;
+      const lin = text(inputs[r], l.linMax), lout = text(outputs[r], l.loutMax), w = Math.max(half, ic.capW / 2);
+      if (ic.x - w < (lin ? 11 + lin - 0.5 : 8) || ic.x + w > l.w - (lout ? 10.5 + lout : 8)) out.push(`${name}: icon or caption touches a port label`);
+    }
+    inputs.forEach((q, r) => { if (inputRoom(l, n.type, r) < Math.min(text(q, l.linMax), 12)) out.push(`${name}: no room for ${q.name}`); });
+    if (ic.caption && ic.capW < textWidth(ic.caption, 'caption')) out.push(`${name}: caption cut short`);
   }
   return out;
 }
@@ -102,6 +106,12 @@ describe('canvas layout in every display mode', () => {
     const p = EXAMPLES.find(e => e.id === 'quick-truss')!.build().project;
     const at = (label: string) => { const n = p.graph.nodes.find(q => q.label === label)!; const def = registry.get(n.type), { inputs, outputs } = portsOf(n, p); return nodeLayout(n, def, inputs, outputs, 'icon-full'); };
     expect(at('Left support').icon?.caption).toBe('Construct Point');
-    expect(at('Span [m]').icon).toBeUndefined(); expect(at('Span [m]').full).toBe(false);
+    expect(at('Span [m]').icon).toBeUndefined(); expect(at('Span [m]').bare).toBe(true);
+  });
+  it('no port is left with a bare letter or symbol that a reader has to guess', () => {
+    const plain = new Set(['X', 'Y', 'Z', 'Arc', 'Box', 'Tag', 'Out', 'End', 'Day', 'Sun', 'Top', 'Web', 'Log', 'CSV', 'Set', 'Map', 'A', 'B', 'C', 'D', 'E', 'F', 'SDS', 'SD1', 'Fa', 'Fv']);
+    const bad = registry.all().flatMap(d => [...d.inputs, ...d.outputs].filter(p => p.name.length <= 3 && portLabel(d.id, p) === p.name && !plain.has(p.name)).map(p => `${d.id} ${p.name}`));
+    expect(bad).toEqual([]);
+    for (const d of registry.all()) if (d.category === 'Structure') for (const p of [...d.inputs, ...d.outputs]) expect(['A', 'B', 'C', 'D', 'E', 'X', 'Y', 'Z', 'N', 'M', 'P', 'T'], `${d.id} ${p.name}`).not.toContain(portLabel(d.id, p));
   });
 });

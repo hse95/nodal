@@ -11,7 +11,7 @@
  *   Rate of creep (Dischinger 1937):  J = [1 + φ(t) − φ(t')]/E with φ(t) = φ∞ (1 − exp(−t/τ)) and constant E. It is not a
  *     code model; it has closed-form solutions and is meant for comparison with hand calculations.
  */
-import type { Section, Material } from './model';
+import { holesOf, type Section, type Material } from './model';
 
 export type CreepLaw =
   /** RH in %, h0 = 2A/u in m (0 = from the section), ts = age at the end of curing, slump in m, fine aggregate and air in %, cement in kg/m3. */
@@ -25,8 +25,8 @@ export const ACI209_DEFAULT = { t: 'aci209' as const, RH: 70, h0: 0, ts: 7, stea
 
 /** Notional size 2A/u of a section, with the outline (and the inside of a hollow section) as the drying perimeter. */
 export function notionalSize(s: Section): number {
-  const per = (p?: number[][]) => (p ? p.reduce((a, q, i) => { const r = p[(i + 1) % p.length]; return a + Math.hypot(q[0] - r[0], q[1] - r[1]); }, 0) : 0);
-  const u = per(s.shape?.outer) + per(s.shape?.inner);
+  const per = (p: number[][]) => p.reduce((a, q, i) => { const r = p[(i + 1) % p.length]; return a + Math.hypot(q[0] - r[0], q[1] - r[1]); }, 0);
+  const u = s.shape ? [s.shape.outer, ...holesOf(s.shape)].reduce((t, p) => t + per(p), 0) : 0;
   return u > 0 ? 2 * s.A / u : Math.sqrt(s.A) / 2;
 }
 

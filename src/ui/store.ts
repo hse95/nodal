@@ -49,6 +49,8 @@ export const [ui, setUi] = createStore({
   sideWidth: savedSideWidth(),
   /** Shadows on the ground in the realistic display. */
   shadows: localStorage.getItem('nodal.shadows') !== '0',
+  /** Pictures of the cross-sections beside the model: auto = for beams on one line, where they do not cover anything. */
+  shapes: (localStorage.getItem('nodal.shapes') ?? 'auto') as 'auto' | '1' | '0',
   /** Soft contact shading where surfaces meet (ambient occlusion). 'auto' = on unless the graphics are drawn in software. */
   ao: (localStorage.getItem('nodal.ao') ?? 'auto') as 'auto' | '1' | '0',
   dialog: null as null | 'examples' | 'verification' | 'about' | 'shortcuts' | 'help' | 'share' | 'report' | 'grasshopper' | 'experiments',

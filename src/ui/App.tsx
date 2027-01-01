@@ -20,6 +20,7 @@ import { sharedCode, decodeProject } from './share';
 import { Ribbon } from './Ribbon';
 import { Tour, startTour } from './Tour';
 import { UiIcon } from './UiIcon';
+import { portLabel } from './portLabels';
 import { TipLayer } from './Tip';
 import { benchmarkAsComponents } from '../verify/explode';
 
@@ -61,8 +62,8 @@ function canvasSVG(): string {
   for (const n of ns) {
     const l = L.get(n.id)!, col = CATEGORY_COLORS[l.def?.category ?? ''] ?? '#888';
     parts.push(`<rect x="${n.x}" y="${n.y}" width="${l.w}" height="${l.h}" rx="6" fill="#fff" stroke="#c9ced6"/><rect x="${n.x}" y="${n.y}" width="4" height="${l.h}" rx="2" fill="${col}"/><text x="${n.x + 12}" y="${n.y + 16}" font-family="sans-serif" font-size="11" font-weight="600" fill="#1d232b">${esc(n.label ?? l.def?.name ?? n.type)}</text>`);
-    l.ins.forEach((p, i) => parts.push(`<circle cx="${n.x}" cy="${n.y + 34 + 20 * i}" r="4" fill="${TYPE_COLORS[p.type]}"/><text x="${n.x + 9}" y="${n.y + 38 + 20 * i}" font-family="sans-serif" font-size="10" fill="#555">${esc(p.nick)}</text>`));
-    l.outs.forEach((p, i) => parts.push(`<circle cx="${n.x + l.w}" cy="${n.y + 34 + 20 * i}" r="4" fill="${TYPE_COLORS[p.type]}"/><text x="${n.x + l.w - 9}" y="${n.y + 38 + 20 * i}" text-anchor="end" font-family="sans-serif" font-size="10" fill="#555">${esc(p.nick)}</text>`));
+    l.ins.forEach((p, i) => parts.push(`<circle cx="${n.x}" cy="${n.y + 34 + 20 * i}" r="4" fill="${TYPE_COLORS[p.type]}"/><text x="${n.x + 9}" y="${n.y + 38 + 20 * i}" font-family="sans-serif" font-size="10" fill="#555">${esc(l.bare ? '' : l.full ? portLabel(n.type, p) : p.nick)}</text>`));
+    l.outs.forEach((p, i) => parts.push(`<circle cx="${n.x + l.w}" cy="${n.y + 34 + 20 * i}" r="4" fill="${TYPE_COLORS[p.type]}"/><text x="${n.x + l.w - 9}" y="${n.y + 38 + 20 * i}" text-anchor="end" font-family="sans-serif" font-size="10" fill="#555">${esc(l.bare ? '' : l.full ? portLabel(n.type, p) : p.nick)}</text>`));
     if (l.def?.widget === 'slider') parts.push(`<text x="${n.x + l.w / 2}" y="${n.y + 38}" text-anchor="middle" font-family="monospace" font-size="11" fill="#1d232b">${esc(formatValue(n.state.value))}</text>`);
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${x1 - x0}" height="${y1 - y0}" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}"><rect x="${x0}" y="${y0}" width="100%" height="100%" fill="#f6f5f1"/>${parts.join('')}</svg>`;

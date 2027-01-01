@@ -5,6 +5,8 @@
  * demand (and continuously only while a mode shape or deformation animates).
  */
 import { UiIcon, UiName } from './UiIcon';
+import { SectionChip } from './SectionPic';
+import type { Section } from '../fe/model';
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, JSX } from 'solid-js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -37,6 +39,9 @@ const NO_TURN = [0], NODE_TURNS = [0, 1, -1, 2, -2, 3, -3].map(k => k * Math.PI 
 export function Viewport(): JSX.Element {
   let host!: HTMLDivElement, labelLayer!: HTMLDivElement, triad!: SVGSVGElement;
   const [legend, setLegend] = createSignal<Legend | null>(null);
+  /** The cross-sections of the model, drawn beside it: from the front or the side a member shows only its depth. */
+  const [beamLine, setBeamLine] = createSignal(false), showShapes = () => ui.shapes === '1' || (ui.shapes === 'auto' && beamLine());
+  const [shapes, setShapes] = createSignal<Section[]>([], { equals: (a, b) => a.length === b.length && a.every((s, i) => s === b[i] || (s.name === b[i].name && s.A === b[i].A && s.shape!.outer.length === b[i].shape!.outer.length)) });
   const [info, setInfo] = createSignal<string[]>([]);
   const [viewName, setViewName] = createSignal<ViewName>('perspective');
   /** True after the user has turned a top, front or right view by hand, so that no view button claims to be current. */
@@ -103,7 +108,8 @@ export function Viewport(): JSX.Element {
     if (follow && Math.abs(w / h - shape) > 0.12 * shape) { shape = w / h; clearTimeout(refit); refit = window.setTimeout(() => { if (follow) fit(); }, 180); }
   };
   let shape = 1, refit = 0;
-  const viewDir = (name: ViewName) => (name === 'top' ? new THREE.Vector3(0, 0, 1) : name === 'front' ? new THREE.Vector3(0, -1, 0) : name === 'right' ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(1, -1.4, 0.9).normalize());
+  // A wide beam is seen from near its end, where its section shows.
+  const viewDir = (name: ViewName) => (name === 'top' ? new THREE.Vector3(0, 0, 1) : name === 'front' ? new THREE.Vector3(0, -1, 0) : name === 'right' ? new THREE.Vector3(1, 0, 0) : builder?.wideBeam ? new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), builder.beamDir - 0.56).setZ(0.3).normalize() : new THREE.Vector3(1, -1.4, 0.9).normalize());
   /**
    * Zoom so that everything drawn fits the view. The eight corners of the bounding box are tested
    * against the view pyramid, which fits long, flat models (a beam, a bridge) much more tightly than
@@ -208,10 +214,11 @@ export function Viewport(): JSX.Element {
         for (const b of t.branches) for (const item of b.items) { if (count++ > 20000) break; try { next.draw(item, hi && p.type !== 'result' && (item as any)?.k !== 'feview', undefined, n.id); } catch (e) { console.warn('Preview failed', e); } }
       });
     }
+    for (const n of project.graph.nodes) if (n.type === 'fe.tendon' && n.enabled !== false && n.preview !== false && engine.status(n.id).state !== 'error') { const c = engine.outputs(n.id)[registry.get(n.type)!.outputs.findIndex(p => p.name === 'Curve')]; if (c) for (const x of c.allItems()) next.tendon(x as any); }
     next.finish();
     if (builder) { scene.remove(builder.group); retire(builder); }
     builder = next; scene.add(next.group);
-    labels = next.labels; setLegend(next.legend); setInfo(next.info.filter(Boolean));
+    labels = next.labels; setLegend(next.legend); setBeamLine(next.oneLine); setShapes([...next.sections.values()].filter(s => !s.shape!.standIn)); setInfo(next.info.filter(Boolean));
     while (labelEls.length < labels.length) { const el = document.createElement('div'); el.style.display = 'none'; labelLayer.appendChild(el); labelEls.push(el); }
     // A label that was not in use stays hidden until the next frame has given it a place; otherwise it would flash in the corner.
     labelEls.forEach((el, i) => { const l = labels[i]; if (l && el.style.display === 'none') el.style.visibility = 'hidden'; el.style.display = l ? '' : 'none'; if (l) { el.className = 'v-label ' + l.cls; el.textContent = l.text; el.style.fontSize = l.size ? `calc(${l.size}px * var(--ts))` : ''; } });
@@ -233,9 +240,10 @@ export function Viewport(): JSX.Element {
     if (firstFit && !next.bounds().isEmpty()) {
       firstFit = false;
       // A model that lies in the vertical X-Z plane (a beam, a plane truss or frame) opens in the front view,
-      // where its loads and diagrams are seen square-on. Anything else opens in the 3D view.
+      // where its loads and diagrams are seen square-on. Anything else opens in the 3D view, and so does a
+      // beam with a wide section such as a double tee, whose shape the front view would hide.
       const b = next.coreBounds(), sz = b.isEmpty() ? new THREE.Vector3() : b.getSize(new THREE.Vector3()), flat = Math.max(sz.x, sz.z) > 0 && sz.y < 1e-6 * Math.max(sz.x, sz.z);
-      const want: ViewName = flat ? 'front' : 'perspective';
+      const want: ViewName = flat && !next.wideBeam ? 'front' : 'perspective';
       if (want !== viewName() || want === 'perspective') setView(want); else fit();
     } else if ((follow || ui.autoFit) && outgrown()) fit();
     // A legend or a longer note that appears with the results takes room too: fit again once it is laid out.
@@ -309,7 +317,7 @@ export function Viewport(): JSX.Element {
      * would overlap only the more important one is shown.
      */
     const placeLabels = () => {
-      const w = host.clientWidth, h = host.clientHeight, step = (builder?.size ?? 1) * 0.01, placed: number[][] = [];
+      const w = host.clientWidth, h = host.clientHeight, step = (builder?.size ?? 1) * 0.01, placed: number[][] = [], floor = phone() ? h - viewPad.bottom + 4 : h;   // on a phone the notes lie over the lower edge
       for (const i of labelOrder) {
         const l = labels[i], el = labelEls[i], sz = labelSize[i];
         if (!l || !el) continue;
@@ -323,7 +331,7 @@ export function Viewport(): JSX.Element {
           vis = false;
           for (const turn of l.cls === 'node' ? NODE_TURNS : NO_TURN) {
             const c = Math.cos(turn), s = Math.sin(turn), ox = dx * c - dy * s, oy = dx * s + dy * c;
-            const cx = Math.min(Math.max(px + ox * (sz.w / 2 + 5), sz.w / 2 + 3), w - sz.w / 2 - 3), cy = Math.min(Math.max(py + oy * (sz.h / 2 + 5), sz.h / 2 + 3), h - sz.h / 2 - 3);
+            const cx = Math.min(Math.max(px + ox * (sz.w / 2 + 5), sz.w / 2 + 3), w - sz.w / 2 - 3), cy = Math.min(Math.max(py + oy * (sz.h / 2 + 5), sz.h / 2 + 3), floor - sz.h / 2 - 3);
             const r = [cx - sz.w / 2 - 2, cy - sz.h / 2 - 1, cx + sz.w / 2 + 2, cy + sz.h / 2 + 1];
             if (placed.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
             placed.push(r); el.style.transform = `translate(${(cx - sz.w / 2).toFixed(1)}px, ${(cy - sz.h / 2).toFixed(1)}px)`; vis = true; break;
@@ -457,6 +465,7 @@ export function Viewport(): JSX.Element {
               <Show when={options()}><div class="v-pop" role="menu" aria-label="View options">
                 <div class="menu-title">Show</div>
                 <label><input type="checkbox" checked={ui.grid} onChange={e => setUi('grid', e.currentTarget.checked)} /> Grid</label>
+                <label title="Pictures of the cross-sections beside the model"><input type="checkbox" checked={showShapes()} onChange={e => { setUi('shapes', e.currentTarget.checked ? '1' : '0'); keep('nodal.shapes', e.currentTarget.checked ? '1' : '0'); }} /> Cross-sections</label>
                 <label title="Shadows on the ground (Realistic display)"><input type="checkbox" checked={ui.shadows} onChange={e => { setUi('shadows', e.currentTarget.checked); keep('nodal.shadows', e.currentTarget.checked ? '1' : '0'); }} /> Shadows</label>
                 <label title="Soft shading where surfaces meet (ambient occlusion). Costs some speed on large models."><input type="checkbox" checked={ui.ao === '1' || (ui.ao === 'auto' && !softwareGL())} onChange={e => { const v = e.currentTarget.checked ? '1' : '0'; setUi('ao', v); keep('nodal.ao', v); }} /> Contact shading</label>
                 <label><input type="checkbox" checked={ui.sectionOn} onChange={e => setUi('sectionOn', e.currentTarget.checked)} /> Section plane</label>
@@ -475,6 +484,7 @@ export function Viewport(): JSX.Element {
         <ResultBar />
       </div></Show>
       <Show when={info().length && !phone()}><div class="v-info"><For each={info()}>{l => { const k = l.endsWith(')') ? l.lastIndexOf(' (') : -1; return <div>{k > 0 ? l.slice(0, k) : l}<Show when={k > 0}><span> {l.slice(k + 1)}</span></Show></div>; }}</For></div></Show>
+      <Show when={showShapes() && shapes().length > 0 && shapes().length <= (phone() ? 1 : 4)}><div class="v-shapes" aria-label="Cross-sections of the model"><For each={shapes()}>{s => <SectionChip section={s} />}</For></div></Show>
       <Show when={legend()}>{lg => <div class="v-legend" aria-label="Legend"><b>{lg().title}</b>
         <div class="ramp" style={{ '--ramp': [0, 0.25, 0.5, 0.75, 1].map(rampColor).join(', '), background: 'linear-gradient(to top, var(--ramp))' }} />
         <div class="ticks"><For each={[1, 0.75, 0.5, 0.25, 0]}>{t => <span>{fmtNum(lg().min + (lg().max - lg().min) * t, 4)} {lg().unit}</span>}</For></div></div>}</Show>

@@ -12,7 +12,7 @@ import { influenceBands, InfluenceBand } from '../fe/influence';
 import * as cv from '../geom/curve';
 import * as sf from '../geom/surface';
 import * as ms from '../geom/mesh';
-import { FEModel, SolidPart, BeamPart, LinkLaw, buildModel, nodeXYZ, nodeCount, beamEnds, memberAxes } from '../fe/model';
+import { FEModel, SolidPart, BeamPart, LinkLaw, Section, SectionShape, buildModel, holesOf, nodeXYZ, nodeCount, beamEnds, memberAxes } from '../fe/model';
 import { floorOutlines } from '../fe/mass';
 import { gaussLobatto } from '../fe/fiber';
 import type { FEResult, CaseResult } from '../fe/system';
@@ -29,6 +29,7 @@ export interface Legend { title: string; min: number; max: number; unit: string 
 export interface ViewOptions { caseIndex: number; scale: number; deformed: boolean; undeformed: boolean; diagram: string; contour: string; layer: 'top' | 'mid' | 'bottom'; reactions: boolean; loads: boolean; supports: boolean; utilization: boolean; mode: number; animate: boolean; values: boolean; sections: boolean; localAxes: boolean; principal: boolean; nodes?: boolean }
 /** Vertex buffers that move with the animation factor: position = base + factor * delta. */
 /** Nodal offsets of the drawn shape (model units, scaled), and of every frame when a time history is played. */
+type Caps = Map<SectionShape, number[][]>;
 interface Mover { U: (n: number) => V3; frames: ((n: number) => V3)[] | null }
 interface Morph { array: Float32Array; touch: () => void; base: Float32Array; delta: Float32Array }
 
@@ -150,6 +151,21 @@ export class SceneBuilder {
   /** Objects that can be clicked, with the element index per primitive. */
   pickables: THREE.Object3D[] = [];
   info: string[] = [];
+  /** The different cross-sections of the members drawn, by name, for the pictures beside the model. */
+  readonly sections = new Map<string, Section>();
+  private seen(m: FEModel): void { for (const b of m.beams) { const s = m.sections[b.sec]; if (b.type !== 'cable' && s.shape?.outer.length) this.sections.set(s.name, s); } }
+  /** All members lie on one line (a beam); `wideBeam`: and their section is wider than deep, so a view from the front hides its shape. */
+  oneLine = false;
+  wideBeam = false;
+  beamDir = 0;
+  private lone(m: FEModel): void {
+    if (!m.beams.length || m.shells.length || m.solids?.length) return;
+    const p = nodeXYZ(m, m.beams[0].n[0]), d = unit(sub(nodeXYZ(m, m.beams[0].n[1]), p)), on = (n: number) => { const q = sub(nodeXYZ(m, n), p), t = q.x * d.x + q.y * d.y + q.z * d.z; return len(sub(q, mul(d, t))) < 1e-6 * (1 + Math.abs(t)); };
+    this.oneLine = m.beams.every(b => on(b.n[0]) && on(b.n[1]));
+    this.beamDir = Math.atan2(d.y, d.x); this.wideBeam = this.oneLine && Math.abs(d.z) < 0.5 && m.beams.every(b => { const s = m.sections[b.sec]; return !!s.shape && !s.shape.standIn && s.shape.outer.length > 4 && s.cy > s.cz * 1.05; });
+  }
+  /** A tendon as an orange line that stays visible inside the concrete. */
+  tendon(c: cv.Curve): void { const p = cv.curveToPoints(c, 2), seg: number[] = []; for (let i = 0; i + 1 < p.length; i++) seg.push(p[i].x, p[i].y, p[i].z, p[i + 1].x, p[i + 1].y, p[i + 1].z); if (seg.length) this.fat(seg, { color: 0xe07b1f, width: 2.6, overlay: true }).name = 'tendon'; }
   private box = new THREE.Box3();
   private labelKeys = new Set<string>();
   /** `solid` = draw members with their cross-sections as solids (the realistic display); false = lines only. */
@@ -333,6 +349,7 @@ export class SceneBuilder {
   private P(m: FEModel, i: number): V3 { return mul(nodeXYZ(m, i), 1 / this.u.len.f); }
   private memberColor(type: string): number { return type === 'beam' ? (this.dark ? 0xdfe5ec : C.beam) : type === 'cable' ? C.cable : C.truss; }
   model(m: FEModel, o: ViewOptions, hi = false, nodeId = '', ghost = false): void {
+    this.seen(m); this.lone(m);
     const f = 1 / this.u.len.f, nn = nodeCount(m);
     for (let i = 0; i < nn; i++) this.track(this.P(m, i));
     const size = this.size;
@@ -446,22 +463,30 @@ export class SceneBuilder {
     let r = 0; for (const q of shape.outer) r = Math.max(r, q[0] * dy + q[1] * dz);
     return r;
   }
+  /** The end face of a section as triangles, holes left open; the corners are numbered through the outer face and then the holes. */
+  private capOf(shape: SectionShape, caps: Caps): number[][] {
+    let t = caps.get(shape); if (!t) { const flat = (r: number[][]) => r.map(q => new THREE.Vector2(q[0], q[1])); caps.set(shape, t = THREE.ShapeUtils.triangulateShape(flat(shape.outer), holesOf(shape).map(flat))); }
+    return t;
+  }
   /** Members as solids that follow the deflected shape: every member is cut into short pieces along its length. */
   private movingSolids(m: FEModel, nodeId: string, move: Mover, seg: number, main: (e: number, i: number) => V3, colors?: (number | string)[]): void {
-    const f = 1 / this.u.len.f, batches = new Map<string, { batch: Batch; look: Look; at: number[] }>(), edges: number[] = [], eAt: number[] = [];
+    const f = 1 / this.u.len.f, batches = new Map<string, { batch: Batch; look: Look; at: number[] }>(), edges: number[] = [], eAt: number[] = [], caps: Caps = new Map();
     m.beams.forEach((b, e) => {
       const shape = m.sections[b.sec].shape; if (!shape?.outer || b.type === 'cable') return;
       const [a, c] = beamEnds(m, b), R = memberAxes(a, c, b.ref, b.angle), y = v(R[3], R[4], R[5]), z = v(R[6], R[7], R[8]), look = materialLook(m.materials[b.mat]);
       let entry = batches.get(look.kind); if (!entry) { entry = { batch: new Batch(), look, at: [] }; batches.set(look.kind, entry); }
       const { batch, at } = entry; batch.color(colors ? colors[e] : look.color);
-      for (const ring of [shape.outer, ...(shape.inner ? [shape.inner] : [])]) {
+      const ends: [number[], number[]] = [[], []];
+      for (const ring of [shape.outer, ...holesOf(shape)]) {
         const n = ring.length, id: number[][] = [], P = (i: number, k: number) => { const t = i / seg, o = add(mul(y, ring[k][0]), mul(z, ring[k][1])); return mul(add(add(mul(a, 1 - t), mul(c, t)), o), f); };
         for (let i = 0; i <= seg; i++) id.push(ring.map((_, k) => { at.push(e * (seg + 1) + i); return batch.vert(P(i, k)); }));
         for (let k = 0; k < n; k++) {
           const j = (k + 1) % n, h = (k + n - 1) % n, ax = ring[k][0] - ring[h][0], ay = ring[k][1] - ring[h][1], bx = ring[j][0] - ring[k][0], by = ring[j][1] - ring[k][1], sharp = Math.abs(ax * by - ay * bx) > 0.5 * Math.hypot(ax, ay) * Math.hypot(bx, by);
           for (let i = 0; i < seg; i++) { batch.quad(id[i][k], id[i][j], id[i + 1][j], id[i + 1][k], e); if (sharp) for (const q of [i, i + 1]) { const p = P(q, k); edges.push(p.x, p.y, p.z); eAt.push(e * (seg + 1) + q); } }
         }
+        ends[0].push(...id[0]); ends[1].push(...id[seg]);
       }
+      for (const t of this.capOf(shape, caps)) { batch.tri(ends[0][t[0]], ends[0][t[1]], ends[0][t[2]], e); batch.tri(ends[1][t[0]], ends[1][t[2]], ends[1][t[1]], e); }
     });
     // The current shape uses the deflected curve of the member; the frames of a record are straight between the nodes.
     const straight = (at: number[]) => (i: number, U: (n: number) => V3) => { const e = Math.floor(at[i] / (seg + 1)), t = (at[i] % (seg + 1)) / seg, n = m.beams[e].n; return add(mul(U(n[0]), 1 - t), mul(U(n[1]), t)); };
@@ -479,7 +504,7 @@ export class SceneBuilder {
     const f = 1 / this.u.len.f, edges: number[] = [];
     // One mesh per kind of material, so that steel, concrete and timber each get their own surface.
     const batches = new Map<string, { batch: Batch; look: Look }>();
-    const caps = new Map<number, number[][]>();
+    const caps: Caps = new Map();
     // A member split into several elements is drawn as one piece: the outline is drawn at an element end
     // only where the member really ends or changes direction or section.
     const at = new Map<number, { e: number; sec: number; d: V3 }[]>();
@@ -494,8 +519,8 @@ export class SceneBuilder {
       let entry = batches.get(look.kind); if (!entry) { entry = { batch: new Batch(), look }; batches.set(look.kind, entry); }
       const batch = entry.batch;
       batch.color(hi ? C.hi : colors ? colors[e] : look.color);
-      const rings = [shape.outer, ...(shape.inner ? [shape.inner] : [])], first: number[][] = [];
-      for (const ring of rings) {
+      const ends: [number[], number[]] = [[], []];
+      for (const ring of [shape.outer, ...holesOf(shape)]) {
         const n = ring.length, i0: number[] = [], i1: number[] = [], p0: V3[] = [], p1: V3[] = [];
         for (const [py, pz] of ring) { const off = add(mul(y, py), mul(z, pz)); p0.push(mul(add(a, off), f)); p1.push(mul(add(c, off), f)); i0.push(batch.vert(p0[p0.length - 1])); i1.push(batch.vert(p1[p1.length - 1])); }
         for (let i = 0; i < n; i++) {
@@ -507,13 +532,10 @@ export class SceneBuilder {
           const ax = ring[i][0] - ring[h][0], ay = ring[i][1] - ring[h][1], bx = ring[j][0] - ring[i][0], by = ring[j][1] - ring[i][1];
           if (Math.abs(ax * by - ay * bx) > 0.5 * Math.hypot(ax, ay) * Math.hypot(bx, by)) edges.push(p0[i].x, p0[i].y, p0[i].z, p1[i].x, p1[i].y, p1[i].z);
         }
-        first.push(i0, i1);
+        ends[0].push(...i0); ends[1].push(...i1);
       }
       // End caps: the outline triangulated once per section, holes included.
-      let tris = caps.get(b.sec);
-      if (!tris) { tris = THREE.ShapeUtils.triangulateShape(shape.outer.map(q => new THREE.Vector2(q[0], q[1])), shape.inner ? [shape.inner.map(q => new THREE.Vector2(q[0], q[1]))] : []); caps.set(b.sec, tris); }
-      const nOut = shape.outer.length, idx = (end: 0 | 1, k: number) => (k < nOut ? first[end][k] : first[2 + end][k - nOut]);
-      for (const t of tris) { batch.tri(idx(0, t[0]), idx(0, t[1]), idx(0, t[2]), e); batch.tri(idx(1, t[0]), idx(1, t[2]), idx(1, t[1]), e); }
+      for (const t of this.capOf(shape, caps)) { batch.tri(ends[0][t[0]], ends[0][t[1]], ends[0][t[2]], e); batch.tri(ends[1][t[0]], ends[1][t[2]], ends[1][t[1]], e); }
     });
     let any = false;
     for (const { batch, look } of batches.values()) {
@@ -730,6 +752,7 @@ export class SceneBuilder {
 
   // ---- results -------------------------------------------------------------------------
   result(r: FEResult, o: ViewOptions, nodeId = ''): void {
+    this.seen(r.model); this.lone(r.model);
     if (r.staged) { this.staged(r, o, nodeId); return; }
     const m = r.model, f = 1 / this.u.len.f, nn = nodeCount(m);
     for (let i = 0; i < nn; i++) this.track(this.P(m, i));

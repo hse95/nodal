@@ -43,6 +43,7 @@
 .ph-round.big { width: 56px; height: 56px; background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 3px 10px rgba(20, 24, 31, .22); }
 [data-theme="dark"] .ph-round.big { color: #10141b; }
 .ph-caption { position: absolute; left: calc(14px + var(--side-l)); right: calc(14px + var(--side-r)); bottom: 22px; font-size: calc(13px * var(--pt)); line-height: 1.35; color: var(--ink); pointer-events: none; text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 6px var(--bg); }
+.ph-view .v-shapes { top: 66px; right: calc(12px + var(--side-r)); } .ph-view .v-shapes figure { padding: 5px 7px 4px; } .ph-view .v-shapes svg { max-width: 68px; height: auto; }
 .ph-caption div { overflow-wrap: anywhere; } .ph-caption div:not(:first-child) { color: var(--muted); }
 
 /* The sheet with inputs and results */

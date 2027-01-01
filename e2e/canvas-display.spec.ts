@@ -41,7 +41,9 @@ async function problems(page: Page): Promise<string[]> {
       // 4. Input and output labels of the same row touching.
       for (const a of ins) for (const c of outs) { const r = a.getBoundingClientRect(), s = c.getBoundingClientRect(); if (Math.abs(r.top - s.top) < 3 && r.right > s.left - 2) out.push(`labels touch: ${n} / ${a.textContent} and ${c.textContent}`); }
       // 5. Every component shows its icon exactly once, in the header or in the middle.
-      if (el.querySelectorAll('img.ico-img').length !== 1 && !el.classList.contains('w-note')) out.push(`icon shown ${el.querySelectorAll('img.ico-img').length} times: ${n}`);
+      if (el.querySelectorAll('.ico-img').length !== 1 && !el.classList.contains('w-note')) out.push(`icon shown ${el.querySelectorAll('.ico-img').length} times: ${n}`);
+      // 5b. The value of an input stays clear of the output labels and of the icon.
+      for (const e of el.querySelectorAll<HTMLElement>('.port em')) { const r = e.getBoundingClientRect(); for (const c of [...outs, ...el.querySelectorAll<HTMLElement>('.node-mid > *')]) if (hit(r, c.getBoundingClientRect())) out.push(`value touches: ${n} / ${e.textContent} and ${c.textContent || 'icon'}`); }
       // 6. The middle icon (and its caption) inside the component and clear of every label.
       const mid = el.querySelector<HTMLElement>('.node-mid');
       if (mid) {
