@@ -6,7 +6,7 @@
 import { GB, BLUE } from '../examples';
 import { tidy } from '../ui/untangle';
 import { findShape } from '../design/shapes';
-import { plateProperties, platesT } from '../stability/thinwall';
+import { plateProperties, platesCold, platesT } from '../stability/thinwall';
 import type { Template } from './index';
 
 const E = 210e9, G = E / 2.6, IN = 0.0254, pi = Math.PI;
@@ -68,9 +68,9 @@ function sectionBuckling() {
   g.n('sb', 'fe.stab.section', 2, 0, { consts: { Compression: 0 } }); g.w('sec', 'sb', 'Section').w('M', 'sb', 'My');
   g.n('p1', 'param.panel', 3, 0, { label: 'Minima of the curve', w: 420, h: 160 }); g.w('sb', 'p1', 'Data', 'Table'); g.n('p2', 'param.panel', 1, 4.6, { label: 'Section properties', w: 430, h: 215 }); g.w('sec', 'p2', 'Data', 'Properties');
   g.group('Lipped channel in bending', Object.keys(g.ids), BLUE);
-  // The compressed flange alone, simply supported at web and lip: k = 4. The web and the lip hold it a little more or less.
-  const fl = 4 * pi ** 2 * E / (12 * 0.91) * (2 / 73) ** 2;
-  return { project: g.p, expected: [g.exp('Local buckling near k = 4 of the flange', 'sb', 4, 'first', fl / 1e6, 0.35, 'MPa')] };
+  // The compressed flange alone, simply supported at web and lip, has k = 4; here the web in bending and the lip buckle with it.
+  const s = plateProperties(platesCold('C', 0.2, 0.075, 0.02, 0.002)), fl = 4 * pi ** 2 * E / (12 * 0.91) * (2 / 73) ** 2, top = 10e3 * 0.099 / s.Iy;
+  return { project: g.p, expected: [g.exp('Local buckling near k = 4 of the flange', 'sb', 2, 'first', fl / top, 0.1, '')] };
 }
 const LIST: Template[] = [
   { id: 'beam-braced', title: 'Beam with a brace: lateral-torsional buckling', group: 'Complete models', summary: 'Load at the top flange, a brace you can move, Mcr and the twisted beam.', build: bracedBeam },

@@ -3,7 +3,7 @@
   "number": 132,
   "group": "Buckling with twist, and plates",
   "title": "Tee column: flexural-torsional buckling",
-  "description": "A pinned WT7x34 column as one element. Its shear center lies off the centroid, so bending about the axis of symmetry and twist buckle together.",
+  "description": "A pinned WT8x13 column as one element. Its shear center lies off the centroid, so bending about the axis of symmetry and twist buckle together, at a load well below that of bending alone (28 % below at 3 m).",
   "source": "Timoshenko and Gere (1961), section 5.6; the same as AISC 360-22, Equation E4-3, with the E and G of the material and the warping constant of the table.",
   "builder": "twistColumn",
   "params": {

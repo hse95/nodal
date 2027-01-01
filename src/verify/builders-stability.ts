@@ -37,9 +37,9 @@ const rightAngle: Builder = p => {
   const mat = steel(p), b = p.t, d = p.d, J = d * b ** 3 / 3, sec = secGeneric('Strip', b * d, b * d ** 3 / 12 * 1e3, d * b ** 3 / 12, J), a = p.L / Math.SQRT2, M = 1;
   return { model: mk([beam(v(), v(a, 0, a), mat, sec, EB), beam(v(a, 0, a), v(2 * a, 0, 0), mat, sec, EB)], [support(v(), 'ux uy uz rx rz'), support(v(2 * a, 0, 0), 'uy uz rx rz')], [pointLoad(v(), v(), v(0, p.c * M, 0)), pointLoad(v(2 * a, 0, 0), v(), v(0, -p.c * M, 0))]), options: { kind: 'buckling', modes: 1, twist: { loadHeight: 0, warpEnds: 0, pieces: p.n ?? 16 } }, quantities: { moment: r => r.modes[0].value * M }, reference: () => ({ moment: pi / p.L * Math.sqrt(mat.E * sec.Iz * mat.G * J) }) };
 };
-/** Pinned column of a tee (WT7x34) under axial load: flexural-torsional buckling. */
+/** Pinned column of a tee (WT8x13) under axial load: flexural-torsional buckling. */
 const twistColumn: Builder = p => {
-  const mat = steel(p), sec = sectionOf(findShape('WT7x34')!), t = thinWalled(sec)!, { L } = p;
+  const mat = steel(p), sec = sectionOf(findShape('WT8x13')!), t = thinWalled(sec)!, { L } = p;
   return { model: mk([beam(v(), v(0, 0, L), mat, sec, EB)], [support(v(), 'ux uy uz rz'), support(v(0, 0, L), 'ux uy rz')], [pointLoad(v(0, 0, L), v(0, 0, -1e5))]), options: { kind: 'buckling', modes: 3, twist: { loadHeight: 0, warpEnds: 0, pieces: 8 } }, quantities: { load: r => r.modes[0].value * 1e5, twist: r => r.twist!.kinds[0].twist },
     reference: () => { const k = pi ** 2 * mat.E / L ** 2, P = k * t.Iz, T = (mat.G * t.J + k * t.Cw) / t.r02, H = 1 - t.zs ** 2 / t.r02; return { load: Math.min(k * t.Iy, (P + T - Math.sqrt((P + T) ** 2 - 4 * P * T * H)) / (2 * H)) }; } };
 };
