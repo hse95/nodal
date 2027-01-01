@@ -1,0 +1,125 @@
+{
+  "id": "B130",
+  "number": 130,
+  "group": "Buckling with twist, and plates",
+  "title": "Lateral-torsional buckling of a simple beam",
+  "description": "A W21x50 as one element between fork supports (deflection and twist held, ends free to warp), solved by the Buckling Analysis with \"Warping and Twist\": uniform moment, uniform load and a load at midspan, each at the shear center, at the top and at the bottom flange.",
+  "source": "Uniform moment: Mcr = (π/L)√(EIz GJ + (πE/L)² Iz Cw) (Timoshenko and Gere, Theory of Elastic Stability, 1961; AISC 360-22, F2). Other loads: Ritz solution with a sine series for the twist, made for this benchmark.",
+  "builder": "twistBeam",
+  "params": {
+    "E": 200000000000.0,
+    "nu": 0.3,
+    "L": 8,
+    "load": 0,
+    "h": 0,
+    "n": 8
+  },
+  "checks": [
+    {
+      "label": "Uniform moment, first factor",
+      "quantity": "factor",
+      "tex": "\\frac{\\pi}{L}\\sqrt{EI_zGJ+\\left(\\frac{\\pi E}{L}\\right)^2I_zC_w}",
+      "tolerance": 0.001,
+      "unit": "",
+      "expected": {
+        "reference": "factor"
+      }
+    },
+    {
+      "label": "Uniform moment, second factor (two half-waves)",
+      "quantity": "second",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "reference": "second"
+      }
+    },
+    {
+      "label": "Uniform load at the shear center",
+      "quantity": "factor",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "reference": "factor"
+      },
+      "params": {
+        "load": 1
+      }
+    },
+    {
+      "label": "Uniform load at the top flange",
+      "quantity": "factor",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "reference": "factor"
+      },
+      "params": {
+        "load": 1,
+        "h": 1
+      }
+    },
+    {
+      "label": "Uniform load at the bottom flange",
+      "quantity": "factor",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "reference": "factor"
+      },
+      "params": {
+        "load": 1,
+        "h": -1
+      }
+    },
+    {
+      "label": "Load at midspan, shear center",
+      "quantity": "factor",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "reference": "factor"
+      },
+      "params": {
+        "load": 2
+      }
+    },
+    {
+      "label": "Load at midspan, top flange",
+      "quantity": "factor",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "reference": "factor"
+      },
+      "params": {
+        "load": 2,
+        "h": 1
+      }
+    },
+    {
+      "label": "Load at midspan, bottom flange",
+      "quantity": "factor",
+      "tolerance": 0.002,
+      "unit": "",
+      "expected": {
+        "reference": "factor"
+      },
+      "params": {
+        "load": 2,
+        "h": -1
+      }
+    }
+  ],
+  "convergence": {
+    "param": "n",
+    "values": [
+      2,
+      4,
+      8,
+      16
+    ],
+    "check": 0,
+    "label": "First factor, uniform moment"
+  }
+}

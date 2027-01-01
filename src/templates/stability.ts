@@ -12,7 +12,7 @@ import type { Template } from './index';
 const E = 210e9, G = E / 2.6, IN = 0.0254, pi = Math.PI;
 function bracedBeam() {
   const g = new GB('Beam: lateral-torsional buckling with a brace', '');
-  g.slider('L', 'Span [m]', 0, 0, 9, 3, 20, 0.5); g.slider('w', 'Load [kN/m]', 0, 1, 20, 1, 200, 1); g.slider('zq', 'Height of the load: 1 top, −1 bottom', 0, 2, 1, -1, 1, 0.1); g.slider('xb', 'Position of the brace [m]', 0, 3, 4.5, 0.5, 20, 0.25); g.slider('zb', 'Height of the brace: 1 top, −1 bottom', 0, 4, 1, -1, 1, 0.1);
+  g.slider('L', 'Span [m]', 0, 0, 9, 3, 20, 0.5); g.slider('w', 'Load [kN/m]', 0, 1, 20, 1, 200, 1); g.slider('zq', 'Load height (−1 to 1)', 0, 2, 1, -1, 1, 0.1); g.slider('xb', 'Position of the brace [m]', 0, 3, 4.5, 0.5, 20, 0.25); g.slider('zb', 'Brace height (−1 to 1)', 0, 4, 1, -1, 1, 0.1);
   g.n('sec', 'fe.sec.aisc', 1, 0, { consts: { Name: 'W21x50' } });
   g.n('xs', 'math.min', 1, 1.5, { label: 'Brace inside the span' }); g.w('xb', 'xs', 'A').w('L', 'xs', 'B');
   g.n('m', 'fe.stab.member', 2, 0); g.w('sec', 'm', 'Section').w('L', 'm', 'Spans').w('w', 'm', 'Load').w('zq', 'm', 'Load Height').w('xs', 'm', 'Brace Positions').w('zb', 'm', 'Brace Height');
@@ -24,7 +24,7 @@ function bracedBeam() {
 }
 function cantilever() {
   const g = new GB('Cantilever: lateral-torsional buckling', '');
-  g.slider('L', 'Length [m]', 0, 0, 5, 1, 15, 0.25); g.slider('P', 'Tip load [kN]', 0, 1, 50, 1, 500, 1); g.slider('zq', 'Height of the load: 1 top, −1 bottom', 0, 2, 0, -1, 1, 0.1);
+  g.slider('L', 'Length [m]', 0, 0, 5, 1, 15, 0.25); g.slider('P', 'Tip load [kN]', 0, 1, 50, 1, 500, 1); g.slider('zq', 'Load height (−1 to 1)', 0, 2, 0, -1, 1, 0.1);
   g.n('sec', 'fe.sec.aisc', 1, 0, { consts: { Name: 'W21x50' } });
   g.n('m', 'fe.stab.member', 2, 0, { consts: { Start: 'fixed', End: 'free', Load: 0 } }); g.w('sec', 'm', 'Section').w('L', 'm', 'Spans').w('P', 'm', 'Point Loads').w('L', 'm', 'Point Positions').w('zq', 'm', 'Load Height');
   g.n('p1', 'param.panel', 3, 0, { label: 'Modes', w: 420, h: 170 }); g.w('m', 'p1', 'Data', 'Table'); g.n('p2', 'param.panel', 3, 3, { label: 'Critical moment Mcr [kN m]', w: 220, h: 46 }); g.w('m', 'p2', 'Data', 'Mcr');
@@ -38,7 +38,7 @@ function teeColumn() {
   g.slider('L', 'Height [m]', 0, 0, 3, 0.5, 10, 0.25); g.slider('N', 'Compression [kN]', 0, 1, 200, 1, 2000, 10);
   g.n('sec', 'fe.sec.thin', 1, 0, { consts: { Shape: 5, Depth: 200, Width: 200, Thickness: 8, Flange: 12 }, label: 'Tee section' });
   g.n('m', 'fe.stab.member', 2, 0, { consts: { Load: 0 } }); g.w('sec', 'm', 'Section').w('L', 'm', 'Spans').w('N', 'm', 'Compression');
-  g.n('p1', 'param.panel', 3, 0, { label: 'Modes', w: 420, h: 170 }); g.w('m', 'p1', 'Data', 'Table'); g.n('p2', 'param.panel', 3, 3, { label: 'Critical compression [kN]', w: 220, h: 46 }); g.w('m', 'p2', 'Data', 'Ncr'); g.n('p3', 'param.panel', 2, 4.5, { label: 'Section properties', w: 330, h: 190 }); g.w('sec', 'p3', 'Data', 'Properties');
+  g.n('p1', 'param.panel', 3, 0, { label: 'Modes', w: 420, h: 170 }); g.w('m', 'p1', 'Data', 'Table'); g.n('p2', 'param.panel', 3, 3, { label: 'Critical compression [kN]', w: 220, h: 46 }); g.w('m', 'p2', 'Data', 'Ncr'); g.n('p3', 'param.panel', 2, 4.5, { label: 'Section properties', w: 430, h: 215 }); g.w('sec', 'p3', 'Data', 'Properties');
   g.group('Tee column', Object.keys(g.ids), BLUE);
   const s = plateProperties(platesT(0.2, 0.2, 0.008, 0.012)), L = 3, Pe = pi ** 2 * E * s.Iz / L ** 2, Pt = (G * s.J + pi ** 2 * E * s.Cw / L ** 2) / s.r02, H = 1 - s.zs ** 2 / s.r02;
   return { project: g.p, expected: [g.exp('Flexural-torsional load, as in AISC E4-3', 'm', 2, 'first', (Pe + Pt - Math.sqrt((Pe + Pt) ** 2 - 4 * Pe * Pt * H)) / (2 * H) / 1000, 1e-4, 'kN')] };
@@ -66,7 +66,7 @@ function sectionBuckling() {
   g.slider('h', 'Depth [mm]', 0, 0, 200, 80, 400, 5); g.slider('b', 'Flange width [mm]', 0, 1, 75, 30, 150, 5); g.slider('c', 'Lip [mm]', 0, 2, 20, 5, 50, 1); g.slider('t', 'Thickness [mm]', 0, 3, 2, 0.8, 6, 0.1); g.slider('M', 'Moment [kN m]', 0, 4, 10, 1, 100, 1);
   g.n('sec', 'fe.sec.thin', 1, 0, { label: 'Lipped channel' }); g.w('h', 'sec', 'Depth').w('b', 'sec', 'Width').w('c', 'sec', 'Lip').w('t', 'sec', 'Thickness');
   g.n('sb', 'fe.stab.section', 2, 0, { consts: { Compression: 0 } }); g.w('sec', 'sb', 'Section').w('M', 'sb', 'My');
-  g.n('p1', 'param.panel', 3, 0, { label: 'Minima of the curve', w: 420, h: 160 }); g.w('sb', 'p1', 'Data', 'Table'); g.n('p2', 'param.panel', 1, 4.6, { label: 'Section properties', w: 330, h: 190 }); g.w('sec', 'p2', 'Data', 'Properties');
+  g.n('p1', 'param.panel', 3, 0, { label: 'Minima of the curve', w: 420, h: 160 }); g.w('sb', 'p1', 'Data', 'Table'); g.n('p2', 'param.panel', 1, 4.6, { label: 'Section properties', w: 430, h: 215 }); g.w('sec', 'p2', 'Data', 'Properties');
   g.group('Lipped channel in bending', Object.keys(g.ids), BLUE);
   // The compressed flange alone, simply supported at web and lip: k = 4. The web and the lip hold it a little more or less.
   const fl = 4 * pi ** 2 * E / (12 * 0.91) * (2 / 73) ** 2;

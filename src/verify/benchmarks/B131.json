@@ -1,0 +1,43 @@
+{
+  "id": "B131",
+  "number": 131,
+  "group": "Buckling with twist, and plates",
+  "title": "Cantilever strip: lateral buckling",
+  "description": "A narrow rectangular cantilever without warping stiffness under a load at its free end and under a uniform load at its axis. The critical load is written as a coefficient times √(EIz GJ)/L².",
+  "source": "Timoshenko and Gere, Theory of Elastic Stability (1961), sections 6.3 and 6.4: 4.013 for the end load and 12.85 for the whole uniform load.",
+  "builder": "twistCantilever",
+  "params": {
+    "E": 200000000000.0,
+    "nu": 0.3,
+    "L": 6,
+    "b": 0.01,
+    "d": 0.3,
+    "load": 0,
+    "n": 16
+  },
+  "checks": [
+    {
+      "label": "Load at the free end",
+      "quantity": "coefficient",
+      "tex": "\\frac{PL^2}{\\sqrt{EI_zGJ}}",
+      "tolerance": 0.003,
+      "unit": "",
+      "expected": {
+        "value": 4.013
+      }
+    },
+    {
+      "label": "Uniform load",
+      "quantity": "coefficient",
+      "tex": "\\frac{qL^3}{\\sqrt{EI_zGJ}}",
+      "tolerance": 0.004,
+      "unit": "",
+      "expected": {
+        "value": 12.85
+      },
+      "params": {
+        "load": 1
+      }
+    }
+  ]
+}

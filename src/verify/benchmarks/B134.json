@@ -1,0 +1,78 @@
+{
+  "id": "B134",
+  "number": 134,
+  "group": "Buckling with twist, and plates",
+  "title": "Buckling of plates: compression, bending and shear",
+  "description": "Rectangular plates of shells with four edges held against deflection, 16 elements across the width. The coefficient k of σcr = k π²E/(12(1 − ν²))(t/b)² is compared with plate theory. In bending and shear the coefficients come down slowly, because the membrane force is constant in each element.",
+  "source": "Timoshenko and Gere, Theory of Elastic Stability (1961), chapter 9: k = (b/a + a/b)² for compression, 23.9 for bending, 9.34 for shear of a square plate.",
+  "builder": "plateStability",
+  "params": {
+    "E": 200000000000.0,
+    "nu": 0.3,
+    "a": 1,
+    "b": 1,
+    "t": 0.005,
+    "load": 0,
+    "n": 16
+  },
+  "checks": [
+    {
+      "label": "Compression, square plate",
+      "quantity": "k",
+      "tex": "\\left(\\frac{b}{a}+\\frac{a}{b}\\right)^2",
+      "tolerance": 0.01,
+      "unit": "",
+      "expected": {
+        "formula": "(b/a+a/b)^2"
+      }
+    },
+    {
+      "label": "Compression, a/b = 0.75",
+      "quantity": "k",
+      "tolerance": 0.02,
+      "unit": "",
+      "expected": {
+        "formula": "(b/a+a/b)^2"
+      },
+      "params": {
+        "a": 0.75
+      }
+    },
+    {
+      "label": "Bending in the plane, a/b = 2/3",
+      "quantity": "k",
+      "tolerance": 0.025,
+      "unit": "",
+      "expected": {
+        "value": 23.9
+      },
+      "params": {
+        "a": 0.6666666666666666,
+        "load": 1
+      }
+    },
+    {
+      "label": "Shear, square plate",
+      "quantity": "k",
+      "tolerance": 0.04,
+      "unit": "",
+      "expected": {
+        "value": 9.34
+      },
+      "params": {
+        "load": 2
+      }
+    }
+  ],
+  "convergence": {
+    "param": "n",
+    "values": [
+      4,
+      8,
+      16,
+      24
+    ],
+    "check": 0,
+    "label": "Coefficient k in compression"
+  }
+}
