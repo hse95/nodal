@@ -28,6 +28,7 @@ import { portLabel } from './portLabels';
 import { resultControls } from './Viewport';
 import { CaseNumbers } from './phone/values';
 import { SectionPicture, sectionOfNode } from './SectionPic';
+import { FigureView, figureOfNode } from './Figure';
 
 export function Inspector(): JSX.Element {
   const node = createMemo(() => (selection().length === 1 ? project.graph.nodes.find(n => n.id === selection()[0]) : undefined));
@@ -132,6 +133,7 @@ function NodePanel(props: { n: NodeData }): JSX.Element {
       <Show when={status().messages.length}><div class="msg" classList={{ [status().state]: true }}><For each={status().messages}>{m => <p>{m}</p>}</For></div></Show>
       <Show when={optRunning() === null && (status().state === 'pending')}><button onClick={() => cancelSolver()}>Cancel analysis</button></Show>
       <Show when={sectionOfNode(n().id, n().type)}>{s => <SectionPicture section={s()} />}</Show>
+      <Show when={figureOfNode(n().id, def()?.category)}>{g => <FigureView figure={g()} />}</Show>
       <label class="field"><span>Label</span><input type="text" value={n().label ?? ''} placeholder={def()?.name} onChange={e => edit(x => { x.label = e.currentTarget.value || undefined; }, false)} /></label>
       <div class="row">
         <label class="check"><input type="checkbox" checked={previewOn(n()) && !hiddenBy()} onChange={e => edit(x => { x.preview = e.currentTarget.checked; }, false)} />Preview in 3D</label>
