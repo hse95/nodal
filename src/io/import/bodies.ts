@@ -3,7 +3,7 @@ import * as cv from '../../geom/curve';
 import { isV3 } from '../../geom/vec';
 import { isMesh } from '../../geom/mesh';
 import { parseOBJ, parseSTL, read3dm } from '../formats';
-import { ImportError, RawModel } from './types';
+import { count, ImportError, RawModel } from './types';
 
 /** Unit systems of 3DM files. */
 const UNIT3DM: Record<number, [number, string]> = { 2: [0.001, 'mm'], 3: [0.01, 'cm'], 4: [1, 'm'], 5: [1000, 'km'], 7: [0.0254e-3, 'mil'], 8: [0.0254, 'in'], 9: [0.3048, 'ft'], 10: [1609.344, 'mi'], 14: [0.1, 'dm'], 19: [0.9144, 'yd'] };
@@ -19,6 +19,6 @@ export async function readBodies(name: string, buf: ArrayBuffer, format: 'STL' |
     else if (cv.isCurve(o)) { lines++; for (const s of cv.explodeCurve(o)) { if (s.k === 'line') raw.members.push({ a: s.a, b: s.b, g: g() }); else { const n = 12, p = Array.from({ length: n + 1 }, (_, i) => cv.curvePoint(s, i / n)); for (let i = 0; i < n; i++) raw.members.push({ a: p[i], b: p[i + 1], g: g() }); } } }
   }
   if (raw.bodies.length && !raw.bodies.some(b => b.f.length)) throw new ImportError('There are no faces in this file.');
-  if (lines) raw.facts.push(`${lines} line${lines === 1 ? '' : 's'} or curves`);
+  if (lines) raw.facts.push(count(lines, 'line or curve', 'lines or curves'));
   return raw;
 }

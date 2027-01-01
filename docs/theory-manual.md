@@ -1210,6 +1210,15 @@ Creep and shrinkage:
 - EN 1992-1-1: no temperature correction of the age (B.10), no silica fume classes, no nonlinear creep (3.7). Cement class S follows the formulas, but was not compared with a published number.
 - The results are averages. Measured creep and shrinkage scatter by 20 to 30 % or more around both models.
 
+### 16.10 Import of models
+
+- An imported model is a proposal. The axis of a member is the centroid line of its extruded profile, or of the outline found by cutting its surface at the middle of its length. Work points, eccentricities, copes, fillets and tapers of the original are not kept.
+- Ends within the chosen distance are put on one point: first the ends of near-vertical members, then those of longer members, keep their place. The moment from the distance that an end is moved is lost.
+- Supports and loads are read from CSV tables and from IFC structural analysis models only. In IFC, springs count as rigid, and loads in local axes, on projected lengths, over areas and from temperature are left out. End releases are taken in the axes of the member.
+- Plates and walls become shells in their middle plane. Openings that an IFC file lists without cutting them are not cut. Shells and members are connected only where a mesh point meets a node, and shells of different elements only where their mesh points coincide.
+- DXF holds no sections, IFC often no strengths: what stands in for them is listed in the import window, and is an assumption of the importer, not of the file.
+- Checked against the geometry kernel of IfcOpenShell (corner points and volumes of 336 members with 14 profile types in eight files of both schemas, in mm, m, ft and in) and ezdxf (73 entities with nested, mirrored, scaled and arrayed blocks). Z profiles differ: Nodal measures the flange from the far face of the web, IfcOpenShell from its middle. Files of commercial programs were not available for testing.
+
 ## References
 
 The full source of each benchmark is given in the verification report. The curved steel law of Section 8.3 is that of M. Menegotto and P. E. Pinto (1973), and the rate-of-creep law of Section 10.2 that of F. Dischinger (1937). ACI 209.2R-08, MacNeal & Harder (1985) and Freyermuth (1969) were opened while Sections 3.6 and 10.2 were written. The other journal papers of these two sections were not; they are cited for the method, and no number here comes from them.

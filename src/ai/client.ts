@@ -4,6 +4,8 @@
  * stored or put in an error message here.
  */
 export interface ImageBlock { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
+/** A PDF. Claude reads its text and sees its pages. */
+export interface DocumentBlock { type: 'document'; source: { type: 'base64'; media_type: 'application/pdf'; data: string }; title?: string }
 export interface TextBlock { type: 'text'; text: string }
 export interface ToolUseBlock { type: 'tool_use'; id: string; name: string; input: unknown }
 export interface ToolResultBlock { type: 'tool_result'; tool_use_id: string; content: string; is_error?: boolean }
@@ -13,7 +15,7 @@ export interface ToolResultBlock { type: 'tool_result'; tool_use_id: string; con
  */
 export interface ThinkingBlock { type: 'thinking'; thinking: string; signature?: string }
 export interface RedactedThinkingBlock { type: 'redacted_thinking'; data: string }
-export type Block = TextBlock | ImageBlock | ToolUseBlock | ToolResultBlock | ThinkingBlock | RedactedThinkingBlock;
+export type Block = TextBlock | ImageBlock | DocumentBlock | ToolUseBlock | ToolResultBlock | ThinkingBlock | RedactedThinkingBlock;
 export interface Message { role: 'user' | 'assistant'; content: Block[] }
 export interface Usage { input: number; output: number; cacheRead: number; cacheWrite: number }
 export interface Reply { content: (TextBlock | ToolUseBlock | ThinkingBlock | RedactedThinkingBlock)[]; stop: string; usage: Usage }
@@ -34,12 +36,15 @@ export const retry = { delays: [1500, 4000, 9000] };
 /**
  * From the second round of a turn on, mark the end of the conversation so far as cacheable. Each round
  * resends everything before it; with the mark, Anthropic bills that repeated part at the lower cached rate.
+ * A PDF is marked from the first round on, and keeps a mark of its own: after a turn the model's reasoning leaves the
+ * conversation, which changes everything behind the PDF but not the PDF itself. With the system prompt these are at most
+ * three of the four marks that a request may have.
  */
 function withCacheMark(messages: Message[]): unknown[] {
-  if (messages.length < 2) return messages;
-  const last = messages[messages.length - 1], blocks = last.content;
-  if (!blocks.length) return messages;
-  return [...messages.slice(0, -1), { ...last, content: blocks.map((b, i) => (i === blocks.length - 1 ? { ...b, cache_control: { type: 'ephemeral' } } : b)) }];
+  const mark = { cache_control: { type: 'ephemeral' } }; let doc = -1, at = -1;
+  messages.forEach((m, i) => m.content.forEach((b, k) => { if (b.type === 'document') { doc = i; at = k; } }));
+  const last = messages.length - 1; if (last < 1 && doc < 0) return messages;
+  return messages.map((m, i) => (i !== last && i !== doc ? m : { ...m, content: m.content.map((b, k) => ((i === last && k === m.content.length - 1) || (i === doc && k === at) ? { ...b, ...mark } : b)) }));
 }
 export async function send(req: Request): Promise<Reply> {
   const body = JSON.stringify({
@@ -72,6 +77,7 @@ export async function send(req: Request): Promise<Reply> {
       }
       throw new ApiError(res.status === 429 ? 'The rate limit of your Anthropic account was reached. Wait a little and try again.' : 'Anthropic is overloaded at the moment. Try again shortly.', 'busy');
     }
+    if (res.status === 413) throw new ApiError('This conversation is larger than Anthropic accepts. Start a new chat, or attach fewer or smaller files.', 'request');
     if (res.status >= 500) throw new ApiError('Anthropic reported a server error. Try again shortly.', 'server');
     throw new ApiError(`Anthropic rejected the request (${res.status})${detail ? ': ' + detail : '.'}`, 'request');
   }

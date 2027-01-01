@@ -61,7 +61,8 @@ Details: [theory manual](docs/theory-manual.md#16-known-limitations).
 Projects are saved as `.nodal` files and in your browser's storage. Visits are counted with [GoatCounter](https://www.goatcounter.com/help/privacy), with no cookies and no personal data; it records the page, browser, screen size, country and referring site; your models never leave your computer unless you use Claude.
 
 - **Connect to Claude**: what Claude asks and what Nodal answers, the model and its results, pass through a relay at Cloudflare. It stores no models, calls or results, only which apps you allowed. Nothing is sent before you click Allow, and Disconnect ends it. Do not use it for confidential work.
-- **Claude with an API key**: your messages, images and the current model go straight from your browser to Anthropic.
+- **Importing a file** (IFC, DXF, STL, OBJ, 3DM, CSV): it is read in your browser and not uploaded.
+- **Claude with an API key**: your messages, images, PDFs and the current model go straight from your browser to Anthropic. Of an attached model file only the facts that Nodal reads in it are sent, and the text of a CSV or text file.
 
 Keys are never stored in projects, links or the autosave. The full text is on the [privacy page](https://hse95.github.io/nodal/privacy.html).
 

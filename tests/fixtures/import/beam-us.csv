@@ -1,0 +1,31 @@
+Units
+Length;Force;Section;Stress
+ft;kip;in;ksi
+
+Nodes
+Name;X;Y;Z
+1;0;0;0
+2;12,5;0;0
+3;25;0;0
+
+Materials
+Name;E;Strength;Density
+Grade 50;29000;50;490
+
+Members
+Name;Start;End;Section;Material
+B1;1;2;W18x35;Grade 50
+B2;2;3;W18x35;Grade 50
+B3;3;9;W18x35;Grade 50
+
+Supports
+Node;Conditions
+1;ux uy uz rx
+3;uy uz
+
+Loads
+Case;Node;Member;Fx;Fy;Fz;Mx;My;Mz
+D;;B1;0;0;-1,2;;;
+D;;B2;0;0;-1,2;;;
+L;2;;0;0;-10;;;
+L;7;;0;0;-10;;;

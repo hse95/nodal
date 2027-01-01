@@ -11,6 +11,8 @@ import type { ImportGraph } from '../io/import/graph';
 import ReaderWorker from '../io/import/worker?worker';
 
 export interface RawSummary { format: string; unit: { f: number; label: string; known: boolean }; label?: string; other?: string; lines: number; shells: number; bodies: number; points: number; arcs: number; supports: number }
+/** The choices that a file starts with. */
+export const startOptions = (r: RawSummary | null): ImportOptions => ({ tol: 0.001, split: 'none', arc: 15, standUp: false, toOrigin: true, supports: 'file', as: {}, use: r && (r.bodies || !(r.lines + r.shells)) ? 'geometry' : 'structure' });
 /** One open file. `close` ends the worker and frees its memory, also in the middle of reading. */
 export class FileReading {
   private worker = new ReaderWorker(); private seq = 0; private wait = new Map<number, { ok: (x: any) => void; no: (e: Error) => void }>(); closed = false;

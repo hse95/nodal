@@ -25,7 +25,7 @@ class Grid {
 const key2 = (a: number, b: number): string => (a < b ? `${a}_${b}` : `${b}_${a}`);
 
 export function convert(raw0: RawModel, o: ImportOptions): Converted {
-  const raw = o.other && raw0.other ? raw0.other.model : raw0, unitNow = unitOf(o.unit, raw), f = unitNow.f, warnings: string[] = [], assumed = [...raw.assumed], facts = [...raw.facts];
+  const raw = o.other && raw0.other ? raw0.other.model : raw0, unitNow = unitOf(o.unit, raw), f = unitNow.f, warnings: string[] = [], assumed = o.use === 'structure' ? [...raw.assumed] : [], facts = [...raw.facts];
   // ---- size, place and turn
   const box = { min: v(Infinity, Infinity, Infinity), max: v(-Infinity, -Infinity, -Infinity) }, see = (p: V3) => boxOf([p.x * f, p.y * f, p.z * f], box.min, box.max);
   for (const m of raw.members) { see(m.a); see(m.b); } for (const a of raw.arcs) { see(a.p0); see(a.p1); } for (const s of raw.shells) for (let i = 0; i < s.mesh.v.length; i += 3) see(v(s.mesh.v[i], s.mesh.v[i + 1], s.mesh.v[i + 2])); for (const b of raw.bodies) for (let i = 0; i < b.v.length; i += 3) see(v(b.v[i], b.v[i + 1], b.v[i + 2])); raw.points.forEach(see);
@@ -37,7 +37,7 @@ export function convert(raw0: RawModel, o: ImportOptions): Converted {
   // ---- members in straight pieces
   interface M { a: V3; b: V3; g: number; up?: V3; name?: string; id: number }
   const use = o.use, mem: M[] = []; let zero = 0;
-  if (use === 'structure' || !raw.bodies.length) {
+  if (use === 'structure' || use === 'geometry') {
     for (const m of raw.members) if (isLine(as(m.g))) mem.push({ a: T(m.a), b: T(m.b), g: m.g, ...(m.up ? { up: turn(m.up) } : {}), name: m.name, id: mem.length });
     let curved = 0;
     for (const r of raw.arcs) { if (!isLine(as(r.g))) continue; const n = Math.max(1, Math.ceil(r.sweep * 180 / Math.PI / Math.max(1, o.arc) - 1e-9)); curved++; let last = r.p0; for (let i = 1; i <= n; i++) { const t = r.sweep * i / n, p = i === n ? r.p1 : add(r.c, add(mul(r.x, Math.cos(t)), mul(r.y, Math.sin(t)))); mem.push({ a: T(last), b: T(p), g: r.g, id: mem.length }); last = p; } }
@@ -85,7 +85,7 @@ export function convert(raw0: RawModel, o: ImportOptions): Converted {
   const meshes = new Map<number, Mesh>(), used = new Set<number>(pieces.flatMap(p => [p.n0, p.n1])), memberNodes = new Set(used), up: number[] = [], root = (i: number): number => { while ((up[i] ??= i) !== i) i = up[i] = up[up[i]] ?? up[i]; return i; }, tie = (a: number, b: number) => { up[root(a)] = root(b); };
   for (const p of pieces) tie(p.n0, p.n1);
   let plates = 0;
-  if (use === 'structure' || !raw.bodies.length) for (const s of raw.shells) {
+  if (use === 'structure' || use === 'geometry') for (const s of raw.shells) {
     if (as(s.g) !== 'shell') continue; plates++; let m = meshes.get(s.g); if (!m) meshes.set(s.g, m = { k: 'mesh', v: [], f: [] }); const ix = new Map<number, number>();
     for (const q of s.mesh.f) { const ns = q.map(i => { let n = ix.get(i); if (n === undefined) { n = shellNode(T(v(s.mesh.v[3 * i], s.mesh.v[3 * i + 1], s.mesh.v[3 * i + 2]))); ix.set(i, n); } return n; }).filter((n, k, l) => n !== l[(k + l.length - 1) % l.length]); if (new Set(ns).size < 3) { zero++; continue; } ns.forEach(n => { used.add(n); tie(n, ns[0]); }); const o0 = m.v.length / 3; for (const n of ns) m.v.push(nodes[n].x, nodes[n].y, nodes[n].z); m.f.push(ns.map((_, k) => o0 + k)); }
   }
@@ -110,7 +110,7 @@ export function convert(raw0: RawModel, o: ImportOptions): Converted {
   let bodies: Mesh[] = [], report = null; if (raw.bodies.length && use !== 'structure') { const scaled = raw.bodies.map(b => ({ k: 'mesh' as const, f: b.f, v: b.v.map((x, i) => x * f + (shift ? [shift.x, shift.y, shift.z][i % 3] : 0)) })), r = meshReport(scaled); report = r.report; bodies = use === 'geometry' && !r.report.closed ? scaled : r.bodies; }
   const points = use === 'geometry' ? raw.points.map(T) : [], free = [...memberNodes].filter(n => now[n] === 1 && !supports.some(s => s.p === nodes[n])).length, parts = new Set([...used].map(root)).size;
   const out = { min: v(Infinity, Infinity, Infinity), max: v(-Infinity, -Infinity, -Infinity) }; for (const n of used) boxOf([nodes[n].x, nodes[n].y, nodes[n].z], out.min, out.max); for (const b of bodies) boxOf(b.v, out.min, out.max); for (const p of points) boxOf([p.x, p.y, p.z], out.min, out.max); if (!Number.isFinite(out.min.x)) { out.min = v(); out.max = v(); }
-  const loose2: any[] = use === 'geometry' && !raw.bodies.length ? geometryOf(raw, T, as) : [];
+  const loose2: any[] = use === 'geometry' ? geometryOf(raw, T, as) : [];
 
   // ---- what to say
   const big = Math.max(out.max.x - out.min.x, out.max.y - out.min.y, out.max.z - out.min.z), structure = use === 'structure';
@@ -123,6 +123,7 @@ export function convert(raw0: RawModel, o: ImportOptions): Converted {
     if (shortest < 0.02 && longest > 1) warnings.push(`The shortest member is ${(shortest * 1000).toPrecision(2)} mm long. Very short members make a model badly conditioned.`);
     if (farthest > 0.05) warnings.push(`Ends were moved by up to ${Math.round(farthest * 1000)} mm to join them: forces from eccentric joints are lost.`);
   }
+  if ((use === 'shell' || use === 'solid') && raw.members.length) warnings.push(`${count(raw.members.length, 'line')} of the file ${raw.members.length === 1 ? 'is' : 'are'} left out: only the surfaces are used.`);
   if (report && use !== 'geometry' && use !== 'shell' && !report.closed) warnings.push(`The surface is not closed (${[report.open && count(report.open, 'open edge'), report.tangled && `${count(report.tangled, 'edge')} with more than two faces`, report.flipped && `${count(report.flipped, 'edge')} where the faces point to different sides`].filter(Boolean).join(', ')}). It cannot be filled with solid elements: repair it in the program it comes from.`);
   let blocked = ''; const faces = [...meshes.values()].reduce((s, m) => s + m.f.length, 0), bf = bodies.reduce((s, b) => s + b.f.length, 0);
   if (structure && pieces.length > LIMITS.members) blocked = `This is more than Nodal takes on at once: ${count(pieces.length, 'member')}, the limit is ${LIMITS.members.toLocaleString('en-US')}. Leave groups out below, or export fewer layers.`;

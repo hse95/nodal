@@ -5,6 +5,7 @@
 import { ApiError, Block, Message, Reply, Request, ToolResultBlock, ToolUseBlock, Usage, send } from './client';
 import { GraphHost, TOOL_DEFS, executeTool } from './tools';
 import { buildSystemPrompt } from './catalogue';
+import { IMPORT_TOOL } from './import-tool';
 
 /** Limits for one user turn: round trips to the model, and tool calls in total. */
 export const LIMITS = { rounds: 25, calls: 150 };
@@ -28,13 +29,13 @@ export const withoutThinking = (messages: Message[]): Message[] => messages.map(
 export async function runTurn(o: TurnOptions): Promise<TurnResult> {
   const messages: Message[] = [...o.history, { role: 'user', content: o.user }];
   const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, actions: { line: string; ok: boolean }[] = [], touched = new Set<string>();
-  const system = buildSystemPrompt(o.host.project().units), call = o.transport ?? send;
+  const system = buildSystemPrompt(o.host.project().units), call = o.transport ?? send, tools = o.host.files?.().length ? [...TOOL_DEFS, IMPORT_TOOL] : TOOL_DEFS;
   let text = '', calls = 0, changed = false, stopped: TurnResult['stopped'], error: string | undefined, errorKind: TurnResult['errorKind'];
   o.beginGroup?.();
   try {
     for (let round = 0; ; round++) {
       if (round >= LIMITS.rounds || calls >= LIMITS.calls) { stopped = 'limit'; break; }
-      const reply = await call({ key: o.key, model: o.model, system, messages, tools: TOOL_DEFS, signal: o.signal, onText: d => { text += d; o.events?.onText?.(d); }, onStatus: o.events?.onStatus });
+      const reply = await call({ key: o.key, model: o.model, system, messages, tools, signal: o.signal, onText: d => { text += d; o.events?.onText?.(d); }, onStatus: o.events?.onStatus });
       usage.input += reply.usage.input; usage.output += reply.usage.output; usage.cacheRead += reply.usage.cacheRead; usage.cacheWrite += reply.usage.cacheWrite;
       o.events?.onUsage?.({ ...usage });
       if (!reply.content.some(b => b.type === 'text' || b.type === 'tool_use')) {

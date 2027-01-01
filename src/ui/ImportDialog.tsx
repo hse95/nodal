@@ -7,7 +7,7 @@ import { createStore, reconcile } from 'solid-js/store';
 import './import.css';
 import { download, pickFile, project, setUi, toast } from './store';
 import { phone } from './phoneMode';
-import { addImport, FileReading, importing, RawSummary, setImporting } from './importModel';
+import { addImport, FileReading, importing, RawSummary, setImporting, startOptions } from './importModel';
 import ImportPreview, { colorOf } from './ImportPreview';
 import { IMPORT_TYPES, refusal } from '../io/import/kinds';
 import { toGraph } from '../io/import/graph';
@@ -16,7 +16,6 @@ import { EXAMPLE_CSV } from '../io/import/tables';
 import { As, Converted, count, countOf, ImportOptions, Split, UNITS, Use } from '../io/import/types';
 import { unitSystem } from '../fe/units';
 
-const START: ImportOptions = { tol: 0.001, split: 'none', arc: 15, standUp: false, toOrigin: true, supports: 'file', as: {}, use: 'structure' };
 const USE_NAME: Record<Use, string> = { structure: 'Structural members', geometry: 'Geometry only', shell: 'Shell elements', solid: 'Solid elements' };
 const AS_LINE: [As, string][] = [['beam', 'Beams'], ['truss', 'Truss bars'], ['tension', 'Tension only'], ['compression', 'Compression only'], ['out', 'Leave out']], AS_SHELL: [As, string][] = [['shell', 'Shells'], ['out', 'Leave out']];
 /** A length with three useful digits. */
@@ -24,7 +23,7 @@ const nice = (x: number): string => { const a = Math.abs(x); return a === 0 ? '0
 
 export function ImportDialog(): JSX.Element {
   const [file, setFile] = createSignal<File | null>(importing()), [raw, setRaw] = createSignal<RawSummary | null>(null), [model, setModel] = createSignal<Converted | null>(null), [error, setError] = createSignal(''), [busy, setBusy] = createSignal(false), [over, setOver] = createSignal(false);
-  const [o, setO] = createStore<ImportOptions>({ ...START }); let reading: FileReading | null = null, run = 0;
+  const [o, setO] = createStore<ImportOptions>(startOptions(null)); let reading: FileReading | null = null, run = 0;
   const us = () => project.units === 'US', len = () => unitSystem(project.units).len, small = () => (us() ? { f: 0.0254, label: 'in' } : { f: 0.001, label: 'mm' });
   const close = () => { setUi('dialog', null); setImporting(null); };
   onCleanup(() => reading?.close());
@@ -34,7 +33,7 @@ export function ImportDialog(): JSX.Element {
     reading?.close(); reading = null; setRaw(null); setModel(null); setError(''); run++; if (!f) return; const mine = run;
     const no = refusal(f.name, f.size, phone()); if (no) { setError(no); return; }
     setBusy(true); const q = reading = new FileReading(f.name);
-    try { const r = await q.open(f); if (mine !== run) return; setO(reconcile({ ...START, as: {}, use: r.bodies ? 'geometry' : r.lines + r.shells ? 'structure' : 'geometry' } as ImportOptions)); setRaw(r); }
+    try { const r = await q.open(f); if (mine !== run) return; setO(reconcile(startOptions(r))); setRaw(r); }
     catch (e) { if (mine === run) { setError((e as Error).message); setBusy(false); } }
   }));
   // Every choice is applied to the whole file again, a moment after the last change.

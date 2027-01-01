@@ -92,7 +92,7 @@ async function exportAs(kind: string): Promise<void> {
     if (['stl', 'obj', 'dxf', 'gltf', '3dm'].includes(kind) && !set.meshes.length && !set.curves.length && !set.points.length) { toast('There is no previewed geometry to export. Turn on Preview for the components you want.'); return; }
     if (kind === 'stl') { if (!set.meshes.length) { toast('STL needs meshes or surfaces; only curves and points are visible.'); return; } download('nodal.stl', exportSTL(set.meshes)); }
     else if (kind === 'obj') download('nodal.obj', exportOBJ(set), 'text/plain');
-    else if (kind === 'dxf') download('nodal.dxf', exportDXF(set), 'application/dxf');
+    else if (kind === 'dxf') download('nodal.dxf', exportDXF(set, project.units), 'application/dxf');
     else if (kind === 'gltf') download('nodal.gltf', exportGLTF(set), 'model/gltf+json');
     else if (kind === '3dm') download('nodal.3dm', (await export3dm(set)) as unknown as BlobPart);
     else if (kind === 'csv') {
@@ -236,7 +236,7 @@ export function App(): JSX.Element {
       <Show when={ui.dialog === 'experiments'}><Suspense><ExperimentsDialog /></Suspense></Show>
       <Show when={ui.dialog === 'about'}><Dialog title="About Nodal"><div class="about">
         <p><b>Nodal {VERSION}</b>: parametric modeling and structural finite element analysis in the browser. Free and open source (MIT license). Everything runs on your computer.</p>
-        <p>Visits are counted with GoatCounter, with no cookies and no personal data. It records the page, browser, screen size, country and referring site. Your models never leave your computer. (The optional AI Assistant sends your messages, images and the current model to Anthropic, with your own key, only when you use Claude.{relay() ? ' If you connect Claude itself, what it asks and what Nodal answers, the model and its results, pass through a relay at Cloudflare that stores no models.' : ''}) <a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener noreferrer">GoatCounter's privacy policy</a></p>
+        <p>Visits are counted with GoatCounter, with no cookies and no personal data. It records the page, browser, screen size, country and referring site. Your models never leave your computer. (Files you import are read in your browser. The optional AI Assistant sends your messages, images, PDFs and the current model to Anthropic, with your own key, only when you use Claude; of an attached model file it sends the facts that Nodal reads in it, and the text of a CSV or text file.{relay() ? ' If you connect Claude itself, what it asks and what Nodal answers, the model and its results, pass through a relay at Cloudflare that stores no models.' : ''}) <a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener noreferrer">GoatCounter's privacy policy</a></p>
         <p>Built by Dr. Sam Smith (<a href="https://drsamsmith.com" target="_blank" rel="noopener">drsamsmith.com</a>)</p>
         <p class="warnbox">This software is provided as is, without warranty. It is a tool for exploration and teaching. Check every result independently before using it for any real design. The utilization values are simplified stress checks and are not design-code verifications.</p>
         <p>Source code, user guide, theory manual and verification report: <a href="https://github.com/hse95/nodal" target="_blank" rel="noopener">github.com/hse95/nodal</a></p>

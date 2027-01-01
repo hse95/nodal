@@ -19,14 +19,18 @@ import { runTurn } from './agent';
 import type { Block, ImageBlock, Message, Reply, Request, Usage, ApiError } from './client';
 import type { GraphHost } from './tools';
 import { redact } from './key';
-import { capChat, StoredChat } from './chat-cap';
+import { capChat, StoredChat, withoutDocuments } from './chat-cap';
+import type { DocumentBlock } from './client';
+import type { ModelFile } from './import-tool';
 
-export interface Shown { role: 'user' | 'assistant'; text: string; images: string[]; imagesDropped?: number; actions: { line: string; ok: boolean }[]; usage?: Usage; note?: string; error?: string; link?: { href: string; label: string }; undoTo?: number; undone?: boolean; busy?: boolean;
+export interface Shown { role: 'user' | 'assistant'; text: string; images: string[]; imagesDropped?: number; files?: { name: string; kind: string; note: string }[]; actions: { line: string; ok: boolean }[]; usage?: Usage; note?: string; error?: string; link?: { href: string; label: string }; undoTo?: number; undone?: boolean; busy?: boolean;
   /** Basic mode: the form that was read, whether it was built, the components built, and what a follow-up changed. */
   form?: StructureForm; built?: boolean; ids?: string[]; changed?: string[];
   /** Fingerprints of the built components (with and without slider values), to notice edits made on the canvas. */
   fp?: string; fpShape?: string }
 export interface PendingImage { block: ImageBlock; url: string }
+/** A file that is attached to the next message: a PDF is sent as it is; of a model only `text`, the facts Nodal read from it. */
+export interface PendingFile { name: string; size: number; kind: string; note: string; document?: DocumentBlock; text?: string; model?: ModelFile & { close(): void } }
 
 /** The editor's own command layer, as the assistant's tools see it. */
 export const host: GraphHost = { project: () => unwrap(project), mutate: fn => mutate(fn), settle: settled, engine, compare: compareFor, useDesign };
@@ -34,6 +38,9 @@ export const host: GraphHost = { project: () => unwrap(project), mutate: fn => m
 export const [shown, setShown] = createStore<Shown[]>([]);
 export const [draft, setDraftValue] = createSignal('');
 export const [pending, setPending] = createSignal<PendingImage[]>([]);
+export const [pendingFiles, setPendingFiles] = createSignal<PendingFile[]>([]);
+/** Model files of this conversation, still open in this tab: the assistant can import them. */
+let modelFiles: (ModelFile & { close(): void })[] = [];
 export const [busy, setBusy] = createSignal(false);
 export const [status, setStatus] = createSignal('');
 let history: Message[] = [], abort: AbortController | null = null, fadeTimer = 0, saveTimer = 0;
@@ -87,7 +94,8 @@ export function restoreChat(): Promise<void> {
 function reset(keepDraft: boolean): void {
   generation++;
   abort?.abort(); abort = null;
-  history = []; setShown([]); setPending([]); setStatus(''); setBusy(false);
+  history = []; setShown([]); setPending([]); setStatus('');
+  for (const f of [...modelFiles, ...pendingFiles().flatMap(q => (q.model ? [q.model] : []))]) f.close(); modelFiles = []; setPendingFiles([]); setBusy(false);
   if (!keepDraft) setDraftValue('');
   clearTimeout(fadeTimer); setAiTouched(new Set<string>());
 }
@@ -97,21 +105,23 @@ export function newChat(): void { reset(true); void clearChat().then(persist); }
 onProjectOpened(() => reset(false));
 
 // ---- a turn ----------------------------------------------------------------------------
-/** Send the draft and the attached images. Returns 'no-key' when there is no key to send with. */
+/** Send the draft, the attached images and files. Returns 'no-key' when there is no key to send with. */
 export async function sendMessage(key: string, model: string, via: { transport?: (req: Request) => Promise<Reply>; service?: string; link?: { href: string; label: string } } = {}): Promise<'no-key' | ApiError['kind'] | void> {
-  const text = draft().trim(), images = pending();
-  if (busy() || (!text && !images.length)) return;
+  const text = draft().trim(), images = pending(), files = pendingFiles();
+  if (busy() || (!text && !images.length && !files.length)) return;
   if (!key) return 'no-key';
   const gen = generation, mine = () => gen === generation;
-  setDraftValue(''); setPending([]); setBusy(true); setStatus('');
-  const user: Block[] = [...images.map(i => i.block), { type: 'text', text: text || 'Build what the image shows.' }];
-  setShown(produce(s => { s.push({ role: 'user', text, images: images.map(i => i.url), actions: [] }); s.push({ role: 'assistant', text: '', images: [], actions: [], busy: true }); }));
+  setDraftValue(''); setPending([]); setPendingFiles([]); setBusy(true); setStatus('');
+  for (const f of files) if (f.model) { modelFiles = modelFiles.filter(m => { const same = m.name === f.model!.name; if (same) m.close(); return !same; }); modelFiles.push(f.model); }
+  const user: Block[] = [...files.flatMap(f => (f.document ? [f.document] : [])), ...images.map(i => i.block), ...files.flatMap(f => (f.text ? [{ type: 'text' as const, text: f.text }] : [])),
+    { type: 'text', text: text || (files.some(f => f.model) ? 'Import the attached model. Say what is in it, what was assumed and what is missing.' : files.length ? 'Read the attached file. Say what structure it shows, then build it.' : 'Build what the image shows.') }];
+  setShown(produce(s => { s.push({ role: 'user', text, images: images.map(i => i.url), ...(files.length ? { files: files.map(f => ({ name: f.name, kind: f.kind, note: f.note })) } : {}), actions: [] }); s.push({ role: 'assistant', text: '', images: [], actions: [], busy: true }); }));
   const at = shown.length - 1, depth = undoDepth(), touched = new Set<string>();
   scroll();
   const ctrl = new AbortController(); abort = ctrl;
   clearTimeout(fadeTimer);
   const r = await runTurn({
-    key, model, host, history, user, signal: ctrl.signal, beginGroup: beginUndoGroup, endGroup: endUndoGroup, transport: via.transport, service: via.service,
+    key, model, host: { ...host, files: () => modelFiles }, history, user, signal: ctrl.signal, beginGroup: beginUndoGroup, endGroup: endUndoGroup, transport: via.transport, service: via.service,
     events: {
       onText: d => { if (mine()) { setShown(at, 'text', t => t + d); scroll(); } },
       onAction: (line, ok) => { if (mine()) { setShown(at, 'actions', a => [...a, { line, ok }]); scroll(); } },
@@ -120,7 +130,8 @@ export async function sendMessage(key: string, model: string, via: { transport?:
     },
   });
   if (!mine()) return;                    // the conversation was replaced while this turn ran
-  history = r.messages;
+  // A PDF that Anthropic refuses would make every later message fail too: it leaves the conversation.
+  history = r.errorKind === 'request' ? withoutDocuments(r.messages, '(A PDF was attached here. Anthropic did not accept it.)') : r.messages;
   setShown(at, produce(m => {
     m.busy = false; m.usage = r.usage;
     if (r.changed && undoDepth() > depth) m.undoTo = depth;

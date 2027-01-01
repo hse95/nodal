@@ -78,8 +78,9 @@ export function parseOBJ(text: string): any[] {
 }
 
 // ---- DXF ----------------------------------------------------------------------
-export function exportDXF(set: GeometrySet): string {
-  const e: string[] = ['0', 'SECTION', '2', 'ENTITIES'];
+/** With `units`, the header says the drawing unit (meters or feet), so that other programs and Nodal's own import need not ask. */
+export function exportDXF(set: GeometrySet, units?: 'SI' | 'US'): string {
+  const e: string[] = [...(units ? ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', units === 'US' ? '2' : '6', '0', 'ENDSEC'] : []), '0', 'SECTION', '2', 'ENTITIES'];
   const ln = (a: V3, b: V3) => e.push('0', 'LINE', '8', '0', '10', String(a.x), '20', String(a.y), '30', String(a.z), '11', String(b.x), '21', String(b.y), '31', String(b.z));
   for (const c of set.curves) { const p = cv.curveToPoints(c, 2); for (let i = 0; i + 1 < p.length; i++) ln(p[i], p[i + 1]); }
   for (const m of set.meshes) for (const f of ms.triangulate(m).f) { const p = f.map(i => ms.mv(m, i)); e.push('0', '3DFACE', '8', '0'); [p[0], p[1], p[2], p[2]].forEach((q, i) => e.push(String(10 + i), String(q.x), String(20 + i), String(q.y), String(30 + i), String(q.z))); }

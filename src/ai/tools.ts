@@ -17,6 +17,7 @@ import { EXAMPLES } from '../examples';
 import { isBlocked } from './catalogue';
 import type { Row } from '../core/compare';
 import { compareTool } from './compare-tool';
+import { importFile, ModelFile } from './import-tool';
 
 export interface GraphHost {
   /** The current project as plain data (read only). */
@@ -30,6 +31,8 @@ export interface GraphHost {
   compare?(id: string, ms: number): Promise<{ done: number; total: number; running: boolean }>;
   /** Makes the open model this design of a comparison. */
   useDesign?(id: string, row: Row): void;
+  /** Model files that the user attached in this conversation. Only the chat with an API key has them. */
+  files?(): ModelFile[];
 }
 export interface ToolDef { name: string; description: string; input_schema: Record<string, unknown> }
 /** One line for the list of actions shown under an assistant message. */
@@ -363,6 +366,7 @@ async function run(h: GraphHost, name: string, a: any): Promise<ToolOutcome> {
       return { result: { ok: true, arranged: pos.size }, action: `arrange ${pos.size} components` };
     }
     case 'compare_designs': return compareTool(h, a);
+    case 'import_file': return importFile(h, a);
     case 'run_analysis': {
       await h.settle();
       const q = h.project(), issues: Record<string, unknown>[] = []; let ok = 0;
