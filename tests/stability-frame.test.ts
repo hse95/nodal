@@ -32,6 +32,9 @@ describe('one member, as a single element of the model', () => {
     const d = v(2 / 3 * H, 1 / 3 * H, 2 / 3 * H), e = v(d.x / H, d.y / H, d.z / H), ax = { k: 'plane' as const, o: v(), x: e, y: v(-e.y / Math.hypot(e.x, e.y), e.x / Math.hypot(e.x, e.y), 0), z: v() }; ax.z = v(ax.x.y * ax.y.z - ax.x.z * ax.y.y, ax.x.z * ax.y.x - ax.x.x * ax.y.z, ax.x.x * ax.y.y - ax.x.y * ax.y.x);
     near(first([bar(v(), d, T, { angle: 0.7 })], [support(v(), 'ux uy uz rx', { axes: ax }), support(d, 'uy uz rx', { axes: ax })], [pointLoad(d, v(-e.x, -e.y, -e.z))]), P, 1e-4, 'turned');
   });
+  it('an angle column, whose principal axes are turned and whose shear center is at the heel', () => {
+    const A = fm.secAngle(0.15, 0.1, 0.008), t = thinWalled(A)!, H = 2, P = solveMember({ E, G, s: t, L: H, holds: [0, H].map(x => ({ x, kind: 'support' as const, ...readHold('fork', '') })), lines: [], points: [], breaks: [], state: () => ({ N: -1, My: 0, Mz: 0, T: 0 }) }).modes[0].factor; near(first([bar(v(), v(0, 0, H), A)], [support(v(), 'ux uy uz rz'), support(v(0, 0, H), 'ux uy rz')], [pointLoad(v(0, 0, H), v(0, 0, -1))]), P, 2e-3);
+  });
   it('a cantilever against the member engine, with warping free and held at the support', () => {
     const s = (warp: boolean) => solveMember({ E, G, s: w, L: 5, holds: [{ x: 0, kind: 'support', ...readHold(warp ? 'fixed' : 'vertical major lateral minor twist', '') }], lines: [], points: [{ x: 5, F: -1e4, z: 0 }], breaks: [], state: x => ({ N: 0, My: -1e4 * (5 - x), Mz: 0, T: 0 }) }).modes[0].factor;
     for (const e of [0, 1, 2] as const) { const f = first([bar(v(), v(5, 0, 0))], [support(v(), 'fixed')], [pointLoad(v(5, 0, 0), v(0, 0, -1e4))], { warpEnds: e }); if (e < 2) near(f, s(e === 1), 3e-4, `ends ${e}`); else expect(f).toBeGreaterThan(s(true)); }
