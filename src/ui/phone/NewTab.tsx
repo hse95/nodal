@@ -2,7 +2,7 @@
 import { createMemo, For, JSX, Show } from 'solid-js';
 import { createStore, produce, reconcile } from 'solid-js/store';
 import { createEffect } from 'solid-js';
-import { insertFragment, freeSpot, project, setSelection, toast, undo, unwrap } from '../store';
+import { insertFragment, freeSpot, project, setSelection, setUi, toast, undo, unwrap } from '../store';
 import { emptyProject } from '../../core/graph';
 import { EXAMPLES } from '../../examples';
 import { TEMPLATES } from '../../templates';
@@ -31,6 +31,8 @@ export function NewTab(): JSX.Element {
       <h3 class="ph-h">From a few numbers</h3>
       <div class="ph-tiles"><For each={KINDS}>{([k, thumb, name]) => <button onClick={() => setForm(JSON.parse(JSON.stringify(START[k])))}><Thumb id={thumb} color="#d4504c" /><span>{name}</span></button>}</For>
         <button onClick={() => setTab('assistant')}><Sparkle size={30} /><span>In words or a photo</span></button></div>
+      <h3 class="ph-h">A real bridge</h3>
+      <div class="ph-list"><button class="ph-item" onClick={() => setUi('dialog', 'bridge')}><Thumb id="double-tee" color="#2f6fd6" /><span class="ph-item-t">Bridge Rating<small>Find a slab bridge in the public record, rate it, and drive a truck across.</small></span></button></div>
       <h3 class="ph-h">Examples</h3>
       <div class="ph-list"><For each={examples()}>{e => <button class="ph-item" onClick={() => open(e.id)}><Thumb id={e.id} color="#2f6fd6" /><span class="ph-item-t">{e.title}<small>{e.summary}</small></span></button>}</For></div>
       <h3 class="ph-h">Add to the open model</h3>

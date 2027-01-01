@@ -141,6 +141,7 @@ export function openBenchmark(id: string, asComponents: boolean): void {
 function startState(): void { if (phone()) { openExample('quick-frame'); return; } if (!localStorage.getItem('nodal.tourDone')) startTour(); else openExample('quick-frame'); }
 
 const PhoneApp = lazy(() => import('./phone/PhoneApp'));
+const BridgeApp = lazy(() => import('../bridge/BridgeApp').then(m => ({ default: m.BridgeApp })));
 const ExperimentsDialog = lazy(() => import('./ExperimentsDialog').then(m => ({ default: m.ExperimentsDialog })));
 
 /** Choices of the Solver menu: automatic, then 1, 2, 4, ... and all cores of this computer. */
@@ -183,6 +184,7 @@ export function App(): JSX.Element {
       toast('Restored your last session', 9000, { label: 'Undo', run: () => { toast(''); startState(); } });
     }
     else startState();
+    if (query.has('bridge')) setUi('dialog', 'bridge');
     if (query.has('experiments')) setUi('dialog', 'experiments');     /* a link that opens the comparison with laboratory tests */
     forgetOpenRouter();
   });
@@ -212,6 +214,7 @@ export function App(): JSX.Element {
       <Show when={ui.dialog === 'grasshopper'}><GrasshopperDialog /></Show>
       <Show when={ui.dialog === 'examples'}><ExamplesDialog /></Show>
       <Show when={ui.dialog === 'verification'}><VerificationDialog /></Show>
+      <Show when={ui.dialog === 'bridge'}><Suspense><BridgeApp /></Suspense></Show>
       <Show when={ui.dialog === 'experiments'}><Suspense><ExperimentsDialog /></Suspense></Show>
       <Show when={ui.dialog === 'about'}><Dialog title="About Nodal"><div class="about">
         <p><b>Nodal {VERSION}</b>: parametric modeling and structural finite element analysis in the browser. Free and open source (MIT license). Everything runs on your computer.</p>

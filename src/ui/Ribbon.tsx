@@ -147,7 +147,8 @@ export function Ribbon(props: { onExample: (id: string) => void; onAllExamples: 
     <div class="rb-tabs" ref={strip}>
       <div class="rb-strip" role="tablist"><For each={COMPONENT_TABS}>{t => <><Show when={FAMILY.has(t)}><i class="rb-sep" /></Show><button role="tab" aria-selected={ui.ribbon && tab() === t && !q()} classList={{ on: ui.ribbon && tab() === t && !q() }} style={{ '--ic': tabColor(t) }} onClick={() => select(t)}>{t}</button></>}</For>
       <i class="rb-sep" />
-      <For each={EXTRA_TABS}>{t => <button role="tab" class="extra" aria-selected={ui.ribbon && tab() === t && !q()} classList={{ on: ui.ribbon && tab() === t && !q() }} onClick={() => select(t)}>{t}</button>}</For></div>
+      <For each={EXTRA_TABS}>{t => <button role="tab" class="extra" aria-selected={ui.ribbon && tab() === t && !q()} classList={{ on: ui.ribbon && tab() === t && !q() }} onClick={() => select(t)}>{t}</button>}</For>
+      <button class="extra rb-bridge" data-tip="Bridge Rating|Find a bridge in the public record and rate it." onClick={() => setUi('dialog', 'bridge')}>Bridge Rating</button></div>
       <span class="grow" />
       <button class="rb-ai" classList={{ on: ui.side === 'assistant' }} data-tip={`AI Assistant|${AI_TOOLTIP.replace('AI Assistant: d', 'D')}`} aria-label="AI Assistant" aria-pressed={ui.side === 'assistant'} onClick={() => setSide(ui.side === 'assistant' ? 'inspector' : 'assistant')}><Sparkle size={18} /><span class="rb-ai-label">AI Assistant</span><span class="rb-ai-short">AI</span></button>
       <label class="rb-find"><UiIcon name="search" /><input class="rb-search" type="search" placeholder="Search" title="Search components" value={q()} aria-label="Search components" onInput={e => { setQ(e.currentTarget.value); if (!ui.ribbon) setUi('ribbon', true); }} onKeyDown={e => { if (e.key === 'Escape') { setQ(''); e.currentTarget.blur(); } else if (e.key === 'Enter' && found()[0]) { add(found()[0]); setQ(''); } }} /></label>

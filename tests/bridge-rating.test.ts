@@ -60,3 +60,14 @@ describe('Kansas bridges from their public record', () => {
   });
   it('asks the public service for bridges around a point or by number', () => { expect(recordQuery({ lat: 39.1, lon: -96.6, radius: 500 })).toMatch(/geometry=-96\.6%2C39\.1.*distance=500/); expect(recordQuery({ state: '20', id: "81'0270" })).toMatch(/LIKE\+%27%25810270%25%27/); });
 });
+
+describe('the page behind the rating', () => {
+  it('the truck of the animation gives the moment of the rating, and the report states every input with its source', async () => {
+    const { slabResponse } = await import('../src/bridge/response'), { rateBridge } = await import('../src/bridge/rating'), { reportHtml } = await import('../src/bridge/report'), { SAMPLES } = await import('../src/bridge/samples');
+    const q = rateBridge(SAMPLES[0]), s = slabResponse(q.inferred.bridge), g = q.lfr.points.find(p => p.where === 'Span 2, 0.5 L')!, i = s.x.findIndex(x => Math.abs(x - g.x) < 1e-6); let m = 0;
+    for (let p = 0; p < s.length + 30; p += 0.25) m = Math.max(m, s.at([{ s: p, P: 8 }, { s: p - 14, P: 32 }, { s: p - 28, P: 32 }]).M[i]); near(m, g.MLL, 0.003); near(s.dead[i], g.MDC + g.MDW, 1e-6);
+    const again = rateBridge(SAMPLES[0]), rust = rateBridge(SAMPLES[0], {}, [{ kind: 'loss', face: 'bottom', span: 1, at: 0.5, percent: 20, note: '' }]), crack = rateBridge(SAMPLES[0], {}, [{ kind: 'crack', face: 'bottom', span: 1, at: 0.5, percent: 0, note: '' }]);
+    expect(again.fingerprint).toBe(q.fingerprint); expect(rust.fingerprint).not.toBe(q.fingerprint); expect(rust.lfr.inventory).toBeLessThan(q.lfr.inventory); expect(crack.lfr.inventory).toBe(q.lfr.inventory);
+    const html = reportHtml(q, [], null, null); for (const f of q.inferred.facts) expect(html).toContain(f.label); expect(html).toContain(q.fingerprint); expect(html).toMatch(/not.*official|official rating needs/i); expect(reportHtml(again, [], null, null)).toBe(html);
+  });
+});

@@ -2,6 +2,13 @@
 
 ## 0.23.0 (2026-12-31)
 
+**Bridge Rating (beta)**
+
+- A page of its own, from the ribbon or `?bridge` in the address: find a reinforced concrete slab bridge in the National Bridge Inventory by coordinates, a map link or its number, and get its inventory and operating rating for HS20 (LFR) and HL-93 (LRFR). Steel, prestressed and girder bridges are not covered yet.
+- The calculation is fixed: the same bridge with the same inputs gives the same numbers and the same Rating ID every time, and no AI takes part in it. What the record does not hold (depth, bars, materials) follows from written rules, each shown with its reason, until you give the value from plans or a measurement.
+- Checked against the slab example of the Wisconsin DOT Bridge Manual: moments within 1 % and the rating factors 1.04 and 1.35 for HL-93. For seven Kansas bridges rated from their record alone, the results are 0 to 33 % below the official ratings. The page also shows the estimate of a University of Kansas study beside each result.
+- The bridge stands in a sketch of its surroundings. A truck of any weight crosses it, the slab bends and cracks where the analysis says so, with sound. A report lists every input with its source and every step.
+
 **Sections are drawn in their true shape**
 
 - *Double Tee Section*, *Tee Section*, *Precast Section* (PCI double tees, AASHTO I-beams I to VI and bulb-tees, by name) and *Custom Section*: any outline, with holes. Before, such members could only be given by their properties, and the 3D view drew a plain rectangle. The computed area, centroid and moment of inertia agree with the published tables within 0.1 %, and the torsion constant with an independent finite element program within 0.5 %.
