@@ -251,6 +251,12 @@ describe('guards: nothing unsafe passes in silence', () => {
   it('one bar: the width of the face counts, 24.3.3', () => {
     for (const [b, ok] of [[10, true], [24, false]] as [number, boolean][]) { const s = make(rect(b, 24), { bars: ['bottom 1 #8 cover 2'] }), one = -elasticState(s, 0, 1e6, 0, true).bars[0], q = crackControl(s, elasticState(s, 0, 1e6 * 36000 / one, 0, true))!; expect(q.single).toBe(true); near(q.s, b, 1e-4); expect(q.ok).toBe(ok); }
   });
+  it('round sections: with one lowest bar the distance to the next bars counts', () => {
+    const s = make(secCircle(48 * IN), { bars: ['point 0 2.705 #11', ...[60, 120, 180, 240, 300].map(d => `point ${(21.295 * Math.sin(d * Math.PI / 180)).toFixed(6)} ${(24 - 21.295 * Math.cos(d * Math.PI / 180)).toFixed(6)} #11`)] }), q = crackControl(s, elasticState(s, 0, 600 * 12000, 0, true))!; expect(q.single).toBe(false); near(q.s, 21.295, 1e-4); expect(q.ok).toBe(false);
+  });
+  it('ordinary sections give no false warning', () => {
+    for (const d of ['8DT24', '10DT32']) { const p = findPrecast(d)!; expect(make(secOutline(p.name, ring(p.outline)), { fc: 5000, strands: ['4 x 0.5 at 3'], side: 0.5 }).notes, d).toEqual([]); } expect(make(rect(12, 24), { bars: [`point 0 3 #8`, `point ${1 + 25 / 25.4} 3 #8`] }).notes).toEqual([]);
+  });
   it('moment–curvature ends when the edge of the concrete, or a strand with its prestrain, reaches its limit', () => {
     const s = make(tee(40, 30, 5, 14), { bars: ['bottom 3 #11 at 2.705 side 2', 'bottom 3 #11 at 5.115 side 2', 'top 5 #8 at 2.5'] }); for (const cells of [12, 24, 60]) { const r = sectionCurvature(s, { ...o, cells }), i = r.k.length - 1; near(r.ec[i], 0.003, 1e-3); near(r.k[i] * s.g.top * IN - r.e0[i], 0.003, 1e-3); } near(sectionCurvature(s, { ...o, cells: 12 }).ultimate.k, sectionCurvature(s, { ...o, cells: 60 }).ultimate.k, 0.01);
     const p = make(tee(30, 48, 6, 14), { fc: 6000, fse: 160000, strands: ['4 x 0.5 at 3'] }), r = sectionCurvature(p, { ...o, ecu: 0.02, e20: 0.05 }); near(r.es[r.es.length - 1], 0.035, 1e-3); expect(r.ultimate.why).toMatch(/A416/);

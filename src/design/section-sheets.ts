@@ -16,7 +16,9 @@ import type { SteelShape } from './shapes';
 const verdict = (ok: boolean) => (ok ? 'OK' : 'not OK'), rt = (x: number) => (x < 10 ? x.toFixed(3) : '> 10'), e5 = (x: number) => x.toFixed(5);
 type Step = CalcSheet['steps'][number];
 /** The steps as a table: every line is a row. */
-export const sheetTable = (title: string, calc: CalcSheet, summary: string): TableValue => ({ k: 'table', title, head: ['Step', 'Clause', 'Calculation'], widths: [1.3, 0.9, 4], rows: calc.steps.flatMap(s => s.lines.map((l, i) => [i ? '' : s.title, i ? '' : s.ref, l])), foot: calc.note, summary, calc });
+/** The row of the given data with what a designer should look at in the section; it also goes below the table. */
+const LOOK = 'To look at';
+export const sheetTable = (title: string, calc: CalcSheet, summary: string): TableValue => ({ k: 'table', title, head: ['Step', 'Clause', 'Calculation'], widths: [1.3, 0.9, 4], rows: calc.steps.flatMap(s => s.lines.map((l, i) => [i ? '' : s.title, i ? '' : s.ref, l])), foot: [calc.given.find(g => g[0] === LOOK)?.[1], calc.note].filter(Boolean).join(' '), summary, calc });
 const NOTE = 'Shear, torsion, anchorage, splices, fire and the seismic provisions are not covered. Check against the Code before relying on it.';
 export const SIDES: [number, string][] = [[Math.PI / 2, 'Compression at the top (sagging)'], [-Math.PI / 2, 'Compression at the bottom (hogging)'], [0, 'Compression on the right'], [Math.PI, 'Compression on the left']];
 /** Equal bars at the same depth together: number, depth and the sum of their areas. */
@@ -27,7 +29,7 @@ const some = <T,>(l: T[], n = 14): T[] => (l.length <= n ? l : [...l.slice(0, n 
 const curveText = (c: StrandCurve, fpu: number) => (c === 1 ? '$f_{ps} = \\varepsilon[887 + 27613/(1 + (112.4\\varepsilon)^{7.36})^{1/7.36}] \\le 270$ ksi (Devalapura and Tadros 1992)' : fpu > 255000 ? '$f_{ps} = 28500\\varepsilon$ up to 0.0086, then $270 - 0.04/(\\varepsilon - 0.007)$ ksi (PCI Design Handbook)' : '$f_{ps} = 28500\\varepsilon$ up to 0.0076, then $250 - 0.04/(\\varepsilon - 0.0064)$ ksi (PCI Design Handbook)');
 export function givenOf(s: RCSection, u: UnitSystem): [string, string][] {
   const f = lbs(u), As = s.bars.reduce((t, b) => t + b.A, 0), Ap = s.strands.reduce((t, b) => t + b.A, 0), out: [string, string][] = [['Section', `${s.name}: $A_g$ = ${f.A(s.g.A)}, $I_y$ = ${f.I(s.g.Iy)}, $I_z$ = ${f.I(s.g.Iz)}, centroid ${f.d(s.g.bottom)} above the bottom`], ['Concrete', `$f_c'$ = ${f.s(s.col.fc)}, $E_c$ = ${f.s(s.Ec)}, $\\lambda$ = ${n4(s.lambda)}`]];
-  if (s.bars.length) out.push(['Bars', `${s.bars.length} bars, $A_s$ = ${f.A(As)}, $f_y$ = ${f.s(s.col.fy)}`]); if (s.strands.length) out.push(['Strands', `${s.strands.length} bonded strands, $A_{ps}$ = ${f.A(Ap)}, $f_{pu}$ = ${f.s(s.fpu)}${s.fse > 0 ? `, $f_{se}$ = ${f.s(s.fse)}` : ''}`]); if (s.notes.length) out.push(['To look at', s.notes.join(' ')]); return out;
+  if (s.bars.length) out.push(['Bars', `${s.bars.length} bars, $A_s$ = ${f.A(As)}, $f_y$ = ${f.s(s.col.fy)}`]); if (s.strands.length) out.push(['Strands', `${s.strands.length} bonded strands, $A_{ps}$ = ${f.A(Ap)}, $f_{pu}$ = ${f.s(s.fpu)}${s.fse > 0 ? `, $f_{se}$ = ${f.s(s.fse)}` : ''}`]); if (s.notes.length) out.push([LOOK, s.notes.join(' ')]); return out;
 }
 
 // ---- strength --------------------------------------------------------------------------------------------------------------------

@@ -862,7 +862,7 @@ Source: `src/design/section.ts`, `cracked.ts`, `section-curvature.ts`, `prestres
 
 **Composite beam (AISC 360-22, I3).** Plastic stress distribution with the slab force $\min(0.85f_c'A_c, F_yA_s, \Sigma Q_n)$; the fillets of rolled shapes are bands with the area that the three plates lack. Studs by I8.2a; lower-bound moment of inertia by Equation C-I3-1 of the Commentary. The concrete in the ribs is left out.
 
-Verification (`tests/section-engine.test.ts`, 56 tests):
+Verification (`tests/section-engine.test.ts`, 58 tests):
 
 | Check | Reference | Nodal |
 |---|---|---|
