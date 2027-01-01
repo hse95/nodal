@@ -257,11 +257,20 @@ For one cross-section no model is needed. Connect any section (Tee, Double Tee, 
 - `bottom 4 #8 cover 1.5 in` or `bottom 4 Ø25 mm cover 40 mm` (clear cover), `top 2 #5 at 60 mm` (to the bar centers)
 - `around 8 #9 cover 1.5 in`, `around 3x4 #9 cover 1.5 in` (along width x depth of a rectangle)
 - `point 0 60 mm #8` (from the vertical axis, above the bottom)
-- strands: `6 x 0.5 in at 2 in` (number, diameter, height above the bottom)
+- strands: `6 x 0.5 in at 2 in` (number, diameter, height above the bottom); unbonded tendons: `6 x 0.5 in unbonded at 3 in`, with *Span/Depth* and the stress after losses in *Effective Stress*
 
 Give a flange its effective width (ACI 318-19, 6.3.2): the whole width counts. The Inspector draws the section with its bars. Steel that overlaps is refused, and close bars or a thin cover give a warning. Then connect what you need: **Section Strength** (φMn in four directions, with every step), **Interaction Diagram** (axial force and bending about both axes), **Cracked Section** (service stresses, Icr, Ie, bar spacing) and **Section Moment–Curvature**. Connect *Report* or *Table* to a Panel. For a pretensioned beam leave *Effective Stress* at 0 and put **Prestressed Beam** behind Reinforced Section: it calculates the losses, checks the stresses and gives the camber, and its *Section* output goes on to the strength.
 
-**Composite Steel Beam** takes an AISC shape with a concrete slab, on deck or solid, by AISC 360-22. The template *Concrete T-section* shows the chain. Shear, unbonded tendons and slenderness are not covered.
+**Composite Steel Beam** takes an AISC shape with a concrete slab, on deck or solid, by AISC 360-22. Give *Vu* to compare the shear with the strength of the steel web, and *Wet Moment* to check the steel beam alone before the concrete has hardened; without it that check is left out, and the report says so.
+
+More checks for the same Reinforced Section:
+
+- **Section Shear**: write the stirrups as `#4 2 legs at 8 in` (size, legs across the shear, spacing) and give *Vu*. The output *Spacing* is the largest spacing that is allowed for this shear. With strands also give *Mu* of the same place, and *End Distance* near the end of the beam. *Detailed* uses Vci and Vcw.
+- **Section Torsion**: closed stirrups, *Tu* and *Vu* together. Switch *Compatibility* on when the torsion can redistribute to other members. For a T- or L-section give the size of the stirrup in the web. The longitudinal steel it asks for comes on top of that for bending.
+- **Slender Column**: *Pu*, the length, and the moments at both ends as in a moment diagram; two values of the same sign mean single curvature. For a sway frame switch *Sway* on, put the moments of the side loads into *My Sway* or *Mz Sway*, and give *k Sway* with *Q*, or with *Sum Pu* and *Sum Pc*.
+- **Bar Development**: development length of a bar, straight, with a hook, and in compression, and the lap splice. It needs no section.
+
+A red or yellow component tells in plain words which rule is not kept; the same text stands under the report. Two templates show the chain: *Concrete T-section*, and *Concrete beam: bending, shear and deflection*, a simple span from the loads to stirrups, crack control and deflection. What is not covered is listed in the theory manual, Section 16.8.
 
 ### Pushover
 
