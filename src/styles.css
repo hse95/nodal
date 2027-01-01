@@ -492,7 +492,7 @@ a.tour-go { display: inline-block; background: var(--accent); color: #fff; font-
 
 /* ---- start screen ---- */
 button.brand { border: 0; background: none; padding: 4px 6px 4px 2px; border-radius: 7px; color: var(--ink); } button.brand:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.seg { display: inline-flex; padding: 2px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 8%, var(--panel)); } .seg button { border: 0; background: none; padding: 4px 10px; border-radius: 6px; font-size: calc(12px * var(--ts)); color: var(--ink); } .seg button.on { background: var(--card); box-shadow: 0 1px 3px rgba(20, 24, 31, .16); font-weight: 600; } [data-theme="dark"] .seg button.on { background: color-mix(in srgb, var(--ink) 18%, var(--panel)); }
+.switch-row { display: inline-flex; padding: 2px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 8%, var(--panel)); } .switch-row button { border: 0; background: none; padding: 4px 10px; border-radius: 6px; font-size: calc(12px * var(--ts)); color: var(--ink); } .switch-row button.on { background: var(--card); box-shadow: 0 1px 3px rgba(20, 24, 31, .16); font-weight: 600; } [data-theme="dark"] .switch-row button.on { background: color-mix(in srgb, var(--ink) 18%, var(--panel)); }
 .dialog.st { width: min(700px, 100%); padding: 22px 24px 20px; overflow-y: auto; display: block; } .dialog.st:focus { outline: 0; }
 .st-head { display: flex; align-items: center; gap: 12px; } .st-head h2 { flex: 1; margin: 0; font-size: calc(20px * var(--ts)); letter-spacing: -.01em; } .st-back { display: inline-flex; align-items: center; gap: 3px; }
 .st-lead { margin: 6px 0 16px; color: var(--muted); }
@@ -503,7 +503,7 @@ button.brand { border: 0; background: none; padding: 4px 6px 4px 2px; border-rad
 .st .as-form { margin: 16px 0 4px; } .st-foot { display: flex; align-items: center; gap: 14px; margin-top: 16px; } .st-foot .muted { flex: 1; font-size: calc(12px * var(--ts)); }
 @media (max-width: 640px) { .st-tiles, .st-tiles.wide { grid-template-columns: repeat(2, 1fr); } .st-head { flex-wrap: wrap; } }
 /* ---- results in the inspector ---- */
-.now { margin: 14px 0; } .now .seg { display: flex; margin-bottom: 4px; } .now .seg button { flex: 1; padding: 4px 4px; }
+.now { margin: 14px 0; } .now .switch-row { display: flex; margin-bottom: 4px; } .now .switch-row button { flex: 1; padding: 4px 4px; }
 .now h3 { margin: 12px 0 4px; font-size: calc(12.5px * var(--ts)); } .now h3 span { font-weight: 400; color: var(--muted); } .now .ph-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: calc(12px * var(--ts)); }
 .now .ph-table th, .now .ph-table td { padding: 4px 0 4px 8px; border-top: 1px solid var(--line-soft); text-align: right; vertical-align: top; font-weight: 400; } .now .ph-table th { text-align: left; padding-left: 0; color: var(--muted); white-space: nowrap; } .now .ph-table thead td, .now .ph-table thead th { border: 0; color: var(--muted); padding-bottom: 1px; } .now .ph-table td.wide span { display: inline-block; margin-left: 10px; white-space: nowrap; } .now .ph-table i { font-style: normal; color: var(--muted); } .now .ph-table b { font-weight: 600; }
 /* ---- sliders of an embedded model ---- */

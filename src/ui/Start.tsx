@@ -34,7 +34,7 @@ export function StartScreen(p: { example: (id: string) => void; openFile: () => 
   const calc = (id: string) => { close(); into(() => insertTemplate(TEMPLATES.find(t => t.id === id)!)); setSelection([]); show('canvas'); };
   let box!: HTMLDivElement;
   onMount(() => { box.focus(); const key = (e: KeyboardEvent) => { if (e.key === 'Enter' && s.f && (e.target as HTMLElement).tagName !== 'BUTTON') { (document.activeElement as HTMLElement | null)?.blur(); build(); } }; window.addEventListener('keydown', key); onCleanup(() => window.removeEventListener('keydown', key)); });
-  const Seg = () => <div class="seg" role="group" aria-label="Units"><For each={['SI', 'US'] as const}>{u => <button aria-pressed={here() === u} classList={{ on: here() === u }} onClick={() => choose(u)}>{u === 'SI' ? 'Metric' : 'US units'}</button>}</For></div>;
+  const Seg = () => <div class="switch-row" role="group" aria-label="Units"><For each={['SI', 'US'] as const}>{u => <button aria-pressed={here() === u} classList={{ on: here() === u }} onClick={() => choose(u)}>{u === 'SI' ? 'Metric' : 'US units'}</button>}</For></div>;
   return <div class="backdrop startup" onPointerDown={e => { if (e.target === e.currentTarget) close(); }}>
     <div class="dialog st" role="dialog" aria-modal="true" aria-label="Start" tabindex={-1} ref={box}>
       <Show when={!s.f} fallback={<>
