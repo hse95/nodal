@@ -31,7 +31,7 @@ export function StartScreen(p: { example: (id: string) => void; openFile: () => 
   const build = () => { if (!buildQuick(copy(unwrap(s).f!))) return; close(); setSelection([]); show(); setSide('inspector'); };
   /** A model needs the 3D view; a cross-section alone has nothing to show there, so its calculation gets the room. */
   const show = (only?: 'canvas') => { if (only) setUi('layout', only); else if (ui.layout === 'canvas') setUi('layout', 'split'); window.setTimeout(() => window.dispatchEvent(new CustomEvent('nodal:fit', { detail: only ? { all: true } : undefined })), 80); };
-  const section = () => { close(); into(() => insertTemplate(TEMPLATES.find(t => t.id === 'concrete-tee')!)); setSelection([]); show('canvas'); };
+  const calc = (id: string) => { close(); into(() => insertTemplate(TEMPLATES.find(t => t.id === id)!)); setSelection([]); show('canvas'); };
   let box!: HTMLDivElement;
   onMount(() => { box.focus(); const key = (e: KeyboardEvent) => { if (e.key === 'Enter' && s.f && (e.target as HTMLElement).tagName !== 'BUTTON') { (document.activeElement as HTMLElement | null)?.blur(); build(); } }; window.addEventListener('keydown', key); onCleanup(() => window.removeEventListener('keydown', key)); });
   const Seg = () => <div class="seg" role="group" aria-label="Units"><For each={['SI', 'US'] as const}>{u => <button aria-pressed={here() === u} classList={{ on: here() === u }} onClick={() => choose(u)}>{u === 'SI' ? 'Metric' : 'US units'}</button>}</For></div>;
@@ -47,8 +47,9 @@ export function StartScreen(p: { example: (id: string) => void; openFile: () => 
         <p class="st-lead">Forces, moments, deflections and code checks, calculated in your browser. Free, no account.</p>
         <div class="st-tiles"><For each={KINDS}>{([k, thumb, name]) => <button onClick={() => setS('f', copy((us() ? START_US : START)[k]))}><Thumb id={thumb} color="#d4504c" /><b>{name}</b></button>}</For></div>
         <div class="st-tiles wide">
-          <button onClick={section}><Thumb id="concrete-tee" color="#d4504c" /><b>Concrete section</b><small>Strength from the bars, step by step</small></button>
-          <button onClick={() => { close(); p.example('steel-frame'); show(); }}><Thumb id="steel-frame" color="#2f6fd6" /><b>Steel frame design</b><small>An example: every member checked by AISC 360</small></button>
+          <button onClick={() => calc('concrete-beam')}><Thumb id="concrete-beam" color="#d4504c" /><b>Concrete beam</b><small>Bending, shear and deflection by ACI 318</small></button>
+          <button onClick={() => calc('concrete-tee')}><Thumb id="concrete-tee" color="#d4504c" /><b>Concrete section</b><small>Strength from the bars, step by step</small></button>
+          <button onClick={() => { close(); p.example('steel-frame'); show(); }}><Thumb id="steel-frame" color="#2f6fd6" /><b>Steel frame design</b><small>An example: every member by AISC 360</small></button>
           <button onClick={() => { seen(); setUi('dialog', 'bridge'); }}><Thumb id="bridge-rating" color="#2f6fd6" /><b>Bridge rating <em>beta</em></b><small>From the section in the plans</small></button>
         </div>
         <div class="st-links">
