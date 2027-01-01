@@ -44,12 +44,12 @@ export class Draw {
     this.marks.push({ t: 'path', p: [a, [b[0] - u[0] * h * 0.8, b[1] - u[1] * h * 0.8]], stroke: ink, w }, { t: 'path', p: [b, [b[0] - u[0] * h - u[1] * q, b[1] - u[1] * h + u[0] * q], [b[0] - u[0] * h + u[1] * q, b[1] - u[1] * h - u[0] * q]], fill: ink, close: true });
   }
   private tick(x: number, y: number): void { this.marks.push({ t: 'path', p: [[x - 2.4, y - 2.4], [x + 2.4, y + 2.4]], stroke: 'muted', w: 0.9 }); }
-  /** Horizontal dimension line with its text above it, or beside it when it is too short. `ext`: length of the extension lines back to the drawing. */
+  /** Horizontal dimension line with its text above it, and when it is too short below it (or beside it, for a dimension above the drawing). `ext`: length of the extension lines back to the drawing. */
   dim(a: Pt, b: Pt, s: string, side: 1 | -1, ext = 0): void {
     const [l, r] = a[0] <= b[0] ? [a, b] : [b, a], W = textW(s, 8.5), fits = r[0] - l[0] > W + 6;
     for (const q of [l, r]) this.marks.push({ t: 'path', p: [[q[0], q[1] - side * Math.max(0, ext - 3)], [q[0], q[1] + side * 3]], stroke: 'thin', w: 0.45 });
-    this.marks.push({ t: 'path', p: [l, fits ? r : [r[0] + 4, r[1]]], stroke: 'muted', w: 0.6 }); this.tick(...l); this.tick(...r);
-    if (fits) this.text((l[0] + r[0]) / 2, l[1] + 2.6, s, { size: 8.5, align: 'center', ink: 'muted' }); else this.text(r[0] + 6, r[1] - 3, s, { size: 8.5, ink: 'muted' });
+    this.marks.push({ t: 'path', p: [l, fits || side < 0 ? r : [r[0] + 4, r[1]]], stroke: 'muted', w: 0.6 }); this.tick(...l); this.tick(...r);
+    if (fits) this.text((l[0] + r[0]) / 2, l[1] + 2.6, s, { size: 8.5, align: 'center', ink: 'muted' }); else if (side < 0) this.text((l[0] + r[0]) / 2, l[1] - 10.5, s, { size: 8.5, align: 'center', ink: 'muted' }); else this.text(r[0] + 6, r[1] - 3, s, { size: 8.5, ink: 'muted' });
   }
   dimV(a: Pt, b: Pt, s: string, side: 1 | -1, ext = 0): void {
     const [l, t] = a[1] <= b[1] ? [a, b] : [b, a]; for (const q of [l, t]) this.marks.push({ t: 'path', p: [[q[0] - side * Math.max(0, ext - 3), q[1]], [q[0] + side * 3, q[1]]], stroke: 'thin', w: 0.45 });

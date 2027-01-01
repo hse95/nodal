@@ -41,6 +41,8 @@ export const ratioText = (r: number): string => (r === 0 ? '0' : r < 10 ? r.toFi
 export const limitRows = (l: Limit[], f: XFmt): string[][] => l.map(q => [q.name, q.ref, show(f, q.kind, q.demand), show(f, q.kind, q.strength), q.info ? 'for information' : Number.isNaN(q.demand) ? '–' : ratioText(q.ratio), q.info || Number.isNaN(q.demand) ? '' : q.ok ? 'OK' : 'not OK']);
 export const LIMIT_HEAD = ['Limit state', 'Section', 'Demand', 'Strength', 'Ratio', 'Result'];
 
+/** Notes that the user should see at once: all but the remarks, which start with "Note: " and stand only on the calculation sheet. */
+export const urgent = (notes: string[]): string[] => notes.filter(n => !n.startsWith('Note: '));
 export interface SheetInput { title: string; code: string; given: [string, string][]; limits: Limit[]; /** Rules that are not fulfilled: the check does not pass. */ fails: string[]; notes: string[]; /** What is not covered, for the end of the sheet. */ scope: string; figure?: Figure; /** Demand symbol over strength symbol in the closing line of each step. */ sym?: string; extra?: { ref: string; title: string; lines: Line[] }[] }
 /** The table of all limit states, with the written-out calculation and the drawing attached to it. */
 export function limitTable(s: SheetInput, u: UnitSystem): TableValue {

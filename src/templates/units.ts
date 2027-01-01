@@ -26,6 +26,9 @@ const inUS = (x: number, unit: string, n: number): number => { const f = factor(
 const BARS: [number, number][] = [[10, 3], [12, 4], [16, 5], [20, 6], [22, 7], [25, 8], [28, 9], [32, 10], [36, 11]];
 /** A text such as a row of bars: "Ø25 mm" becomes #8, "50 mm" 2 in, "200 mm" 8 in. */
 const text = (s: string): string => s.replace(/[øØ]\s*(\d+(?:\.\d+)?)\s*mm\b/g, (t, v) => { const b = BARS.find(q => q[0] === Number(v)); return b ? `#${b[1]}` : t; }).replace(/(\d+(?:\.\d+)?)\s*mm\b/g, (_, v) => `${inches(Number(v) / 25.4)} in`);
+/** Connections and foundations: plates and welds in sixteenths and eighths of an inch, lengths in half feet, round forces, the usual US strengths. */
+const JOINT: [number, number][] = [[400, 58], [450, 65], [485, 70]];
+const jointUS = (x: number, unit: string): number => { const v = x * factor(unit), a = Math.abs(v), to = (s: number) => Math.round(v / s) * s; return unit === 'dim' ? (a >= 1.5 ? inches(v) : to(a >= 1 ? 0.25 : a >= 0.5 ? 0.125 : 0.0625)) : unit === 'len' ? (a >= 0.7 ? to(0.5) : digits(v, 2)) : unit === 'stress' ? JOINT.find(q => q[0] === x)?.[1] ?? inUS(x, unit, 2) : digits(v, unit === 'density' ? 3 : 2); };
 /** Formulas of the templates with factors that belong to metric units, and the same for kips, feet, inches and ksi. tests/terms.test.ts finds a formula that is missing here. */
 export const FORMULAS: Record<string, string> = {
   '25*b*h/10^6': '0.15*b*h/144', 'w*(L/2 - 0.8*h/1000)': 'w*(L/2 - 0.8*h/12)', '5*M*L^2*10^8/(48*4733*sqrt(fc)*I)': '5*M*L^2*12^3/(48*1802.5*sqrt(fc)*I)', '1000*L/360': '12*L/360', '1000*L/240': '12*L/240',
@@ -51,10 +54,13 @@ export function graphInUS(graph: GraphDoc, form?: { given: Set<string> }): Graph
     if (n.type === 'fe.material') { const items = (n.state.items ?? []) as { value: string }[], a = items.findIndex(i => i.value === STEEL), at = items[n.state.index as number ?? 0]?.value; if (a >= 0 && at === 'Steel S355') n.state.index = a; }
     if (n.type === 'math.expr' && FORMULAS[n.state.expr as string]) n.state.expr = FORMULAS[n.state.expr as string];
     if (n.type === 'param.panel' && typeof n.state.text === 'string') n.state.text = text(n.state.text);
+    const joint = /^(conn|found)\./.test(n.type);
     for (const [i, p] of portsOf(n, project).inputs.entries()) {
+      if (joint && p.type === 'text' && !g.wires.some(w => w.to === n.id && w.inp === i)) { const t = n.consts[p.name] ?? p.default; if (typeof t === 'string' && text(t) !== t) n.consts[p.name] = text(t); continue; }
       if (!p.unit || mine(p.unit) || !SI[p.unit] || SI[p.unit].f === US[p.unit].f || p.name === 'Tolerance' || g.wires.some(w => w.to === n.id && w.inp === i)) continue;
       const x = n.consts[p.name] ?? p.default, f = factor(p.unit);
-      if (typeof x === 'number' && x !== 0) n.consts[p.name] = inUS(x, p.unit, 3);
+      if (joint && Array.isArray(x)) { if (x.some(q => typeof q === 'number' && q !== 0)) n.consts[p.name] = (x as number[]).map(q => jointUS(Number(q), p.unit!)) as any; } else if (joint && typeof x === 'number') { if (x !== 0) n.consts[p.name] = jointUS(x, p.unit); }
+      else if (typeof x === 'number' && x !== 0) n.consts[p.name] = inUS(x, p.unit, 3);
       else if (isV3(x) && (x.x || x.y || x.z)) n.consts[p.name] = [x.x, x.y, x.z].map(q => digits(q * f, 3)).join(', ');
       else if (typeof x === 'string' && (p.type === 'vector' || p.type === 'point')) { const l = x.split(/[,\s]+/).filter(Boolean).map(Number); if (l.length === 3 && l.every(Number.isFinite) && l.some(q => q !== 0)) n.consts[p.name] = l.map(q => digits(q * f, 3)).join(', '); }
     }

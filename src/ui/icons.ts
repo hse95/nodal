@@ -39,6 +39,26 @@ const I: Record<string, string> = {
   'param.brep': 'p M4 8v8l8 4 8-4V8|F M4 8l8-4 8 4-8 4z|p M12 12v8',
   'param.geometry': 'c 8 9 4.5|R 11 11 9.5 9.5 1',
 
+  // ---- Connections
+  'conn.demand': 'p M4 4v16M4 12h9|a M20 12h-6M16.5 9L13.5 12l3 3|a M9 5v5M6.8 7.8L9 10l2.2-2.2',
+  'conn.bolts': 'r 6 3 12 18|C 12 7 1.8|C 12 12 1.8|C 12 17 1.8',
+  'conn.welds': 'p M9 4h11v16H9|a M9 4v16M9 4h9M9 20h9|a M6.5 6.5L9 8M6.5 10.5L9 12M6.5 14.5L9 16',
+  'conn.tab': 'p M4 2v20M7 2v20|R 7 6.5 7 11|C 10.8 9 1.1|C 10.8 12 1.1|C 10.8 15 1.1|p M14 5h7M14 19h7M9 5h5M9 19h5',
+  'conn.angles': 'p M4 3v18|F M4 4h2.5v5.5H13V12H4z|F M4 20h2.5v-5.5H13V12H4z|l 13 12 21 12|C 10 12 1',
+  'conn.forces': 'p M9 2v20M12 2v20M20 2v20|a M2 8h6M5.5 5.5L8 8l-2.5 2.5|a M8 16H2M4.5 13.5L2 16l2.5 2.5',
+  'conn.flange': 'p M4 2v20M7 2v20M9 7h12M9 17h12|F M7 4.6h10v2.4H7z|F M7 17h10v2.4H7z|l 11 3 11 8.5|l 14.5 3 14.5 8.5|l 11 15.5 11 21|l 14.5 15.5 14.5 21',
+  'conn.gusset': 'F M4 20V7h5l8 8v5z|p M8.5 13L18 3.5M12 16.5L21.5 7|d 12 13|d 14.5 10.5',
+  'conn.base': 'p M9 3v11M15 3v11M9 8h6|R 4 14 16 3|l 2 17 22 17|a M6.5 12v9M17.5 12v9',
+  'conn.anchors': 'l 2 7 22 7|a M9 4v13M15 4v13M7.5 17h3M13.5 17h3|p M9 17L3.5 7M15 17l5.5-10',
+  // ---- Foundations
+  'found.footing': 'p M10 3v9M14 3v9|R 4 12 16 4|a M6 21v-3M10 21v-3M14 21v-3M18 21v-3',
+  'found.punching': 'R 5 5 14 14|f M9.5 9.5h5v5h-5z|l 2 2 5 5|l 22 2 19 5|l 2 22 5 19|l 22 22 19 19',
+  'found.wall': 'F M9 3h3v14h9v3H4v-3h4z|a M21 8h-6M17.5 5.8L15 8l2.5 2.2|a M21 13h-6M17.5 10.8L15 13l2.5 2.2',
+  'found.capacity': 'r 8 5 8 3|l 2 8 8 8|l 16 8 22 8|a M8 8l4 6 4-6M12 14c3 5 7 3 9-6M12 14c-3 5-7 3-9-6',
+  'found.springs': 'R 3 5 18 3|p M6 8v2l-2 1.5 4 2-4 2 2 1.5v2M12 8v2l-2 1.5 4 2-4 2 2 1.5v2M18 8v2l-2 1.5 4 2-4 2 2 1.5v2|l 3 20 21 20',
+  'found.pressure': 'r 3 4 18 3|F M3 9h18v6c-6 1-12 4-18 5z|a M8 17V11M13 15.5V11M18 14.5V11',
+  'found.supports': 'p M5 3v8M12 3v8M19 3v8M5 3h14|R 2 11 6 3|R 9 11 6 3|R 16 11 6 3|p M3 18h18|a M7 20.5l2 1.5 4-4',
+
   // ---- Math
   'math.add': 't 12 18.5 20 +', 'math.sub': 't 12 18.5 20 −', 'math.mul': 't 12 18.5 20 ×', 'math.div': 't 12 18.5 20 ÷',
   'math.neg': 't 12 16.5 13 −x', 'math.abs': 't 12 16.5 13 ∣x∣', 'math.sqrt': 't 12 16.5 13 √x',

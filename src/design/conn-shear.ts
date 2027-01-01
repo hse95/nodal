@@ -104,7 +104,7 @@ export function shearTab(o: TabInput): TabResult {
     limits.push(limit('Flexural rupture of the plate at the bolts', 'J4.5, Manual Part 9', 'M', M, Mr, [u => `$Z_{net}$ = ${u.Z(Zn)}, $M_n = F_uZ_{net}$ = ${u.M(o.Fu * Zn)}`, u => availText(me, 'M_n', u.M(o.Fu * Zn), 0.75, 2, u.M(Mr))]));
   }
   const rw = filletStrength(o.w, o.FEXX), Rw = avail(me, 2 * Lp * rw, 0.75, 2), wr = 0.625 * o.t;
-  limits.push(limit('Size of the weld, so that the plate yields before it', 'Manual Part 10', 'd', wr, o.w, [q => `Fillets on both sides of at least $(5/8)t_p$ = ${q.d(wr)} develop the strength of a plate of 36 or 50 ksi (250 or 345 MPa)`]), limit('Weld in shear', 'J2.4', 'F', o.V, Rw, [q => `$R_n = 2 \\times 0.60F_{EXX}(0.707w)L$ = 2 × ${q.w(rw)} × ${q.d(Lp)} = ${q.F(2 * Lp * rw)}  (J2-3)`, q => availText(me, 'R_n', q.F(2 * Lp * rw), 0.75, 2, q.F(Rw))]));
+  if (o.w < wr - 1e-6) fails.push(`The fillets must be at least ${inch(wr)}, 5/8 of the thickness of the plate (Manual Part 10).`); limits.push(limit('Size of the weld, so that the plate yields before it', 'Manual Part 10', 'd', wr, o.w, [q => `Fillets on both sides of at least $(5/8)t_p$ = ${q.d(wr)} develop the strength of a plate of 36 or 50 ksi (250 or 345 MPa)`], { info: true }), limit('Weld in shear', 'J2.4', 'F', o.V, Rw, [q => `$R_n = 2 \\times 0.60F_{EXX}(0.707w)L$ = 2 × ${q.w(rw)} × ${q.d(Lp)} = ${q.F(2 * Lp * rw)}  (J2-3)`, q => availText(me, 'R_n', q.F(2 * Lp * rw), 0.75, 2, q.F(Rw))]));
   if (o.support.t > 0) limits.push(shearRupture('Shear rupture of the support at the welds', o.V, o.support.Fu, 2 * Lp * o.support.t, me));
   limits.push(...webLimits(o.V, b, 'STD', o.beam, n, m, o.s, o.g, true, me, ed));
   // ---- rules
@@ -113,7 +113,7 @@ export function shearTab(o: TabInput): TabResult {
   const ts = o.support.t > 0 ? Math.min(o.t, o.support.t) : o.t; if (o.w < minFillet(ts) - 1e-6) fails.push(`The weld is smaller than ${inch(minFillet(ts))} (Table J2.4).`);
   const sh = o.beam.shape, T = sh.d - 2 * (sh.k ?? sh.tf); if (Lp < T / 2 - 0.02) notes.push(`The plate is shorter than half of the flat part of the web (${inch(T / 2)}), which Part 10 of the Manual asks for to hold the end of the beam.`); if (Lp > T + 0.02 && !o.beam.cope) notes.push('The plate is longer than the flat part of the web: check that it fits between the fillets.');
   if (o.Fy > 51) notes.push('The rule of 5/8 of the thickness for the weld is for plates of 36 or 50 ksi.'); if (!extended && n > 5) notes.push('The eccentricity and the largest thickness for six or more rows (Table 10-9 of the Manual) could not be confirmed, because the table could not be opened.');
-  if (extended && o.a > 3.5) notes.push('The beam must be braced against twist at its end, for example by a slab.'); return { extended, e, C: c.C, limits, fails, notes, pts, why: why.join(', ') };
+  if (extended && o.a > 3.5) notes.push('Note: The beam must be braced against twist at its end, for example by a slab.'); return { extended, e, C: c.C, limits, fails, notes, pts, why: why.join(', ') };
 }
 
 // ---- double angle, bolted to the web and to the support -------------------------------------------------------------------------------
