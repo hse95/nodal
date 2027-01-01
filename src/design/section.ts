@@ -18,7 +18,7 @@
 import type { Section, SectionShape } from '../fe/model';
 import { holesOf } from '../fe/model';
 import { cleanRing, inside, moments } from '../fe/outline';
-import { axialLimits, Bar, beta1Of, blockArea, ColumnSection, EcOf, grossArea, Point, reach, Ring, Strand, strengthAt } from './column';
+import { axialLimits, Bar, beta1Of, blockArea, ColumnSection, EcOf, grossArea, Point, reach, Ring, ringMoments, Strand, strengthAt } from './column';
 
 const IN = 0.0254;
 export const ES = 29e6, EP = 28.5e6;
@@ -67,10 +67,7 @@ export function ringsOf(sh: SectionShape): Ring[] {
 }
 /** A ring as a polygon; a circle becomes one of 360 corners with the same area. */
 export const polygonOf = (r: Ring, n = 360): number[][] => { if (Array.isArray(r)) return r; const R = r.r * Math.sqrt(2 * Math.PI / n / Math.sin(2 * Math.PI / n)); return Array.from({ length: n }, (_, i) => [r.y + R * Math.cos(2 * Math.PI * (i + 0.5) / n), r.z + R * Math.sin(2 * Math.PI * (i + 0.5) / n)]); };
-/** [A, ∫z, ∫y, ∫z², ∫y², ∫yz] of the concrete about the axes, for the whole section. */
-export function ringMoments(rings: Ring[]): number[] {
-  return rings.map(r => { if (Array.isArray(r)) return moments(r); const A = Math.PI * r.r ** 2, I = A * r.r ** 2 / 4; return [A, A * r.z, A * r.y, I + A * r.z ** 2, I + A * r.y ** 2, A * r.y * r.z]; }).reduce((s, m, i) => (i ? s.map((x, k) => x - m[k]) : m), [] as number[]);
-}
+export { ringMoments };
 const within = (rings: Ring[], y: number, z: number): boolean => rings.every((r, i) => (Array.isArray(r) ? inside(r, y, z) : Math.hypot(y - r.y, z - r.z) < r.r) === (i === 0));
 /** Distance from a point to the nearest edge of the concrete. */
 function edgeDistance(rings: Ring[], y: number, z: number): number {
@@ -89,17 +86,17 @@ export function chords(rings: Ring[], theta: number, t: number): [number, number
   }
   cuts.sort((a, b) => a - b); const out: [number, number][] = []; for (let i = 0; i + 1 < cuts.length; i += 2) if (cuts[i + 1] - cuts[i] > 1e-9) out.push([cuts[i], cuts[i + 1]]); return out;
 }
-const widthAt = (rings: Ring[], theta: number, t: number) => chords(rings, theta, t).reduce((s, [a, b]) => s + b - a, 0);
+export const widthAt = (rings: Ring[], theta: number, t: number) => chords(rings, theta, t).reduce((s, [a, b]) => s + b - a, 0);
 
 // ---- bar layouts ---------------------------------------------------------------------------------------------------------------
-const NUM = '(-?\\d*\\.?\\d+)\\s*(mm|in)?';
+export const NUM = '(-?\\d*\\.?\\d+)\\s*(mm|in)?';
 const HELP = 'Write for example "bottom 4 #8 cover 1.5 in", "top 2 #5 at 60 mm", "around 8 #9 cover 1.5 in" or "point 0 60 mm #8"';
 /** Lines of a layout text, without comments and empty lines. */
 export const layoutLines = (t: string[]): string[] => (t ?? []).flatMap(l => String(l ?? '').split(/\r?\n|;/)).map(l => l.trim()).filter(l => l && !l.startsWith('//'));
 interface Reader { f: number; fa: number; /** Diameter and area [in, in²] of a size. */ size: (t: string) => [number, number] }
-const length = (v: string, unit: string | undefined, f: number) => Number(v) * (unit === 'mm' ? 1 / 25.4 : unit === 'in' ? 1 : f);
+export const length = (v: string, unit: string | undefined, f: number) => Number(v) * (unit === 'mm' ? 1 / 25.4 : unit === 'in' ? 1 : f);
 /** "#8", "Ø25 mm" or "area 0.79". */
-function barSize(t: string, f: number, fa: number): [number, number] {
+export function barSize(t: string, f: number, fa: number): [number, number] {
   let m = /^#\s*(\d+)$/.exec(t); if (m) { const b = BARS[Number(m[1])]; if (!b) throw new Error(`There is no bar #${m[1]}. Sizes: ${Object.keys(BARS).map(x => '#' + x).join(', ')}, or a diameter such as Ø25 mm.`); return b; }
   m = new RegExp(`^[øØd]\\s*${NUM}$`, 'i').exec(t); if (m) { const d = length(m[1], m[2], f); if (!(d > 0.1 && d < 4)) throw new Error(`A bar diameter of ${m[1]}${m[2] ? ' ' + m[2] : ''} is ${(d * 25.4).toPrecision(3)} mm. Check the units; write Ø25 mm or Ø1 in.`); return [d, Math.PI * d * d / 4]; }
   m = /^area\s*(\d*\.?\d+)$/i.exec(t); if (m && Number(m[1]) > 0) { const A = Number(m[1]) * fa; return [Math.sqrt(4 * A / Math.PI), A]; }

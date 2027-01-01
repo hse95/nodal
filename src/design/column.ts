@@ -11,6 +11,8 @@
  *
  * The same functions work for a section of any outline with holes and with bonded strands (shape 'any', made in section.ts).
  */
+import { moments } from '../fe/outline';
+
 export interface Bar { y: number; z: number; A: number }
 /** A closed line of the concrete outline: corners in order, or a true circle. */
 export type Ring = number[][] | { y: number; z: number; r: number };
@@ -37,6 +39,10 @@ export const grossArea = (s: ColumnSection) => (s.shape === 'circle' ? Math.PI *
 export function reach(s: ColumnSection, theta: number): number {
   const cy = Math.cos(theta), cz = Math.sin(theta); if (s.shape === 'circle') return s.h / 2; if (s.shape === 'rect') return (Math.abs(cy) * s.b + Math.abs(cz) * s.h) / 2;
   const o = s.rings![0]; return Array.isArray(o) ? o.reduce((m, p) => Math.max(m, p[0] * cy + p[1] * cz), -Infinity) : o.y * cy + o.z * cz + o.r;
+}
+/** [A, ∫z, ∫y, ∫z², ∫y², ∫yz] of the concrete about the axes, for the whole section. */
+export function ringMoments(rings: Ring[]): number[] {
+  return rings.map(r => { if (Array.isArray(r)) return moments(r); const A = Math.PI * r.r ** 2, I = A * r.r ** 2 / 4; return [A, A * r.z, A * r.y, I + A * r.z ** 2, I + A * r.y ** 2, A * r.y * r.z]; }).reduce((s, m, i) => (i ? s.map((x, k) => x - m[k]) : m), [] as number[]);
 }
 /** The part of a polygon with cy·y + cz·z >= t. Parts of a concave polygon stay joined by edges of no area, so sums over the edges are exact. */
 export function clipRing(p: number[][], cy: number, cz: number, t: number): number[][] {
@@ -185,22 +191,25 @@ export function strengthSurface(s: ColumnSection, nt = 36, nc = 36): (Pu: number
 }
 
 // ---- slenderness (6.6.4) -----------------------------------------------------------------------------------------------
-export interface SlenderInput { /** Unsupported length [in] and effective length factor. */ lu: number; k: number; Pu: number; /** End moments with M2 the larger in absolute value and M1/M2 negative for single curvature (6.6.4.5.3). */ M1: number; M2: number; /** Transverse loads between the supports: Cm = 1. */ transverse?: boolean; betaDns?: number; /** Stiffness: (a) 0.4 Ec Ig, (b) with the bars. */ stiffness?: 'a' | 'b' }
-export interface Slender { r: number; klr: number; limit: number; slender: boolean; Cm: number; EI: number; Pc: number; delta: number; M2min: number; Mc: number; tooSlender: boolean }
+export interface SlenderInput { /** Unsupported length [in] and effective length factor. */ lu: number; k: number; Pu: number; /** End moments with M2 the larger in absolute value and M1/M2 negative for single curvature (6.6.4.5.3). */ M1: number; M2: number; /** Transverse loads between the supports: Cm = 1. */ transverse?: boolean; betaDns?: number; /** Stiffness of 6.6.4.4.4: (a) 0.4 Ec Ig, (b) with the bars, (c) Ec I with I of Table 6.6.3.1.1(b). */ stiffness?: 'a' | 'b' | 'c'; /** Modulus of the concrete [psi], if not 57,000 √f′c. */ Ec?: number; /** Column of a sway frame: its effective length factor with sidesway, for the limit of 22 on klu/r (6.2.5.1(a)). */ kSway?: number }
+export interface Slender { r: number; klr: number; limit: number; slender: boolean; Cm: number; EI: number; Pc: number; delta: number; M2min: number; Mc: number; tooSlender: boolean; /** Gross moment of inertia, that of the bars, and I of stiffness (c). */ Ig: number; Ise: number; I: number }
 /** Modulus of normalweight concrete (19.2.2.1(b)) [psi]. */
 export const EcOf = (fc: number) => 57000 * Math.sqrt(fc);
 /** Moment of inertia of the gross section and of the bars for bending about y (compression on ±z) or z. */
 export function inertias(s: ColumnSection, axis: 'y' | 'z'): { Ig: number; Ise: number } {
+  if (s.shape === 'any') { const m = ringMoments(s.rings!); return { Ig: axis === 'y' ? m[3] : m[4], Ise: s.bars.reduce((t, b) => t + b.A * (axis === 'y' ? b.z : b.y) ** 2, 0) }; }
   return { Ig: s.shape === 'circle' ? Math.PI * s.h ** 4 / 64 : axis === 'y' ? s.b * s.h ** 3 / 12 : s.h * s.b ** 3 / 12, Ise: s.bars.reduce((t, b) => t + b.A * (axis === 'y' ? b.z : b.y) ** 2, 0) };
 }
-/** Magnified moment of a column in a nonsway frame about one axis. Lengths in, forces lb, moments lb·in. */
+/** I of a column for stiffness (c), Table 6.6.3.1.1(b): (0.80 + 25 Ast/Ag)(1 − Mu/(Pu h) − 0.5 Pu/Po) Ig, between 0.35 Ig and 0.875 Ig. */
+export function columnInertia(s: ColumnSection, h: number, Ig: number, Pu: number, Mu: number): number { const { Po, Ast } = axialLimits(s), k = (0.8 + 25 * Ast / grossArea(s)) * (1 - Math.abs(Mu) / (Pu * h) - 0.5 * Pu / Po); return Ig * Math.min(0.875, Math.max(0.35, k)); }
+/** Magnified moment of a column about one axis, in a nonsway frame or along the length of a column in a sway frame (6.6.4.5, 6.6.4.6.4). Lengths in, forces lb, moments lb·in. */
 export function magnify(s: ColumnSection, axis: 'y' | 'z', o: SlenderInput): Slender {
-  const h = s.shape === 'circle' || axis === 'y' ? s.h : s.b, { Ig, Ise } = inertias(s, axis), r = Math.sqrt(Ig / grossArea(s)), klr = o.k * o.lu / r, M2 = Math.abs(o.M2), q = M2 > 0 ? o.M1 / o.M2 : -1, ratio = M2 > 0 ? Math.max(-1, Math.min(1, q)) : -1;
-  const limit = Math.min(40, 34 + 12 * (o.transverse ? -1 : ratio)), M2min = Math.max(0, o.Pu) * (0.6 + 0.03 * h), slender = klr > limit && o.Pu > 0;
+  const h = s.shape === 'circle' || axis === 'y' ? s.h : s.b, { Ig, Ise } = inertias(s, axis), r = Math.sqrt(Ig / grossArea(s)), klr = (o.kSway ?? o.k) * o.lu / r, M2 = Math.abs(o.M2), q = M2 > 0 ? o.M1 / o.M2 : -1, ratio = M2 > 0 ? Math.max(-1, Math.min(1, q)) : -1;
+  const limit = o.kSway !== undefined ? 22 : Math.min(40, 34 + 12 * (o.transverse ? -1 : ratio)), M2min = Math.max(0, o.Pu) * (0.6 + 0.03 * h), slender = klr > limit && o.Pu > 0;
   // With the minimum moment above the calculated one, Cm is 1 or that of the calculated end moments; 1 is the safe choice (6.6.4.5.4).
-  const Cm = o.transverse || M2min > M2 ? 1 : 0.6 - 0.4 * ratio, bd = 1 + (o.betaDns ?? 0.6), Ec = EcOf(s.fc), EI = (o.stiffness ?? 'b') === 'a' ? 0.4 * Ec * Ig / bd : (0.2 * Ec * Ig + ES * Ise) / bd, Pc = o.k * o.lu > 0 ? Math.PI ** 2 * EI / (o.k * o.lu) ** 2 : Infinity;
+  const Cm = o.transverse || M2min > M2 ? 1 : 0.6 - 0.4 * ratio, bd = 1 + (o.betaDns ?? 0.6), Ec = o.Ec ?? EcOf(s.fc), I = o.stiffness === 'c' ? columnInertia(s, h, Ig, Math.max(1e-9, o.Pu), Math.max(M2, M2min)) : 0, EI = o.stiffness === 'a' ? 0.4 * Ec * Ig / bd : o.stiffness === 'c' ? Ec * I / bd : (0.2 * Ec * Ig + ES * Ise) / bd, Pc = o.k * o.lu > 0 ? Math.PI ** 2 * EI / (o.k * o.lu) ** 2 : Infinity;
   const den = 1 - Math.max(0, o.Pu) / (0.75 * Pc), tooSlender = slender && den <= 0, delta = !slender ? 1 : tooSlender ? Infinity : Math.max(1, Cm / den);
-  return { r, klr, limit, slender, Cm, EI, Pc, delta, M2min, Mc: slender ? delta * Math.max(M2, M2min) : M2, tooSlender };
+  return { r, klr, limit, slender, Cm, EI, Pc, delta, M2min, Mc: slender ? delta * Math.max(M2, M2min) : M2, tooSlender, Ig, Ise, I };
 }
 
 // ---- shear (22.5) ---------------------------------------------------------------------------------------------------------
