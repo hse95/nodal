@@ -13,6 +13,7 @@ import { Thumb } from '../Icon';
 import { Sparkle } from '../AiIcon';
 import { UiIcon } from '../UiIcon';
 import { setTab } from '../phoneMode';
+import { startImport } from '../importModel';
 import { buildQuick, form, openInstead, QuickKind, setForm, setUnits, START, START_US, units } from '../quick';
 
 const KINDS: [QuickKind, string, string][] = [['simple_beam', 'beam-simple', 'Beam'], ['cantilever', 'beam-cantilever', 'Cantilever'], ['continuous_beam', 'beam-continuous', 'Continuous beam'], ['frame', 'frame-portal', 'Frame'], ['truss', 'truss-plane', 'Truss']];
@@ -33,6 +34,8 @@ export function NewTab(): JSX.Element {
       <div class="ph-seg" role="group" aria-label="Units"><For each={['SI', 'US'] as const}>{u => <button classList={{ on: units() === u }} aria-pressed={units() === u} onClick={() => { setUnits(u); rememberUnits(u); }}>{u === 'SI' ? 'Metric' : 'US units'}</button>}</For></div>
       <div class="ph-tiles"><For each={KINDS}>{([k, thumb, name]) => <button onClick={() => setForm(JSON.parse(JSON.stringify((us() ? START_US : START)[k])))}><Thumb id={thumb} color="#d4504c" /><span>{name}</span></button>}</For>
         <button onClick={() => setTab('assistant')}><Sparkle size={30} /><span>In words or a photo</span></button></div>
+      <h3 class="ph-h">From a file</h3>
+      <div class="ph-list"><button class="ph-item" onClick={() => startImport()}><UiIcon name="folder" size={26} /><span class="ph-item-t">Import a model<small>IFC, DXF, STL, OBJ, 3DM or tables in CSV. Read on this phone, not uploaded.</small></span></button></div>
       <h3 class="ph-h">A real bridge</h3>
       <div class="ph-list"><button class="ph-item" onClick={() => setUi('dialog', 'bridge')}><Thumb id="double-tee" color="#2f6fd6" /><span class="ph-item-t">Bridge Rating<small>In beta. Give the section of a slab or girder bridge, rate it, and drive a truck across.</small></span></button></div>
       <h3 class="ph-h">Examples</h3>

@@ -17,6 +17,7 @@ import { openCompare } from './compare';
 import { ReportDialog, ShareDialog, GrasshopperDialog } from './Dialogs';
 import { sharedCode, decodeProject } from './share';
 import { Ribbon } from './Ribbon';
+import { startImport, takeFile } from './importModel';
 import { Tour, startTour } from './Tour';
 import { StartScreen } from './Start';
 import { InputRow, isInput } from './phone/values';
@@ -32,7 +33,7 @@ import { Inspector } from './Inspector';
 import { EXAMPLES } from '../examples';
 import { BENCHMARKS } from '../verify/load';
 import { runBenchmark, BenchmarkResult, fmtSci } from '../verify/runner';
-import { collect, exportSTL, exportOBJ, exportDXF, exportGLTF, export3dm, toCSV, importFile, GeometrySet } from '../io/formats';
+import { collect, exportSTL, exportOBJ, exportDXF, exportGLTF, export3dm, toCSV, GeometrySet } from '../io/formats';
 import { cancelSolver, autoCores } from './workers';
 import { TYPE_COLORS } from '../core/types';
 import { formatValue } from '../core/graph';
@@ -80,16 +81,6 @@ async function openFile(): Promise<void> {
   const f = await pickFile('.nodal,.json');
   if (!f) return;
   try { openProject(migrate(JSON.parse(await f.text()))); toast(`Opened ${f.name}`); } catch (e) { toast((e as Error).message, 7000); }
-}
-async function importGeometry(): Promise<void> {
-  const f = await pickFile('.stl,.obj,.dxf,.3dm,.csv,.txt,.step,.stp,.iges,.igs');
-  if (!f) return;
-  try {
-    const data = await importFile(f.name, await f.arrayBuffer());
-    const id = addNode('param.file', (200 - ui.panX) / ui.zoom, (160 - ui.panY) / ui.zoom, { label: f.name });
-    mutate(p => { const n = p.graph.nodes.find(q => q.id === id); if (n) n.state = { data, name: `${f.name} (${data.length} object${data.length === 1 ? '' : 's'})` }; }, { undo: false });
-    toast(`Imported ${data.length} object${data.length === 1 ? '' : 's'} from ${f.name}`);
-  } catch (e) { toast((e as Error).message, 8000); }
 }
 async function exportAs(kind: string): Promise<void> {
   try {
@@ -159,6 +150,7 @@ function startState(): void { if (phone()) { openExample('quick-frame'); return;
 
 const PhoneApp = lazy(() => import('./phone/PhoneApp'));
 const BridgeApp = lazy(() => import('../bridge/BridgeApp').then(m => ({ default: m.BridgeApp })));
+const ImportDialog = lazy(() => import('./ImportDialog').then(m => ({ default: m.ImportDialog })));
 const ExperimentsDialog = lazy(() => import('./ExperimentsDialog').then(m => ({ default: m.ExperimentsDialog })));
 
 /** Choices of the Solver menu: automatic, then 1, 2, 4, ... and all cores of this computer. */
@@ -208,6 +200,11 @@ export function App(): JSX.Element {
     forgetOpenRouter();
   });
   onCleanup(() => window.removeEventListener('keydown', onKey));
+  // A file dropped anywhere on the page is imported. The assistant and the import window take their own drops first.
+  const [fileOver, setFileOver] = createSignal(false), files = (e: DragEvent) => !e.defaultPrevented && !embedded() && !!e.dataTransfer?.types.includes('Files');
+  const dragOver = (e: DragEvent) => { if (files(e)) { e.preventDefault(); setFileOver(true); } else setFileOver(false); }, dragOut = (e: DragEvent) => { if (!e.relatedTarget) setFileOver(false); }, dropped = (e: DragEvent) => { const ours = files(e); setFileOver(false); if (!ours) return; e.preventDefault(); const f = e.dataTransfer!.files[0]; if (f) void takeFile(f); };
+  onMount(() => { window.addEventListener('dragover', dragOver); window.addEventListener('dragleave', dragOut); window.addEventListener('drop', dropped); });
+  onCleanup(() => { window.removeEventListener('dragover', dragOver); window.removeEventListener('dragleave', dragOut); window.removeEventListener('drop', dropped); });
   // The canvas view and the window layout are part of the autosaved work (saved a second after they settle).
   createEffect(on(() => [ui.layout, ui.split, ui.swap, ui.panX, ui.panY, ui.zoom], () => scheduleAutosave(), { defer: true }));
   const setTheme = (t: 'light' | 'dark') => { setUi('theme', t); document.documentElement.dataset.theme = t; try { localStorage.setItem('nodal.theme', t); } catch { /* ignore */ } };
@@ -228,7 +225,8 @@ export function App(): JSX.Element {
   const first = () => (ui.swap ? 'view' : 'canvas');
   const paneStyle = (which: 'canvas' | 'view') => { if (ui.layout === 'canvas') return { display: which === 'canvas' ? '' : 'none', flex: '1' }; if (ui.layout === 'view') return { display: which === 'view' ? '' : 'none', flex: '1' }; const isFirst = first() === which; return { flex: `${isFirst ? ui.split : 1 - ui.split} 1 0`, order: isFirst ? 0 : 2 }; };
   const Dialogs = () => <>
-      <Show when={ui.dialog === 'start'}><StartScreen example={openExample} openFile={() => void openFile()} /></Show>
+      <Show when={ui.dialog === 'start'}><StartScreen example={openExample} openFile={() => void openFile()} importModel={() => startImport()} /></Show>
+      <Show when={ui.dialog === 'import'}><Suspense><ImportDialog /></Suspense></Show>
       <Show when={ui.dialog === 'report'}><ReportDialog /></Show>
       <Show when={ui.dialog === 'share'}><ShareDialog /></Show>
       <Show when={ui.dialog === 'grasshopper'}><GrasshopperDialog /></Show>
@@ -244,9 +242,9 @@ export function App(): JSX.Element {
         <p>Source code, user guide, theory manual and verification report: <a href="https://github.com/hse95/nodal" target="_blank" rel="noopener">github.com/hse95/nodal</a></p>
         <p class="muted">Uses Solid, Three.js, KaTeX, Manifold and rhino3dm. See THIRD_PARTY_LICENSES.md in the repository.</p></div></Dialog></Show>
       <Show when={ui.dialog === 'shortcuts'}><Dialog title="Keyboard shortcuts"><table class="kv shortcuts"><tbody>
-        <For each={[['Double-click canvas', 'Add a component by name'], ['Ctrl/Cmd + K', 'Command palette'], ['Drag from a port', 'Connect (Shift adds a second wire)'], ['Drop a wire on empty canvas', 'Choose a component to connect it to'], ['Drop a wire on a component', 'Connect to its first fitting port'], ['Right-click a wire', 'Delete it, or show its data in a panel'], ['Double-click a title', 'Rename a component'], ['Drag from the ribbon', 'Place a component or a template'], ['Mouse wheel', 'Zoom the canvas'], ['Right- or middle-drag, or Space + drag', 'Pan the canvas'], ['Drag on empty canvas', 'Box select'], ['Delete', 'Delete selection or selected wire'], ['Ctrl/Cmd + Z / Y', 'Undo / redo'], ['Ctrl/Cmd + C / X / V', 'Copy / cut / paste (also between projects)'], ['Ctrl/Cmd + D', 'Duplicate'], ['Ctrl/Cmd + A', 'Select all'], ['Ctrl/Cmd + G', 'Group selection'], ['Arrow keys', 'Nudge selection (Shift: larger steps)'], ['Alt while dragging', 'Move without snapping'], ['F', 'Zoom canvas to fit'], ['P', 'Toggle preview of the selection'], ['Ctrl/Cmd + S / O', 'Save / open project'], ['Right-click', 'Context menu'], ['Esc', 'Close menus and dialogs']]}>{([k, d]) => <tr><th><kbd>{k}</kbd></th><td>{d}</td></tr>}</For></tbody></table></Dialog></Show>
+        <For each={[['Double-click canvas', 'Add a component by name'], ['Ctrl/Cmd + K', 'Command palette'], ['Drag from a port', 'Connect (Shift adds a second wire)'], ['Drop a wire on empty canvas', 'Choose a component to connect it to'], ['Drop a wire on a component', 'Connect to its first fitting port'], ['Right-click a wire', 'Delete it, or show its data in a panel'], ['Double-click a title', 'Rename a component'], ['Drag from the ribbon', 'Place a component or a template'], ['Mouse wheel', 'Zoom the canvas'], ['Right- or middle-drag, or Space + drag', 'Pan the canvas'], ['Drag on empty canvas', 'Box select'], ['Delete', 'Delete selection or selected wire'], ['Ctrl/Cmd + Z / Y', 'Undo / redo'], ['Ctrl/Cmd + C / X / V', 'Copy / cut / paste (also between projects)'], ['Ctrl/Cmd + D', 'Duplicate'], ['Ctrl/Cmd + A', 'Select all'], ['Ctrl/Cmd + G', 'Group selection'], ['Arrow keys', 'Nudge selection (Shift: larger steps)'], ['Alt while dragging', 'Move without snapping'], ['F', 'Zoom canvas to fit'], ['P', 'Toggle preview of the selection'], ['Ctrl/Cmd + S / O', 'Save / open project'], ['Drop a file on the page', 'Import a model'], ['Right-click', 'Context menu'], ['Esc', 'Close menus and dialogs']]}>{([k, d]) => <tr><th><kbd>{k}</kbd></th><td>{d}</td></tr>}</For></tbody></table></Dialog></Show>
   </>;
-  return (<Show when={!phone()} fallback={<Suspense><PhoneApp dialogs={<Dialogs />} a={{ openFile: () => void openFile(), importGeometry: () => void importGeometry(), exportAs: k => void exportAs(k), setTheme, version: VERSION }} /></Suspense>}>
+  return (<Show when={!phone()} fallback={<Suspense><PhoneApp dialogs={<Dialogs />} a={{ openFile: () => void openFile(), importGeometry: () => startImport(), exportAs: k => void exportAs(k), setTheme, version: VERSION }} /></Suspense>}>
     <div class="app" classList={{ stack: ui.layout === 'stack' }}>
       <header class="topbar">
         <button class="brand" title={`Nodal ${VERSION}: start screen`} aria-label="Start screen" onClick={() => setUi('dialog', 'start')}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 18 L12 5 L20 18 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><circle cx="4" cy="18" r="2.4" fill="var(--accent)" /><circle cx="12" cy="5" r="2.4" fill="var(--accent)" /><circle cx="20" cy="18" r="2.4" fill="var(--accent)" /></svg><b>Nodal</b></button>
@@ -254,7 +252,7 @@ export function App(): JSX.Element {
           <Menu name="file" label="File">
             <Item label="Start screen…" title="A beam, frame, truss or section from a few numbers" onClick={() => setUi('dialog', 'start')} /><Item label="New project" onClick={() => { const had = project.graph.nodes.length > 0; openProject(newProject(), had); if (had) toast('New project.', 8000, { label: 'Undo', run: () => { toast(''); undo(); } }); }} />
             <Item label="Open…" key="Ctrl O" onClick={() => void openFile()} /><Item label="Save" key="Ctrl S" onClick={saveProjectFile} /><Item label="Calculation report (PDF)…" title="The model, loads, results and code checks as a document" onClick={() => setUi('dialog', 'report')} /><Item label="Share or embed…" onClick={() => setUi('dialog', 'share')} /><Item label="Clear autosave" title="Delete the copy of your work and of the assistant conversation kept in this browser" onClick={() => void clearAutosave().then(() => toast('Autosave cleared. The open work stays; it is saved again after your next change.', 6000))} /><hr />
-            <Item label="Import geometry…" onClick={() => void importGeometry()} title="STL, OBJ, DXF, 3DM, CSV" /><hr />
+            <Item label="Import a model…" onClick={() => startImport()} title="IFC, DXF, STL, OBJ, 3DM or tables in CSV. You can also drop the file on the page." /><hr />
             <div class="menu-title">Export geometry in view</div>
             <Item label="STL (meshes)" onClick={() => void exportAs('stl')} /><Item label="OBJ" onClick={() => void exportAs('obj')} /><Item label="glTF" onClick={() => void exportAs('gltf')} /><Item label="3DM" onClick={() => void exportAs('3dm')} /><Item label="DXF" onClick={() => void exportAs('dxf')} />
             <hr />
@@ -321,6 +319,7 @@ export function App(): JSX.Element {
         <SidePanel />
       </div>
       <TipLayer />
+      <Show when={fileOver()}><div class="import-drop-page"><b>Drop to import</b><span>IFC, DXF, STL, OBJ, 3DM, CSV, or a Nodal project</span></div></Show>
       <Show when={ui.toast}><div class="toast" role="alert">{ui.toast}<Show when={toastAction()}>{a => <button class="toast-act" onClick={() => a().run()}>{a().label}</button>}</Show></div></Show>
       <Dialogs />
       <Show when={ui.tour >= 0}><Tour open={openExample} /></Show>
