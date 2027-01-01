@@ -18,10 +18,9 @@ test('a change is saved about a second later, restored on the next visit with an
   await expect(page.locator('.toast')).toContainText('Restored your last session');
   await expect(height(page)).toHaveValue('4.5');
   await expect(page.locator('.layout-btns button[aria-label="Maximize canvas"]')).toHaveClass(/on/);
-  // Undo goes back to the start state (the quick-start truss), whose height is 3 m.
+  // Undo goes back to the start: an empty project with the start screen.
   await page.locator('.toast .toast-act', { hasText: 'Undo' }).click();
-  await ready(page);
-  await expect(height(page)).not.toHaveValue('4.5');
+  await expect(page.locator('.st')).toBeVisible(); await expect(page.locator('.node')).toHaveCount(0);
   await expect(page.locator('.toast')).toHaveCount(0);
 });
 
@@ -43,7 +42,6 @@ test('File > Clear autosave deletes the stored copy; the open work stays', async
   await expect(height(page)).toHaveValue('4.75');
   const stored = await page.evaluate(() => new Promise<unknown>(res => { const r = indexedDB.open('nodal', 1); r.onsuccess = () => { const g = r.result.transaction('projects').objectStore('projects').get('autosave'); g.onsuccess = () => res(g.result ?? null); }; }));
   expect(stored).toBeNull();
-  await page.goto('/'); await ready(page);
-  await expect(page.locator('.toast')).toHaveCount(0);
-  await expect(height(page)).not.toHaveValue('4.75');
+  await page.goto('/'); await expect(page.locator('.st')).toBeVisible();
+  await expect(page.locator('.toast')).toHaveCount(0); await expect(page.locator('.node')).toHaveCount(0);
 });

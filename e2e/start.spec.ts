@@ -41,3 +41,8 @@ test('an embedded model has its sliders under the view, and they change the resu
 test('the search knows the words of the trade', async ({ page }) => {
   await page.goto('/?new=1'); await page.keyboard.press('Control+k'); const s = page.locator('.popup.search'); await s.locator('input').fill('distributed load'); await expect(s.locator('.result').first()).toContainText('Line Load'); await s.locator('input').fill('moment diagram'); await expect(s.locator('.result').first()).toContainText('Result View');
 });
+
+test('a worked problem opens by its link, with the values of the hand solution', async ({ page }) => {
+  await page.goto('/?problem=propped-cantilever'); await expect(page.locator('.st')).toHaveCount(0); await expect(page.locator(now).first()).toContainText('-90', { timeout: 20_000 }); await expect(page.locator(now).last()).toContainText('45 kN');
+  await page.goto('/?problem=no-such-problem'); await expect(page.locator('.st')).toBeVisible();
+});

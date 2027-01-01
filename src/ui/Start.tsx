@@ -52,9 +52,9 @@ export function StartScreen(p: { example: (id: string) => void; openFile: () => 
           <button onClick={() => { seen(); setUi('dialog', 'bridge'); }}><Thumb id="bridge-rating" color="#2f6fd6" /><b>Bridge rating <em>beta</em></b><small>From the section in the plans</small></button>
         </div>
         <div class="st-links">
-          <button onClick={() => setUi('dialog', 'examples')}>Examples</button><button onClick={() => { close(); p.openFile(); }}>Open a file</button>
-          <button onClick={() => { close(); if (project.graph.nodes.length) openProject(newProject(), true); setSide('assistant'); }}><Sparkle size={14} />Describe it to an AI</button>
-          <button onClick={() => { close(); startTour(); }}>Take the tour</button><span class="grow" />
+          <button onClick={() => setUi('dialog', 'examples')}>Examples</button><a class="btn" href="./learn/">Worked problems</a><button onClick={() => { close(); p.openFile(); }}>Open a file</button>
+          <button onClick={() => { close(); if (project.graph.nodes.length) openProject(newProject(), true); setSide('assistant'); }}><Sparkle size={14} />Ask an AI</button>
+          <button onClick={() => { close(); startTour(); }}>Tour</button><span class="grow" />
           <button class="quiet" onClick={() => { close(); if (project.graph.nodes.length) openProject(newProject(), true); else if (project.units !== here()) openProject(newProject()); }}>Empty canvas</button>
         </div>
       </Show>

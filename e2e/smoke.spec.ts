@@ -96,7 +96,8 @@ test('verification panel runs every benchmark in the browser and all pass', asyn
 test('themes, layouts and the tour work', async ({ page }) => {
   const errors = watch(page);
   await page.goto('/');
-  // First visit: the tour starts on an empty project (its steps are tested in tour.spec.ts); skipping it opens the quick start.
+  // First visit: the start screen offers the tour (its steps are tested in tour.spec.ts); skipping it opens the quick start.
+  await page.locator('.st').getByText('Tour', { exact: true }).click();
   await expect(page.locator('.tour')).toContainText('Welcome to Nodal');
   await page.locator('.tour button', { hasText: 'Skip the tour' }).click();
   await expect(page.locator('.tour')).toHaveCount(0);

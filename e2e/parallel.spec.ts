@@ -34,7 +34,7 @@ test('cancelling a shared analysis ends its helpers, and the next analysis works
 
 test('the number of cores can be chosen in the Solver menu and is kept', async ({ page }) => {
   await pretendCores(page, 10);
-  await page.goto('/');
+  await page.goto('/?new=1');
   await page.locator('.menu-btn', { hasText: 'Solver' }).click();
   await expect(page.locator('.menu-drop')).toContainText('Automatic (8)');
   await page.locator('.menu-drop button', { hasText: /^\W*4$/ }).click();

@@ -6,6 +6,13 @@ To report an error, open an issue at [github.com/hse95/nodal](https://github.com
 
 ## Errors in released versions
 
+### Fixed in 0.25.0
+
+| Versions | What was wrong | Affected results | Not affected | How it was found |
+|---|---|---|---|---|
+| 0.15.0 to 0.24.0 | **The calculation report left out load combinations** of second-order and direct analyses with more combinations than load cases: it skipped as many combinations as there are cases. One example: a largest moment of 138.6 kN·m in the summary, where the governing combination gives 277 kN·m | In the PDF: the largest values of the summary, reactions, member forces and diagrams of Second-Order Analysis and Direct Analysis | The results on the canvas; the member checks in the same PDF, which used every combination; reports of linear static results | Independent review for 0.25.0. Every example is now checked for it |
+| 0.16.0 to 0.24.0 | **Column Check with bars given as points** that are not symmetric about the center: the ratio under axial tension or compression with little or no moment was too low | Column Check with *Points* for the bars and an unsymmetric layout | Symmetric layouts; Concrete Design | While the section tools were written |
+
 ### Fixed in 0.16.0
 
 | Versions | What was wrong | Affected results | Not affected | How it was found |

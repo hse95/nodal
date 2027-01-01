@@ -2,6 +2,17 @@
 
 ## 0.25.0 (2027-01-01)
 
+**Easier to start**
+
+- A start screen asks what you want to work out. A beam, cantilever, continuous beam, frame or truss needs a few numbers and then shows its moments, shear, deflection and reactions: three clicks for a beam. The tour is offered there and no longer starts by itself. The logo and File → Start screen open it again.
+- While nothing is selected, the Inspector lists the largest values and the reactions, with buttons for the moment, shear, axial force and deflection.
+- US units are complete: forms and templates have round values in feet, inches, kips and ksi, and the choice is kept for new projects. Before, a template put into a US project by hand kept its metric numbers, so a 300 mm section became 300 in.
+- Worked problems: nine pages with a question, the solution by hand, and a model that gives the same numbers. Free for courses.
+- Embedded models show their sliders under the view.
+- The search knows engineering terms: *distributed load*, *moment diagram*, *rebar*, *roller*.
+- Help → Report a problem opens a form on GitHub with the version filled in. New project can be undone.
+- The calculation report also covers section calculations, with a drawing of the section. Tables with the steps of a calculation wrap in a panel, so that they can be read.
+
 **Any concrete section**
 
 - New component *Reinforced Section*: a T, L, box, circle, precast or custom outline with its bars written in plain rows, and bonded strands if wanted. It draws itself with its bars.
@@ -11,8 +22,11 @@
 - A template, *Concrete T-section*.
 - Guards: steel that overlaps is refused; close bars, thin cover, a flange wider than 8 times its thickness on a side, and lightweight concrete without its modulus give a warning. Strands in axial tension count with 0.9 fpu at most, and the stress under sustained loads is checked over the whole span.
 
-**Correction**
+**Corrections**
 
+- Calculation report: for second-order and direct analyses with more combinations than load cases, the summary, reactions, member forces and diagrams left out some combinations. The results on the canvas and the member checks were right. See [known issues](docs/known-issues.md).
+- The report names the reduced modulus of the direct analysis method as such.
+- About Nodal shows the right version again.
 - Column Check: for bars given as points that are not symmetric about the center, the ratio under axial tension or compression with little or no moment was too low. The neutral axis is now searched in all directions. Symmetric layouts, and so Concrete Design, are not affected.
 
 ## 0.24.0 (2027-01-01)

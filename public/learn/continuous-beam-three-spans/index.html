@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Continuous beam with three equal spans: worked problem</title>
+<meta name="description" content="Moments over the supports and in the spans from the three-moment equation, in US units. With the solution by hand and a model to change.">
+<link rel="canonical" href="https://hse95.github.io/nodal/learn/continuous-beam-three-spans/">
+<meta property="og:title" content="Continuous beam with three equal spans: worked problem"><meta property="og:description" content="Moments over the supports and in the spans from the three-moment equation, in US units. With the solution by hand and a model to change."><meta property="og:type" content="article"><meta property="og:url" content="https://hse95.github.io/nodal/learn/continuous-beam-three-spans/"><meta property="og:image" content="https://hse95.github.io/nodal/icon-512.png">
+<link rel="icon" href="../../icon-192.png">
+<style>:root{color-scheme:light dark;--bg:#fbfaf8;--ink:#14181f;--muted:#5b6472;--line:#dfe3e8;--accent:#2456e6;--soft:#f1f2f4}@media(prefers-color-scheme:dark){:root{--bg:#14181f;--ink:#e8ebf0;--muted:#a3adba;--line:#333b47;--accent:#8aa7ff;--soft:#1c2129}}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif}main,header,footer{width:min(820px,calc(100vw - 36px));margin:0 auto}header{display:flex;align-items:center;gap:12px;padding:24px 0 4px}header img{border-radius:9px}header a{color:inherit;font-weight:700;text-decoration:none}header .all{margin-left:auto;font-weight:500;color:var(--accent)}h1{font-size:30px;line-height:1.2;letter-spacing:-.015em;margin:22px 0 8px}h2{font-size:20px;margin:36px 0 8px}p{margin:0 0 12px;max-width:68ch}a{color:var(--accent)}a:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.muted{color:var(--muted)}.q{padding:16px 18px;background:var(--soft);border-radius:10px;margin:16px 0}.q p{margin:0}ol.steps{padding-left:22px;margin:0}ol.steps li{margin:0 0 14px;padding-left:4px}math{font-size:1.06em}math[display=block]{margin:8px 0 0;overflow-x:auto;text-align:left;width:fit-content;max-width:100%}iframe{display:block;width:100%;height:470px;border:1px solid var(--line);border-radius:10px;background:#f4f5f7}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:8px 0 8px 12px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left;padding-left:0}th{font-weight:600}.go{display:inline-block;margin:12px 0 0;padding:9px 16px;border-radius:9px;background:#2456e6;color:#fff;text-decoration:none;font-weight:600}details{border:1px solid var(--line);border-radius:10px;padding:12px 16px}details p:last-child{margin:8px 0 0}summary{cursor:pointer;font-weight:600}ul.list{list-style:none;margin:0;padding:0}ul.list li{border-top:1px solid var(--line);padding:13px 0}ul.list a{font-weight:600;text-decoration:none}ul.list a:hover{text-decoration:underline}ul.list span{display:block;color:var(--muted)}footer{margin-top:44px;padding:16px 0 40px;border-top:1px solid var(--line);color:var(--muted);font-size:14.5px}footer a{margin-right:16px}footer p a{margin:0}</style>
+</head>
+<body>
+<header><img src="../../icon-192.png" width="34" height="34" alt=""><a href="../../">Nodal</a><a class="all" href="../">All problems</a></header>
+<main>
+<p class="muted" style="margin-top:18px">Structural analysis</p>
+<h1 style="margin-top:0">Continuous beam with three equal spans</h1>
+<div class="q"><p>A beam runs over four supports with three spans of 15 ft and carries 1.5 kip/ft on all of them. EI is constant. Find the moments over the inner supports and the largest moment in the end spans.</p></div>
+<h2>Solution by hand</h2>
+<ol class="steps">
+<li>By symmetry both inner supports have the same moment M. The three-moment equation for the first two spans, with zero moment at the end:<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mn>4</mn><mi>L</mi><mi>M</mi><mo>+</mo><mi>L</mi><mi>M</mi><mo>=</mo><mo>−</mo><mfrac><mrow><mi>w</mi><msup><mi>L</mi><mn>3</mn></msup></mrow><mn>4</mn></mfrac><mo>−</mo><mfrac><mrow><mi>w</mi><msup><mi>L</mi><mn>3</mn></msup></mrow><mn>4</mn></mfrac></mrow><annotation encoding="application/x-tex">4LM + LM = -\frac{wL^3}{4} - \frac{wL^3}{4}</annotation></semantics></math></span></li>
+<li>This gives<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>M</mi><mo>=</mo><mo>−</mo><mfrac><mrow><mi>w</mi><msup><mi>L</mi><mn>2</mn></msup></mrow><mn>10</mn></mfrac><mo>=</mo><mo>−</mo><mfrac><mrow><mn>1.5</mn><mo>⋅</mo><msup><mn>15</mn><mn>2</mn></msup></mrow><mn>10</mn></mfrac><mo>=</mo><mo>−</mo><mn>33.75</mn><mtext> kip⋅ft</mtext></mrow><annotation encoding="application/x-tex">M = -\frac{wL^2}{10} = -\frac{1.5 \cdot 15^2}{10} = -33.75\ \text{kip·ft}</annotation></semantics></math></span></li>
+<li>The end reaction follows from moments about the first inner support:<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>R</mi><mi>A</mi></msub><mo>=</mo><mfrac><mrow><mi>w</mi><mi>L</mi></mrow><mn>2</mn></mfrac><mo>+</mo><mfrac><mi>M</mi><mi>L</mi></mfrac><mo>=</mo><mn>11.25</mn><mo>−</mo><mn>2.25</mn><mo>=</mo><mn>9</mn><mtext> kip</mtext><mo>=</mo><mn>0.4</mn><mi>w</mi><mi>L</mi></mrow><annotation encoding="application/x-tex">R_A = \frac{wL}{2} + \frac{M}{L} = 11.25 - 2.25 = 9\ \text{kip} = 0.4wL</annotation></semantics></math></span></li>
+<li>The largest moment in the end span is where the shear force is zero, at 0.4L:<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>M</mi><mrow><mi>m</mi><mi>a</mi><mi>x</mi></mrow></msub><mo>=</mo><mfrac><msubsup><mi>R</mi><mi>A</mi><mn>2</mn></msubsup><mrow><mn>2</mn><mi>w</mi></mrow></mfrac><mo>=</mo><mn>0.08</mn><mi>w</mi><msup><mi>L</mi><mn>2</mn></msup><mo>=</mo><mn>27</mn><mtext> kip⋅ft</mtext></mrow><annotation encoding="application/x-tex">M_{max} = \frac{R_A^2}{2w} = 0.08wL^2 = 27\ \text{kip·ft}</annotation></semantics></math></span></li>
+</ol>
+<h2>The same with a model</h2>
+<p>Move a slider, turn the view, or choose another diagram. Everything is calculated in your browser.</p>
+<iframe src="../../?embed=1&amp;layout=view&amp;problem=continuous-beam-three-spans" title="Continuous beam with three equal spans: interactive model" loading="lazy"></iframe>
+<a class="go" href="../../?problem=continuous-beam-three-spans">Open the model in Nodal</a>
+<h2>Comparison</h2>
+<table><thead><tr><th>Quantity</th><th>By hand</th><th>Model</th></tr></thead><tbody>
+<tr><td>Moment over the inner supports</td><td>−33.75 kip·ft</td><td>−33.75 kip·ft</td></tr>
+<tr><td>Largest moment in the end spans</td><td>27 kip·ft</td><td>27 kip·ft</td></tr>
+<tr><td>End reaction</td><td>9 kip</td><td>9 kip</td></tr>
+</tbody></table>
+
+<h2>Think first, then check</h2>
+<p>Only the two end spans are loaded. Does the largest moment in the end spans grow or shrink?</p>
+<details><summary>Answer</summary><p>It grows, to 0.101wL². The load on the middle span had held the end spans down a little. This is why live load is placed in patterns.</p></details>
+</main>
+<footer><p>For teaching and study. Check every result independently before real use. Built by Dr. Sam Smith (<a href="https://drsamsmith.com">drsamsmith.com</a>).</p><a href="../../">Open Nodal</a><a href="https://github.com/hse95/nodal">Source code</a><a href="https://github.com/hse95/nodal/issues/new?title=Worked%20problem%3A%20Continuous%20beam%20with%20three%20equal%20spans%3A%20worked%20problem">Report a mistake</a></footer>
+</body>
+</html>

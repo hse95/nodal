@@ -131,6 +131,12 @@ export function openExample(id: string): void {
   if (compare) openCompare(compare.id);
 }
 
+/** Open the model of a worked problem (src/learn/problems.ts). */
+async function openProblem(id: string): Promise<boolean> {
+  const p = (await import('../learn/problems')).PROBLEMS.find(q => q.id === id); if (!p) return false;
+  openProject(p.build()); setSelection([]); if (id === 'reinforced-concrete-t-beam') setUi('layout', 'canvas'); return true;
+}
+
 /** Open a verification benchmark: as its single component, or rebuilt from ordinary components. */
 export function openBenchmark(id: string, asComponents: boolean): void {
   if (!asComponents) { openExample('bench-' + id.toLowerCase()); return; }
@@ -178,7 +184,7 @@ export function App(): JSX.Element {
     window.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('.menubar')) setMenu(null); });
     window.addEventListener('beforeunload', (e) => { if (dirty() && project.graph.nodes.length && !localStorage.getItem('nodal.noUnloadPrompt')) e.preventDefault(); });
     const query = new URLSearchParams(location.search), example = query.get('example'), blank = query.has('new');
-    const saved = example || blank || sharedCode() ? null : await loadAutosave();
+    const saved = example || blank || query.has('problem') || sharedCode() ? null : await loadAutosave();
     const shared = sharedCode(), embedded = query.has('embed');
     // A narrow window starts with room for the model: no side panel or ribbon, and the 3D view above the canvas.
     if (!embedded && !phone() && window.innerWidth < 820) setUi({ side: 'hidden', ribbon: false, layout: 'stack', swap: true, split: 0.55 });
@@ -194,7 +200,8 @@ export function App(): JSX.Element {
       openProject(saved, false, true); void restoreAutosavedLayout();
       toast('Restored your last session', 9000, { label: 'Undo', run: () => { toast(''); startState(); } });
     }
-    else if (query.has('bridge') || query.has('experiments')) openProject(newProject());
+    else if (query.get('problem') && await openProblem(query.get('problem')!)) { /* a worked problem of public/learn */ }
+    else if (query.has('bridge') || query.has('experiments') || query.has('bench')) openProject(newProject());
     else startState();
     if (query.has('bridge')) setUi('dialog', 'bridge');
     if (query.has('experiments')) setUi('dialog', 'experiments');     /* a link that opens the comparison with laboratory tests */
@@ -279,10 +286,10 @@ export function App(): JSX.Element {
             <div class="menu-title">Text size</div>
             <For each={TEXT_SCALES}>{([val, name]) => <Choice on={ui.textScale === val} label={name} onClick={() => setTextScale(val)} />}</For>
           </Menu>
-          <Menu name="help" label="Help"><Item label="Take the tour" onClick={startTour} /><Item label="Coming from Grasshopper…" onClick={() => setUi('dialog', 'grasshopper')} /><Item label="Examples…" onClick={() => setUi('dialog', 'examples')} /><Item label="Verification…" onClick={() => setUi('dialog', 'verification')} /><Item label="Compared with experiments…" title="Laboratory tests, Nodal and OpenSees on the same plots" onClick={() => setUi('dialog', 'experiments')} /><Item label="Keyboard shortcuts" onClick={() => setUi('dialog', 'shortcuts')} /><Item label="User guide" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/user-guide.md', '_blank', 'noopener')} /><Item label="Theory manual" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/theory-manual.md', '_blank', 'noopener')} /><Item label="Report a problem…" title="Opens a form on GitHub with the version and your browser filled in. Your model is not sent." onClick={() => window.open(problemLink(), '_blank', 'noopener')} /><Item label="About Nodal" onClick={() => setUi('dialog', 'about')} /></Menu>
+          <Menu name="help" label="Help"><Item label="Take the tour" onClick={startTour} /><Item label="Coming from Grasshopper…" onClick={() => setUi('dialog', 'grasshopper')} /><Item label="Examples…" onClick={() => setUi('dialog', 'examples')} /><Item label="Worked problems" title="Questions with a solution by hand and a model, for courses" onClick={() => window.open('./learn/', '_blank', 'noopener')} /><Item label="Verification…" onClick={() => setUi('dialog', 'verification')} /><Item label="Compared with experiments…" title="Laboratory tests, Nodal and OpenSees on the same plots" onClick={() => setUi('dialog', 'experiments')} /><Item label="Keyboard shortcuts" onClick={() => setUi('dialog', 'shortcuts')} /><Item label="User guide" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/user-guide.md', '_blank', 'noopener')} /><Item label="Theory manual" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/theory-manual.md', '_blank', 'noopener')} /><Item label="Report a problem…" title="Opens a form on GitHub with the version and your browser filled in. Your model is not sent." onClick={() => window.open(problemLink(), '_blank', 'noopener')} /><Item label="About Nodal" onClick={() => setUi('dialog', 'about')} /></Menu>
         </nav>
         <div class="spacer" />
-        <a class="embed-open" href={location.href.replace(/[?&]embed=1(&layout=[a-z]+)?/, '').replace(/\?#/, '#')} target="_blank" rel="noopener">Open in Nodal ↗</a>
+        <a class="embed-open" href={(() => { const u = new URL(location.href); u.searchParams.delete('embed'); u.searchParams.delete('layout'); return u.href; })()} target="_blank" rel="noopener">Open in Nodal ↗</a>
         <span class="autosave-state" title="Your work is saved in this browser as you go">{saveState() === 'saving' ? 'Saving…' : saveState() === 'saved' ? 'Saved' : ''}</span>
         <div class="status" role="status" aria-live="polite">
           <Show when={solvingNode()} fallback={<Show when={stats().err || stats().warn} fallback={<span class="ok">Ready</span>}><Show when={stats().err}><span class="bad">{stats().err} error{stats().err > 1 ? 's' : ''}</span></Show><Show when={stats().warn}><span class="warn">{stats().warn} warning{stats().warn > 1 ? 's' : ''}</span></Show></Show>}>
