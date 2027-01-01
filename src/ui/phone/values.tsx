@@ -6,6 +6,7 @@ import { fmtNum, formatValue } from '../../core/graph';
 import { registry } from '../store';
 import * as post from '../../fe/post';
 import type { FEResult } from '../../fe/system';
+import { solidNodalValues, SolidQuantity } from '../../fe/solid';
 import { unitSystem } from '../../fe/units';
 import { UiIcon } from '../UiIcon';
 
@@ -54,8 +55,11 @@ export function CaseNumbers(p: { r: FEResult; ci: number }): JSX.Element {
     return NAMES.filter(([, k]) => Math.max(Math.abs(lo[k]), Math.abs(hi[k])) > 1e-6 * (k < 3 ? F : Math.max(M, 1e-9))).map(([name, k]) => { const f = k < 3 ? u().force : u().moment, z = (x: number) => (Math.abs(x) < 1e-9 * Math.max(Math.abs(lo[k]), Math.abs(hi[k])) ? 0 : x / f.f); return { name, lo: z(lo[k]), hi: z(hi[k]), unit: f.label }; });
   });
   const disp = createMemo(() => { const cs = c(); return cs ? post.maxDisplacement(cs) : null; });
+  const solid = createMemo(() => { const cs = c(), m = p.r.model; if (!cs?.solidN || p.r.kind === 'spectrum') return []; return ([['von Mises stress', 'vonMises'], ['Principal stress', 's1'], ['Smallest principal', 's3']] as [string, SolidQuantity][]).map(([name, q]) => { let x = q === 's3' ? Infinity : -Infinity; for (const y of solidNodalValues(m, cs, q)) x = q === 's3' ? Math.min(x, y) : Math.max(x, y); return { name, v: x / u().stress.f }; }); });
   const reacts = createMemo(() => {
     const cs = c(), m = p.r.model; if (!cs) return { list: [], more: 0 };
+    // The faces of a solid are held at hundreds of nodes: only their sum says something.
+    if (m.solids?.length && m.supports.length > 24) { const R = cs.equilibrium.reactions, big = Math.hypot(...R); return { list: [{ node: -1, parts: ['Rx', 'Ry', 'Rz'].map((k, i) => ({ k, v: Math.abs(R[i]) > 1e-9 * big ? R[i] / u().force.f : 0, on: true, unit: u().force.label })) }], more: 0 }; }
     const AX = ['Rx', 'Ry', 'Rz', 'Mx', 'My', 'Mz'], all = m.supports.map(s => ({ node: s.node, q: post.nodeReaction(cs, s.node) })), F = Math.max(1e-12, ...all.flatMap(a => a.q.slice(0, 3).map(Math.abs))), M = Math.max(1e-12, ...all.flatMap(a => a.q.slice(3).map(Math.abs)));
     const list = all.map(a => ({ node: a.node, parts: AX.map((k, i) => ({ k, v: a.q[i] / (i < 3 ? u().force.f : u().moment.f), on: Math.abs(a.q[i]) > 1e-6 * (i < 3 ? F : Math.max(M, F * 1e-6)), unit: i < 3 ? u().force.label : u().moment.label })).filter(x => x.on) })).filter(a => a.parts.length);
     return { list: list.slice(0, 12), more: Math.max(0, list.length - 12) };
@@ -64,10 +68,11 @@ export function CaseNumbers(p: { r: FEResult; ci: number }): JSX.Element {
     <div class="ph-card"><h3>Largest values{p.r.cases.length > 1 && c() ? <span> {c().name}</span> : ''}</h3>
       <table class="ph-table"><Show when={forces().length}><thead><tr><th /><td>min</td><td>max</td></tr></thead></Show><tbody>
         <Show when={disp()}>{d => <tr><th>Displacement</th><td colspan="2"><b>{fmtNum(d().value / u().dim.f, 4)}</b> {u().dim.label}</td></tr>}</Show>
+        <For each={solid()}>{f => <tr><th>{f.name}</th><td colspan="2"><b>{fmtNum(f.v, 4)}</b> {u().stress.label}</td></tr>}</For>
         <For each={forces()}>{f => <tr><th>{f.name}</th><td><b>{fmtNum(f.lo, 4)}</b></td><td><b>{fmtNum(f.hi, 4)}</b> {f.unit}</td></tr>}</For>
       </tbody></table></div>
     <Show when={reacts().list.length}><div class="ph-card"><h3>Reactions</h3>
-      <table class="ph-table"><tbody><For each={reacts().list}>{a => <tr><th>Node {a.node + 1}</th><td class="wide"><For each={a.parts}>{x => <span><i>{x.k}</i> <b>{fmtNum(x.v, 4)}</b> {x.unit}</span>}</For></td></tr>}</For></tbody></table>
+      <table class="ph-table"><tbody><For each={reacts().list}>{a => <tr><th>{a.node < 0 ? 'Sum' : `Node ${a.node + 1}`}</th><td class="wide"><For each={a.parts}>{x => <span><i>{x.k}</i> <b>{fmtNum(x.v, 4)}</b> {x.unit}</span>}</For></td></tr>}</For></tbody></table>
       <Show when={reacts().more}><p class="muted">and {reacts().more} more supports</p></Show></div></Show>
   </>;
 }

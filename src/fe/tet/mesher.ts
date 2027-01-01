@@ -60,6 +60,12 @@ const DEFAULT_MOST = 60000;
 const SHARE = 0.105;
 
 export function meshSolid(r: MeshRequest, cancelled: () => boolean = () => false): SolidMesh {
+  // Where faces nearly touch, another size can succeed: two more are tried before the body is refused.
+  for (let k = 0; ; k++) try { const m = fill(r, [1, 0.8, 0.62][k], cancelled); if (k) m.report.warnings.push(`Faces that meet at a very small angle made the first mesh fail; this one has elements ${[1, 0.8, 0.62][k]} times as large.`); return m; } catch (e) { if (!(e instanceof SharpError) || k === 2) throw e; }
+}
+/** The mesh could not be fitted to faces that meet at a very small angle. */
+class SharpError extends MeshError {}
+function fill(r: MeshRequest, part: number, cancelled: () => boolean): SolidMesh {
   const t0 = performance.now(), warnings: string[] = [], most = Math.min(MOST_ELEMENTS, r.most ?? DEFAULT_MOST), around = Math.max(6, Math.min(72, r.around ?? 20)), check = () => { if (cancelled()) throw new Error('Cancelled'); };
   for (const [n, x] of Object.entries({ 'element size': r.size, 'size on curved faces': r.curved ?? 0, 'number of elements through the thickness': r.through ?? 2, 'angle of sharp edges': r.angle ?? 30 })) if (!Number.isFinite(x) || x < 0) throw new MeshError(`The ${n} must be a number that is not negative.`);
   for (const l of r.local ?? []) if (![...l.p, l.h, l.r].every(Number.isFinite) || !(l.h > 0)) throw new MeshError('A local size needs a point and a positive size.');
@@ -67,17 +73,19 @@ export function meshSolid(r: MeshRequest, cancelled: () => boolean = () => false
   check();
   const k = S.scale; let through = Math.max(1, Math.round(r.through ?? 2));
   const local = (r.local ?? []).map(l => ({ p: l.p.map((x, d) => (x - S.center[d]) * k + 1.5), h: l.h * k, r: l.r * k }));
-  const make = (h: number) => sizeField(S, { size: h, around, through, smallest: r.size > 0 ? Math.min(h / 25, S.size / 400) : S.size / 400, slope: 0.35, curved: r.curved ? r.curved * k : undefined, local });
+  /** Grows when small details alone would need too many elements. */
+  let coarse = 1;
+  const make = (h: number) => sizeField(S, { size: h, around, through, smallest: r.size > 0 ? Math.min(h / 25, S.size / 400) * coarse : S.size / 400 * coarse, slope: 0.35, curved: r.curved ? r.curved * k : undefined, local });
   const inside = samples(S), estimate = (f: SizeField) => { let s = 0; for (const p of inside.pts) s += 1 / f.at(p[0], p[1], p[2]) ** 3; return inside.pts.length ? s / inside.pts.length * S.volume / SHARE * (through < 1 ? 1.45 : 1) : 0; };
   const asked = through, name = (x: number) => x.toLocaleString('en', { maximumSignificantDigits: 2 });
-  let h = r.size * k, F = make(h > 0 ? h : 0.1 * S.size), n = estimate(F.field), first = n;
+  let h = r.size * k * part, F = make(h > 0 ? h : 0.1 * S.size), n = estimate(F.field), first = n;
   // Walls that are thin for their length: fewer elements through them when there would be too many, at last elements twice as long as the wall is thick.
   const thinner = (limit: number, redo: () => void) => { first = n; while (n > limit && through > 0.5) { through = through > 1 ? 1 : 0.5; redo(); } };
   if (!(h > 0)) {
     // Automatic: the largest size that gives about the wanted number of elements.
-    const aim = r.aim ?? 9000, search = () => { let lo = 0.004 * S.size, hi = 0.2 * S.size; for (let i = 0; i < 8; i++) { h = Math.sqrt(lo * hi); F = make(h); n = estimate(F.field); if (n > aim) lo = h; else hi = h; } };
-    search(); thinner(1.6 * aim, search);
-  } else { if (h > S.size) h = S.size; thinner(most, () => { F = make(h); n = estimate(F.field); }); }
+    const aim = (r.aim ?? 9000) / part ** 3, search = () => { let lo = 0.004 * S.size, hi = 0.2 * S.size; for (let i = 0; i < 8; i++) { h = Math.sqrt(lo * hi); F = make(h); n = estimate(F.field); if (n > aim) lo = h; else hi = h; } };
+    search(); thinner(1.6 * aim, search); while (n > 2.5 * aim && coarse < 16) { coarse *= 2; search(); }
+  } else { if (h > S.size) h = S.size; const redo = () => { F = make(h); n = estimate(F.field); }; thinner(most, redo); while (n > most && coarse < 16 && F.clipped) { coarse *= 2; redo(); } }
   if (n > most) { const need = h / k; throw new MeshError(`An element size of ${+need.toPrecision(3)} gives about ${name(n)} elements; the limit is ${most.toLocaleString('en')}. ${F.clipped || r.curved ? 'Use a larger size, also on curved faces, or take out small details that do not matter for the result.' : `A size of about ${+(need * (n / most) ** (1 / 3) * 1.05).toPrecision(2)} fits.`}`); }
   if (through < asked) warnings.push(`Thin parts have one element through the thickness${through < 1 ? ', about twice as long as the part is thick,' : ''} instead of ${asked}, which would give about ${name(first)} elements. That is enough for bending of a wall, not for the stress across it. Give a smaller element size for a part of the body, or use shell elements for a thin-walled member.`);
   check();
@@ -126,15 +134,56 @@ function conform(M: SurfaceMesh, D: Delaunay3, dt: number[], S: Surface, real: (
       let fixed = false;
       for (const e of E) { const key = key2(e.x, e.y); if (M.hard.has(key) || turned.has(key)) continue; const [p, q] = M.around(e.x, e.y), u = M.third(p, e.x, e.y), w = M.third(q, e.x, e.y); if (u === w || !has(e.x, w, u) || !has(w, e.y, u) || (has(e.x, e.y, u) && has(e.x, e.y, w))) continue; if (M.flip(e.x, e.y, false)) { turned.add(key); fixed = true; break; } }
       if (fixed) continue;
-      const e = E[0]; if (e.l < small) throw new MeshError(`The mesh could not follow the surface near (${real(M.X(a)).map(x => +x.toPrecision(4)).join(', ')}), where faces meet at a very small angle or nearly touch. Remove that detail, or make the gap or angle larger.`);
-      if (e.gone || Math.max(...E.map(q => q.l)) > 1.8 * Math.min(...E.map(q => q.l))) { const f = e.gone ? e : E.reduce((p, q) => (q.l > p.l ? q : p)); add(M.split(f.x, f.y)); }
+      // Where two faces meet at a small angle, points of one spoil the triangles of the other, and dividing both would never end.
+      // The point that is in the way is repeated on this face, at the same distance from the edge: then the two sides match.
+      if (!(E[0].gone && M.hard.has(key2(E[0].x, E[0].y)))) { const v = mirror(M, D, dt, t, a, b, c); if (v >= 0) { add(v); seen.add(a).add(b).add(c); continue; } }
+      const e = E[0]; if (e.l < small) throw new SharpError(`The mesh could not follow the surface near (${real(M.X(a)).map(x => +x.toPrecision(4)).join(', ')}), where faces meet at a very small angle or nearly touch. Remove that detail, or make the gap or angle larger.`);
+      if (e.gone || Math.max(...E.map(q => q.l)) > 1.8 * Math.min(...E.map(q => q.l))) { const f = e.gone ? e : E.reduce((p, q) => (q.l > p.l ? q : p)); add(M.split(f.x, f.y, M.hard.has(key2(f.x, f.y)) ? besideOther(M, D, dt, f.x, f.y) : undefined)); }
       else add(M.splitFace(t, M.onto(M.patch[t], [0, 1, 2].map(d => (M.P[3 * a + d] + M.P[3 * b + d] + M.P[3 * c + d]) / 3))));
       seen.add(a).add(b).add(c);
     }
-    if (!missing) { const keep = dt.slice(); const order: number[] = []; M.star.forEach((s, v) => { if (s.length) order.push(v); }); M.compact(); dt.length = 0; for (const v of order) dt.push(keep[v]); return; }
+    if ((globalThis as any).DBG) console.log("round", round, "missing", missing, "nt", M.nt);
+    if (!missing) { const keep = dt.slice(); const order: number[] = []; M.star.forEach((s, v) => { if (s.length) order.push(v); }); M.compact(); dt.length = 0; for (const v of order) dt.push(keep[v]); backs.delete(dt); return; }
   }
-  throw new MeshError('The mesh could not be fitted to the surface. Faces may meet at very small angles: use a smaller element size there, or remove the detail.');
+  throw new SharpError('The mesh could not be fitted to the surface. Faces may meet at very small angles: use a smaller element size there, or remove the detail.');
 }
+/** See conform. Returns the new vertex, or −1 when nothing of the kind is in the way. */
+function mirror(M: SurfaceMesh, D: Delaunay3, dt: number[], t: number, a: number, b: number, c: number): number {
+  const P = D.P, own = M.patch[t], X = [a, b, c].map(v => M.X(v)), A = M.cross(a, b, c), A2 = A[0] ** 2 + A[1] ** 2 + A[2] ** 2, l = [M.dist(b, c) ** 2, M.dist(c, a) ** 2, M.dist(a, b) ** 2], w = [l[0] * (l[1] + l[2] - l[0]), l[1] * (l[2] + l[0] - l[1]), l[2] * (l[0] + l[1] - l[2])], W = w[0] + w[1] + w[2]; if (!(A2 > 0) || !(W > 0)) return -1;
+  const o = [0, 1, 2].map(d => (w[0] * X[0][d] + w[1] * X[1][d] + w[2] * X[2][d]) / W), R = Math.hypot(...X[0].map((x, d) => x - o[d])), back = backOf(dt); let best = Infinity, p = -1;
+  const near = new Set<number>(); for (const v of [a, b, c]) for (const q of D.star(dt[v])) for (let i = 0; i < 4; i++) near.add(D.tv[4 * q + i]);
+  for (const q of near) { const v = back.get(q); if (v === undefined || v === a || v === b || v === c || M.star[v].some(x => M.patch[x] === own)) continue; const d = Math.hypot(P[3 * q] - o[0], P[3 * q + 1] - o[1], P[3 * q + 2] - o[2]); if (d < R * 0.999 && d < best) { best = d; p = v; } }
+  if (p < 0) return -1;
+  // Nearest sharp edge between the two faces.
+  const x = M.X(p), other = new Set(M.star[p].map(q => M.patch[q])); let q: number[] | null = null, dq = Infinity;
+  for (const v of new Set([a, b, c, ...[a, b, c].flatMap(k => [...M.neighbors(k)])])) for (const u of M.neighbors(v)) { if (!M.hard.has(key2(u, v))) continue; const [f, g] = M.around(u, v); if (!((M.patch[f] === own && other.has(M.patch[g])) || (M.patch[g] === own && other.has(M.patch[f])))) continue; const s = M.X(u), e = M.X(v).map((z, d) => z - s[d]), L = e[0] ** 2 + e[1] ** 2 + e[2] ** 2, r = Math.max(0, Math.min(1, ((x[0] - s[0]) * e[0] + (x[1] - s[1]) * e[1] + (x[2] - s[2]) * e[2]) / L)), z = [0, 1, 2].map(d => s[d] + r * e[d]), d = Math.hypot(...z.map((k, i) => k - x[i])); if (d < dq) { dq = d; q = z; } }
+  const foot = M.onto(own, x), gap = Math.hypot(...foot.map((z, d) => z - x[d])); let y = foot;
+  if (q && dq > 0 && dq < 3 * R) { const dir = foot.map((z, d) => z - q![d]), L = Math.hypot(...dir); if (!(L > 0.35 * dq)) return -1; y = M.onto(own, q.map((z, d) => z + dir[d] * dq / L)); if (Math.hypot(...y.map((z, d) => z - x[d])) > 1.1 * dq) return -1; }
+  // Two faces that nearly touch: the nearest place on this one.
+  else { if (gap > 0.7 * R) return -1; dq = R; }
+  // The triangle of this face that holds the place.
+  const st = [t], seen = new Set(st);
+  for (let h = 0; h < st.length && h < 80; h++) {
+    const k = st[h], T = [M.T[3 * k], M.T[3 * k + 1], M.T[3 * k + 2]], n = M.cross(T[0], T[1], T[2]), nn = n[0] ** 2 + n[1] ** 2 + n[2] ** 2, V = T.map(v => M.X(v)), bc = [0, 1, 2].map(i => { const u = V[(i + 1) % 3], z = V[(i + 2) % 3], e = z.map((m, d) => m - u[d]), r = y.map((m, d) => m - u[d]); return ((e[1] * r[2] - e[2] * r[1]) * n[0] + (e[2] * r[0] - e[0] * r[2]) * n[1] + (e[0] * r[1] - e[1] * r[0]) * n[2]) / nn; });
+    if (bc.every(m => m > -1e-6)) {
+      const near2 = T.findIndex(v => Math.hypot(...M.X(v).map((z, d) => z - y[d])) < 0.25 * Math.min(dq, Math.sqrt(Math.sqrt(nn)))); if (near2 >= 0) return -1;
+      const i = bc.indexOf(Math.min(...bc)); if (bc[i] < 0.08) { const u = T[(i + 1) % 3], z = T[(i + 2) % 3]; if (M.hard.has(key2(u, z))) return -1; return M.split(u, z, { p: y, curve: -1, s: 0 }); }
+      return M.splitFace(k, y);
+    }
+    for (let i = 0; i < 3; i++) { const u = T[i], z = T[(i + 1) % 3]; if (M.hard.has(key2(u, z))) continue; for (const m of M.around(u, z)) if (m >= 0 && !seen.has(m) && M.patch[m] === own) { seen.add(m); st.push(m); } }
+  }
+  return -1;
+}
+/** Where to divide a sharp edge: beside the nearest point that is in its way, so that two edges close to each other get matching points; else in the middle. */
+function besideOther(M: SurfaceMesh, D: Delaunay3, dt: number[], u: number, v: number): { p: number[]; curve: number; s: number } | undefined {
+  const a = M.X(u), b = M.X(v), L = M.dist(u, v), id = M.hard.get(key2(u, v))!, P = D.P; let best = 0.45 * L, f = -1;
+  for (const k of [u, v]) for (const t of D.star(dt[k])) for (let i = 0; i < 4; i++) { const q = D.tv[4 * t + i]; if (q < 4 || q === dt[u] || q === dt[v]) continue; const r = [0, 1, 2].map(d => P[3 * q + d] - a[d]), w = (r[0] * (b[0] - a[0]) + r[1] * (b[1] - a[1]) + r[2] * (b[2] - a[2])) / (L * L); if (w < 0.12 || w > 0.88) continue; const d = Math.hypot(...[0, 1, 2].map(k2 => r[k2] - w * (b[k2] - a[k2]))); if (d < best) { best = d; f = w; } }
+  if (f < 0) return undefined; const m = M.between(u, v, id, f); return { p: m.p, curve: id, s: m.s };
+}
+const backs = new WeakMap<number[], { n: number; m: Map<number, number> }>();
+/** Vertex of the surface of a point of the triangulation. */
+function backOf(dt: number[]): Map<number, number> { let b = backs.get(dt); if (!b) { b = { n: 0, m: new Map() }; backs.set(dt, b); } for (; b.n < dt.length; b.n++) b.m.set(dt[b.n], b.n); return b.m; }
+
 /** 1 for the tetrahedra inside the surface, 0 outside, −1 for those that no longer exist. */
 function divide(M: SurfaceMesh, D: Delaunay3, dt: number[]): Int8Array {
   const wall = new Set<number>(); for (let t = 0; t < M.nt; t++) if (M.alive(t)) wall.add(faceKey(dt[M.T[3 * t]], dt[M.T[3 * t + 1]], dt[M.T[3 * t + 2]]));
@@ -217,7 +266,7 @@ function finish(m: TetMesh, S: Surface, r: MeshRequest, field: SizeField, thin: 
   let layers: number | null = null; for (const s of thin) { const n = s.t / field.at(s.p[0], s.p[1], s.p[2]); if (n < 2.5) layers = Math.min(layers ?? Infinity, n); }
   const err = (volume - S.volume) / S.volume;
   if (layers !== null) { layers = Math.max(1, Math.round(layers * 1.05)); if (layers < Math.round(r.through ?? 2) && through >= Math.round(r.through ?? 2)) warnings.push(`A thin part has only about ${layers} element${layers === 1 ? '' : 's'} through its thickness. Use a smaller element size if it bends.`); }
-  if (clipped) warnings.push('Some details are much smaller than the element size; elements there are not made smaller than 1/25 of it, or 1/400 of the size of the body. Give a smaller size if they matter.');
+  if (clipped) warnings.push('Some details are much smaller than the element size; elements there are not made smaller than 1/25 of it, or a small part of the size of the body. Give a smaller size, or Refine At, if they matter.');
   if (Math.abs(err) > 0.01) warnings.push(`The volume of the mesh differs from that of the surface by ${(100 * err).toFixed(1)} %. Use a smaller size on curved faces.`);
   if (lo < 5) warnings.push(`The flattest element has an angle of ${lo.toFixed(1)}° between its faces; stresses there are poor. Another element size usually helps.`);
   if (straightened) warnings.push(`${straightened} midside nodes stay nearer to the straight edge, because a curved one would fold the element.`);
