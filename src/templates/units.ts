@@ -35,10 +35,10 @@ export function graphInUS(graph: GraphDoc, form?: { given: Set<string> }): Graph
   for (const n of g.nodes) {
     const unit = relabel(n);
     if (n.type === 'param.slider') {
-      if (!unit || form?.given.has(n.id)) continue;
-      const f = factor(unit), s = n.state as Record<string, number>;
+      if (!unit) continue;
+      const f = factor(unit), s = n.state as Record<string, number>, kept = form?.given.has(n.id) ? s.value : null;
       s.step = niceStep(s.step * f); const to = (x: number) => (unit === 'dim' ? inUS(x, unit, 2) : digits(Math.round(digits(x * f, 2) / s.step) * s.step, 6));
-      s.value = to(s.value); if (unit === 'dim' && s.value >= 3) s.step = 0.5; s.min = Math.min(to(s.min), s.value); s.max = Math.max(to(s.max), s.value);
+      s.value = to(s.value); if (unit === 'dim' && s.value >= 3) s.step = 0.5; if (kept !== null) { s.value = kept; s.min = Math.min(s.min, kept); s.max = Math.max(s.max, kept); } s.min = Math.min(to(s.min), s.value); s.max = Math.max(to(s.max), s.value);
       continue;
     }
     if (n.type === 'param.panel' && typeof n.state.text === 'string') n.state.text = text(n.state.text);
