@@ -291,6 +291,7 @@ const I: Record<string, string> = {
   'fe.rc.curvature': 'p M8 3v17.5H22|a M8 20.5l3-7.5 1.4.8c1.4-5.4 4.4-7.3 9.1-7.3|F M1.5 4.5h5V6h-1.7v7H3.2V6H1.5z',
   'fe.rc.prestress': 'a M2 12.5C8 8 16 8 22 12.5|p M2 12.5v4C8 12 16 12 22 16.5v-4|L 2 19.5 22 19.5|a M4.3 17.3L2 19.5l2.3 2.2M19.7 17.3l2.3 2.2-2.3 2.2',
   'fe.rc.shear': 'r 2.5 6 19 12 0.8|p M7 6v12M12 6v12M17 6v12|a M4.5 16.5L19.5 7.5|a M4.5 2v3M19.5 22v-3',
+  'fe.rc.torsion': 'r 4.5 7.5 15 14 0.8|R 7.3 10.3 9.4 8.4 0.8|d 9.6 12.6|d 14.4 12.6|d 9.6 16.4|d 14.4 16.4|a M4 5.8c3.5-4 12.5-4 16 0M20.4 2.4V6H16.8',
   'fe.composite': 'F M2 3.5h20v5H2z|p M6.5 11h11M6.5 20.5h11M12 11v9.5|a M9 11V6M15 11V6M7.9 6h2.2M13.9 6h2.2',
   'fe.link.damper': 'p M2 12h6M13 12h9|a M16 7H8v10h8|a M13 9v6',
   'fe.link.isolator': 'p M3 4h18M3 20h18|F M6 6.5h12v11H6z|a M6 9.3h12M6 12h12M6 14.7h12',
