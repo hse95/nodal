@@ -6,7 +6,7 @@
 import { FEModel, FELoad, LoadPart, nodeCount } from './model';
 import { ModelError } from './system';
 import { growFace, outerFacesOf } from './solid';
-import { pickFaces, spread } from './faces';
+import { pickFaces, spreadLoads } from './faces';
 
 /**
  * A generated lateral load pattern carries a description (`pattern`). Two different ones in one load case would add up
@@ -43,7 +43,7 @@ export function addLoads(m: FEModel, parts: LoadPart[], tol = 1e-3): FEModel {
       if (!hit.length) warnings.push('A solid face load found no solid elements to act on.');
     } else if (l.kind === 'resultant') {
       const hit = pickFaces(m.nodes, outerFacesOf(m), l.rule, m.solids);
-      if (hit.length) for (const q of spread(m.nodes, hit, arr(l.f), arr(l.m), l.at ? arr(l.at) : null)) loads.push({ lc, t: 'node', node: q.node, f: [...q.f, 0, 0, 0] });
+      if (hit.length) loads.push(...spreadLoads(m.nodes, hit, arr(l.f), arr(l.m), l.at ? arr(l.at) : null, lc));
       else warnings.push('A force on faces of a solid found no face to act on.');
     } else if (l.kind === 'line' && l.at) throw new ModelError('Connect the loads of a Tendon to the Loads input of Assemble Model, not to Add Loads: they belong to the elements that the Tendon component puts out.');
     else {

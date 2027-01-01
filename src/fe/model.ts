@@ -18,7 +18,7 @@
  */
 import type { CreepLaw } from './creep';
 import { orientSolid, outerFaces, growFace } from './solid';
-import { pickFaces, areaOf, spread, rigidTerms, distributingTerms, shellEdgeTerms, FaceRule, FECoupling, CouplingPart } from './faces';
+import { pickFaces, areaOf, spreadLoads, rigidTerms, distributingTerms, shellEdgeTerms, FaceRule, FECoupling, CouplingPart } from './faces';
 import { V3, v, sub, unit, cross, dot, len, mul, add, xPoint, xRotate, Plane } from '../geom/vec';
 
 export interface Material {
@@ -284,7 +284,8 @@ export interface FEDiaphragm { name: string; level: number; master: number; slav
 export interface FEMass { node: number; m: number; I: number[] }
 export interface FESupport { node: number; fix: boolean[]; axes: number[] | null; disp: number[] | null; spring: number[] | null }
 export type FELoad = { lc: number; tendon?: true } & (
-  | { t: 'node'; node: number; f: number[] }
+  /** `spread`: a share of a force on faces of a solid; the first share also holds the whole force and where it acts, for pictures and reports. */
+  | { t: 'node'; node: number; f: number[]; spread?: true | { f: number[]; m: number[]; at: number[] } }
   | { t: 'line'; el: number; w1: number[]; w2: number[]; sys: 'global' | 'local' | 'projected' }
   | { t: 'gravity'; dir: number[] }
   | { t: 'temp'; el: number; dT: number; gy: number; gz: number }
@@ -475,7 +476,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
       case 'resultant': {
         const hit = pickFaces(merger.coords, (outer ??= outerFaces(solids)), l.rule, solids);
         if (!hit.length) { warnings.push('A force on faces of a solid found no face to act on.'); break; }
-        for (const q of spread(merger.coords, hit, toArr(l.f), toArr(l.m), l.at ? toArr(l.at) : null)) fl.push({ lc, t: 'node', node: q.node, f: [...q.f, 0, 0, 0] });
+        fl.push(...spreadLoads(merger.coords, hit, toArr(l.f), toArr(l.m), l.at ? toArr(l.at) : null, lc));
         break;
       }
       case 'pressure': {

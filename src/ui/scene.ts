@@ -646,10 +646,11 @@ export class SceneBuilder {
     if (seg.length) { const list = this.shafts.get(plate) ?? []; if (!list.length) this.shafts.set(plate, list); list.push(...seg); }
     return ext.map(x => Math.max(x, member));
   }
+  private middle(m: FEModel): V3 { const f = 1 / this.u.len.f, c = [0, 0, 0], n = m.nodes.length / 3; for (let i = 0; i < m.nodes.length; i++) c[i % 3] += m.nodes[i] / n; return v(c[0] * f, c[1] * f, c[2] * f); }
   private loads(m: FEModel, lc: number, size: number, values: boolean): void {
     const f = 1 / this.u.len.f, caseIdx = Math.min(lc, m.cases.length - 1), list = m.loads.filter(l => l.lc === caseIdx);
     let maxP = 0, maxW = 0, maxQ = 0;
-    for (const l of list) { if (l.t === 'node') maxP = Math.max(maxP, Math.hypot(l.f[0], l.f[1], l.f[2])); if (l.t === 'line') maxW = Math.max(maxW, Math.hypot(...l.w1), Math.hypot(...l.w2)); if (l.t === 'pressure' || l.t === 'face') maxQ = Math.max(maxQ, Math.abs(l.p)); }
+    for (const l of list) { if (l.t === 'node') { const q = l.spread ? (l.spread === true ? [0, 0, 0] : l.spread.f) : l.f; maxP = Math.max(maxP, Math.hypot(q[0], q[1], q[2])); } if (l.t === 'line') maxW = Math.max(maxW, Math.hypot(...l.w1), Math.hypot(...l.w2)); if (l.t === 'pressure' || l.t === 'face') maxQ = Math.max(maxQ, Math.abs(l.p)); }
     const band: number[] = [];
     const L = size * 0.09, lineLabels = new Map<string, { mid: V3; base: V3 }[]>(), pointLabels = new Map<string, { mid: V3; base: V3 }[]>();
     let faceCount: number | undefined, faceIndex = 0, shown = 0, byNode: Map<number, number[]> | null = null;
@@ -661,6 +662,13 @@ export class SceneBuilder {
     const near = (n: number, d: V3) => (dirs.get(n) ?? []).some(e => dot(e, d) > 0.985);
     const along = (n: number, back: V3) => near(n, back) && !near(n, mul(back, -1)) && !holds(n, back);
     for (const l of list) {
+      if (l.t === 'node' && l.spread) {
+        // A force spread over faces is drawn once, where it acts.
+        if (l.spread === true) continue; const q = l.spread, F = v(q.f[0], q.f[1], q.f[2]), M = v(q.m[0], q.m[1], q.m[2]), p = v(q.at[0] * f, q.at[1] * f, q.at[2] * f);
+        if (len(F) > 0) { const d = mul(F, 1.5 * L * (0.45 + 0.55 * len(F) / maxP) / len(F)), pull = m.solids?.[0] && dot(F, sub(p, this.middle(m))) > 0; const a = pull ? p : sub(p, d), b = pull ? add(p, d) : p; this.arrow(a, b, C.load); if (values) this.label(pull ? b : a, `${fmtNum(len(F) / this.u.force.f, 4)} ${this.u.force.label} on the face`, 'load', undefined, 4, pull ? d : mul(d, -1)); }
+        if (len(M) > 0) { const at = this.momentArc(p, M, C.load, L * 0.6); if (values) this.label(at, `${fmtNum(len(M) / this.u.moment.f, 4)} ${this.u.moment.label}`, 'load', undefined, 4, sub(at, p)); }
+        continue;
+      }
       if (l.t === 'node') {
         const p0 = this.P(m, l.node), p = p0, mag = Math.hypot(l.f[0], l.f[1], l.f[2]);
         if (mag > 0) { const back = mul(v(l.f[0], l.f[1], l.f[2]), -1 / mag); let off = 0; for (const e of atNode().get(l.node) ?? []) off = Math.max(off, this.surface(m, e, back)); const d = mul(v(l.f[0], l.f[1], l.f[2]), L * (0.45 + 0.55 * mag / maxP) / mag); const below = along(l.node, back); if (below) off = -off - len(d) / f; const p = add(p0, mul(back, off * f)), text = `${fmtNum(mag / this.u.force.f, 4)} ${this.u.force.label}`; this.arrow(sub(p, d), p, C.load); if (values) { const l2 = pointLabels.get(text); const at = below ? { mid: p, base: sub(p, d) } : { mid: sub(p, d), base: p }; if (l2) l2.push(at); else pointLabels.set(text, [at]); } }
@@ -1006,6 +1014,7 @@ export class SceneBuilder {
    * reaction are left out of the drawing; the tables have them. With more than 24 supports only the largest component at each one has its value written.
    */
   private reactions(m: FEModel, cr: CaseResult, size: number, values: boolean): void {
+    if (m.solids?.length && m.supports.length > 80) this.info.push(`Reactions add up to (${cr.equilibrium.reactions.map(x => fmtNum(Math.abs(x) < 1e-9 * Math.hypot(...cr.equilibrium.reactions) ? 0 : x / this.u.force.f, 4)).join(', ')}) ${this.u.force.label}`);
     let maxR = 0, maxM = 0;
     for (const s of m.supports) for (let i = 0; i < 6; i++) { const x = Math.abs(cr.reactions[6 * s.node + i]); if (i < 3) maxR = Math.max(maxR, x); else maxM = Math.max(maxM, x); }
     const L = size * 0.1, few = m.supports.length <= 80, E = [v(1, 0, 0), v(0, 1, 0), v(0, 0, 1)], dirs = this.memberDirs(m), gap = 0.12 * L, sparse = m.supports.length <= 24, done = new Set<number>();

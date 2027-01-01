@@ -6,6 +6,8 @@ import { GB, Expected, BLUE, RED, PURPLE } from '../examples';
 import type { ProjectFile } from '../core/types';
 import type { Template } from './index';
 
+/** Only the result is drawn: the shapes before the Scale component are a thousand times larger than the model. */
+const onlyResult = (g: GB): void => { for (const n of g.p.graph.nodes) if (/^(solid|vec|plane|crv|xform)\.|^fe\.solid\.(pick|mesh)$/.test(n.type)) n.preview = false; };
 type Built = { project: ProjectFile; expected: Expected[] };
 /** The factor from section sizes to lengths of the model, and a Scale component for a body or a point. */
 const factor = (g: GB, col: number, row: number) => g.n('k', 'math.expr', col, row, { state: { expr: '1/1000' }, label: 'Section sizes to model lengths' });
@@ -31,7 +33,7 @@ function plateHole(): Built {
   g.n('sum', 'fe.res.solidcheck', 12, 6); g.w('static', 'sum', 'Result'); g.n('pt', 'param.panel', 13, 6, { label: 'Summary', w: 420, h: 260 }); g.w('sum', 'pt', 'Data');
   g.group('Body', ['L', 'W', 't', 'd', 'k', 'r', 'cx', 'cy', 'cz', 'box', 'c0', 'pl', 'cyl', 'cut', 'body', 'mesh'], BLUE); g.group('Support and load', ['N', 'e0', 'e1', 'p0', 'p1', 'f0', 'f1', 'hold', 'F', 'load'], RED); g.group('Results', ['model', 'static', 'view', 'res', 'ps', 'nom', 'kt', 'pk', 'sum', 'pt'], PURPLE);
   // Heywood's formula for a plate of finite width: K = (2 + (1 − d/W)³) / (1 − d/W) on the full section = 3.14 for d/W = 0.2.
-  return { project: g.p, expected: [g.exp('Stress concentration (2 + (1 − d/W)³)/(1 − d/W)', 'kt', 0, 'first', (2 + 0.8 ** 3) / 0.8, 0.045, '')] };
+  onlyResult(g); return { project: g.p, expected: [g.exp('Stress concentration (2 + (1 − d/W)³)/(1 − d/W)', 'kt', 0, 'first', (2 + 0.8 ** 3) / 0.8, 0.045, '')] };
 }
 
 function bracket(): Built {
@@ -55,7 +57,7 @@ function bracket(): Built {
   g.n('react', 'fe.res.react', 12, 5.4); g.w('static', 'react', 'Result'); g.n('pr', 'param.panel', 13, 6.6, { label: 'Sum of the reactions [kN]', w: 220, h: 46 }); g.w('react', 'pr', 'Data', 'Sum');
   g.group('Body', ['B', 'H', 'S', 't', 'd', 'k', 'b1', 'b2', 'uni', 'y', 'y2', 'z', 'r', 'h1', 'h2', 'pl', 'pl2', 'c1', 'c2', 'd1', 'd2', 'body', 'mesh'], BLUE); g.group('Support and load', ['P', 'm1', 'i1', 'i2', 'q1', 'q2', 'f1', 'f2', 'hold', 'xs', 'ym', 'is', 'qs', 'ft', 'neg', 'F', 'load'], RED); g.group('Results', ['model', 'static', 'view', 'sum', 'pt', 'react', 'pr'], PURPLE);
   const V = (150 * 160 * 20 + 150 * 100 * 20 - 2 * Math.PI * 121 * 20) * 1e-9;
-  return { project: g.p, expected: [g.exp('Volume: two plates less two holes', 'mesh', 3, 'first', V, 1e-3, 'm³'), g.exp('Sum of the reactions = the force', 'react', 3, 'first', 20, 1e-6, 'kN', 'z')] };
+  onlyResult(g); return { project: g.p, expected: [g.exp('Volume: two plates less two holes', 'mesh', 3, 'first', V, 1e-3, 'm³'), g.exp('Sum of the reactions = the force', 'react', 3, 'first', 20, 1e-6, 'kN', 'z')] };
 }
 
 function thickPipe(): Built {
@@ -73,7 +75,7 @@ function thickPipe(): Built {
   g.n('line', 'fe.res.solidline', 12, 2, { consts: { Quantity: 'syy', Count: 21 }, label: 'Ring stress across the wall' }); g.w('static', 'line', 'Result').w('qA', 'line', 'From').w('qB', 'line', 'To'); g.n('plot', 'disp.plot', 13, 1.4, { label: 'Ring stress over the wall' }); g.w('line', 'plot', 'X', 'Distance').w('line', 'plot', 'Y', 'Values');
   g.n('ref', 'math.expr', 12, 6, { state: { expr: 'p*(b^2 + a^2)/(b^2 - a^2)' }, label: 'Lamé: ring stress inside' }); g.w('p', 'ref', 'p').w('a', 'ref', 'a').w('b', 'ref', 'b'); g.n('mx', 'math.bounds', 13, 5.4, { label: 'Ring stress from the elements' }); g.w('line', 'mx', 'Numbers', 'Values'); g.n('p1', 'param.panel', 14, 5.4, { label: 'Elements [MPa]', w: 170, h: 46 }); g.w('mx', 'p1', 'Data', 'Max'); g.n('p2', 'param.panel', 14, 6.8, { label: 'Lamé [MPa]', w: 170, h: 46 }); g.w('ref', 'p2', 'Data');
   g.group('Body', ['a', 'b', 'L', 'k', 'w', 'm', 'zm', 'c', 'pl', 'rec', 'rev', 'body', 'mesh'], BLUE); g.group('Symmetry and pressure', ['p', 's1', 's2', 's3', 'f0', 'f1', 'f2', 'hold', 'in', 'ax', 'qa', 'fi', 'pk', 'load'], RED); g.group('Results', ['model', 'static', 'view', 'A', 'B', 'qA', 'qB', 'line', 'plot', 'ref', 'mx', 'p1', 'p2'], PURPLE);
-  return { project: g.p, expected: [g.exp('Ring stress inside p (b² + a²)/(b² − a²)', 'mx', 2, 'first', 50 * (80 ** 2 + 50 ** 2) / (80 ** 2 - 50 ** 2), 0.02, 'MPa')] };
+  onlyResult(g); return { project: g.p, expected: [g.exp('Ring stress inside p (b² + a²)/(b² − a²)', 'mx', 2, 'first', 50 * (80 ** 2 + 50 ** 2) / (80 ** 2 - 50 ** 2), 0.02, 'MPa')] };
 }
 
 function beamOpening(): Built {
@@ -93,7 +95,7 @@ function beamOpening(): Built {
   g.n('model', 'fe.assemble', 10, 2); g.w('mesh', 'model', 'Elements').w('h0', 'model', 'Supports').w('h1', 'model', 'Supports').w('load', 'model', 'Loads'); g.n('static', 'fe.static', 11, 2); g.w('model', 'static', 'Model'); g.n('view', 'fe.view', 12, 0, { state: { contour: 'vonMises', reactions: false, supports: false, loads: false } }); g.w('static', 'view', 'Result');
   g.n('sum', 'fe.res.solidcheck', 12, 1.4); g.w('static', 'sum', 'Result'); g.n('pt', 'param.panel', 13, 1.4, { label: 'Summary', w: 420, h: 260 }); g.w('sum', 'pt', 'Data'); g.n('react', 'fe.res.react', 12, 5.4); g.w('static', 'react', 'Result'); g.n('pr', 'param.panel', 13, 6.6, { label: 'Reaction of one end [kN]', w: 220, h: 46 }); g.w('react', 'pr', 'Data', 'Sum'); g.n('pd', 'param.panel', 13, 8, { label: 'Largest displacement [mm]', w: 220, h: 46 }); g.w('static', 'pd', 'Data', 'Max Displacement');
   g.group('Body', ['L', 'x', 'd', 'k', 'Lh', 'r', 'sec', 'e', 'em', 'ln', 'mem', 'hc', 'pl', 'cyl', 'hole', 'cut', 'mesh'], BLUE); g.group('Support and load', ['q', 's0', 's1', 'f0', 'f1', 'h0', 'h1', 'bp', 'bpl', 'bt', 'bm', 'ft', 'F0', 'F', 'load'], RED); g.group('Results', ['model', 'static', 'view', 'sum', 'pt', 'react', 'pr', 'pd'], PURPLE);
-  const A = 2 * 150 * 16 + 268 * 12; return { project: g.p, expected: [g.exp('Volume of half the beam less the hole', 'mesh', 3, 'first', (A * 1200 - Math.PI * 80 ** 2 * 12) * 1e-9, 1e-3, 'm³'), g.exp('Reaction of one end = half the load', 'react', 3, 'first', 100, 1e-6, 'kN', 'z')] };
+  const A = 2 * 150 * 16 + 268 * 12; onlyResult(g); return { project: g.p, expected: [g.exp('Volume of half the beam less the hole', 'mesh', 3, 'first', (A * 1200 - Math.PI * 80 ** 2 * 12) * 1e-9, 1e-3, 'm³'), g.exp('Reaction of one end = half the load', 'react', 3, 'first', 100, 1e-6, 'kN', 'z')] };
 }
 
 export const SOLID_TEMPLATES: Template[] = [

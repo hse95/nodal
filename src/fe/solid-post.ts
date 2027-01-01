@@ -98,6 +98,8 @@ export function cutSolids(m: FEModel, pos: ArrayLike<number>, n: number[], d: nu
     for (const q of PARTS[s.n.length]) {
       const up: number[] = [], dn: number[] = []; for (const i of q) (h[s.n[i]] >= 0 ? up : dn).push(i); if (!up.length || !dn.length) continue;
       const P: number[][] = [], c = (i: number, j: number) => cut(s.n[i], s.n[j], sl.el[e][i], sl.el[e][j], P); if (up.length === 2) { c(up[0], dn[0]); c(up[0], dn[1]); c(up[1], dn[1]); c(up[1], dn[0]); } else { const [o, r] = up.length === 1 ? [up, dn] : [dn, up]; for (const j of r) c(o[0], j); }
+      // All triangles turn the same way around n, so that they are lit alike.
+      { const [a, b, c] = P, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; if ((u[1] * w[2] - u[2] * w[1]) * n[0] + (u[2] * w[0] - u[0] * w[2]) * n[1] + (u[0] * w[1] - u[1] * w[0]) * n[2] < 0) P.reverse(); }
       for (let k = 1; k + 1 < P.length; k++) { for (const p of [P[0], P[k], P[k + 1]]) { X.push(p[0], p[1], p[2]); V.push(p[3]); } own.push(e); }
     }
   });

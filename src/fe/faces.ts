@@ -12,7 +12,7 @@
  * rigid body: u_i = u + θ × (x_i − x_ref). Both are exact constraints (constraints.ts), not stiff springs.
  */
 import { outerFaces, growFace, faceCorners, OuterFace } from './solid';
-import type { FESolid } from './model';
+import type { FESolid, FELoad } from './model';
 import type { Term } from './constraints';
 import type { V3 } from '../geom/vec';
 
@@ -74,6 +74,12 @@ export function areaOf(X: ArrayLike<number>, faces: OuterFace[]): Area {
 export function spread(X: ArrayLike<number>, faces: OuterFace[], F: V, M: V, at: V | null): { node: number; f: V }[] {
   const a = areaOf(X, faces), m = at ? cross(sub(at, a.center), F) : [0, 0, 0], T = [0, 1, 2].map(d => M[d] + m[d]), w = a.Jinv.map(r => dot(r, T));
   return a.nodes.map((node, i) => { const q = cross(w, a.b[i]); return { node, f: [0, 1, 2].map(d => a.w[i] / a.area * F[d] + q[d]) }; });
+}
+
+/** The same as loads of the model. */
+export function spreadLoads(X: ArrayLike<number>, faces: OuterFace[], f: V, m: V, at: V | null, lc: number): Extract<FELoad, { t: 'node' }>[] {
+  for (const x of [...f, ...m, ...(at ?? [])]) if (!Number.isFinite(x)) throw new Error('A force on faces of a solid has a value that is not a finite number.');
+  return spread(X, faces, f, m, at).map((q, i) => ({ lc, t: 'node', node: q.node, f: [...q.f, 0, 0, 0], spread: i ? true : { f, m, at: at ?? areaOf(X, faces).center } }));
 }
 
 // ---- couplings ------------------------------------------------------------------------------
