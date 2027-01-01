@@ -25,6 +25,7 @@ export const PREVIEW_TYPES = new Set([...GEOMETRY_TYPES, 'model', 'result', 'ele
 function rankOf(item: any): number {
   switch (item?.k) {
     case 'feview': return 3;
+    case 'buckled': return 2.5;
     case 'result': return 2;
     case 'model': return 1;
     case 'element': case 'support': case 'load': return 0.5;

@@ -47,7 +47,7 @@ function plateBuckling() {
   const g = new GB('Plate buckling', '');
   g.slider('a', 'Length along the compression [m]', 0, 0, 1, 0.5, 4, 0.1); g.slider('b', 'Width [m]', 0, 1, 1, 0.5, 2, 0.1); g.slider('t', 'Thickness [mm]', 0, 2, 10, 4, 30, 1); g.slider('p', 'Compression [kN/m]', 0, 3, 100, 10, 2000, 10);
   g.n('srf', 'srf.plane', 1, 0); g.w('a', 'srf', 'X Size').w('b', 'srf', 'Y Size'); g.n('size', 'math.div', 1, 1.6, { consts: { B: 12 }, label: 'Element size' }); g.w('b', 'size', 'A');
-  g.n('shell', 'fe.shell', 2, 0); g.w('srf', 'shell', 'Geometry').w('t', 'shell', 'Thickness').w('size', 'shell', 'Size');
+  g.n('mat', 'fe.material', 1, -1.4, { label: 'Steel' }); g.n('shell', 'fe.shell', 2, 0); g.w('mat', 'shell', 'Material').w('srf', 'shell', 'Geometry').w('t', 'shell', 'Thickness').w('size', 'shell', 'Size');
   // The loaded edges: points at the nodes, each with its share of the line load; half a share at the corners.
   g.n('i', 'math.series', 1, 4, { consts: { Start: 0, Step: 1, Count: 13 }, label: 'Nodes of a loaded edge' });
   g.n('y', 'math.expr', 2, 3.2, { label: 'Position', state: { expr: 'b*i/12' } }); g.w('b', 'y', 'b').w('i', 'y', 'i'); g.n('F', 'math.expr', 2, 4.8, { label: 'Share of the load', state: { expr: 'p*b/12*min(1, 0.5 + min(i, 12 - i))' } }); g.w('p', 'F', 'p').w('b', 'F', 'b').w('i', 'F', 'i'); g.n('Fn', 'math.neg', 3, 5.6); g.w('F', 'Fn', 'X');

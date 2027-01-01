@@ -48,7 +48,7 @@ The same model is in **Examples → A simple truss**.
 
 A template is a group of connected components that is added to the project you have open (an example, by contrast, opens as a new project). The **Templates** tab of the ribbon shows each one as a card with a small picture of what it builds. There are two kinds:
 
-- **Complete models**: simply supported beam, cantilever, continuous beam, plane truss, portal frame, column buckling and a rectangular plate. Each has sliders for its main dimensions and loads, and panels with the key results. They are checked against hand calculations by the automated tests.
+- **Complete models**: simply supported beam, cantilever, continuous beam, plane truss, portal frame, column buckling, a rectangular plate, and five for buckling with twist, of plates and of sections. Each has sliders for its main dimensions and loads, and panels with the key results. They are checked against hand calculations by the automated tests.
 - **Building blocks**: a material with a section, a set of load cases with a combination, and a results readout. These are meant to be wired into your own graph; the frame around each says where.
 
 Click a card to add the template below what is already on the canvas, or drag the card to where you want it; the picture follows the pointer while you drag. You can also right-click empty canvas and choose one under *Insert template here*, or type its name in the double-click search. The new components arrive selected and inside a group, so they can be moved together. Undo removes the whole template.
@@ -203,7 +203,8 @@ Each load has a **Case** name. Loads with the same name are solved together; com
 | Linear Static | all load cases with one factorization; combinations by superposition |
 | Second-Order Analysis | P-Δ and P-δ through the geometric stiffness, iterated to convergence. Slack tension-only, compression-only and cable members are taken out for each load set. |
 | Direct Analysis | second-order analysis with the reduced stiffness of AISC 360, Chapter C (see *Steel frames* below) |
-| Buckling Analysis | load factors and shapes of elastic buckling for one load set. Members buckle in bending and sway only; torsional and lateral-torsional buckling belong to the design checks. |
+| Buckling Analysis | load factors and shapes of elastic buckling for one load set. Members buckle in bending and sway only, unless *Warping and Twist* is on (see *Buckling with twist* below). |
+| Member Buckling, Section Buckling, Plate Buckling Factor | one member with twist, a thin-walled section, a plate of shells (see *Buckling with twist* below) |
 | Modal Analysis | natural frequencies and mode shapes (consistent or lumped mass) |
 | Response Spectrum | modal response spectrum analysis, CQC or SRSS (see *Dynamics* below) |
 | Time History | linear time history under a ground acceleration or a time-varying load case (see *Dynamics* below) |
@@ -217,6 +218,33 @@ Each load has a **Case** name. Loads with the same name are solved together; com
 Analyses run in a background worker, so the interface stays responsive. The status in the top bar shows what is being solved, with a **Cancel** link.
 
 For second-order, buckling and nonlinear analyses, split each member into several elements (for example `Size` = one quarter of the member length; for large rotations, ten or more per member).
+
+### Buckling with twist
+
+A slender beam can buckle sideways and twist long before it yields, and an open column can twist instead of bending. Four components and one option find these elastic critical loads. They are **not design strengths**: use Steel Design or Steel Member Check for those.
+
+**Member Buckling** works out one beam or column from typed data. Give the section, the spans and the loads, and say what each support holds:
+
+| Word | Holds |
+|---|---|
+| `fork` | vertical and sideways movement and twist; ends stay free to rotate and to warp. The usual "simply supported" end |
+| `fixed` | everything, warping included |
+| `free` | nothing (tip of a cantilever) |
+| `vertical`, `lateral`, `twist`, `minor`, `major`, `warping` | one movement each: up and down, sideways, twist, rotation in plan, rotation in the vertical plane, warping |
+
+*Load Height* is 1 at the top flange, 0 at the shear center and −1 at the bottom flange. Braces have a position, a height, a type (sideways, twist or both) and a stiffness, where 0 means rigid. Connect sliders to the load height or the brace position and watch the beam in the 3D view: the surface is colored by how far each point moves, thin lines show where the beam was, and green marks the supports, blue the braces. The outputs are the critical load factor, Mcr, the axial force at buckling, the equivalent Cb and the kind of mode in words. *Table* and *Report* compare with the elastic Mcr of AISC 360-22, F2, for I-shapes in bending. That equation takes the load at the shear center.
+
+**Member Buckling From Result** does the same for a member of a solved model. Give the member ID and the load case. The moments about both axes, the axial force and the loads come from the analysis; you say what the ends and the joints with other members hold, and where braces are.
+
+**Warping and Twist** in Buckling Analysis searches the whole model for these modes. Members need not be subdivided. *Load Height* applies to members that are roughly level; *Warping Ends* says whether ends that do not run on in line are free to warp (0, the safe choice), held at fixed supports (1) or held everywhere (2). The view draws the members with their true sections, twisted. The label of each mode says what it is and in which member. Sections need a known warping constant: AISC shapes, I, channel, angle, hollow, round and rectangular sections, and Thin-Walled Section.
+
+**Thin-Walled Section** makes sections from plates: lipped channels, Z, unequal I, tees, angles, hats, hollow sections, or your own list of plates as `y1 z1 y2 z2 t`, one per line. It gives the warping constant and the shear center.
+
+**Section Buckling** finds local, distortional and global buckling of such a section under axial force and bending. The curve shows the load factor for every half-wavelength; its low points are marked and named. Multiply your forces by the factor to get the elastic critical ones, for example for the direct strength method.
+
+**Plate Buckling Factor** turns the buckling result of a flat plate of shells into the critical stress and the coefficient k. Use 16 or more elements across the width.
+
+Templates: *Beam with a brace*, *Cantilever*, *Tee column*, *Plate buckling* and *Cold-formed section*.
 
 ### Dynamics
 

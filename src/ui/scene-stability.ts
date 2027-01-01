@@ -61,14 +61,14 @@ function marks(S: Scene, list: Mark[], f: number): void {
       for (let i = 0; i + 1 < pts.length; i++) { const e = unit(sub(pts[i + 1], pts[i])), q = side(e), q2 = cross(e, q); put(live, () => live.color(COLORS.brace).cylinder(pts[i], pts[i + 1], mul(q, m.r * f * 0.45), mul(q2, m.r * f * 0.45), 6), p => mul(m.da ?? v(), f * (1 - Math.min(1, Math.max(0, ((p.x - a.x) * t.x + (p.y - a.y) * t.y + (p.z - a.z) * t.z) / L))))); }
       continue;
     }
-    const a = mul(m.a, f), b = mul(m.b, f), d = sub(b, a), L = len(d); if (!(L > 0)) continue; const t = unit(d), n = side(t), n2 = cross(t, n), h = Math.min(0.34 * L, 1), r = 0.028 * L, mid = add(b, mul(t, -h)), by = mul(m.move, f); S.track(a);
-    put(live, () => live.color(COLORS.load).cylinder(a, mid, mul(n, r), mul(n2, r), 8), () => by); put(live, () => live.color(COLORS.load).cone(b, mid, mul(n, 0.34 * h), mul(n2, 0.34 * h), 14), () => by);
+    const a = mul(m.a, f), b = mul(m.b, f), d = sub(b, a), L = len(d); if (!(L > 0)) continue; const t = unit(d), n = side(t), n2 = cross(t, n), h = 0.27 * L, r = 0.022 * L, mid = add(b, mul(t, -h)), by = mul(m.move, f); S.track(a);
+    put(live, () => live.color(COLORS.load).cylinder(a, mid, mul(n, r), mul(n2, r), 8), () => by); put(live, () => live.color(COLORS.load).cone(b, mid, mul(n, 0.3 * h), mul(n2, 0.3 * h), 16), () => by);
   }
   if (!still.empty) { const o = still.build({ roughness: 0.8, metalness: 0 }); o.userData.shaded = true; S.group.add(o); }
   if (!live.empty) { const o = live.build({ roughness: 0.6, metalness: 0 }); o.userData.shaded = true; o.castShadow = false; o.frustumCulled = false; S.group.add(o); const at = o.geometry.getAttribute('position') as THREE.BufferAttribute, base = Float32Array.from(live.pos), delta = Float32Array.from(move), arr = at.array as Float32Array; for (let i = 0; i < arr.length; i++) arr[i] = base[i] + delta[i]; S.morphs.push({ array: arr, touch: () => { at.needsUpdate = true; }, base, delta }); }
 }
 export function drawBuckled(scene: SceneBuilder, g: BuckledShape, u: UnitSystem, dark: boolean, hi: boolean): void {
-  void hi; const S = scene as unknown as Scene, f = 1 / u.len.f; surface(S, g.parts, g.most, f, dark, { ghost: g.marks.length > 0 }); S.annotate(() => marks(S, g.marks, f)); S.info.push(g.title); if (g.animate) S.animated = true;
+  void hi; const S = scene as unknown as Scene, f = 1 / u.len.f; surface(S, g.parts, g.most, f, dark, { ghost: true }); if (g.around?.length) { const a = g.around.flatMap(p => [p.x * f, p.y * f, p.z * f]); S.fat(a, { color: dark ? 0xaab4c2 : 0x5b6675, width: 2.2 }); } S.annotate(() => marks(S, g.marks, f)); S.info.push(g.title); if (g.animate) S.animated = true;
 }
 /** All frame members of a model in a mode with warping and twist. Returns after drawing them; supports and shells are drawn by the caller. */
 export function drawTwist(scene: SceneBuilder, r: FEResult, mode: number, o: ViewOptions, u: UnitSystem, dark: boolean, nodeId: string): void {

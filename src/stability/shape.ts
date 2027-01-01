@@ -4,7 +4,7 @@
  * that the section keeps its size.
  */
 import { V3, v, add, mul, sub, len } from '../geom/vec';
-import { FEModel, beamEnds, holesOf, nodeXYZ, SectionShape } from '../fe/model';
+import { FEModel, beamEnds, holesOf, SectionShape } from '../fe/model';
 import { kinOf } from '../fe/post';
 import type { ThinWalled } from './thinwall';
 import { Hold, LineQ, PointQ, MemberBuckling, MemberMode, modeAt } from './member';
@@ -18,7 +18,7 @@ export type Mark =
   | { t: 'box'; c: V3; x: V3; y: V3; z: V3; role: 'support' }
   | { t: 'rod'; a: V3; b: V3; r: number; role: 'support' | 'brace'; spring?: boolean; da?: V3 }
   | { t: 'arrow'; a: V3; b: V3; move: V3 };
-export interface BuckledShape { k: 'buckled'; title: string; parts: SweptPart[]; marks: Mark[]; animate?: boolean; /** Largest movement, for the colors. */ most: number; summary: string; /** For the small picture on the component: the top and bottom edges seen from above, and the section where it moves most. */ small?: { x: number[]; top: number[]; bottom: number[]; outline: number[][][]; phi: number; v: number; w: number; L: number; braces: { x: number; top: boolean }[]; supports: number[] } }
+export interface BuckledShape { k: 'buckled'; title: string; parts: SweptPart[]; marks: Mark[]; /** Lines of the model around the member: pairs of points. */ around?: V3[]; animate?: boolean; /** Largest movement, for the colors. */ most: number; summary: string; /** For the small picture on the component: the top and bottom edges seen from above, and the section where it moves most. */ small?: { x: number[]; top: number[]; bottom: number[]; outline: number[][][]; phi: number; v: number; w: number; L: number; braces: { x: number; top: boolean }[]; supports: number[] } }
 
 const sharpOf = (rings: number[][][]): boolean[] => rings.flatMap(r => r.map((_, k) => { const n = r.length, h = (k + n - 1) % n, j = (k + 1) % n, ax = r[k][0] - r[h][0], ay = r[k][1] - r[h][1], bx = r[j][0] - r[k][0], by = r[j][1] - r[k][1]; return Math.abs(ax * by - ay * bx) > 0.35 * Math.hypot(ax, ay) * Math.hypot(bx, by); }));
 /** Sweeps the outline along `n` stations; `at(i)` gives the axis point, the axes of the section there and its movement: translation of the shear center (ys, zs) and the rotation vector, both in global axes. */
@@ -78,18 +78,20 @@ export function twistParts(m: FEModel, info: TwistInfo, mode: number, size: numb
     };
     const p = sweep([sec.shape.outer, ...holesOf(sec.shape)], n * fine + 1, i => { const t = i / fine, q = at(t); return { o: add(mul(pa, 1 - t / n), mul(pb, t / n)), y, z, u: mul(q.u, amp), r: mul(q.r, amp) }; }, [0, 0], kind); p.pick = e; parts.push(p);
   });
-  void nodeXYZ; return { parts, most: most(parts) };
+  return { parts, most: most(parts) };
 }
 
 /** A piece of the member with its buckled section: as many half-waves as make a good picture. */
-export function sectionShape(p: Plates, model: StripModel, mode: StripMode, a: number, amplitude: number, title: string, rings: number[][][]): BuckledShape {
+export function sectionShape(p: Plates, model: StripModel, mode: StripMode, a: number, amplitude: number, title: string, shearCenterY = 0): BuckledShape {
   const ys = model.nodes.map(q => q[0]), zs = model.nodes.map(q => q[1]), size = Math.hypot(Math.max(...ys) - Math.min(...ys), Math.max(...zs) - Math.min(...zs)), waves = Math.max(1, Math.min(6, Math.round(2.6 * size / a))), n = Math.max(24, 12 * waves), squeeze = a > 6 * size ? 6 * size / a : 1, L = waves * a * squeeze;
+  // A section that opens to +y is turned about its depth, so that the usual view looks into it.
+  const open2 = shearCenterY < -1e-6 * size ? -1 : 1;
   // Edges across a plate: the strips in order from one end to the other.
   const parts: SweptPart[] = p.plates.map((pl, e) => {
     const list = model.strips.filter(q => q.plate === e), ids = [list[0].i, ...list.map(q => q.j)], A = p.nodes[pl.i], B = p.nodes[pl.j], l = Math.hypot(B[0] - A[0], B[1] - A[1]), ny = [-(B[1] - A[1]) / l, (B[0] - A[0]) / l], h = pl.t / 2, flat = [...ids.map(i => [model.nodes[i][0] + h * ny[0], model.nodes[i][1] + h * ny[1]]), ...[...ids].reverse().map(i => [model.nodes[i][0] - h * ny[0], model.nodes[i][1] - h * ny[1]])], who = [...ids.map(i => ({ i, h })), ...[...ids].reverse().map(i => ({ i, h: -h }))];
-    const amp = amplitude * 0.16 * size, base = new Float32Array(3 * (n + 1) * flat.length), move = new Float32Array(base.length); let k = 0;
-    for (let s = 0; s <= n; s++) { const c = Math.sin(Math.PI * waves * s / n); flat.forEach((q, f) => { const { i, h: o } = who[f], t = mode.d[4 * i + 3]; base[k] = L * s / n; move[k++] = 0; base[k] = q[0]; move[k++] = amp * c * (mode.d[4 * i] - Math.max(-2 / size, Math.min(2 / size, t)) * o * ny[1]); base[k] = q[1]; move[k++] = amp * c * (mode.d[4 * i + 2] + Math.max(-2 / size, Math.min(2 / size, t)) * o * ny[0]); }); }
+    const amp = amplitude * 0.16 * size, s0 = open2, base = new Float32Array(3 * (n + 1) * flat.length), move = new Float32Array(base.length); let k = 0;
+    for (let s = 0; s <= n; s++) { const c = Math.sin(Math.PI * waves * s / n); flat.forEach((q, f) => { const { i, h: o } = who[f], t = mode.d[4 * i + 3]; base[k] = s0 * L * (s / n - 0.5); move[k++] = 0; base[k] = s0 * q[0]; move[k++] = s0 * amp * c * (mode.d[4 * i] - Math.max(-2 / size, Math.min(2 / size, t)) * o * ny[1]); base[k] = q[1]; move[k++] = amp * c * (mode.d[4 * i + 2] + Math.max(-2 / size, Math.min(2 / size, t)) * o * ny[0]); }); }
     return { stations: n + 1, loops: [flat.length], base, move, sharp: flat.map((_, i) => i === 0 || i === ids.length - 1 || i === ids.length || i === flat.length - 1), flat: [flat], caps: true, kind: 'steel' };
   });
-  void rings; return { k: 'buckled', title: squeeze < 1 ? `${title}; the length is drawn ${Math.round(1 / squeeze)} times shorter` : title, parts, marks: [], most: most(parts), summary: title };
+  return { k: 'buckled', title: squeeze < 1 ? `${title}; the length is drawn ${Math.round(1 / squeeze)} times shorter` : title, parts, marks: [], most: most(parts), summary: title };
 }
