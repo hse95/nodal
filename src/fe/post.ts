@@ -3,8 +3,9 @@
  * the simplified stress utilization. Pure functions of (model, result), used by
  * the viewport, the inspector, the result components and the benchmarks.
  */
-import { FEModel, nodeXYZ, nodeCount, beamEnds, sectionModuli } from './model';
+import { FEModel, nodeXYZ, nodeCount, beamEnds, largestStress } from './model';
 import type { FEResult, CaseResult } from './system';
+import { pieceAt } from './refine';
 import { beamKinematics, sectionForces, localDeflection, BeamKin } from './beam';
 import { surfaceStress, principal2D, vonMises2D, shellGeometry } from './shell';
 import { solidVolume, solidX } from './solid';
@@ -18,7 +19,7 @@ export function nearestNode(m: FEModel, p: V3): number {
 export function caseIndex(r: FEResult, name?: string | number): number {
   if (typeof name === 'number') return Math.min(Math.max(0, Math.round(name)), r.cases.length - 1);
   if (!name) return 0;
-  const i = r.cases.findIndex(c => c.name === name);
+  const i = r.cases.findIndex(c => c.name === name || c.of === name);
   if (i < 0) throw new Error(`Load case "${name}" is not in the results. Available: ${r.cases.map(c => c.name).join(', ')}.`);
   return i;
 }
@@ -35,6 +36,12 @@ export function kinOf(m: FEModel, e: number): BeamKin {
 export interface ForceReader { (x: number): number[]; /** The same without the second-order part of the moments (N times the deflection): enough for N, the shears and T. */ first(x: number): number[] }
 /** For many points of the same element: what does not depend on x is computed once. The case must not change afterwards. */
 export function forceReader(m: FEModel, c: CaseResult, e: number): ForceReader {
+  const fine = c.fine;
+  if (fine && fine.n[e] > 1) {
+    // The member was divided for the analysis: read the piece at x.
+    const L = kinOf(m, e).L, list = new Map<number, ForceReader>(), at = (x: number): { r: ForceReader; x: number } => { const p = pieceAt(fine, e, x, L); let r = list.get(p.e); if (!r) list.set(p.e, r = forceReader(fine.model, fine.c, p.e)); return { r, x: p.x }; };
+    return Object.assign((x: number) => { const p = at(x); return p.r(p.x); }, { first: (x: number) => { const p = at(x); return p.r.first(p.x); } });
+  }
   const kin = kinOf(m, e), L = kin.L, w1 = Array.from(c.beamW.subarray(6 * e, 6 * e + 3)), w2 = Array.from(c.beamW.subarray(6 * e + 3, 6 * e + 6)), ends = Array.from(c.beamQ.subarray(12 * e, 12 * e + 12));
   const first = (x: number) => sectionForces(ends, w1, w2, L, x), N = c.axial?.[e] ?? 0;
   if (N === 0 || m.beams[e].type !== 'beam') return Object.assign((x: number) => first(x), { first });
@@ -53,6 +60,7 @@ export function memberStations(m: FEModel, c: CaseResult, e: number, n = 10): { 
 }
 /** Global position of the deflected member axis at xi (scale multiplies the displacement). */
 export function memberDeflected(m: FEModel, c: CaseResult, e: number, xi: number, scale = 1): V3 {
+  if (c.fine && c.fine.n[e] > 1) { const L = kinOf(m, e).L, p = pieceAt(c.fine, e, xi * L, L); return memberDeflected(c.fine.model, c.fine.c, p.e, Math.min(1, p.x * c.fine.n[e] / L), scale); }
   const kin = kinOf(m, e), b = m.beams[e], [pa, pb] = beamEnds(m, b);
   const d = Array.from(c.beamD.subarray(12 * e, 12 * e + 12));
   const [ul, vl, wl] = localDeflection(kin, d, Array.from(c.beamW.subarray(6 * e, 6 * e + 3)), Array.from(c.beamW.subarray(6 * e + 3, 6 * e + 6)), m.materials[b.mat], m.sections[b.sec], xi);
@@ -62,15 +70,16 @@ export function memberDeflected(m: FEModel, c: CaseResult, e: number, xi: number
 /**
  * Simplified elastic stress utilization of a line element:
  *   max over stations of ( |N|/A + |My|/Wy + |Mz|/Wz ) / fy
+ * (angles and other unsymmetric sections: the largest normal stress at the corners of the outline)
  * This is a linear stress check only. It ignores buckling, shear, torsion and
  * every code-specific factor, and is NOT a design-code verification.
  */
 export function memberUtilization(m: FEModel, c: CaseResult, e: number, stations = 8): { util: number; sigma: number; N: number } {
-  const b = m.beams[e], sec = m.sections[b.sec], mat = m.materials[b.mat], { Wy, Wz } = sectionModuli(sec);
+  const b = m.beams[e], sec = m.sections[b.sec], mat = m.materials[b.mat];
   let sigma = 0, Nmax = 0;
   for (const f of memberStations(m, c, e, stations).f) {
-    const s = Math.abs(f[0]) / sec.A + (b.type === 'beam' && Wy > 0 ? Math.abs(f[4]) / Wy : 0) + (b.type === 'beam' && Wz > 0 ? Math.abs(f[5]) / Wz : 0);
-    if (s > sigma) sigma = s;
+    const s = b.type === 'beam' ? largestStress(sec, f[0], f[4], f[5]) : Math.abs(f[0]) / sec.A;
+    if (!(s <= sigma)) sigma = s;
     if (Math.abs(f[0]) > Math.abs(Nmax)) Nmax = f[0];
   }
   return { util: mat.fy > 0 ? sigma / mat.fy : 0, sigma, N: Nmax };
@@ -83,7 +92,7 @@ export function memberEnvelope(m: FEModel, cases: CaseResult[], e: number, stati
 }
 export function maxDisplacement(c: CaseResult): { value: number; node: number } {
   let value = 0, node = 0;
-  for (let n = 0; n < c.u.length / 6; n++) { const d = Math.hypot(c.u[6 * n], c.u[6 * n + 1], c.u[6 * n + 2]); if (d > value) { value = d; node = n; } }
+  for (let n = 0; n < c.u.length / 6; n++) { const d = Math.hypot(c.u[6 * n], c.u[6 * n + 1], c.u[6 * n + 2]); if (!(d <= value)) { value = d; node = n; if (Number.isNaN(d)) break; } }      // a value that is not a number is reported, not skipped
   return { value, node };
 }
 /** Total structural mass [kg] from line, shell and solid elements. */

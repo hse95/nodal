@@ -98,7 +98,17 @@ Consistent mass uses the Hermite cubics for bending ($\rho A L/420$ times the us
 
 ### 2.5 Cross-section properties
 
-Source: `src/fe/model.ts`. $A$, $I_y$, $I_z$ are exact for the idealized shapes (sharp corners, no fillets). Torsion constants: solid rectangle by the series approximation $J = a c^3\left[\tfrac13 - 0.21\tfrac{c}{a}\left(1 - \tfrac{c^4}{12a^4}\right)\right]$ ($a \ge c$); closed hollow sections by Bredt's formula $J = 4A_m^2 t/p_m$; open sections by $\sum b t^3/3$. Shear areas are the usual estimates ($5A/6$ for solid rectangles, $0.9A$ for solid circles, $A/2$ for tubes, web area for I and channel sections). Channel and angle sections ignore the shear-center offset, and the angle ignores the rotation of its principal axes; both are stated in the component help.
+Source: `src/fe/model.ts`. $A$, $I_y$, $I_z$ are exact for the idealized shapes (sharp corners, no fillets). Torsion constants: solid rectangle by the series approximation $J = a c^3\left[\tfrac13 - 0.21\tfrac{c}{a}\left(1 - \tfrac{c^4}{12a^4}\right)\right]$ ($a \ge c$); closed hollow sections by Bredt's formula $J = 4A_m^2 t/p_m$; open sections by $\sum b t^3/3$. Shear areas are the usual estimates ($5A/6$ for solid rectangles, $0.9A$ for solid circles, $A/2$ for tubes, web area for I and channel sections). Channel and angle sections ignore the shear-center offset; this is stated in the component help.
+
+**Unsymmetric sections** (angles, and custom outlines without an axis of symmetry). Local $y$ and $z$ stay the axes of forces, moments and section properties. With the product of inertia $I_{yz} = \int yz\,\mathrm{d}A$ the two bending directions are coupled:
+
+$$\begin{bmatrix}M_y\\M_z\end{bmatrix} = E\begin{bmatrix}I_y & I_{yz}\\ I_{yz} & I_z\end{bmatrix}\begin{bmatrix}\kappa_y\\ \kappa_z\end{bmatrix}, \qquad \tan2\alpha = \frac{2I_{yz}}{I_z-I_y}.$$
+
+The element is formed in the principal axes, turned by $\alpha$, and turned back, so stiffness, load vectors, deflections, temperature gradients and influence lines are as exact as for a symmetric section. The axial geometric stiffness and the mass are the same in all directions and need no change. Shear areas are estimates for $y$ and $z$; their flexibilities are turned into the principal axes, without the small coupling between the two. The normal stress is
+
+$$\sigma = \frac NA - az - by, \qquad a = \frac{M_yI_z - M_zI_{yz}}{I_yI_z-I_{yz}^2}, \quad b = \frac{M_zI_y - M_yI_{yz}}{I_yI_z-I_{yz}^2},$$
+
+read at the corners of the outline for the utilization. For angles of the AISC table, $I_{yz}$ follows from the tabulated $r_z$. Generic Section and Section Table have no $I_{yz}$: their $y$ and $z$ are taken as principal axes. Versions before 0.25.1 left $I_{yz}$ out. Benchmark B117.
 
 ### 2.6 Two-node springs
 
@@ -342,7 +352,7 @@ For each load set,
 
 $$\left[\mathbf{K} + \mathbf{K}_g(\mathbf{N}^{(i)})\right]\mathbf{u}^{(i+1)} = \mathbf{P},$$
 
-starting from the linear solution, with $\mathbf{N}^{(i)}$ the member axial forces, the shell membrane forces and the stresses of solids of the previous iterate, until $\lVert\mathbf{u}^{(i+1)}-\mathbf{u}^{(i)}\rVert \le 10^{-8}\lVert\mathbf{u}^{(i+1)}\rVert$. Because $\mathbf{K}_g$ is the consistent matrix it represents both the sway effect (P-Δ) and the member-curvature effect (P-δ); the latter needs a few elements per member (benchmark B20 uses 8 and matches the exact beam-column solution to $3\times10^{-5}$ %). Member end forces and the reactions of shells and solids include the part of $\mathbf{K}_g\mathbf{u}$. If the tangent matrix is not positive definite the load set is at or above the elastic critical load and the analysis says so.
+starting from the linear solution, with $\mathbf{N}^{(i)}$ the member axial forces, the shell membrane forces and the stresses of solids of the previous iterate, until $\lVert\mathbf{u}^{(i+1)}-\mathbf{u}^{(i)}\rVert \le 10^{-8}\lVert\mathbf{u}^{(i+1)}\rVert$. Because $\mathbf{K}_g$ is the consistent matrix it represents both the sway effect (P-Δ) and the member-curvature effect (P-δ); the latter needs a few elements per member, which the program makes itself (Section 6.4; benchmark B20 uses 8 and matches the exact beam-column solution to $3\times10^{-5}$ %). Member end forces and the reactions of shells and solids include the part of $\mathbf{K}_g\mathbf{u}$. If the tangent matrix is not positive definite the load set is at or above the elastic critical load and the analysis says so.
 
 **Tension-only, compression-only and cable members.** Each load set finds its own set of active members, as in the static analysis (Section 5.3): the second-order iteration runs for a given set, then the sign of every one-way member is checked, slack members are taken out, and the solution is repeated until the set does not change (at most 60 passes). A test with an X-braced bay compares the result with the model without the slack diagonal. The direct analysis method (Section 11.3) uses the same procedure.
 
@@ -368,6 +378,16 @@ The smallest positive $\lambda$ are found by subspace iteration (Bathe 1996, sec
 
 **Members in tension** give negative eigenvalues, which slow the iteration down and can hide a positive one. The result is checked by Sylvester's law of inertia: the number of negative pivots of $\mathbf{K}+s\mathbf{K}_g$ is the number of factors in $0<\lambda<s$. If the check fails, the shifted problem $(\mathbf{K}+s\mathbf{K}_g)\boldsymbol\phi = \mu\,\mathbf{K}\boldsymbol\phi$ with $\mu = 1-s/\lambda$ and $0<s<\lambda_1$ is solved, whose eigenvalues are all positive and whose smallest ones belong to the smallest buckling factors (Grimes, Lewis and Simon 1994).
 
+
+### 6.4 Members in compression are divided
+
+Source: `src/fe/refine.ts`. $\mathbf{k}_g$ belongs to a cubic deflection. With one element a pinned column buckles at $12EI/L^2$, 21.6 % above $\pi^2EI/L^2$, and a fixed-fixed one not at all. With $r = NL_e^2/(\pi^2EI_{min})$, the axial force over the Euler load of one element of length $L_e$, the relative error of the buckling load is close to $(\pi^2r)^2/720$. Before a buckling, second-order or nonlinear analysis, the frame elements in compression are therefore divided into equal pieces:
+
+- at least four pieces per drawn member, and as many as needed (up to 32 per element) for $r \le 0.085$ at the first buckling factor and $r \le 0.27$ at the highest one that is asked for (errors of about 0.1 % and 1 %). In the nonlinear analysis the elements have no geometric stiffness of their own, their error is close to $\pi^2r/12$, and the limit is $r \le 0.002$;
+- elements with $r < 0.002$ ($0.02$ at the highest factor in buckling) stay as they are, because their error is negligible. A mesh that is already fine does not change;
+- $N$ comes from a linear static analysis. Buckling runs first with the drawn elements, whose factors are never too low, then with the divided ones, and again if a factor still asks for more pieces.
+
+The results are given for the nodes and elements of the model. End forces are those of the outer pieces; forces and deflections inside a member, and mode shapes, are read from the pieces. Nodal quantities such as *Max Displacement* refer to the nodes of the model. A note says how many elements were divided. If more than 40,000 elements would be added, the rest stay whole and a warning says that their buckling load may be too high. Truss bars have no bending; a warning names those that reach their own Euler load before the structure buckles. Fiber elements of Nonlinear Static and Nonlinear Time History (Section 8) are not divided, because their result depends on their length. Benchmarks B115 and B116.
 
 ## 7 Dynamics
 
@@ -456,6 +476,8 @@ Verification: B29 (a cantilever rolled into a full circle by an end moment), B30
 **Newton–Raphson with load steps.** At each step the residual $\lambda\mathbf{P} - \mathbf{f}_{int}(\mathbf{u})$ is driven below $10^{-8}\lVert\mathbf{P}\rVert$. Slack cables make the tangent singular, so the iteration is safeguarded: if the tangent is not positive definite it is regularized as $\mathbf{K}_t + \mu\,\bar k\,\mathbf{I}$ ($\bar k$ the mean diagonal, $\mu$ increased tenfold until the factorization succeeds and reduced again after full steps), and a step is accepted only if a backtracking line search finds a decrease of the total potential energy $\Pi = U(\mathbf{u}) - \lambda\mathbf{P}^{\mathsf T}\mathbf{u}$. For cable nets, whose energy is convex, this behaves as a globally convergent minimization. Benchmark B21 starts from a straight, slack chord and converges to the elastic catenary.
 
 **Arc-length method.** Optional cylindrical arc-length control (Crisfield 1981): the load factor is an extra unknown, constrained by $\lVert\Delta\mathbf{u}\rVert = \Delta l$; of the two roots of the constraint equation the one closest to the previous direction is taken; the step is halved on failure. It follows limit points (snap-through) of bar and frame structures and returns the load–displacement path: the load factor and the displacement norm at each step, and, when a node and direction are given (inputs Monitor and Direction), the displacement of that node. The first limit point is located from the path by a parabola through the largest load factor and its neighbours.
+
+**Acceptance of a step, and smaller steps.** A Newton step is accepted if it lowers the total potential energy. Near equilibrium the energy changes by less than its own rounding error, which comes from strains computed as differences of coordinates: in a 5 m column under 1 kN the predicted change was $10^{-14}$ J and the error $10^{-12}$ J. There the step is accepted if it does not increase the unbalanced force. Versions before 0.25.1 judged by the energy alone, rejected good steps at random and stopped early. The iteration ends when the unbalanced force is below $10^{-8}$ of the load, or below the rounding error of the internal forces. A load step that does not converge is taken back and repeated with half its size, down to 1/64, and the size grows again after a success. If the full load is not reached, the component shows an error with the load factor, the reactions and forces belong to that factor, the name of the case says "partial" wherever it appears, and the steel, concrete and direct-analysis checks refuse the result. Frame members that strain by more than 5 % give a warning, because the formulation assumes small strains. Benchmark B115 compares with the exact elastica below and above the Euler load.
 
 ### 8.2 Plastic hinges and pushover
 
@@ -997,6 +1019,8 @@ For two different motions OpenSees uses the axis-dependent form of the biaxial l
 | Response spectrum, SRSS and CQC | 250 | all agree, forces $1.0\times10^{-5}$ |
 | Shells, three meshes | 5 | plates on the same mesh $10^{-11}$; extrapolated: wall 0.015 %, cylindrical roof 0.26 % |
 
+**Unsymmetric sections** (0.25.1). 271 random models in which every section is an angle or a Z (910 load sets, with releases, offsets, temperature gradients, rotated members and modes) agree with OpenSees to $1.6\times10^{-8}$. Until 0.25.0 this comparison could not find the missing product of inertia, because the export gave OpenSees the same two inertias. Second-order and buckling comparisons use the drawn elements in both programs (`asDrawn`), so they do not show the error of a coarse mesh.
+
 Limits of this comparison: shells are not in the random static models, because the two programs have different membrane elements. Spectra use lumped masses, because the participation factors of OpenSees leave out $\mathbf{M}_{fs}$; the consistent case is checked against the closed form of the uniform cantilever. Frequencies are not compared where a release frees a translation or the twist of a member end: Nodal condenses the mass of that end, which made the first frequency of a test frame 14 to 20 % different with one element per member and $10^{-6}$ with 16. Second-order and buckling cover frames without shear deformation, releases, bars, temperature and axial line loads. OpenSees keeps a rigid floor flat with linear equations, so the forces on it get no lever arm when it turns; Nodal includes that effect (B54), and it is switched off for this comparison only. The largest random model has 65 members: this tests the formulation, not the size. The export uses the member axes of Nodal, so an error in the axes would show on both sides; the axes have their own tests.
 
 Creep, construction stages, prestress and concrete design were not compared with OpenSees.
@@ -1016,9 +1040,9 @@ This section lists what the program does not do or does only approximately, by t
 ### 16.2 Line elements
 
 - No warping torsion (uniform torsion only) and no shear-center offset for channels, tees and angles: twist and torsion caused by that offset are not computed.
-- Angles bend about axes parallel to their legs, without the product of inertia. The steel checks use the principal axes, the analysis does not.
+- Plastic hinges on unsymmetric sections (angles) form separately about $y$ and $z$; the pushover analysis warns. Generic Section and Section Table have no product of inertia.
 - **Torsional, flexural-torsional and lateral-torsional buckling are not found** by second-order, buckling, direct or pushover analysis, only by the member checks (Section 2.3). Cruciform and other sections without a check have no torsional check at all.
-- The geometric stiffness leaves out shear deformation, and it is a Guyan reduction at released ends (Sections 2.2 and 2.3). Use four or more elements per member in second-order analysis.
+- The geometric stiffness leaves out shear deformation, and it is a Guyan reduction at released ends (Sections 2.2 and 2.3). Members in compression are divided automatically (Section 6.4).
 - The drawn deflected shape between nodes is approximate for Timoshenko members.
 - Two-node springs are linear, have no mass and no geometric stiffness.
 

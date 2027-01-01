@@ -23,14 +23,15 @@ function firstPeak(r: FEResult): [number, number] {
   let k = 1;
   while (k < p.length && p[k][0] >= p[k - 1][0]) k++;
   const a = p[Math.max(0, k - 2)], b = p[k - 1], c = p[Math.min(p.length - 1, k)];
-  // Parabola through the three points around the peak, in the arc parameter (the path norm).
-  const x = [a[1], b[1], c[1]], y = [a[0], b[0], c[0]];
+  // Parabola through the three points around the peak, in the monitored displacement. The peak is flat: the displacement of the
+  // highest step alone scatters by 1 % with the step size.
+  const x = [a[2] ?? a[1], b[2] ?? b[1], c[2] ?? c[1]], y = [a[0], b[0], c[0]];
   const den = (x[0] - x[1]) * (x[0] - x[2]) * (x[1] - x[2]);
   if (!(Math.abs(den) > 0) || k >= p.length) return [b[0], b[2] ?? 0];
   const A = (x[2] * (y[1] - y[0]) + x[1] * (y[0] - y[2]) + x[0] * (y[2] - y[1])) / den, B = (x[2] ** 2 * (y[0] - y[1]) + x[1] ** 2 * (y[2] - y[0]) + x[0] ** 2 * (y[1] - y[2])) / den;
   if (!(A < 0)) return [b[0], b[2] ?? 0];
   const xs = -B / (2 * A), C = y[0] - A * x[0] ** 2 - B * x[0];
-  return [A * xs * xs + B * xs + C, b[2] ?? 0];
+  return [A * xs * xs + B * xs + C, b[2] === undefined ? 0 : xs];
 }
 
 /** Cantilever along X, in the X–Z plane, with an end moment M = frac · 2π EI/L that bends it upwards. */

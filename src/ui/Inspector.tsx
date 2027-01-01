@@ -86,13 +86,13 @@ function PickPanel(): JSX.Element {
           const st = () => (cr() ? post.memberStations(m(), cr()!, e, 4) : null), ut = () => (cr() ? post.memberUtilization(m(), cr()!, e) : null);
           return <><Show when={s.shape?.outer.length}><SectionPicture section={s} /></Show><table class="kv"><tbody>
             {row('ID', b.id)}{row('Type', b.type === 'beam' ? (b.shear ? 'Beam (Timoshenko)' : 'Beam (Euler–Bernoulli)') : b.type)}{row(`Length [${U.len.label}]`, L / U.len.f)}{row('Section', s.name)}{row('Material', mat.name)}
-            {row(`A [${U.area.label}]`, s.A / U.area.f)}{row(`Iy [${U.inertia.label}]`, s.Iy / U.inertia.f)}{row(`Iz [${U.inertia.label}]`, s.Iz / U.inertia.f)}{row(`Wy [${U.dim.label}³]`, W.Wy / U.dim.f ** 3)}
+            {row(`A [${U.area.label}]`, s.A / U.area.f)}{row(`Iy [${U.inertia.label}]`, s.Iy / U.inertia.f)}{row(`Iz [${U.inertia.label}]`, s.Iz / U.inertia.f)}{s.Iyz ? row(`Iyz [${U.inertia.label}]`, s.Iyz / U.inertia.f) : null}{row(`Wy [${U.dim.label}³]`, W.Wy / U.dim.f ** 3)}
             <Show when={b.rel.some(Boolean)}>{row('Releases', ['ux', 'uy', 'uz', 'rx', 'ry', 'rz'].map((k, i) => (b.rel[i] ? k + '(start)' : b.rel[i + 6] ? k + '(end)' : '')).filter(Boolean).join(' '))}</Show>
             <Show when={ut()}>{row('Utilization (simplified)', ut()!.util)}{row(`Max stress [${U.stress.label}]`, ut()!.sigma / U.stress.f)}</Show>
           </tbody></table>
             <Show when={st()}><h4>Internal forces, case {cr()!.name}</h4><table class="grid"><thead><tr><th>x [{U.len.label}]</th><th>N</th><th>Vy</th><th>Vz</th><th>T</th><th>My</th><th>Mz</th></tr></thead><tbody>
               <For each={st()!.f}>{(f, i) => <tr><td>{fmtNum(st()!.x[i()] / U.len.f, 4)}</td><For each={f}>{(val, k) => <td>{fmtNum(val / (k() < 3 ? U.force.f : U.moment.f), 4)}</td>}</For></tr>}</For></tbody></table>
-              <p class="muted">Forces in {U.force.label}, moments in {U.moment.label}. N is positive in tension; My is positive for sagging. The utilization is a simplified stress check, not a design-code verification.</p></Show></>; })()}</Match>
+              <p class="muted">Forces in {U.force.label}, moments in {U.moment.label}. N is positive in tension; My is positive for sagging.{m().sections[m().beams[data().pk.index].sec].Iyz ? ' y and z are the drawn axes of the section, not its principal axes.' : ''} The utilization is a simplified stress check, not a design-code verification.</p></Show></>; })()}</Match>
         <Match when={data().pk.kind === 'solid' && m().solids?.[data().pk.index]}>{(() => { const i = data().pk.index, so = m().solids![i], U = u();
           return <table class="kv"><tbody>{row('ID', so.id)}{row('Element', SOLID_NAMES[so.n.length])}{row('Material', m().materials[so.mat].name)}{row(`Volume [${U.len.label}³]`, solidVolume(solidX(m(), so)) / U.len.f ** 3)}
             <Show when={cr()?.solidS}><tr class="sep"><th colSpan={2}>Case {cr()!.name}, mean stress of the element, global axes</th></tr>

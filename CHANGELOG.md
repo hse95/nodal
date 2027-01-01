@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.25.1
+
+Four corrections from an independent review. There are no new features. **Some earlier results could have been wrong. Please open these projects again and compare:**
+
+- **Buckling, second-order and direct analyses with one element per member**, the default of Beam. The buckling load of a pinned column was 21.6 % too high, which is unsafe, and that of a column with fixed ends was higher still or missing. Members in compression are now divided into at least four elements by themselves. Your elements, IDs and results tables stay the same.
+- **Angles, and custom sections without an axis of symmetry, used as beams.** The product of inertia was left out. An L100x100x10 cantilever moved 35 % too little under its load and not at all sideways. It is now part of every analysis, of the stresses and of the OpenSees export.
+- **Nonlinear Analysis of frames that showed the message *did not converge*.** It gave up on easy columns because a check of the solution was finer than the rounding error of the computer. It now reaches the full load. If it ever cannot, it shows an error with the load factor, marks the results as partial everywhere, and the design checks refuse them.
+- **Models with a division by zero.** The value passed through the analysis and came out as zero displacement. Invalid numbers are now refused in every input and every result, with a message that names the place.
+
+Details and affected versions are in [known issues](docs/known-issues.md). Four benchmarks are added in a new group, *Defaults and invalid inputs*; the 113 earlier ones did not catch these errors.
+
+Also: Buckling Analysis warns when a truss bar reaches its own Euler load first; Section Properties gives the product of inertia; Nonlinear Analysis warns about strains above 5 %.
+
 ## 0.25.0 (2027-01-01)
 
 **Easier to start**

@@ -15,6 +15,8 @@ import { solveDirect, DirectOptions } from '../design/direct';
 import { steelDesign, SteelOptions, SteelDesign } from '../design/steel-frame';
 import { concreteDesign, ConcreteOptions, ConcreteDesign } from '../design/concrete-frame';
 import type { FEResult } from './system';
+import { ModelError } from './system';
+import { badSetting, badResult } from './finite';
 
 export type FEJob =
   | { type: 'analysis'; model: FEModel; options: AnalysisOptions }
@@ -31,6 +33,13 @@ export type FEJobResult = FEResult | SizingResult | InfluenceResult | MovingResu
 export const jobModel = (job: FEJob): FEModel => ('model' in job ? job.model : job.result.model);
 /** A job as steps, which the solver worker can share with helper workers (parallel.ts). */
 export function* jobSteps(job: FEJob, cancelled?: () => boolean): Steps<FEJobResult> {
+  const fail = (bad: string | null): void => { if (bad) throw new ModelError(bad); };
+  if ('options' in job) fail(badSetting(job.options, job.type === 'moving' || job.type === 'steps'));
+  const r = yield* jobOf(job, cancelled);
+  if (job.type === 'influence' || job.type === 'moving' || job.type === 'sizing') fail(badResult(r, ['model', 'result', 'vehicles']));
+  return r;
+}
+function* jobOf(job: FEJob, cancelled?: () => boolean): Steps<FEJobResult> {
   if (job.type === 'analysis') return yield* analysisSteps(job.model, job.options, cancelled);
   if (job.type === 'influence') return yield* influenceSteps(job.model, job.options, cancelled);
   if (job.type === 'moving') return movingLoads(job.model, job.options, cancelled);

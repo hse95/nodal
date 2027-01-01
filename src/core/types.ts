@@ -32,6 +32,8 @@ export interface SolveContext {
   units: 'SI' | 'US';
   /** Add a non-fatal message; the node is shown in the warning state. */
   warn(msg: string): void;
+  /** Put the node in the error state but keep its outputs: for results that are only partial. To give no outputs, throw an error. */
+  fail(msg: string): void;
   /** Store something with the component in the project file, for example an answer from a public service, so that the file gives the same result later. */
   keep(patch: Record<string, unknown>): void;
   /** True once a newer solve has started; long-running components should stop. */

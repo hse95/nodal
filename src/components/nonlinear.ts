@@ -242,7 +242,7 @@ C('fe.nlmotion', 'Synthetic Ground Motion', 'GM', 'Structure', 'A made-up ground
 
 // ======================================================================= Analyses
 const csv = (l: string[] | undefined): number[][] | null => { const r = lines(l).filter(x => !/^[a-z]/i.test(x)).map(x => x.split(/[\s,;]+/).map(Number)); return r.length ? r : null; };
-async function run(model: FEModel, kind: 'nl-static' | 'nl-history', nl: NLOptions, ctx: SolveContext): Promise<FEResult> { const r = await runJob({ type: 'analysis', model, options: { kind, nl } }, ctx.cancelled) as FEResult; r.messages.forEach(m => ctx.warn(m)); return r; }
+async function run(model: FEModel, kind: 'nl-static' | 'nl-history', nl: NLOptions, ctx: SolveContext): Promise<FEResult> { const r = await runJob({ type: 'analysis', model, options: { kind, nl } }, ctx.cancelled) as FEResult; r.messages.forEach(m => ctx.warn(m)); r.errors?.forEach(m => ctx.fail(m)); return r; }
 const GEOMETRY = ['linear', 'pdelta', 'corot'] as const;
 const geometry = (g: number) => { if (![0, 1, 2].includes(g)) throw new Error('Geometry must be 0, 1 or 2'); return GEOMETRY[g]; };
 const geoPort = () => int('Geometry', '0 small displacements, 1 P-Δ, 2 large displacements (co-rotational)', 1, { nick: 'Geo' });

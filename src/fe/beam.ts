@@ -24,7 +24,7 @@
  * mass and loads are all reduced consistently (Guyan reduction).
  */
 import type { FEBeam, FEModel, Material, Section } from './model';
-import { beamEnds, memberAxes } from './model';
+import { beamEnds, memberAxes, principalSection } from './model';
 import { dist } from '../geom/vec';
 
 export type Mat = number[][];
@@ -77,7 +77,20 @@ export function invert(A: Mat): Mat {
   return M.map(r => r.slice(n));
 }
 
+/** Turns the y and z parts of a local vector of 12 (translations and rotations at both ends) into the principal axes of the section (or back with s → −s). */
+export function turn12(v: ArrayLike<number>, c: number, s: number): number[] {
+  const o = Array.from(v);
+  for (const i of [1, 4, 7, 10]) { o[i] = c * v[i] + s * v[i + 1]; o[i + 1] = -s * v[i] + c * v[i + 1]; }
+  return o;
+}
 export function localStiffness(m: Material, s: Section, L: number, shear: boolean, axialOnly: boolean): Mat {
+  const pr = axialOnly ? null : principalSection(s);
+  if (pr) {
+    // Unsymmetric section: two uncoupled bending planes in the principal axes, turned back into y and z.
+    const T = zeros(12); for (let i = 0; i < 12; i++) T[i][i] = 1;
+    for (const i of [1, 4, 7, 10]) { T[i][i] = pr.c; T[i][i + 1] = pr.s; T[i + 1][i] = -pr.s; T[i + 1][i + 1] = pr.c; }
+    return congruence(localStiffness(m, pr.sec, L, shear, false), T);
+  }
   const k = zeros(12);
   const ea = m.E * s.A / L;
   k[0][0] = ea; k[6][6] = ea; k[0][6] = -ea;
@@ -158,9 +171,11 @@ export function shapeV(xi: number, L: number, phi: number): [number, number, num
  * Equivalent nodal loads (local) for a load varying linearly from w1 at the
  * start to w2 at the end; w1, w2 are force per unit length in local x, y, z.
  * The transverse terms integrate the load against the element's own shape
- * functions, so nodal displacements are exact for prismatic members.
+ * functions, so nodal displacements are exact for prismatic members. `pr` holds the
+ * direction of the principal axes of an unsymmetric section, to which phiY and phiZ then belong.
  */
-export function lineLoadVector(w1: number[], w2: number[], L: number, phiY: number, phiZ: number, axialOnly: boolean): number[] {
+export function lineLoadVector(w1: number[], w2: number[], L: number, phiY: number, phiZ: number, axialOnly: boolean, pr?: { c: number; s: number } | null): number[] {
+  if (pr && !axialOnly) { const to = (w: number[]) => [w[0], pr.c * w[1] + pr.s * w[2], -pr.s * w[1] + pr.c * w[2]]; return turn12(lineLoadVector(to(w1), to(w2), L, phiY, phiZ, false), pr.c, -pr.s); }
   const f = new Array<number>(12).fill(0);
   for (const d of [0, 1, 2]) {
     if (d === 0 || axialOnly) { f[d] = L * (2 * w1[d] + w2[d]) / 6; f[d + 6] = L * (w1[d] + 2 * w2[d]) / 6; }
@@ -181,6 +196,8 @@ export interface BeamKin {
   R: number[];          // 3x3 rotation, rows = local axes
   axialOnly: boolean;
   phiY: number; phiZ: number;
+  /** Unsymmetric section: its principal axes, to which phiY and phiZ then belong. */
+  pr: { c: number; s: number } | null;
   k: Mat;               // 12x12 local stiffness before releases
   Tc: Mat | null;       // release condensation: d_local = Tc * d_ends (+ particular part)
   kccInv: Mat | null;   // inverse of the released block, for recovering released DOFs under member loads
@@ -194,8 +211,9 @@ export function beamKinematics(model: FEModel, b: FEBeam): BeamKin {
   const axialOnly = b.type !== 'beam';
   const R = L > 0 ? memberAxes(pa, pb, b.ref, b.angle) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
   const k = localStiffness(mat, sec, Math.max(L, 1e-300), b.shear, axialOnly);
-  const phiY = !axialOnly && b.shear && sec.Asy > 0 ? 12 * mat.E * sec.Iz / (mat.G * sec.Asy * L * L) : 0;
-  const phiZ = !axialOnly && b.shear && sec.Asz > 0 ? 12 * mat.E * sec.Iy / (mat.G * sec.Asz * L * L) : 0;
+  const pr = axialOnly ? null : principalSection(sec), ps = pr?.sec ?? sec;
+  const phiY = !axialOnly && b.shear && ps.Asy > 0 ? 12 * mat.E * ps.Iz / (mat.G * ps.Asy * L * L) : 0;
+  const phiZ = !axialOnly && b.shear && ps.Asz > 0 ? 12 * mat.E * ps.Iy / (mat.G * ps.Asz * L * L) : 0;
   // Tg = Lambda * E, where E moves nodal displacements to the member ends through the rigid offsets:
   //   u_end = u_node + theta x o   and   theta_end = theta_node.
   const Tg = zeros(12);
@@ -231,7 +249,7 @@ export function beamKinematics(model: FEModel, b: FEBeam): BeamKin {
       }
     });
   }
-  return { L, R, axialOnly, phiY, phiZ, k, Tc, kccInv, released, Tg, B: Tc ? matMul(Tc, Tg) : Tg };
+  return { L, R, axialOnly, phiY, phiZ, pr: pr && { c: pr.c, s: pr.s }, k, Tc, kccInv, released, Tg, B: Tc ? matMul(Tc, Tg) : Tg };
 }
 
 /** Member loads on one element, expressed in local axes, summed over whatever is applied. */
@@ -278,6 +296,11 @@ export function sectionForces(q: ArrayLike<number>, w1: number[], w2: number[], 
 export function localDeflection(kin: BeamKin, d: number[], w1: number[], w2: number[], mat: Material, sec: Section, xi: number): [number, number, number] {
   const L = kin.L, u = d[0] + (d[6] - d[0]) * xi;
   if (kin.axialOnly) return [u, d[1] + (d[7] - d[1]) * xi, d[2] + (d[8] - d[2]) * xi];
+  if (kin.pr) {
+    const { c, s } = kin.pr, to = (w: number[]) => [w[0], c * w[1] + s * w[2], -s * w[1] + c * w[2]];
+    const [, y, z] = localDeflection({ ...kin, pr: null }, turn12(d, c, s), to(w1), to(w2), mat, principalSection(sec)!.sec, xi);
+    return [u, c * y - s * z, s * y + c * z];
+  }
   const Ny = shapeV(xi, L, kin.phiY), Nz = shapeV(xi, L, kin.phiZ);
   let vv = Ny[0] * d[1] + Ny[1] * d[5] + Ny[2] * d[7] + Ny[3] * d[11];
   let ww = Nz[0] * d[2] - Nz[1] * d[4] + Nz[2] * d[8] - Nz[3] * d[10];
