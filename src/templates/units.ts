@@ -5,7 +5,8 @@
  */
 import type { GraphDoc, NodeData } from '../core/types';
 import { isV3 } from '../geom/vec';
-import { portsOf } from '../core/graph';
+import { makeNode, newId, portsOf, registry } from '../core/graph';
+import { tidy } from '../ui/untangle';
 import { unitSystem } from '../fe/units';
 import type { ProjectFile } from '../core/types';
 
@@ -47,6 +48,7 @@ export function graphInUS(graph: GraphDoc, form?: { given: Set<string> }): Graph
       s.value = to(s.value); if ((unit === 'dim' && s.value >= 3) || (unit === 'stress' && s.value < 15)) s.step = 0.5; if (kept !== null) { s.value = kept; s.min = Math.min(s.min, kept); s.max = Math.max(s.max, kept); } s.min = Math.min(to(s.min), s.value); s.max = Math.max(to(s.max), s.value);
       continue;
     }
+    if (n.type === 'fe.material') { const items = (n.state.items ?? []) as { value: string }[], a = items.findIndex(i => i.value === STEEL), at = items[n.state.index as number ?? 0]?.value; if (a >= 0 && at === 'Steel S355') n.state.index = a; }
     if (n.type === 'math.expr' && FORMULAS[n.state.expr as string]) n.state.expr = FORMULAS[n.state.expr as string];
     if (n.type === 'param.panel' && typeof n.state.text === 'string') n.state.text = text(n.state.text);
     for (const [i, p] of portsOf(n, project).inputs.entries()) {
@@ -59,7 +61,15 @@ export function graphInUS(graph: GraphDoc, form?: { given: Set<string> }): Graph
   }
   return g;
 }
+const STEEL = 'Steel A992 (Fy 50 ksi)';
+/** Members without a material take the metric default; in a US model they get A992 from a Material component. */
+function steelUS(g: GraphDoc): GraphDoc {
+  const inp = (n: NodeData) => registry.get(n.type)!.inputs.findIndex(p => p.name === 'Material'), bare = g.nodes.filter(n => (n.type === 'fe.beam' || n.type === 'fe.truss') && !g.wires.some(w => w.to === n.id && w.inp === inp(n))); if (!bare.length) return g;
+  const items = registry.get('fe.material')!.state!.items as { value: string }[], m = makeNode('fe.material', Math.min(...bare.map(b => b.x)) - 230, Math.max(...bare.map(b => b.y)) + 90, { state: { ...JSON.parse(JSON.stringify(registry.get('fe.material')!.state)), index: items.findIndex(i => i.value === STEEL) } });
+  const out = { ...g, nodes: [...g.nodes, m], wires: [...g.wires, ...bare.map(b => ({ id: newId('w'), from: m.id, out: 0, to: b.id, inp: inp(b) }))], groups: g.groups.map((q, i) => (i || !q.nodes.includes(bare[0].id) ? q : { ...q, nodes: [...q.nodes, m.id] })) };
+  tidy({ graph: out } as ProjectFile); return out;
+}
 /** A project built from a form in feet and kips, as a US project. */
-export const formInUS = (p: ProjectFile, given: Set<string>): ProjectFile => ({ ...p, units: 'US', name: p.name.replace(/(\d) m\b/g, '$1 ft'), graph: graphInUS(p.graph, { given }) });
+export const formInUS = (p: ProjectFile, given: Set<string>): ProjectFile => ({ ...p, units: 'US', name: p.name.replace(/(\d) m\b/g, '$1 ft'), graph: steelUS(graphInUS(p.graph, { given })) });
 /** A template for a project with these units. */
-export const templateGraph = (t: { build: () => { project: ProjectFile } }, units: 'SI' | 'US'): GraphDoc => (units === 'US' ? graphInUS(t.build().project.graph) : t.build().project.graph);
+export const templateGraph = (t: { build: () => { project: ProjectFile } }, units: 'SI' | 'US'): GraphDoc => (units === 'US' ? steelUS(graphInUS(t.build().project.graph)) : t.build().project.graph);

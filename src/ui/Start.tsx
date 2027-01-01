@@ -49,7 +49,7 @@ export function StartScreen(p: { example: (id: string) => void; openFile: () => 
         <div class="st-tiles wide">
           <button onClick={() => calc('concrete-beam')}><Thumb id="concrete-beam" color="#d4504c" /><b>Concrete beam</b><small>Bending, shear and deflection by ACI 318</small></button>
           <button onClick={() => calc('concrete-tee')}><Thumb id="concrete-tee" color="#d4504c" /><b>Concrete section</b><small>Strength from the bars, step by step</small></button>
-          <button onClick={() => { close(); p.example('steel-frame'); show(); }}><Thumb id="steel-frame" color="#2f6fd6" /><b>Steel frame design</b><small>An example: every member by AISC 360</small></button>
+          <button onClick={() => { close(); p.example('steel-frame'); show(); }}><Thumb id="steel-frame" color="#2f6fd6" /><b>Steel frame design</b><small>{us() ? 'A metric example: members by AISC 360' : 'An example: every member by AISC 360'}</small></button>
           <button onClick={() => { seen(); setUi('dialog', 'bridge'); }}><Thumb id="bridge-rating" color="#2f6fd6" /><b>Bridge rating <em>beta</em></b><small>From the section in the plans</small></button>
         </div>
         <div class="st-links">

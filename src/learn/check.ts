@@ -11,5 +11,5 @@ export function modelValue(p: ProjectFile, outputs: (id: string) => DataTree[], 
   if (h.from === 'phiMn') return outputs(of('fe.rc.strength').id)[0].first() as number; if (h.from === 'fs') return outputs(of('fe.rc.cracked').id)[0].first() as number;
   const r = all(of(h.from === 'buckling' ? 'fe.buckling' : 'fe.static').id).find(x => x?.k === 'result') as FEResult; if (h.from === 'buckling') return r.modes[0].value;
   const c = r.cases[0], m = r.model; if (h.from === 'disp') return maxDisplacement(c).value / u.dim.f; if (h.from === 'react') return nodeReaction(c, m.supports[h.at![0]].node)[h.at![1]] / u.force.f;
-  const k = h.from.endsWith('M') ? 4 : h.from.endsWith('V') ? 2 : 0, v = m.beams.flatMap((_, e) => memberStations(m, c, e, 20).f.map(f => f[k])); return (h.from === 'maxV' ? Math.max(...v.map(Math.abs)) : h.from.startsWith('min') ? Math.min(...v) : Math.max(...v)) / (k === 4 ? u.moment.f : u.force.f);
+  const k = h.from.endsWith('M') ? 4 : h.from.endsWith('V') ? 2 : 0, v = m.beams.flatMap((_, e) => memberStations(m, c, e, 200).f.map(f => f[k])); return (h.from === 'maxV' ? Math.max(...v.map(Math.abs)) : h.from.startsWith('min') ? Math.min(...v) : Math.max(...v)) / (k === 4 ? u.moment.f : u.force.f);
 }
