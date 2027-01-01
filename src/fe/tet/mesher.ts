@@ -120,7 +120,7 @@ const faceKey = (a: number, b: number, c: number): number => { if (a > b) { cons
 /** Divide the triangles of the surface until every one is a face of the tetrahedra. */
 function conform(M: SurfaceMesh, D: Delaunay3, dt: number[], S: Surface, real: (p: number[]) => number[], check: () => void): void {
   const turned = new Set<number>(), small = 3e-5 * S.size;
-  const add = (v: number) => { while (dt.length <= v) dt.push(-1); const p = D.addPoint(M.P[3 * v], M.P[3 * v + 1], M.P[3 * v + 2]); dt[v] = p; if (!D.insert(p)) throw new MeshError(`Two points of the surface fall together near (${real(M.X(v)).map(x => +x.toPrecision(4)).join(', ')}). Use a smaller element size.`); };
+  const add = (v: number) => { while (dt.length <= v) dt.push(-1); const p = D.addPoint(M.P[3 * v], M.P[3 * v + 1], M.P[3 * v + 2]); dt[v] = p; if (!D.insert(p)) throw new SharpError(`Two points of the surface fall together near (${real(M.X(v)).map(x => +x.toPrecision(4)).join(', ')}). Use a smaller element size.`); };
   for (let round = 0; round < 60; round++) {
     check(); if (D.np > B17 - 10) throw new MeshError('The mesh needs more than 131,000 corner nodes. Use a larger element size.');
     const faces = new Set<number>(), edges = new Set<number>(), { tv } = D;

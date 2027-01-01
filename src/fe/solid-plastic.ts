@@ -56,6 +56,12 @@ function shapeOf(X: number[][]): Shape {
   return { nn, nt, np, g, w, mean, V };
 }
 interface Mate { ka: number; mu: number; sy: number; H: number; alpha: number }
+/**
+ * Share of the elastic stiffness that stays in the tangent in the direction of flow. Without hardening a bar that flows all
+ * over has no stiffness of its own there and the equations would be singular. Only the way to the solution sees this, not the
+ * balance of forces.
+ */
+const HAIR = 1e-4;
 /** State of a point: plastic strain (6, engineering shears) and equivalent plastic strain. */
 const NS = 7;
 /**
@@ -82,7 +88,7 @@ function evaluate(s: Shape, m: Mate, u: Float64Array, free: number, old: Float64
     const z = so + 6 * k; sig[z] = a + p; sig[z + 1] = b + p; sig[z + 2] = c + p; sig[z + 3] = d; sig[z + 4] = q; sig[z + 5] = r;
     const W = w[k]; for (let n = 0; n < nt; n++) { const x = W * g[G + 3 * n], y = W * g[G + 3 * n + 1], v = W * g[G + 3 * n + 2]; f[3 * n] += a * x + d * y + r * v; f[3 * n + 1] += d * x + b * y + q * v; f[3 * n + 2] += r * x + q * y + c * v; }
     if (K) {
-      const A = mu * th * W, B = 2 * mu * tb * W;
+      const A = mu * th * W, B = 2 * mu * tb * (1 - HAIR) * W;
       for (let i = 0; i < nt; i++) {
         const ix = g[G + 3 * i], iy = g[G + 3 * i + 1], iz = g[G + 3 * i + 2], vx = B * (na * ix + nd * iy + nf * iz), vy = B * (nd * ix + nb * iy + ne * iz), vz = B * (nf * ix + ne * iy + nc * iz), r0 = 3 * i * N, r1 = r0 + N, r2 = r1 + N;
         for (let j = i; j < nt; j++) {
@@ -121,16 +127,18 @@ export function* solveSolidPlasticSteps(model: FEModel, o: PlasticOptions, cance
   solids.forEach((s, e) => { const m = s.n.length === 8 ? 9 : s.n.length === 6 ? 3 : 0; if (m) modes.set(e, { now: new Float64Array(m), old: new Float64Array(m) }); });
   const turnedNodes = sys.nodeAxes.size > 0;
   /** Internal forces on all solver DOFs at displacements U and load factor lam, and the tangent matrix. */
-  const assemble = (U: Float64Array, lam: number, want: boolean): { f: Float64Array; K: ReturnType<FESystem['assemble']> | null } => {
+  const assemble = (U: Float64Array, lam: number, want: boolean, elastic = false): { f: Float64Array; K: ReturnType<FESystem['assemble']> | null } => {
     const f = new Float64Array(ndof); let K: ReturnType<FESystem['assemble']> | null = null;
     const solid = (i: number, K1: boolean): Mat | null => {
-      const q = solids[i], s = shape(i), n = 3 * s.nn, N = 3 * s.nt, u = new Float64Array(N), F = new Float64Array(N), T = K1 || modes.has(i) ? new Float64Array(N * N) : null, m = mates[q.mat]!, free = Ld.sT ? lam * Ld.sT[i] * m.alpha : 0;
+      const q = solids[i], s = shape(i), n = 3 * s.nn, N = 3 * s.nt, u = new Float64Array(N), F = new Float64Array(N), T = K1 || modes.has(i) ? new Float64Array(N * N) : null, m = elastic ? { ...mates[q.mat]!, sy: Infinity } : mates[q.mat]!, free = Ld.sT ? lam * Ld.sT[i] * m.alpha : 0;
       q.n.forEach((k, a) => { const g = turnedNodes ? sys.nodeAxes.get(k) : undefined, x = U[6 * k], y = U[6 * k + 1], z = U[6 * k + 2]; for (let d = 0; d < 3; d++) u[3 * a + d] = g ? g[d] * x + g[3 + d] * y + g[6 + d] * z : d === 0 ? x : d === 1 ? y : z; });
       const inner = modes.get(i); let Ki: Mat = []; if (inner) u.set(inner.now, n);
       for (let it = 0; ; it++) {
         evaluate(s, m, u, free, old, NS * at[i], cur, sig, 6 * at[i], F, T); if (!inner) break;
         let r = 0, b = 0; for (let j = n; j < N; j++) r = Math.max(r, Math.abs(F[j])); for (let j = 0; j < n; j++) b = Math.max(b, Math.abs(F[j]));
-        const k = N - n; Ki = invert(Array.from({ length: k }, (_, a) => Array.from({ length: k }, (_, c) => T![(n + a) * N + n + c]))); if (r <= 1e-10 * b + 1e-300 || it > 14) break;
+        const k = N - n; let big = 0; for (let a = n; a < N; a++) big = Math.max(big, Math.abs(T![a * N + a])); if (!(big > 0)) big = m.mu;
+        // A hair of extra stiffness: without hardening the inner modes of an element that flows everywhere have none of their own.
+        Ki = invert(Array.from({ length: k }, (_, a) => Array.from({ length: k }, (_, c) => T![(n + a) * N + n + c] + (a === c ? 1e-7 * big : 0)))); if (r <= 1e-10 * b + 1e-300 || it > 14) break;
         for (let a = 0; a < k; a++) { let x = 0; for (let c = 0; c < k; c++) x += Ki[a][c] * F[n + c]; u[n + a] -= x; }
       }
       inner?.now.set(u.subarray(n));
@@ -175,11 +183,11 @@ export function* solveSolidPlasticSteps(model: FEModel, o: PlasticOptions, cance
   // ---- the elastic solution gives the first yield
   let lam = 0, dl = 1 / nSteps, prev: Float64Array = new Float64Array(sys.neq), U: Float64Array = new Float64Array(ndof), first = Infinity, soft0 = 0, stop = '', failed: number | null = null, limit = false, lastInt: Float64Array = new Float64Array(ndof);
   const rhs = (f: Float64Array, l: number) => { const b = new Float64Array(sys.neq), g = sys.gather(f); for (let i = 0; i < sys.neq; i++) b[i] = l * Fr[i] - g[i]; return b; };
-  const e0 = assemble(new Float64Array(ndof), 0, true), f0 = yield* sys.factorP(e0.K!);
+  const e0 = assemble(new Float64Array(ndof), 0, true, true), f0 = yield* sys.factorP(e0.K!);
   { // Elastic response to the full load: supports that move come in through the internal forces.
-    const Ux = expand(x, 1), g = assemble(Ux, 1, false).f; back(); const b = rhs(g, 1), y = solveAll(f0, [b])[0], Ue = expand(y, 1); assemble(Ue, 1, false); scale = Math.max(scale, norm(b));
+    const Ux = expand(x, 1), g = assemble(Ux, 1, false, true).f; back(); const b = rhs(g, 1), y = solveAll(f0, [b])[0], Ue = expand(y, 1); assemble(Ue, 1, false, true); scale = Math.max(scale, norm(b));
     if (!(scale > 0)) throw new ModelError(`Load set "${pick.name}" has no load that reaches the solids.`);
-    let worst = 0; for (let e = 0; e < ne; e++) { const m = mates[solids[e].mat]!; for (let k = 0; k < np[e]; k++) { const h = NS * (at[e] + k), z = 6 * (at[e] + k), q = Math.sqrt(0.5 * ((sig[z] - sig[z + 1]) ** 2 + (sig[z + 1] - sig[z + 2]) ** 2 + (sig[z + 2] - sig[z]) ** 2) + 3 * (sig[z + 3] ** 2 + sig[z + 4] ** 2 + sig[z + 5] ** 2)), tr = q + 3 * m.mu * cur[h + 6]; worst = Math.max(worst, tr / m.sy); } }
+    let worst = 0; for (let e = 0; e < ne; e++) { const m = mates[solids[e].mat]!; for (let k = 0; k < np[e]; k++) { const z = 6 * (at[e] + k), q = Math.sqrt(0.5 * ((sig[z] - sig[z + 1]) ** 2 + (sig[z + 1] - sig[z + 2]) ** 2 + (sig[z + 2] - sig[z]) ** 2) + 3 * (sig[z + 3] ** 2 + sig[z + 4] ** 2 + sig[z + 5] ** 2)); worst = Math.max(worst, q / m.sy); } }
     back(); cur.set(old); first = worst > 0 ? 1 / worst : Infinity; prev = y; soft0 = Math.abs(readU(Ue)); if (!(soft0 > 0)) soft0 = Math.max(1e-300, norm(Ue));
   }
   f0.dispose?.();

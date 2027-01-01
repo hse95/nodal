@@ -16,6 +16,7 @@ import { solvePushover } from './pushover';
 import { solveSpectrumSteps, solveHistorySteps } from './dynamics';
 import { runSerial, runParts, definePart, solveAll, Steps } from './parallel';
 import { fronts } from './fronts';
+import { IterativeFactor } from './multigrid';
 import { solveStaged, StageDef } from './staged';
 import { solveNLStatic, solveNLHistory } from './nonlinear';
 import type { NLOptions } from './nonlinear';
@@ -338,6 +339,7 @@ function* secondOrderSet(sys: FESystem, K: SymCSC, x0: Float64Array, set: { name
 export function subspaceIteration(K: SymCSC, fK: Factor, B: SymCSC, p: number, cancelled?: () => boolean, opt: { block?: number; maxIter?: number } = {}): { values: number[]; vectors: Float64Array[]; iterations: number; converged: boolean } {
   const n = K.n;
   if (n === 0) return { values: [], vectors: [], iterations: 0, converged: true };
+  if (fK instanceof IterativeFactor) return fK.eigen(B, Math.min(n, p), cancelled);
   let q = Math.min(n, opt.block ?? Math.max(2 * p, p + 8)), converged = false;
   // Start block: B * ones, unit vectors on the largest B/K diagonal ratios, then pseudo-random fill.
   let seed = 12345;

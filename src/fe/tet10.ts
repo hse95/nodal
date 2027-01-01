@@ -35,6 +35,7 @@ function grads(X: ArrayLike<number>): { G: Float64Array; W: Float64Array } {
 }
 export const tetGradients = grads;
 
+const EA = [0, 1, 2, 0, 1, 2], EB = [1, 2, 0, 3, 3, 3];
 export class Tet10 implements SolidOp {
   readonly nn = 10; readonly np = 4; readonly lambda: number; readonly mu: number; readonly X: Float64Array;
   constructor(X: number[][], mat: Material) { this.X = Float64Array.from(X.flat()); const l = lame(mat); this.lambda = l.lambda; this.mu = l.mu; }
@@ -62,10 +63,10 @@ export class Tet10 implements SolidOp {
   }
   get S(): Float64Array { const S = new Float64Array(24 * 30), u = new Float64Array(30); for (let j = 0; j < 30; j++) { u[j] = 1; const s = this.gauss(u, 0); for (let r = 0; r < 24; r++) S[30 * r + j] = s[r]; u[j] = 0; } return S; }
   get thermal(): Float64Array { const { G: g, W: w } = grads(this.X), t = new Float64Array(30), k = 3 * this.lambda + 2 * this.mu; for (let p = 0; p < 4; p++) for (let i = 0; i < 30; i++) t[i] += k * w[p] * g[30 * p + i]; return t; }
-  private get straight(): boolean { const X = this.X; let L = 0; for (let d = 0; d < 3; d++) L = Math.max(L, Math.abs(X[3 + d] - X[d]), Math.abs(X[6 + d] - X[d]), Math.abs(X[9 + d] - X[d])); return [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]].every(([i, j], e) => [0, 1, 2].every(d => Math.abs(X[12 + 3 * e + d] - (X[3 * i + d] + X[3 * j + d]) / 2) < 1e-9 * L)); }
+  private get straight(): boolean { const X = this.X; let L = 0; for (let d = 0; d < 3; d++) L = Math.max(L, Math.abs(X[3 + d] - X[d]), Math.abs(X[6 + d] - X[d]), Math.abs(X[9 + d] - X[d])); for (let e = 0; e < 6; e++) { const i = 3 * EA[e], j = 3 * EB[e]; for (let d = 0; d < 3; d++) if (!(Math.abs(X[12 + 3 * e + d] - (X[i + d] + X[j + d]) / 2) < 1e-9 * L)) return false; } return true; }
   private weights(): number[] { const X = this.X; return MASS.map(({ d, w }) => { let a = 0, b = 0, c = 0, e = 0, f = 0, g = 0, h = 0, i = 0, j = 0; for (let n = 0; n < 10; n++) { const r = d[3 * n], s = d[3 * n + 1], t = d[3 * n + 2], x = X[3 * n], y = X[3 * n + 1], z = X[3 * n + 2]; a += r * x; b += r * y; c += r * z; e += s * x; f += s * y; g += s * z; h += t * x; i += t * y; j += t * z; } return w * (a * (f * j - g * i) + b * (g * h - e * j) + c * (e * i - f * h)); }); }
   get body(): number[] { if (this.straight) { const V = this.volume; return BODY.map(x => x * V); } const w = this.weights(); return BODY.map((_, a) => MASS.reduce((s, m, k) => s + w[k] * m.N[a], 0)); }
-  get mass(): Mat { if (this.straight) { const V = this.volume; return FULL.map(r => r.map(x => x * V)); } const w = this.weights(); return FULL.map((r, a) => r.map((_, b) => MASS.reduce((s, m, k) => s + w[k] * m.N[a] * m.N[b], 0))); }
+  get mass(): Mat { if (this.straight) { const V = this.volume; return FULL.map(r => r.map(x => x * V)); } const w = this.weights(), M: Mat = Array.from({ length: 10 }, () => new Array<number>(10).fill(0)); for (let k = 0; k < w.length; k++) { const N = MASS[k].N; for (let a = 0; a < 10; a++) { const x = w[k] * N[a], r = M[a]; for (let b = a; b < 10; b++) r[b] += x * N[b]; } } for (let a = 0; a < 10; a++) for (let b = 0; b < a; b++) M[a][b] = M[b][a]; return M; }
 }
 /** From this number of solids on, meshes of 10-node tetrahedra use Tet10 and keep no element matrices. */
 export const LARGE_MESH = 3000;
