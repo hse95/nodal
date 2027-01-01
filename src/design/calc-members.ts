@@ -48,7 +48,7 @@ export function strengths(s: SteelShape, m: MemberData): { name: string; value: 
 
 // ---- concrete columns ------------------------------------------------------------------------------------------------
 /** The same formatter for pounds, inches and psi. */
-const lbs = (u: UnitSystem): Fmt => { const f = formatter(u); return { ...f, s: x => f.s(x / 1000), F: x => f.F(x / 1000), M: x => f.M(x / 1000) }; };
+export const lbs = (u: UnitSystem): Fmt => { const f = formatter(u); return { ...f, s: x => f.s(x / 1000), F: x => f.F(x / 1000), M: x => f.M(x / 1000) }; };
 export interface ColumnDemand { Pu: number; Muy: number; Muz: number; My0?: number; Mz0?: number; slender?: { y: Slender; z: Slender } | null }
 export interface ColumnShearDemand { y: ShearCheck; z: ShearCheck; Vy: number; Vz: number; Nu: number; Av: [number, number]; s: number; fyt: number; ratio: number }
 export function columnSheet(s: ColumnSection, d: ColumnDemand, sh: ColumnShearDemand | null, u: UnitSystem, where: [string, string][] = [], notes: string[] = [], okExtra = true): { calc: CalcSheet; cap: Capacity } {

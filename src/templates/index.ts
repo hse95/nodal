@@ -171,6 +171,21 @@ function plate() {
   return { project: g.p, expected: [g.exp('Center deflection 0.00406 qa⁴/D', 'static', 1, 'first', 0.00406 * 10e3 * 4 ** 4 / D * 1000, 0.03, 'mm')] };
 }
 
+/** A concrete T-section from its bars to strength, service stresses and moment–curvature. */
+function concreteTee() {
+  const g = new GB('Concrete T-section', '');
+  g.slider('h', 'Depth [mm]', 0, 0, 600, 300, 1500, 10); g.slider('b', 'Flange width [mm]', 0, 1, 1000, 300, 3000, 50); g.slider('tf', 'Flange thickness [mm]', 0, 2, 120, 60, 300, 10); g.slider('tw', 'Web width [mm]', 0, 3, 300, 150, 1000, 10);
+  g.n('bars', 'param.panel', 0, 4.2, { label: 'Bars, one row per line', w: 190, h: 64, state: { text: 'bottom 4 #8 cover 50 mm' } }); g.slider('Mu', 'Factored moment [kN m]', 0, 6, 320, 0, 3000, 10); g.slider('Ms', 'Service moment [kN m]', 0, 7, 200, 0, 3000, 10);
+  g.n('sec', 'fe.sec.tee', 1, 0.5); g.w('h', 'sec', 'Depth').w('b', 'sec', 'Width').w('tf', 'sec', 'Flange').w('tw', 'sec', 'Web');
+  g.n('rc', 'fe.rc.section', 2, 0.5, { consts: { fc: 28, fy: 420 } }); g.w('sec', 'rc', 'Section').w('bars', 'rc', 'Bars');
+  g.n('str', 'fe.rc.strength', 3, 0); g.w('rc', 'str', 'Section').w('Mu', 'str', 'Mu'); g.n('cr', 'fe.rc.cracked', 3, 4); g.w('rc', 'cr', 'Section').w('Ms', 'cr', 'My'); g.n('mk', 'fe.rc.curvature', 3, 8); g.w('rc', 'mk', 'Section');
+  g.n('p1', 'param.panel', 4, 0, { label: 'Strength, step by step', w: 520, h: 300 }); g.w('str', 'p1', 'Data', 'Report'); g.n('p2', 'param.panel', 4, 5, { label: 'Service stresses', w: 420, h: 200 }); g.w('cr', 'p2', 'Data', 'Table'); g.n('p3', 'param.panel', 4, 8.5, { label: 'Moment–curvature', w: 420, h: 110 }); g.w('mk', 'p3', 'Data', 'Info');
+  g.group('Concrete T-section: strength, cracked section, moment–curvature', Object.keys(g.ids), BLUE);
+  // By hand, neutral axis in the flange: 4 #8 = 3.16 in² at d = 600 − 50 − 12.7 mm.
+  const As = 3.16 * 645.16, d = 600 - 50 - 12.7, a = As * 420 / (0.85 * 28 * 1000), n = 29e6 * 0.00689475729 / (57000 * Math.sqrt(28 / 0.00689475729) * 0.00689475729), x = (-n * As + Math.sqrt((n * As) ** 2 + 2 * 1000 * n * As * d)) / 1000;
+  return { project: g.p, expected: [g.exp('φMn = 0.9 As fy (d − a/2)', 'str', 0, 'first', 0.9 * As * 420 * (d - a / 2) / 1e6, 1e-5, 'kN m'), g.exp('Steel stress M/[As (d − c/3)] of the cracked section', 'cr', 0, 'first', 200e6 / (As * (d - x / 3)), 1e-5, 'MPa')] };
+}
+
 function blockSection() {
   const g = new GB('Material and section', '');
   g.n('mat', 'fe.material', 0, 0); g.n('sec', 'fe.sec.i', 0, 1.2);
@@ -205,6 +220,7 @@ const LIST: Template[] = [
   { id: 'frame-portal', title: 'Portal frame', group: 'Complete models', summary: 'Fixed bases, beam load and side load.', build: portalFrame },
   { id: 'column-buckling', title: 'Column buckling', group: 'Complete models', summary: 'Buckling factor and critical load.', build: columnBuckling },
   { id: 'plate', title: 'Rectangular plate', group: 'Complete models', summary: 'Simply supported shell under pressure.', build: plate },
+  { id: 'concrete-tee', title: 'Concrete T-section', group: 'Complete models', summary: 'From the bars to bending strength, service stresses and moment–curvature.', build: concreteTee },
   { id: 'block-section', title: 'Material and section', group: 'Building blocks', summary: 'With a readout of the section properties.', build: blockSection },
   { id: 'block-loads', title: 'Load cases and combination', group: 'Building blocks', summary: 'Dead load, live load and a factored combination.', build: blockLoads },
   { id: 'block-results', title: 'Results readout', group: 'Building blocks', summary: 'Result view, reactions and moment envelope.', build: blockResults },

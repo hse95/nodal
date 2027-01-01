@@ -7,6 +7,7 @@ import './design';
 import './seismic';
 import './nonlinear';
 import './members';
+import './sections';
 import './bridge';
 import './bridges';
 import './solids';

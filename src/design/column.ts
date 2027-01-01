@@ -8,53 +8,81 @@
  * and its area is found exactly: a clipped polygon for rectangular sections, a circular segment for round ones. Bars are
  * elastic–plastic; the concrete they displace inside the block is subtracted. Compression is positive, and the moments are
  * My = Σ F z (compression on the +z side positive) and Mz = Σ F y (compression on the +y side positive).
+ *
+ * The same functions work for a section of any outline with holes and with bonded strands (shape 'any', made in section.ts).
  */
 export interface Bar { y: number; z: number; A: number }
+/** A closed line of the concrete outline: corners in order, or a true circle. */
+export type Ring = number[][] | { y: number; z: number; r: number };
+/** A bonded strand: `e0` is its strain while the concrete beside it has none, `stress` its stress–strain curve, `fse` its stress with the prestress alone. */
+export interface Strand extends Bar { fse: number; e0: number; Ep: number; stress: (strain: number) => number }
+/** Yield strain of all prestressed reinforcement in Table 21.2.2 (21.2.2.2). */
+const EPTY = 0.002;
 export interface ColumnSection {
   /** Rectangular: b along y and h along z. Circular: diameter h (b is ignored). */
-  shape: 'rect' | 'circle'; b: number; h: number; bars: Bar[]; fc: number; fy: number;
+  shape: 'rect' | 'circle' | 'any'; b: number; h: number; bars: Bar[]; fc: number; fy: number;
   /** Transverse reinforcement of Table 21.2.2 and Section 22.4.2.1: spirals by 25.7.3, or ties. */
   spiral?: boolean;
+  /** Shape 'any': the outline and then its holes, about the centroid; b and h are then the overall width and depth. */
+  rings?: Ring[]; strands?: Strand[];
 }
 const ES = 29e6, ECU = 0.003;
 export const beta1Of = (fc: number) => (fc <= 4000 ? 0.85 : Math.max(0.65, 0.85 - 0.05 * (fc - 4000) / 1000));
 /** Strength reduction factor from the net tensile strain in the extreme bar (Table 21.2.2). */
 export function phiOf(epsT: number, epsTy: number, spiral: boolean): number { const lo = spiral ? 0.75 : 0.65; return epsT <= epsTy ? lo : epsT >= epsTy + 0.003 ? 0.9 : lo + (0.9 - lo) * (epsT - epsTy) / 0.003; }
-export const grossArea = (s: ColumnSection) => (s.shape === 'circle' ? Math.PI * s.h ** 2 / 4 : s.b * s.h);
+export const grossArea = (s: ColumnSection) => (s.shape === 'circle' ? Math.PI * s.h ** 2 / 4 : s.shape === 'any' ? blockArea(s, 0, -Infinity)[0] : s.b * s.h);
+/** Distance from the axis to the most distant point of the concrete in direction θ. */
+export function reach(s: ColumnSection, theta: number): number {
+  const cy = Math.cos(theta), cz = Math.sin(theta); if (s.shape === 'circle') return s.h / 2; if (s.shape === 'rect') return (Math.abs(cy) * s.b + Math.abs(cz) * s.h) / 2;
+  const o = s.rings![0]; return Array.isArray(o) ? o.reduce((m, p) => Math.max(m, p[0] * cy + p[1] * cz), -Infinity) : o.y * cy + o.z * cz + o.r;
+}
+/** The part of a polygon with cy·y + cz·z >= t. Parts of a concave polygon stay joined by edges of no area, so sums over the edges are exact. */
+export function clipRing(p: number[][], cy: number, cz: number, t: number): number[][] {
+  if (t === -Infinity) return p; const q: number[][] = [];
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i], b = p[(i + 1) % p.length], da = a[0] * cy + a[1] * cz - t, db = b[0] * cy + b[1] * cz - t;
+    if (da >= 0) q.push(a);
+    if (da >= 0 !== db >= 0) { const r = da / (da - db); q.push([a[0] + r * (b[0] - a[0]), a[1] + r * (b[1] - a[1])]); }
+  }
+  return q;
+}
+/** Area and first moments [A, ∫z, ∫y] of the part of a polygon or a circle beyond t. */
+function ringBlock(o: Ring, cy: number, cz: number, t: number): [number, number, number] {
+  if (!Array.isArray(o)) {
+    const R = o.r, u = t - o.y * cy - o.z * cz; if (u >= R) return [0, 0, 0]; if (u <= -R) { const A = Math.PI * R * R; return [A, A * o.z, A * o.y]; }
+    const half = Math.acos(u / R), A = R * R * (half - Math.sin(half) * Math.cos(half)), Q = 2 / 3 * (R * Math.sin(half)) ** 3; return [A, Q * cz + A * o.z, Q * cy + A * o.y];
+  }
+  const q = clipRing(o, cy, cz, t); let A = 0, Sy = 0, Sz = 0;
+  for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length], cr = a[0] * b[1] - b[0] * a[1]; A += cr / 2; Sy += (a[0] + b[0]) * cr / 6; Sz += (a[1] + b[1]) * cr / 6; }
+  return [A, Sz, Sy];
+}
 
 /** Area of the part of the section with n·p >= t (n = (cos θ, sin θ)) and its first moments about y = 0 and z = 0: [A, ∫z, ∫y]. */
 export function blockArea(s: ColumnSection, theta: number, t: number): [number, number, number] {
   const cy = Math.cos(theta), cz = Math.sin(theta);
-  if (s.shape === 'circle') {
-    const R = s.h / 2; if (t >= R) return [0, 0, 0]; if (t <= -R) return [Math.PI * R * R, 0, 0];
-    const half = Math.acos(t / R), A = R * R * (half - Math.sin(half) * Math.cos(half)), Q = 2 / 3 * (R * Math.sin(half)) ** 3;     // first moment about the diameter parallel to the chord
-    return [A, Q * cz, Q * cy];
-  }
-  const p = [[-s.b / 2, -s.h / 2], [s.b / 2, -s.h / 2], [s.b / 2, s.h / 2], [-s.b / 2, s.h / 2]], q: number[][] = [];
-  for (let i = 0; i < 4; i++) {
-    const a = p[i], b = p[(i + 1) % 4], da = a[0] * cy + a[1] * cz - t, db = b[0] * cy + b[1] * cz - t;
-    if (da >= 0) q.push(a);
-    if (da >= 0 !== db >= 0) { const r = da / (da - db); q.push([a[0] + r * (b[0] - a[0]), a[1] + r * (b[1] - a[1])]); }
-  }
-  let A = 0, Sy = 0, Sz = 0;
-  for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length], cr = a[0] * b[1] - b[0] * a[1]; A += cr / 2; Sy += (a[0] + b[0]) * cr / 6; Sz += (a[1] + b[1]) * cr / 6; }
-  return [A, Sz, Sy];
+  const rings: Ring[] = s.shape === 'circle' ? [{ y: 0, z: 0, r: s.h / 2 }] : s.shape === 'rect' ? [[[-s.b / 2, -s.h / 2], [s.b / 2, -s.h / 2], [s.b / 2, s.h / 2], [-s.b / 2, s.h / 2]]] : s.rings!, out: [number, number, number] = [0, 0, 0];
+  rings.forEach((r, i) => { const q = ringBlock(r, cy, cz, t); for (let k = 0; k < 3; k++) out[k] += i ? -q[k] : q[k]; });
+  return out;
 }
-export interface Point { c: number; theta: number; Pn: number; My: number; Mz: number; epsT: number; phi: number }
+export interface Point { c: number; theta: number; Pn: number; My: number; Mz: number; /** Largest net tensile strain of the bars and strands, without that of the prestress, and the yield strain that goes with it in Table 21.2.2. */ epsT: number; epsTy: number; phi: number }
 /** Nominal strength for a neutral axis at depth c from the most compressed point, with the compression side in direction θ (from +y toward +z). */
 export function strengthAt(s: ColumnSection, theta: number, c: number): Point {
-  const cy = Math.cos(theta), cz = Math.sin(theta), top = s.shape === 'circle' ? s.h / 2 : (Math.abs(cy) * s.b + Math.abs(cz) * s.h) / 2, a = beta1Of(s.fc) * c;
-  const [A, Qz, Qy] = blockArea(s, theta, top - a), f = 0.85 * s.fc; let P = f * A, My = f * Qz, Mz = f * Qy, epsT = -Infinity;
+  const cy = Math.cos(theta), cz = Math.sin(theta), top = reach(s, theta), a = beta1Of(s.fc) * c;
+  const [A, Qz, Qy] = blockArea(s, theta, top - a), f = 0.85 * s.fc; let P = f * A, My = f * Qz, Mz = f * Qy, epsT = -Infinity, epsTy = s.fy / ES;
   for (const b of s.bars) {
     const d = top - (b.y * cy + b.z * cz), eps = c === Infinity ? ECU : ECU * (c - d) / c, fs = Math.max(-s.fy, Math.min(s.fy, ES * eps)), F = b.A * (fs - (d <= a ? f : 0));
     P += F; My += F * b.z; Mz += F * b.y; epsT = Math.max(epsT, -eps);
   }
-  return { c, theta, Pn: P, My, Mz, epsT, phi: phiOf(epsT, s.fy / ES, !!s.spiral) };
+  for (const b of s.strands ?? []) {
+    const d = top - (b.y * cy + b.z * cz), eps = c === Infinity ? ECU : ECU * (c - d) / c, F = -b.A * (b.stress(b.e0 - eps) + (d <= a ? f : 0));
+    P += F; My += F * b.z; Mz += F * b.y; if (-eps > epsT + 1e-12) { epsT = -eps; epsTy = EPTY; } else if (-eps > epsT - 1e-12) epsTy = Math.max(epsTy, EPTY);
+  }
+  return { c, theta, Pn: P, My, Mz, epsT, epsTy, phi: phiOf(epsT, epsTy, !!s.spiral) };
 }
-/** Po of Equation 22.4.2.2 (fy at most 80,000 psi), the largest design axial strength φPn,max (Table 22.4.2.1), and pure tension. */
+/** Po of Equation 22.4.2.2 (fy at most 80,000 psi), with strands 22.4.2.3, the largest design axial strength φPn,max (Table 22.4.2.1), and pure tension. */
 export function axialLimits(s: ColumnSection): { Po: number; phiPmax: number; phiPt: number; Ast: number } {
-  const Ast = s.bars.reduce((t, b) => t + b.A, 0), Po = 0.85 * s.fc * (grossArea(s) - Ast) + Math.min(s.fy, 80000) * Ast;
-  return { Po, phiPmax: (s.spiral ? 0.75 * 0.85 : 0.65 * 0.80) * Po, phiPt: 0.9 * s.fy * Ast, Ast };
+  const Ast = s.bars.reduce((t, b) => t + b.A, 0), St = s.strands ?? [], Apt = St.reduce((t, b) => t + b.A, 0), Po = 0.85 * s.fc * (grossArea(s) - Ast - Apt) + Math.min(s.fy, 80000) * Ast - St.reduce((t, b) => t + b.A * (b.fse - ECU * b.Ep), 0);
+  return { Po, phiPmax: (s.spiral ? 0.75 * 0.85 : 0.65 * 0.80) * Po, phiPt: 0.9 * (s.fy * Ast + St.reduce((t, b) => t + b.A * b.stress(Infinity), 0)), Ast };
 }
 export function checkSection(s: ColumnSection): void {
   if (!(s.h > 0) || (s.shape === 'rect' && !(s.b > 0)) || !(s.fc > 0) || !(s.fy > 0)) throw new Error('Column dimensions and strengths must be positive');
@@ -67,7 +95,7 @@ export function checkSection(s: ColumnSection): void {
 /** Points of the interaction curve for a compression side in direction θ, from pure compression to pure tension. */
 export function interactionCurve(s: ColumnSection, theta: number, n = 60): Point[] {
   // Equal steps of the angle whose tangent is c over the depth: close points where the curve bends, and both ends included.
-  const D = s.shape === 'circle' ? s.h : Math.abs(Math.cos(theta)) * s.b + Math.abs(Math.sin(theta)) * s.h, out: Point[] = [];
+  const D = reach(s, theta) + reach(s, theta + Math.PI), out: Point[] = [];
   for (let i = 0; i <= n; i++) { const w = Math.PI / 2 * (1 - i / n), c = i === 0 ? 1e7 * D : i === n ? 1e-7 * D : D * Math.tan(w); out.push(strengthAt(s, theta, c)); }
   return out;
 }
@@ -79,6 +107,22 @@ export function neutralAxis(s: ColumnSection, theta: number, Pn: number): Point 
 export interface Capacity { /** Demand over capacity along the ray from the origin through (Pu, Muy, Muz). */ ratio: number; point: Point; phiPn: number; phiMy: number; phiMz: number; /** The limit φPn,max governs. */ capped: boolean }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /**
+ * The point of the nominal surface on the ray through (Pu, My, Mz), searched over all directions θ of the compression side. It is
+ * needed when the steel is not symmetric: under a large axial force the compression side can then lie opposite to the moment, and
+ * with an axial force alone the strain is not uniform. For each θ the depth c follows from the ratio of the axial force to the
+ * moment along θ; the moment across θ then has to fit too. Of several points the one with the smallest design strength counts.
+ */
+function rayPoint(s: ColumnSection, Pu: number, My: number, Mz: number): Point | null {
+  const h = s.h, D = s.h + (s.shape === 'circle' ? 0 : s.b), N = 90; let best: Point | null = null, low = Infinity;
+  const at = (th: number): { p: Point; r: number; k: number; ok: boolean } => {
+    const cy = Math.cos(th), cz = Math.sin(th), Mn = My * cz + Mz * cy, Mt = My * cy - Mz * cz, target = Math.atan2(Pu * h, Mn), ang = (p: Point) => Math.atan2(p.Pn * h, p.My * cz + p.Mz * cy); let lo = Math.log(1e-7 * D), hi = Math.log(1e6 * D);
+    for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (ang(strengthAt(s, th, Math.exp(m))) < target) lo = m; else hi = m; } const p = strengthAt(s, th, Math.exp((lo + hi) / 2)), Q = Math.hypot(Pu * h, Mn), R = Math.hypot(p.Pn * h, p.My * cz + p.Mz * cy);
+    return { p, r: (p.My * cy - p.Mz * cz) * Q - Mt * R, k: p.phi * R / Q, ok: Math.abs(ang(p) - target) < 1e-3 };
+  };
+  let a = 0.0137, qa = at(a); for (let i = 1; i <= N; i++) { const b = 0.0137 + 2 * Math.PI * i / N, qb = at(b); if (qa.ok && qb.ok && qa.r < 0 !== qb.r < 0) { let lo = a, hi = b; const neg = qa.r < 0; for (let j = 0; j < 45; j++) { const m = (lo + hi) / 2; if (at(m).r < 0 === neg) lo = m; else hi = m; } const q = at((lo + hi) / 2); if (q.ok && q.k < low) { low = q.k; best = q.p; } } a = b; qa = qb; }
+  return best;
+}
+/**
  * Where the ray from zero force through the demand leaves the design strength surface. φ scales the force and the moments of
  * a point together, so it does not change its direction: for each θ one depth c has the eccentricity of the demand, and one θ
  * has the direction of its moment. Both are found by bisection. This is the exact inclined neutral axis, not an approximation
@@ -87,8 +131,9 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export function capacity(s: ColumnSection, Pu: number, Muy: number, Muz: number): Capacity {
   const lim = axialLimits(s), Mu = Math.hypot(Muy, Muz), D = s.h + (s.shape === 'circle' ? 0 : s.b);
   if (!(Mu > 1e-9 * lim.Po * s.h)) {
-    // No moment: the axial limits themselves.
-    const cap = Pu >= 0 ? lim.phiPmax : -lim.phiPt; return { ratio: Pu === 0 ? 0 : Pu / cap, point: strengthAt(s, 0, Pu >= 0 ? 1e7 * D : 1e-7 * D), phiPn: cap, phiMy: 0, phiMz: 0, capped: Pu > 0 };
+    // No moment: the axial limits themselves, unless the steel is not symmetric.
+    const cap = Pu >= 0 ? lim.phiPmax : -lim.phiPt, end = strengthAt(s, 0, Pu >= 0 ? 1e7 * D : 1e-7 * D), q = Pu !== 0 && Math.hypot(end.My, end.Mz) > 1e-5 * Math.abs(end.Pn) * s.h ? rayPoint(s, Pu, 0, 0) : null;
+    if (q && Math.abs(q.phi * q.Pn) < Math.abs(cap)) return { ratio: Pu / (q.phi * q.Pn), point: q, phiPn: q.phi * q.Pn, phiMy: 0, phiMz: 0, capped: false }; return { ratio: Pu === 0 ? 0 : Pu / cap, point: strengthAt(s, 0, Pu >= 0 ? 1e7 * D : 1e-7 * D), phiPn: cap, phiMy: 0, phiMz: 0, capped: Pu > 0 };
   }
   const want = Math.atan2(Muy, Muz), sy = Math.sin(want), cz = Math.cos(want), target = Math.atan2(Pu, Mu);
   /** The depth c for which axial force and moment (in the direction of the demand) have the ratio of the demand. */
@@ -98,6 +143,7 @@ export function capacity(s: ColumnSection, Pu: number, Muy: number, Muz: number)
   let best = along(want), e = Math.abs(off(best)); const take = (p: Point) => { const q = Math.abs(off(p)); if (q < e) { e = q; best = p; } };
   if (e > 1e-10) take(solve(want - Math.PI / 2 + 1e-6, want + Math.PI / 2 - 1e-6));
   if (e > 1e-6) { let fa = -1, a = want - Math.PI / 2 + 1e-6; for (let i = 1; i <= 60 && e > 1e-6; i++) { const t = want - Math.PI / 2 + Math.PI * i / 60 - 1e-6, f = off(along(t)); if (fa <= 0 && f > 0) take(solve(a, t)); a = t; fa = f; } }
+  const mb = best.My * sy + best.Mz * cz, miss = Math.abs(best.Pn * s.h * Mu - mb * Pu * s.h) / (Math.hypot(best.Pn * s.h, mb) * Math.hypot(Pu * s.h, Mu)); if (!(miss < 1e-5) || !(mb > 0) || e > 1e-3) best = rayPoint(s, Pu, Muy, Muz) ?? best;
   const phiPn = best.phi * best.Pn, phiMy = best.phi * best.My, phiMz = best.phi * best.Mz, m = phiMy * sy + phiMz * cz;
   let ratio = Math.abs(Pu) * s.h > Mu ? Pu / phiPn : Mu / m; const capped = Pu / lim.phiPmax > ratio; if (capped) ratio = Pu / lim.phiPmax;
   return { ratio, point: best, phiPn, phiMy, phiMz, capped };

@@ -109,7 +109,7 @@ p { margin: 6px 0; } .muted { color: var(--muted); } .spacer { flex: 1; } hr { b
 .port label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .node-mid { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 1px; pointer-events: none; opacity: 0.9; }
 .sec-pic { margin: 4px 0 8px; } .sec-pic svg { display: block; width: 100%; max-width: 340px; margin: 0 auto; } .sec-pic text { font-size: 11px; fill: var(--ink); }
-.sec-pic .face { fill: color-mix(in srgb, var(--accent) 20%, transparent); stroke: var(--accent); stroke-width: 1.4; stroke-linejoin: round; } .sec-pic .axis { stroke: var(--muted); stroke-width: 0.8; stroke-dasharray: 5 2 1 2; fill: none; } .sec-pic .dim { stroke: var(--muted); stroke-width: 0.8; fill: none; } .sec-pic figcaption { font-size: calc(11.5px * var(--ts)); }
+.sec-pic .face { fill: color-mix(in srgb, var(--accent) 20%, transparent); stroke: var(--accent); stroke-width: 1.4; stroke-linejoin: round; } .sec-pic .bar { fill: var(--ink); } .sec-pic .strand { fill: var(--accent); stroke: var(--ink); stroke-width: 0.8; } .sec-pic .axis { stroke: var(--muted); stroke-width: 0.8; stroke-dasharray: 5 2 1 2; fill: none; } .sec-pic .dim { stroke: var(--muted); stroke-width: 0.8; fill: none; } .sec-pic figcaption { font-size: calc(11.5px * var(--ts)); }
 .node-mid small { font-size: calc(10.5px * var(--ts)); line-height: 1.15; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .widget { position: absolute; left: 12px; right: 34px; top: 24px; height: 20px; display: flex; align-items: center; gap: 6px; }
 .widget.below { right: 12px; height: auto; }

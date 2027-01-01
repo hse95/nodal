@@ -18,8 +18,8 @@ import { plasticModulus, Section, SectionShape } from './model';
 type Ring = number[][];
 export interface OutlineProperties { A: number; y: number; z: number; Iy: number; Iz: number; Iyz: number; J: number; Asy: number; Asz: number; Zy: number; Zz: number; outer: Ring; holes: Ring[] }
 
-/** Area, first and second moments of a polygon about the origin, positive for either direction of travel. */
-function moments(p: Ring): number[] {
+/** Area, first and second moments of a polygon about the origin [A, ∫z, ∫y, ∫z², ∫y², ∫yz], positive for either direction of travel. */
+export function moments(p: Ring): number[] {
   let A = 0, Sy = 0, Sz = 0, Iyy = 0, Izz = 0, Iyz = 0;
   for (let i = 0; i < p.length; i++) {
     const [a, b] = p[i], [c, d] = p[(i + 1) % p.length], k = a * d - c * b;
@@ -29,7 +29,7 @@ function moments(p: Ring): number[] {
   const s = A < 0 ? -1 : 1;
   return [A, Sy, Sz, Iyy, Izz, Iyz].map(x => s * x);
 }
-const inside = (p: Ring, y: number, z: number): boolean => {
+export const inside = (p: Ring, y: number, z: number): boolean => {
   let on = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && y < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) on = !on;
   return on;
