@@ -9,6 +9,7 @@
  * calculation.
  */
 import { GB, Expected, trussBridge, BLUE, GREEN, RED, PURPLE } from '../examples';
+import { basePlateTemplate, footingFrameTemplate, gradeBeamTemplate, retainingWallTemplate, shearTabTemplate } from './joints';
 import { tidy } from '../ui/untangle';
 import { bridgeTemplate } from '../bridge/canvas';
 import type { ProjectFile } from '../core/types';
@@ -243,6 +244,11 @@ const LIST: Template[] = [
   { id: 'plate', title: 'Rectangular plate', group: 'Complete models', summary: 'Simply supported shell under pressure.', build: plate },
   { id: 'concrete-tee', title: 'Concrete T-section', group: 'Complete models', summary: 'From the bars to bending strength, service stresses and moment–curvature.', build: concreteTee },
   { id: 'concrete-beam', title: 'Concrete beam: bending, shear and deflection', group: 'Complete models', summary: 'Simple span by ACI 318-19 from the loads to strength, stirrups, crack control and deflection.', build: concreteBeam },
+  { id: 'joint-tab', title: 'Shear tab', group: 'Complete models', summary: 'Single-plate connection of a steel beam by AISC 360-22: drawing and every limit state.', build: shearTabTemplate },
+  { id: 'joint-base', title: 'Base plate', group: 'Complete models', summary: 'Column base with axial force and moment: plate, pressure and anchor rods.', build: basePlateTemplate },
+  { id: 'found-frame', title: 'Footings under a frame', group: 'Complete models', summary: 'Spread footings for every support over all service and strength combinations.', build: footingFrameTemplate },
+  { id: 'found-strip', title: 'Strip footing on soil springs', group: 'Complete models', summary: 'Pressure, settlement and moments of a beam on the ground.', build: gradeBeamTemplate },
+  { id: 'found-wall', title: 'Retaining wall', group: 'Complete models', summary: 'Cantilever wall: overturning, sliding, bearing and reinforcement.', build: retainingWallTemplate },
   { id: 'block-section', title: 'Material and section', group: 'Building blocks', summary: 'With a readout of the section properties.', build: blockSection },
   { id: 'block-loads', title: 'Load cases and combination', group: 'Building blocks', summary: 'Dead load, live load and a factored combination.', build: blockLoads },
   { id: 'block-results', title: 'Results readout', group: 'Building blocks', summary: 'Result view, reactions and moment envelope.', build: blockResults },
