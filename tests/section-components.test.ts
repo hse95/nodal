@@ -8,7 +8,7 @@ import { portLabel } from '../src/ui/portLabels';
 import { calculationReport } from '../src/io/report';
 import type { TableValue } from '../src/core/types';
 
-const IDS = ['fe.rc.section', 'fe.rc.strength', 'fe.rc.interaction', 'fe.rc.cracked', 'fe.rc.curvature', 'fe.rc.prestress', 'fe.composite'];
+const IDS = ['fe.rc.section', 'fe.rc.strength', 'fe.rc.interaction', 'fe.rc.cracked', 'fe.rc.curvature', 'fe.rc.prestress', 'fe.rc.shear', 'fe.composite'];
 const near = (got: number, ref: number, tol = 1e-6) => expect(Math.abs(got - ref) / Math.max(Math.abs(ref), 1e-300), `computed ${got}, reference ${ref}`).toBeLessThanOrEqual(tol);
 const port = (id: string, name: string) => registry.get(id)!.outputs.findIndex(p => p.name === name);
 async function run(g: GB) { const e = new Engine(); await e.run(g.p); return { num: (k: string, name: string) => e.outputs(g.ids[k])[port(g.p.graph.nodes.find(n => n.id === g.ids[k])!.type, name)]?.first() as any, all: (k: string, name: string) => e.outputs(g.ids[k])[port(g.p.graph.nodes.find(n => n.id === g.ids[k])!.type, name)]?.allItems() as any[], st: (k: string) => e.status(g.ids[k]), src: { project: g.p, outputs: (id: string) => e.outputs(id) } }; }
