@@ -1,0 +1,38 @@
+{
+  "id": "B141",
+  "number": 141,
+  "group": "Foundations",
+  "title": "Strip footing on one-way soil springs",
+  "description": "A concrete strip of 6 m with 600 kN in the middle on soil of 20,000 kN/m³. The springs are bars that carry compression only, as in the component Soil Springs.",
+  "source": "Hetényi 1946, Beams on Elastic Foundation: beam of finite length with free ends and a load in the middle.",
+  "builder": "foundStrip",
+  "params": {
+    "E": 33000000000.0,
+    "b": 1,
+    "h": 0.5,
+    "L": 6,
+    "ks": 20000000.0,
+    "P": 600000,
+    "n": 40
+  },
+  "checks": [
+    {
+      "label": "Settlement under the load",
+      "quantity": "y",
+      "expected": {
+        "reference": "y"
+      },
+      "tolerance": 0.001,
+      "unit": "m"
+    },
+    {
+      "label": "Moment under the load",
+      "quantity": "M",
+      "expected": {
+        "reference": "M"
+      },
+      "tolerance": 0.004,
+      "unit": "N·m"
+    }
+  ]
+}

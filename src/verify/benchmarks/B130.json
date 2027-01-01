@@ -1,0 +1,66 @@
+{
+  "id": "B130",
+  "number": 130,
+  "group": "Connections",
+  "title": "Eccentric bolt and weld groups by the instantaneous center",
+  "description": "Coefficients C of bolt groups and the strength of a C-shaped weld under an inclined load. The center is found by iteration from the load–deformation curve of the AISC Manual, R = Rult(1 − e^(−10Δ))^0.55 for bolts.",
+  "source": "Brandt 1982, Engineering Journal 19(2), Example 1; AISC design examples II.A-20 and II.A-24, v16.0; the bolt group example of the Maple Flow documentation; a public spreadsheet for the weld (see the theory manual, 11.8).",
+  "builder": "connCenter",
+  "params": {},
+  "checks": [
+    {
+      "label": "Three bolts at 3 in., e = 4 in. (Brandt)",
+      "quantity": "brandt",
+      "expected": {
+        "value": 1.4
+      },
+      "tolerance": 0.006,
+      "unit": ""
+    },
+    {
+      "label": "Four bolts at 3 in., e = 2.5 in. (II.A-20)",
+      "quantity": "a20",
+      "expected": {
+        "value": 3.07
+      },
+      "tolerance": 0.003,
+      "unit": ""
+    },
+    {
+      "label": "Two columns of six, e = 16 in. (II.A-24)",
+      "quantity": "a24",
+      "expected": {
+        "value": 3.55
+      },
+      "tolerance": 0.003,
+      "unit": ""
+    },
+    {
+      "label": "Two columns of three, load at 75°",
+      "quantity": "slant",
+      "expected": {
+        "value": 4.467
+      },
+      "tolerance": 0.001,
+      "unit": ""
+    },
+    {
+      "label": "Weld of 10 and 2 × 5 in., load at 30°, ASD",
+      "quantity": "weld",
+      "expected": {
+        "value": 70.11
+      },
+      "tolerance": 0.01,
+      "unit": "kip"
+    },
+    {
+      "label": "The same by the elastic method",
+      "quantity": "elastic",
+      "expected": {
+        "value": 41.07
+      },
+      "tolerance": 0.001,
+      "unit": "kip"
+    }
+  ]
+}

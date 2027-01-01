@@ -1,0 +1,84 @@
+{
+  "id": "B136",
+  "number": 136,
+  "group": "Connections",
+  "title": "Cast-in anchors in tension and shear",
+  "description": "One headed bolt 1/2 in. at 2.75 in. from an edge, and four rods in a pedestal with four close edges, where the embedment counts with 5.67 in.",
+  "source": "ACI 355.3R, Examples 5 and 6, as compared by the University of Wisconsin–Milwaukee; the tension example of the SkyCiv documentation.",
+  "builder": "connAnchors",
+  "params": {},
+  "checks": [
+    {
+      "label": "Concrete breakout in tension",
+      "quantity": "breakout",
+      "expected": {
+        "value": 9.667
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Pullout",
+      "quantity": "pullout",
+      "expected": {
+        "value": 6.518
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Side-face blowout",
+      "quantity": "side",
+      "expected": {
+        "value": 10.508
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Concrete breakout in shear",
+      "quantity": "shear",
+      "expected": {
+        "value": 1.514
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Pryout",
+      "quantity": "pryout",
+      "expected": {
+        "value": 19.334
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Steel in shear",
+      "quantity": "steel",
+      "expected": {
+        "value": 3.212
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Four rods: limited embedment",
+      "quantity": "hef",
+      "expected": {
+        "value": 5.6667
+      },
+      "tolerance": 0.0001,
+      "unit": "in"
+    },
+    {
+      "label": "Four rods: breakout",
+      "quantity": "group",
+      "expected": {
+        "value": 23.58
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    }
+  ]
+}

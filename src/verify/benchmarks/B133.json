@@ -1,0 +1,66 @@
+{
+  "id": "B133",
+  "number": 133,
+  "group": "Connections",
+  "title": "Double angle of a W36x231",
+  "description": "Two angles 5/16 in. thick with eight rows of bolts 3/4 in. A325-N, LRFD.",
+  "source": "AISC design example II.A-1A, v16.0, with the values as listed at techsupport.sds2.com/main/Engineering/AISC16/AISC-II.A-1A.htm.",
+  "builder": "connAngles",
+  "params": {},
+  "checks": [
+    {
+      "label": "Shear yielding of the angles",
+      "quantity": "yield",
+      "expected": {
+        "value": 441
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Shear rupture of the angles",
+      "quantity": "rupture",
+      "expected": {
+        "value": 302
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Block shear of the angles",
+      "quantity": "block",
+      "expected": {
+        "value": 315
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Bearing and tearout, lowest bolt of an angle",
+      "quantity": "angles",
+      "expected": {
+        "value": 15.5
+      },
+      "tolerance": 0.006,
+      "unit": "kip"
+    },
+    {
+      "label": "Bearing on the beam web, one bolt",
+      "quantity": "web",
+      "expected": {
+        "value": 66.7
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Bolts at the support",
+      "quantity": "bolts",
+      "expected": {
+        "value": 286.3
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    }
+  ]
+}

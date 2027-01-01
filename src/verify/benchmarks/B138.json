@@ -1,0 +1,75 @@
+{
+  "id": "B138",
+  "number": 138,
+  "group": "Foundations",
+  "title": "Square spread footing, 12 ft and 30 in. thick",
+  "description": "Column 24 in. square, 735 kip in service and 960 kip factored, f′c = 4 ksi.",
+  "source": "American Concrete Institute, design example of a spread footing (ACI 318-14, concrete.org). One-way shear strength follows ACI 318-19 in Nodal and differs from the example on purpose; it is checked by hand in the unit tests.",
+  "builder": "foundFooting",
+  "params": {},
+  "checks": [
+    {
+      "label": "Moment at the face of the column",
+      "quantity": "moment",
+      "expected": {
+        "value": 1005
+      },
+      "tolerance": 0.006,
+      "unit": "kip·ft"
+    },
+    {
+      "label": "Least steel",
+      "quantity": "least",
+      "expected": {
+        "value": 7.8
+      },
+      "tolerance": 0.01,
+      "unit": "in²"
+    },
+    {
+      "label": "One-way shear at d from the column",
+      "quantity": "one",
+      "expected": {
+        "value": 231
+      },
+      "tolerance": 0.01,
+      "unit": "kip"
+    },
+    {
+      "label": "Two-way shear strength, 0.75 × 253 psi",
+      "quantity": "two",
+      "expected": {
+        "value": 0.18975
+      },
+      "tolerance": 0.001,
+      "unit": "ksi"
+    },
+    {
+      "label": "Bearing of the column",
+      "quantity": "bearing",
+      "expected": {
+        "value": 2546
+      },
+      "tolerance": 0.001,
+      "unit": "kip"
+    },
+    {
+      "label": "Least dowels",
+      "quantity": "dowels",
+      "expected": {
+        "value": 2.88
+      },
+      "tolerance": 1e-06,
+      "unit": "in²"
+    },
+    {
+      "label": "Development length of the #8 bars",
+      "quantity": "ld",
+      "expected": {
+        "value": 28.5
+      },
+      "tolerance": 0.01,
+      "unit": "in"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "id": "B140",
+  "number": 140,
+  "group": "Foundations",
+  "title": "Cantilever retaining wall, 15 ft with 400 psf",
+  "description": "Fill of 120 pcf and 30°, base of 18 in., stem 16 in. at its foot, f′c = 4.5 ksi. Per foot of wall.",
+  "source": "StructurePoint, cantilever retaining wall analysis and design (ACI 318-19).",
+  "builder": "foundWall",
+  "params": {},
+  "checks": [
+    {
+      "label": "Horizontal force",
+      "quantity": "H",
+      "expected": {
+        "value": 6.49
+      },
+      "tolerance": 0.003,
+      "unit": "kip"
+    },
+    {
+      "label": "Overturning moment",
+      "quantity": "Mo",
+      "expected": {
+        "value": 37.46
+      },
+      "tolerance": 0.003,
+      "unit": "kip·ft"
+    },
+    {
+      "label": "Factored moment of the stem",
+      "quantity": "stem",
+      "expected": {
+        "value": 45.7
+      },
+      "tolerance": 0.002,
+      "unit": "kip·ft"
+    },
+    {
+      "label": "Steel of the stem",
+      "quantity": "As",
+      "expected": {
+        "value": 0.78
+      },
+      "tolerance": 0.01,
+      "unit": "in²"
+    }
+  ]
+}

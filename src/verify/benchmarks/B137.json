@@ -1,0 +1,102 @@
+{
+  "id": "B137",
+  "number": 137,
+  "group": "Foundations",
+  "title": "Soil pressure without tension, bearing capacity, settlement",
+  "description": "A square footing with the load off its center in one and in two directions (pressure over the mean pressure N/A), bearing capacity factors, and the settlement of a square on a half-space over qB(1 − ν²)/E.",
+  "source": "Irles and Irles, explicit solution for rectangular footings under biaxial bending (core.ac.uk/download/230689783.pdf); U.S. Army Corps of Engineers EM 1110-1-1905; an example of the New Jersey Institute of Technology; Prandtl (5.14 cu); Steinbrenner 1934.",
+  "builder": "foundSoil",
+  "params": {},
+  "checks": [
+    {
+      "label": "e = 0.3L on one axis: 2/(3 × 0.2)",
+      "quantity": "one",
+      "expected": {
+        "value": 3.3333333
+      },
+      "tolerance": 1e-06,
+      "unit": ""
+    },
+    {
+      "label": "e = 0.2L and 0.1B: largest",
+      "quantity": "two",
+      "expected": {
+        "value": 2.9933
+      },
+      "tolerance": 0.0001,
+      "unit": ""
+    },
+    {
+      "label": "e = 0.2L and 0.2B: largest",
+      "quantity": "three",
+      "expected": {
+        "value": 4.1373
+      },
+      "tolerance": 0.0001,
+      "unit": ""
+    },
+    {
+      "label": "e = 0.2L and 0.1B: second corner",
+      "quantity": "corner",
+      "expected": {
+        "value": 1.5731
+      },
+      "tolerance": 0.001,
+      "unit": ""
+    },
+    {
+      "label": "Nq, 30°",
+      "quantity": "Nq",
+      "expected": {
+        "value": 18.4
+      },
+      "tolerance": 0.005,
+      "unit": ""
+    },
+    {
+      "label": "Nγ of Vesić, 30°",
+      "quantity": "Ng",
+      "expected": {
+        "value": 22.4
+      },
+      "tolerance": 0.005,
+      "unit": ""
+    },
+    {
+      "label": "Nγ of Hansen, 30°",
+      "quantity": "hansen",
+      "expected": {
+        "value": 15.07
+      },
+      "tolerance": 0.005,
+      "unit": ""
+    },
+    {
+      "label": "Eccentric square footing on sand",
+      "quantity": "qu",
+      "expected": {
+        "value": 504.1
+      },
+      "tolerance": 0.01,
+      "unit": "kPa"
+    },
+    {
+      "label": "Clay, strip: 2 + π",
+      "quantity": "clay",
+      "expected": {
+        "value": 5.14159265
+      },
+      "tolerance": 1e-06,
+      "unit": "cu"
+    },
+    {
+      "label": "Settlement of the center",
+      "quantity": "center",
+      "expected": {
+        "value": 1.122
+      },
+      "tolerance": 0.001,
+      "unit": ""
+    }
+  ]
+}

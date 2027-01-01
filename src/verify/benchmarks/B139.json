@@ -1,0 +1,75 @@
+{
+  "id": "B139",
+  "number": 139,
+  "group": "Foundations",
+  "title": "Punching at slab columns with unbalanced moment",
+  "description": "An interior and an edge column of 16 in. in a slab of 7 in., a round column of 34 in., and headed studs with their outer section.",
+  "source": "StructurePoint, \"The role of gamma f\" and a flat plate with round columns; ACI 421.1R, Example 2, as worked by Dlubal (KB 9972).",
+  "builder": "foundPunching",
+  "params": {},
+  "checks": [
+    {
+      "label": "Interior column: Jc",
+      "quantity": "Jc",
+      "expected": {
+        "value": 40131
+      },
+      "tolerance": 0.0001,
+      "unit": "in⁴"
+    },
+    {
+      "label": "Interior column: vu",
+      "quantity": "vu",
+      "expected": {
+        "value": 166.7
+      },
+      "tolerance": 0.005,
+      "unit": "psi"
+    },
+    {
+      "label": "Edge column: Jc",
+      "quantity": "JcE",
+      "expected": {
+        "value": 14110
+      },
+      "tolerance": 0.001,
+      "unit": "in⁴"
+    },
+    {
+      "label": "Edge column: vu",
+      "quantity": "vuE",
+      "expected": {
+        "value": 211.9
+      },
+      "tolerance": 0.005,
+      "unit": "psi"
+    },
+    {
+      "label": "Round column: ratio",
+      "quantity": "round",
+      "expected": {
+        "value": 0.97
+      },
+      "tolerance": 0.005,
+      "unit": ""
+    },
+    {
+      "label": "Studs: outer section from the column",
+      "quantity": "outer",
+      "expected": {
+        "value": 29.8
+      },
+      "tolerance": 0.003,
+      "unit": "in"
+    },
+    {
+      "label": "Studs: vc outside, 2√f′c",
+      "quantity": "vcOut",
+      "expected": {
+        "value": 126
+      },
+      "tolerance": 0.005,
+      "unit": "psi"
+    }
+  ]
+}

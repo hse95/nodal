@@ -1,0 +1,66 @@
+{
+  "id": "B132",
+  "number": 132,
+  "group": "Connections",
+  "title": "Shear tab between a coped W18x35 and a girder",
+  "description": "Plate 1/4 × 11 1/2 in., four bolts 3/4 in. A325-N, LRFD. Design strengths of each limit state.",
+  "source": "AISC design example II.A-18, v16.0, with the values as listed at techsupport.sds2.com/main/Engineering/AISC16/AISC-II.A-18.htm.",
+  "builder": "connTab",
+  "params": {},
+  "checks": [
+    {
+      "label": "Bolts in shear with eccentricity",
+      "quantity": "bolts",
+      "expected": {
+        "value": 63.7
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Shear rupture of the plate",
+      "quantity": "rupture",
+      "expected": {
+        "value": 58.5
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Block shear of the plate",
+      "quantity": "block",
+      "expected": {
+        "value": 65.4
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Shear yielding of the plate",
+      "quantity": "yield",
+      "expected": {
+        "value": 86.3
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Block shear of the coped web",
+      "quantity": "web",
+      "expected": {
+        "value": 88.2
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Shear rupture of the girder web",
+      "quantity": "support",
+      "expected": {
+        "value": 269.1
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    }
+  ]
+}
