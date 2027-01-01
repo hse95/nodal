@@ -48,7 +48,7 @@ export function reportItems(s: ReportSource): ReportItem[] {
   return out;
 }
 /** Components outside the code checks whose table carries a written-out calculation. */
-const CALCULATIONS = new Set(['fe.load.seismic', 'fe.load.wind', 'fe.story', 'fe.composite']);
+const CALCULATIONS = new Set(['fe.load.seismic', 'fe.load.wind', 'fe.story', 'fe.composite', 'fe.stab.member', 'fe.stab.result', 'fe.stab.section']);
 /** Calculations for one cross-section: their result is a strength or a stress, with a ratio only when a demand is given. */
 const ofSection = (n: NodeData): boolean => n.type.startsWith('fe.rc.') || n.type === 'fe.composite';
 interface Named<T> { node: NodeData; name: string; value: T }

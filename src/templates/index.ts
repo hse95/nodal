@@ -11,6 +11,7 @@
 import { GB, Expected, trussBridge, BLUE, GREEN, RED, PURPLE } from '../examples';
 import { tidy } from '../ui/untangle';
 import { bridgeTemplate } from '../bridge/canvas';
+import { STABILITY_TEMPLATES } from './stability';
 import type { ProjectFile } from '../core/types';
 
 export interface Template {
@@ -250,3 +251,5 @@ const LIST: Template[] = [
 ];
 /** The templates, each spread out so that no component overlaps another in any display mode. */
 export const TEMPLATES: Template[] = LIST.map(t => ({ ...t, build: () => { const r = t.build(); tidy(r.project); return r; } }));
+/** All templates offered in the app; the second group is not yet in the assistant's instructions. */
+export const ALL_TEMPLATES: Template[] = [...TEMPLATES.filter(t => t.group === 'Complete models'), ...STABILITY_TEMPLATES, ...TEMPLATES.filter(t => t.group !== 'Complete models')];
