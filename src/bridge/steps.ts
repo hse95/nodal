@@ -1,5 +1,5 @@
 /** The calculation of one checked section, written out as formulas with their numbers, each with its source. */
-import type { GirderPoint } from './girder';
+import type { GirderPoint, Lanes } from './girder';
 import type { SlabPoint } from './slab';
 
 export interface Step { title: string; /** TeX: the formula, and below it the same with numbers */ tex: string; numbers?: string; refs: string[] }
@@ -26,11 +26,16 @@ export function slabLine(p: SlabPoint, lrfr: boolean, fc: number, fy: number, co
     { title: `Live load moment: ${p.vehicle}`, tex: `L+I=\\dfrac{M_{\\text{lane}}}{${lrfr ? 'E' : '2E'}}`, numbers: `=${f(s * p.MLL)}${U(u)}`, refs: ['nodal'] },
     ...ratingSteps({ C: p.C, dead: `${g.dc}\\,D_C+${g.dw}\\,D_W=${g.dc}\\times ${f(s * p.MDC)}+${g.dw}\\times ${f(s * p.MDW)}`, D, LL: s * p.MLL, inventory: p.inventory, operating: p.operating }, lrfr)] };
 }
-export function girderLine(p: GirderPoint, lrfr: boolean, g0: { moment: number; shear: number }, spacing: number, tee: boolean, condition: number): CheckLine {
+export function girderLine(p: GirderPoint, lrfr: boolean, g0: Lanes, spacing: number, tee: boolean, condition: number): CheckLine {
   const d = p.detail, s = p.sign, g = factors(lrfr), spec = lrfr ? 'lrfd' : 'std', D = s * (Number(g.dc) * (p.D1 + p.D2) + Number(g.dw) * p.DW), pc = Math.max(0.85, condition), steps: Step[] = [], add = (title: string, tex: string, numbers?: string, ...refs: string[]) => steps.push({ title, tex, numbers, refs: refs.length ? refs : [spec] });
   const line: CheckLine = { where: p.where, check: p.check, unit: p.unit, dead: p.D1 + p.D2 + p.DW, live: p.LL, C: p.C, inventory: p.inventory, operating: p.operating, vehicle: p.vehicle, steps, rf: p.rule === 'ps3' ? { D: p.D1, L: p.LL, inv: d.k, op: null } : p.rule === 'steel2' ? { D: p.D1, L: p.LL, inv: d.ki, op: d.ko } : { D, L: s * p.LL, inv: Number(g.inv), op: Number(g.op) } };
   const shearD = p.check === 'shear', share = shearD ? g0.shear : g0.moment;
-  const lanes = () => add('Share of one lane on this girder', lrfr ? (shearD ? 'g=0.2+\\dfrac{S}{12}-\\left(\\dfrac{S}{35}\\right)^{2}' : 'g=0.075+\\left(\\dfrac{S}{9.5}\\right)^{0.6}\\left(\\dfrac{S}{L}\\right)^{0.2}\\left(\\dfrac{K_g}{12\\,L\\,t_s^3}\\right)^{0.1}') : `g=\\dfrac{S}{${tee ? '12' : '11'}}\\;\\text{lanes}`, lrfr ? `=${f(share, 3)}` : `=\\dfrac{${f(spacing)}}{${tee ? '12' : '11'}}=${f(share, 3)}`, spec);
+  const lanes = () => {
+    if (!lrfr) return add(`Share of one lane on this girder${shearD ? '; a wheel over the support as on a simple beam' : ''}`, `g=\\dfrac{S}{${tee ? '12' : '11'}}\\;\\text{lanes}`, `=\\dfrac{${f(spacing)}}{${tee ? '12' : '11'}}=${f(share, 3)}`, spec);
+    const K = '\\left(\\dfrac{K_g}{12\\,L\\,t_s^3}\\right)^{0.1}', q = g0.rule, k = shearD ? q?.skewV ?? 1 : q?.skewM ?? 1, skew = Math.abs(k - 1) > 1e-6, rule = shearD ? (q?.shear === 'one' ? '0.36+\\dfrac{S}{25}' : '0.2+\\dfrac{S}{12}-\\left(\\dfrac{S}{35}\\right)^{2}')
+      : { one: `0.06+\\left(\\dfrac{S}{14}\\right)^{0.4}\\left(\\dfrac{S}{L}\\right)^{0.3}${K}`, two: `0.075+\\left(\\dfrac{S}{9.5}\\right)^{0.6}\\left(\\dfrac{S}{L}\\right)^{0.2}${K}`, lever1: '1.2\\,\\max\\left(\\dfrac{2S-6}{2S},\\,0.5\\right)', lever2: '\\dfrac{\\sum\\langle S-x_i\\rangle}{2S},\\;x_i=0,4,6,10\\;\\text{ft}' }[q?.moment ?? 'two'];
+    add(`Share of one lane on this girder${!shearD && q?.moment.startsWith('lever') ? ', by the lever rule' : ''}${skew ? ', corrected for the skew' : ''}`, skew ? `g=${f(k, 3)}\\left(${rule}\\right)` : `g=${rule}`, `=${f(share, 3)}`, spec);
+  };
   if (p.rule === 'ps') {
     add('Stress in the strands at ultimate', lrfr ? 'f_{ps}=f_{pu}\\left(1-0.28\\,\\dfrac{c}{d_p}\\right)' : 'f_{su}=f_{pu}\\left(1-\\dfrac{0.28}{\\beta_1}\\,\\dfrac{\\rho^{*} f_{pu}}{f\'_c}\\right)', `=${f(d.fps, 1)}${U('ksi')}${lrfr ? `\\quad(c=${f(d.c)}${U('in')},\\;d_p=${f(d.dp, 1)}${U('in')})` : ''}`);
     add('Nominal strength', 'M_n=A_{ps}f_{ps}\\left(d_p-\\dfrac{a}{2}\\right)', `=\\dfrac{${f(d.Aps)}\\times ${f(d.fps, 1)}}{12}\\left(${f(d.dp, 1)}-\\dfrac{${f(d.a)}}{2}\\right)=${n0(d.Mn)}${U('kip·ft')}`);

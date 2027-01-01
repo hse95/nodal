@@ -35,7 +35,7 @@ export interface GirderBridge {
 }
 export type Check = 'bending' | 'shear' | 'service';
 export interface GirderPoint { where: string; x: number; sign: 1 | -1; check: Check; C: number; D1: number; D2: number; DW: number; LL: number; unit: string; inventory: number; operating: number; detail: Record<string, number>; vehicle: string; rule: string }
-export interface GirderRating { method: 'LRFR' | 'LFR'; load: string; points: GirderPoint[]; governing: GirderPoint; inventory: number; operating: number; tons?: { inventory: number; operating: number }; factors: { moment: number; momentOne: number; shear: number; shearOne: number }; notes: string[] }
+export interface GirderRating { method: 'LRFR' | 'LFR'; load: string; points: GirderPoint[]; governing: GirderPoint; inventory: number; operating: number; tons?: { inventory: number; operating: number }; factors: Lanes; notes: string[] }
 
 const FT = 0.3048, IN = 0.0254, KIP = 4448.2216152605, KSI = KIP / IN ** 2, KFT = KIP * FT, ES = 29000;
 export const Ec = (fc: number, w = 0.15) => 33000 * w ** 1.5 * Math.sqrt(fc);
@@ -59,13 +59,15 @@ export function plasticMoment(p: Plates, Fy: number, b: number, deck: GirderBrid
 }
 
 // ---- lanes on one girder -----------------------------------------------------------------------------------------------------
+/** Lanes on one inner girder; `rule`: which formula gave the larger number, `skewM` and `skewV`: the corrections for the skew. */
+export interface Lanes { moment: number; momentOne: number; shear: number; shearOne: number; rule?: { moment: 'one' | 'two' | 'lever1' | 'lever2'; shear: 'one' | 'two'; skewM: number; skewV: number } }
 /** LRFD tables 4.6.2.2.2b-1 and 4.6.2.2.3a-1, types a, e and k, interior girder; the corrections for a skew above 30°. */
-export function lrfdLanes(S: number, L: number, ts: number, Kg: number, n: number, skew: number): { moment: number; momentOne: number; shear: number; shearOne: number } {
+export function lrfdLanes(S: number, L: number, ts: number, Kg: number, n: number, skew: number): Lanes {
   const k = (Kg / (12 * L * ts ** 3)) ** 0.1, one = 0.06 + (S / 14) ** 0.4 * (S / L) ** 0.3 * k, two = 0.075 + (S / 9.5) ** 0.6 * (S / L) ** 0.2 * k, lever = S > 6 ? (2 * S - 6) / (2 * S) : 0.5;
   const t = Math.min(60, skew), c1 = t < 30 ? 0 : 0.25 * (Kg / (12 * L * ts ** 3)) ** 0.25 * (S / L) ** 0.5, r = 1 - c1 * Math.tan(t * Math.PI / 180) ** 1.5, q = 1 + 0.2 * (12 * L * ts ** 3 / Kg) ** 0.3 * Math.tan(skew * Math.PI / 180);
   // Three girders: the smaller of the formula and the lever rule, each for its own number of lanes. Two girders: the lever rule alone.
   const lever2 = [0, 4, 6, 10].reduce((s, a) => s + Math.max(0, S - a), 0) / (2 * S), m1 = n < 3 ? 1.2 * lever : n === 3 ? Math.min(one, 1.2 * lever) : one, m2 = n < 3 ? lever2 : n === 3 ? Math.min(two, lever2) : two;
-  return { moment: Math.max(m1, m2) * r, momentOne: m1 * r, shear: Math.max(0.36 + S / 25, 0.2 + S / 12 - (S / 35) ** 2) * q, shearOne: (0.36 + S / 25) * q };
+  return { moment: Math.max(m1, m2) * r, momentOne: m1 * r, shear: Math.max(0.36 + S / 25, 0.2 + S / 12 - (S / 35) ** 2) * q, shearOne: (0.36 + S / 25) * q, rule: { moment: m1 > m2 ? (m1 === one ? 'one' : 'lever1') : m2 === two ? 'two' : 'lever2', shear: 0.36 + S / 25 > 0.2 + S / 12 - (S / 35) ** 2 ? 'one' : 'two', skewM: r, skewV: q } };
 }
 
 // ---- a girder line ------------------------------------------------------------------------------------------------------------
@@ -171,6 +173,7 @@ export function rateGirder(b: GirderBridge, method: 'LRFR' | 'LFR', only?: numbe
     const o = Math.min(off, b.spans[i] / 3); shear(ends[i] + o, i, i === 0 ? 'End of span 1' : `Pier ${i}, right`); if (i === n - 1 && n > 1) shear(ends[n] - o, i, `End of span ${n}`); if (i < n - 1) { const e = whole.x.findIndex(q => Math.abs(q - ends[i + 1]) < 1e-6) - 1; hogging(e, i); shear(ends[i + 1] - o, i, `Pier ${i + 1}, left`); }
   }
   runs.forEach(r => r.dispose());
+  if (!lrfr && b.kind === 'prestressed') notes.push('Not checked here: the stress in the strands and the compression in the concrete under daily traffic, which a load factor rating also asks for.');
   if (!points.some(p => p.check === 'shear')) notes.push('Shear is not rated. The Manual for Bridge Evaluation does not ask for it in a concrete bridge in service that shows no sign of distress in shear (6A.5.8). Give the stirrups to include it.');
   else if (P) notes.push('The strands also have to anchor the shear at the support (LRFD 5.7.3.5). That check needs their layout at the end of the girder and is not made here.');
   // The outer girder by the lever rule: wheels 2 ft from the curb.

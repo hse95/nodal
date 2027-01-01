@@ -265,8 +265,6 @@ const I: Record<string, string> = {
   'fe.story': 'p M4 21V3.5M4 21h17M2.6 15.2h2.8M2.6 9.4h2.8M2.6 3.6h2.8|a M4 21c5.5-1.2 8-3.2 8.6-5.8s3.6-2.4 3.8-5.8-3.4-2.6-3.6-5.8|C 12.6 15.2 1.7|C 16.4 9.4 1.7|C 12.8 3.6 1.7',
   'bridge.find': 'C 10.5 9.5 6.5|l 15.2 14.2 20.5 19.5|a M6.5 11.5h8M6.5 11.5c1.6-3.4 6.4-3.4 8 0',
   'bridge.record': 'p M5 3h10l4 4v14H5zM15 3v4h4|a M8 17v-3h8v3M8 14c2.4-3.4 5.6-3.4 8 0|l 8 9.5 12 9.5',
-  'bridge.similar': 'F M3 7h8v2.5H3z|F M13 7h8v2.5h-8z|F M8 16h8v2.5H8z|p M5 9.5v3M9 9.5v3M15 9.5v3M19 9.5v3M10 18.5v3M14 18.5v3|a M7 13.5l3 2M17 13.5l-3 2',
-  'bridge.practice': 'F M4 14h4v6H4z|F M10 10.5h4v9.5h-4z|p M16 6h4v14h-4z|a M3 8.5l6-4 4 1.5',
   'bridge.effects': 'p M2.5 14h19M5 14l-2 3.5h4zM19 14l-2 3.5h4z|a M8 3.5v7M8 10.5l-1.8-2M8 10.5l1.8-2M15 5.5v5M15 10.5l-1.8-2M15 10.5l1.8-2',
   'bridge.capacity': 'F M5 3.5h14v3.5H5z|F M10.5 7h3v10h-3z|F M6.5 17h11v3.5h-11z',
   'bridge.factor': 'p M3 12h11|a M5 7.5h7M6.5 16.5h4|l 17 9.5 21.5 9.5|l 17 14 21.5 14',

@@ -8,21 +8,21 @@
  */
 import { flexure, lfdImpact, lrfdStrip, rateSlab, type OldLoad, type SlabBridge, type SlabPoint } from './slab';
 import type { BridgeRecord } from './record';
-import { designLoad, reserveOf } from './practice';
+import { designLoad } from './practice';
 
 export type Source = 'record' | 'rule' | 'measured' | 'plans';
 export interface Fact<T = number> { key: string; label: string; value: T; unit: string; source: Source; why: string; /** key of the source in refs.ts */ ref?: string }
-export interface Inferred { bridge: SlabBridge; facts: Fact<any>[]; design: string }
+export interface Inferred { bridge: SlabBridge; facts: Fact<any>[] }
 /** Values that replace the rules: from plans or from a measurement, in the units of SlabBridge. */
 export interface Known { spans?: number[]; depth?: number; haunchDepth?: number; haunchLength?: number; fc?: number; fy?: number; bottom?: number[]; top?: number[]; overlay?: number; barrier?: number; cover?: number; coverTop?: number;
-  /** Girder bridges. */ count?: number; spacing?: number; deckDepth?: number; fcGirder?: number; fpu?: number; fpe?: number; girder?: string; Aps?: number; stirrups?: number[]; Fy?: number; composite?: number; plates?: number[]; web?: number; AsBottom?: number; AsTop?: number; /** bottom of a prestressed girder to the center of its strands, at midspan and at the ends [in] */ strandY?: number; strandEnd?: number; /** distance of the cross-frames [ft] */ brace?: number; /** how much more than its design load the section was chosen for */ reserve?: number; /** how far the rating may be off while the section is assumed, from similar bridges: lower end, most likely value and upper end as multiples of it */ range?: number[];
-  from?: Record<string, 'measured' | 'plans' | 'rule'> }
+  /** Girder bridges. */ count?: number; spacing?: number; deckDepth?: number; fcGirder?: number; fpu?: number; fpe?: number; girder?: string; Aps?: number; stirrups?: number[]; Fy?: number; composite?: number; plates?: number[]; /** plates near the piers of a continuous welded girder */ pierPlates?: number[]; web?: number; AsBottom?: number; AsTop?: number; /** bottom of a prestressed girder to the center of its strands, at midspan and at the ends [in] */ strandY?: number; strandEnd?: number; /** distance of the cross-frames [ft] */ brace?: number; /** 1: the values include the damage that was found */ damage?: number;
+  from?: Record<string, 'measured' | 'plans'> }
 
 /** A bridge entered by hand has no item numbers and no public record. */
 export const wording = (r: BridgeRecord, facts: Fact<any>[]): Fact<any>[] => (r.source === 'nbi' ? facts : facts.map(f => ({ ...f, source: f.source === 'record' ? 'plans' : f.source, ref: f.ref === 'nbi' || f.ref === 'code' ? undefined : f.ref, why: f.source === 'record' && f.key === 'spans' ? 'Entered by hand.' : f.why.replace(/ ?\(items? [^)]*\)/g, '').replace('The record has no', 'There is no').replace('in the record', 'given') })));
-export const GIVEN = (from?: string): string => (from === 'measured' ? 'Measured.' : from === 'rule' ? RESERVE : 'Given by you.');
-/** Why the sections are a little stronger than the design load asks for. */
-export const RESERVE = 'The section is chosen for the dead load and ρ times the live load: what bridges of this kind, time and state had on average. Not used once the section is given.';
+export const GIVEN = (from?: string): string => (from === 'measured' ? 'Measured.' : 'Given by you.');
+/** Why a section stands there that nobody has given. */
+export const TRIAL = 'A trial section for the drawing, sized for the design load. Enter the real one from plans or a measurement: there is no rating without it.';
 const half = (x: number) => Math.ceil(x * 2 - 1e-9) / 2;
 /** Where the calculation does not apply, a sentence that says why; null when it does. */
 export function notCovered(r: BridgeRecord): string | null {
@@ -60,7 +60,7 @@ export function inferSlab(r: BridgeRecord, known: Known = {}): Inferred {
   const shell: SlabBridge = { spans: simple ? [long] : spans, depth, haunch, width: r.deck, roadway: r.roadway || r.deck, skew: r.skew, fc, fy, wc: 150, dc: R2(2 * barrier / r.deck), dw: overlay, condition, bottom: [], top: [] };
   const ns = shell.spans.length, D = haunch?.depth ?? depth, db = depth - cb, dt = D - ct; shell.bottom = Array.from({ length: ns }, () => ({ As: 1, d: db })); shell.top = Array.from({ length: ns - 1 }, () => ({ As: 1, d: dt }));
   // ---- design again
-  const { load, code } = designLoad(r, year, 'slab'), lrfd = code === 'lrfd', wsd = code === 'asd', rho = put('reserve', 'Design reserve ρ', '', known.reserve, () => reserveOf(r, 'slab', code), RESERVE);
+  const { load, code } = designLoad(r, year, 'slab'), lrfd = code === 'lrfd', wsd = code === 'asd', rho = 1;
   const fs = fy <= 33 ? 18 : fy <= 40 ? 20 : 24, demand = lrfd ? rateSlab(shell, 'LRFR') : rateSlab(shell, 'LFR', undefined, load);
   const need = (p: SlabPoint): number => {
     const s = p.sign, dead = s * p.MDC, wear = s * p.MDW, ll = rho * Math.max(0, s * p.MLL), d = p.d;
@@ -70,11 +70,10 @@ export function inferSlab(r: BridgeRecord, known: Known = {}): Inferred {
   };
   const min = (h: number, d: number) => { const Mcr = 1.2 * 7.5 * Math.sqrt(1000 * fc) / 1000 * 12 * h * h / 6 / 12; let lo = 0, hi = 5; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (0.9 * flexure(m, d, fc, fy).Mn < Mcr) lo = m; else hi = m; } return wsd ? 0 : hi; };
   const up = (x: number) => Math.ceil(x * 100 - 1e-6) / 100, bottomNeed = shell.spans.map((_, i) => up(Math.max(min(depth, db), ...demand.points.filter(p => p.sign > 0 && p.span === i).map(need)))), topNeed = Array.from({ length: ns - 1 }, (_, i) => up(Math.max(min(D, dt), need(demand.points.find(p => p.sign < 0 && p.span === i)!))));
-  const design = lrfd ? 'LRFD for HL-93' : wsd ? `allowable stresses for ${load} (steel ${fs} ksi, concrete 0.4 f′c)` : `load factors for ${load}, 1.3 (D + 5/3 (L + I))`;
-  const how = `Designed again by ${design}${r.load === null ? '. The record has no design load: the usual one of the time was taken' : ''}. Bars from the plans or a scan are far better.`;
+  const how = TRIAL;
   const pad = (given: number[] | undefined, k: number) => (given ? Array.from({ length: k }, (_, i) => given[Math.min(i, given.length - 1)]) : undefined);
   const bottom = put('bottom', 'Bottom bars of the spans', 'in²/ft', pad(known.bottom, ns), () => bottomNeed, how), top = ns > 1 ? put('top', 'Top bars over the piers', 'in²/ft', pad(known.top, ns - 1), () => topNeed, how) : [];
   shell.bottom = bottom.map(As => ({ As, d: db })); shell.top = top.map(As => ({ As, d: dt }));
-  return { bridge: shell, facts: wording(r, facts), design };
+  return { bridge: shell, facts: wording(r, facts) };
 }
 export { lfdImpact, lrfdStrip };

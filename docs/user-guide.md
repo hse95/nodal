@@ -328,15 +328,13 @@ Open **Bridge Rating** in the ribbon, or add `?bridge` to the address.
 3. **Read the rating.** HS20 by load factors (LFR) or HL-93 by load and resistance factors (LRFR). Select a check to see its formulas with their numbers and sources.
 4. **Report**, **Save to share** (an ordinary Nodal file; whoever opens it gets the same bridge and the same rating), or **Open on the canvas**, where every step is a component.
 
-**An estimate or a rating?** The public record does not hold the bars, the strands or the size of the girders. While these are assumed, the page gives an estimate with a range. Nodal rates the ten most alike bridges of the same state first and learns from their official ratings. *Fair estimate*, *Rough estimate* or *Do not rely on this estimate* says how far to trust it. In a test on 169 bridges in all 50 states, 70 % of the estimates were within 25 % of the official inventory rating, and the official rating lay inside the range for 78 %. Weak bridges are often overestimated: of 8 test bridges with an official rating below 20 tons, 6 were estimated at twice that or more. An estimate is not for posting, permits or deciding whether a vehicle may cross.
+**The section has to be known.** The public record does not hold the bars, the strands or the size of the girders, and Nodal does not guess them. Enter the girder by its name (W36X150, AASHTO III) or its plates, or the depth and the bars, from plans or a measurement. Until then the page shows the bridge with a trial section, its official rating on record, and no rating of its own. The four examples at the top have every input.
+
+Other values that are not known, such as the spacing or the strength of the concrete, start with the usual ones of the time. They are listed first. Change any of them, and the model and the rating are made again at once. Until all are given, the result says *Partly assumed* and names them. It is not for posting, permits or deciding whether a vehicle may cross.
 
 Warnings from the public record come first: a closed bridge, a load limit, or a part in poor condition. Nodal cannot see damage.
 
-Everything that is assumed is listed first. Change any of it, and the model and the rating are made again at once. With every input from plans or measurements it becomes a calculation of that bridge; until then it says *Partly assumed* and names what is missing.
-
-**The official rating** is never used. It appears after the calculation, to compare.
-
-**On the canvas or with Claude**: insert the template *Bridge rating* and write the bridge into *Find Bridge*. Then every step is a component: *Similar Bridges*, *Design Reserve*, *Bridge Inputs*, *Load Effects*, *Capacity* and *Rating Factor*, with its formulas. To build it yourself, start with *Find Bridge* for a US bridge ("Dyer Road, Big Blue River, Kansas"), or with *Bridge Record* for any other. *Find Bridge* reads the public record the same way every time and keeps it in the file. The same Rating ID means the same inputs, the same rules and the same numbers.
+**On the canvas or with Claude**: insert the template *Bridge rating* and write the bridge into *Find Bridge*. Then every step is a component: *Bridge Inputs*, *Load Effects*, *Capacity* and *Rating Factor*, with its formulas. To build it yourself, start with *Find Bridge* for a US bridge ("Dyer Road, Big Blue River, Kansas"), or with *Bridge Record* for any other. *Find Bridge* reads the public record the same way every time and keeps it in the file. The same Rating ID means the same inputs, the same rules and the same numbers.
 
 **Heavy Truck** makes an HS20 truck heavier at its worst place until the concrete crushes or the load falls. It shows what is left above the rating; it is not a rating.
 

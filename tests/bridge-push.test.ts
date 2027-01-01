@@ -32,7 +32,7 @@ describe('the truck made heavier until the bridge can take no more', () => {
 describe('the limit against OpenSees', () => {
   // OpenSeesPy 3, the same fibers, laws and loads: forceBeamColumn with three Lobatto points, Concrete01/02, Steel01/02 and InitStrainMaterial, displacement control.
   it('slab, prestressed, steel and T-beam: the largest load within 0.1 %', async () => {
-    const { SAMPLES } = await import('../src/bridge/samples'), { inferBridge } = await import('../src/bridge/rating'), ref = [1.909, 3.938, 4.925, 2.714], given = [{ reserve: 1 }, { reserve: 1 }, { reserve: 1, composite: 1 }, { AsBottom: 11.54 }];
+    const { SAMPLES } = await import('../src/bridge/samples'), { inferBridge } = await import('../src/bridge/rating'), ref = [1.909, 3.938, 4.925, 2.714], given = [{}, {}, { composite: 1 }, { AsBottom: 11.54 }];
     SAMPLES.forEach((r, i) => { const p = pushTruck(inferBridge(r, given[i]).bridge); expect(Math.abs(p.limit / ref[i] - 1), r.crosses).toBeLessThan(1e-3); });
   }, 120_000);
 });

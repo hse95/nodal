@@ -5,32 +5,21 @@
 **Corrections to the load rating.** Ratings made with 0.23.0 should be repeated.
 
 - 13 published worked examples with 176 values (state DOT manuals, FHWA, NSBA) were recalculated during development. Bending agreed; shear did not always, and some errors were on the unsafe side. Corrected: shear of prestressed girders under LRFR now follows the strain-based method of LRFD 5.7.3.4.2; wheels over a support count in full for LFR shear; the reduction for slender webs (Rb); the order of construction at the piers of composite steel girders; bridges with two or three girders; sections close to supports no longer depend on the mesh.
-- Not checked, and said so: the outer girder when it takes more load than the inner ones, the strand anchorage at the support, legal and permit trucks.
+- The printed formula for the share of a lane is now the one that was used, also for two or three girders and skewed bridges.
 
-**After an independent review**
+**No rating without the real section**
 
-- A bridge that is closed, has a load limit, or has a deck, superstructure or substructure in poor condition is named as such above every result, and its estimate says not to rely on it. Before, this was not shown.
-- Giving the girder no longer makes the result look complete: *Partly assumed* names what is still missing and, for steel girders, what they carry if the deck does not help.
-- The place of the strands, the cover of T-beam bars, the distance of cross-frames and missing stirrups were assumed without a word; now they are listed and can be changed.
-- Impossible values (a strength in MPa, a negative skew, more prestress than a strand can take) and results that are negative or not finite are refused.
-- The estimate goes by the method of the official rating, LFR or LRFR, as it was tested.
-- The range is the largest number on the page. The Rating ID also stands for the range and the method.
-- The page says that weak bridges are often overestimated.
-
-**Closer estimates, with a range**
-
-- *Similar Bridges*: Nodal rates the ten most alike bridges of the same state by the same rules, holds them against their official ratings, and expects the same of this bridge. How much they differ gives the range.
-- Tested on 189 more bridges, drawn at random from all 50 states and rated before their official ratings were read. 19 are of a kind that Nodal refuses; 169 could be compared. 70 % came within 25 % of the official inventory rating (56 % without similar bridges) and 87 % within 50 %. The official rating lay inside the range for 78 %.
-- Every estimate now says how far it can be trusted: *Fair estimate*, *Rough estimate*, or *Do not rely on this estimate*.
-- What is assumed stands out on the page, in the report and on the canvas, and the model is rebuilt as soon as a value is changed.
-- A value that is given always counts: an unknown girder name is refused instead of being replaced in silence, and a value that has no place in this kind of bridge is named. A rolled girder can be given at any span, also where the rules assume a welded one; AASHTO V and VI, BT-54 and BT-63 are new.
-- Rating a bridge is about six times faster, with the same numbers to the last digit, and the similar bridges are rated beside the page.
-- *Design Reserve*: how much more than its design load a bridge of this kind, time and state usually carries. Visible, with its source, and without effect once the section is given.
+- The estimate from the public record alone is gone. In a test on 169 bridges it was little better than saying "36 tons" for every bridge, and it overestimated weak ones. Enter the girder or the steel from plans or a measurement, and Nodal calculates; until then it shows the bridge, what is missing, and the official rating on record. The theory manual has the test.
+- Four worked examples with every input replace the sample bridges.
+- Everything that is still assumed is listed first and can be changed, now also the place of the strands, the cover of the bars, cross-frames, stirrups, and the plates near the piers. *Partly assumed* names what is missing.
+- A bridge that is closed, has a load limit or has a part in poor condition is named as such above the result.
+- Impossible values (a strength in MPa, more prestress than a strand can take) and results that are negative or not finite are refused. A value that is given always counts: an unknown girder name is no longer replaced in silence.
+- Rating a bridge is about six times faster, with the same numbers to the last digit.
 
 **Every step on the canvas**
 
 - *Load Effects*, *Capacity* and *Rating Factor*: RF = (C − ΣγD·D) / (γL·(L + I)) from the loads and the strength of every section, each with its formulas, numbers and sources. *Load Rating* still does it in one component.
-- A template, *Bridge rating*, puts the whole chain on the canvas; only the bridge has to be filled in.
+- A template, *Bridge rating*, puts the whole chain on the canvas; the bridge and its section have to be filled in.
 - Plates given for a continuous steel girder no longer stop the calculation.
 
 **The same bridge, the same rating, whoever asks**
