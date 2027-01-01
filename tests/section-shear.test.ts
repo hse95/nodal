@@ -100,3 +100,11 @@ describe('component Section Shear', () => {
     near(a.o('v', 'Vc'), (2 * Math.sqrt(4000) + 10000 / (6 * 336)) * 294 / 1000, 1e-9); const t = JSON.stringify((a.o('v', 'Report') as TableValue).rows) + JSON.stringify((a.o('p', 'Report') as TableValue).rows); for (const q of ['22.5.8.5', '22.5.5.1', '9.7.6.2.2', 'Table 22.5.6.2', '22.5.7', '9.6.3']) expect(t).toContain(q); expect(t).not.toMatch(/NaN|undefined|Infinity/);
   });
 });
+
+describe('guards from the independent review', () => {
+  it('legs too far apart across a wide web, and an axial force beyond the section, do not pass', () => {
+    const wide = make(rect(30, 20), { bars: ['bottom 6 #8 at 2.5'] }), q = shear(wide, { Vu: 120000, stirrups: st('#4 2 legs at 4') }); expect(q.ok).toBe(false); expect(q.fails.join()).toMatch(/legs are 26\.5 in.*apart across the width/); expect(shear(wide, { Vu: 120000, stirrups: st('#4 4 legs at 8') }).fails.join()).not.toMatch(/across/);
+    const p = shear(make(rect(12, 24), { bars: ['bottom 3 #8 at 2.5', 'top 2 #5 at 2.5'] }), { Nu: -5000000, stirrups: st('#4 2 legs at 6') }); expect(p.ok).toBe(false); expect(p.fails.join()).toMatch(/axial force alone/);
+  });
+});
+

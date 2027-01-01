@@ -63,3 +63,9 @@ describe('component Slender Column', () => {
     const t = JSON.stringify((a.o('x', T, 'Report').first() as TableValue).rows); for (const q of ['6.6.4.4.4(b)', '6.2.5.3', '6.6.4.5.2', '22.4.2', 'delta_{ns}']) expect(t).toContain(q); expect(t).not.toMatch(/NaN|undefined|Infinity/); expect(axialLimits(make(rect(14, 20), { fc: 5000, bars: ['around 3x4 #8 at 2.5'] }).col).phiPmax).toBeGreaterThan(300000);
   });
 });
+
+describe('guards from the independent review', () => { it('Q and the sums of the story that contradict each other do not pass', () => {
+  const s = make(rect(16, 16), { bars: ['around 8 #8 at 2.5'] }), two = (x: number): [number, number] => [x, x], f = (q: number | null, p = 1000000) => col(s, { Pu: 200000, sway: true, kSway: two(1.5), MyS: two(600000), Q: q === null ? null : two(q), sumPu: two(p), sumPc: two(10000000) });
+  expect(f(null).ok).toBe(true); for (const q of [0.34, 0.6, 0.95]) { const r = f(q); expect(r.ok, `Q ${q}`).toBe(false); expect(r.fails.join()).toMatch(/one of them is wrong/); } expect(f(0.12).fails).toEqual([]); expect(f(0.3).notes.join()).toMatch(/Check the inputs/); expect(f(0.3).y.ds).toBeCloseTo(1 / 0.7, 9);
+}); });
+

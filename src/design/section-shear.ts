@@ -12,7 +12,7 @@
  * Depth: to the centroid of the steel in the half of the depth in tension; not less than 0.8 h with prestress; 0.8 D for round sections
  * (22.5.2). ρw counts the bars more than two thirds of the depth from the compressed face (R22.5.5.1).
  */
-import { Bar, reach } from './column';
+import { axialLimits, Bar, reach } from './column';
 import { barSize, chords, crackingMoment, length, NUM, polygonOf, RCSection, widthAt } from './section';
 
 const PHI = 0.75;
@@ -90,7 +90,8 @@ export function sectionShear(s: RCSection, o: ShearInput): SectionShear {
   if (needsMin && ratio <= 1 + 1e-9 && !areaOk) fails.push(wl ? `The stirrups are less than the minimum of ${column ? '10.6.2.2' : o.member === 1 ? '7.6.3.3' : '9.6.3.4'}.` : `Minimum stirrups are required (${rule.split(':')[0]}).`);
   if (wl && needs && wl.s > sMax * 1.001) fails.push(`The spacing of the stirrups is more than the ${sMax.toPrecision(3)} in (${(sMax * 25.4).toPrecision(3)} mm) of Table 9.7.6.2.2${far ? ', so large that a crack can pass between them: they count as nothing' : ''}.`);
   if (wl && !needs && !hasMin && !round) notes.push('The stirrups are less than the minimum or too far apart, so the concrete counts as without stirrups.');
-  if (wl && needs && !round && wl.legs > 0) { const n = Math.max(1, wl.legs / web.parts), gap = n > 1 ? (bw / web.parts - 3) / (n - 1) : 0, across = Math.min(prestressed ? 1.5 * H : d, 24) * (VsReq > 4 * given.root * bw * d ? 0.5 : 1); if (gap > across) notes.push(`The legs are about ${gap.toPrecision(3)} in (${(gap * 25.4).toPrecision(3)} mm) apart across the width; Table 9.7.6.2.2 allows ${across.toPrecision(3)} in (${(across * 25.4).toPrecision(3)} mm). Use more legs.`); }
+  if (wl && needs && !round && wl.legs > 0) { const n = Math.max(1, wl.legs / web.parts), gap = n > 1 ? (bw / web.parts - 3 - wl.d) / (n - 1) : 0, across = Math.min(prestressed ? 1.5 * H : d, 24) * (VsReq > 4 * given.root * bw * d ? 0.5 : 1); if (gap > across * 1.001) fails.push(`With 1.5 in (40 mm) of cover the legs are ${gap.toPrecision(3)} in (${(gap * 25.4).toPrecision(3)} mm) apart across the width; Table 9.7.6.2.2 allows ${across.toPrecision(3)} in (${(across * 25.4).toPrecision(3)} mm). Use more legs.`); }
+  { const lim = axialLimits(c); if (o.Nu > lim.phiPmax * 1.001 || -o.Nu > lim.phiPt * 1.001) fails.push('The axial force alone is more than the section can carry (22.4), so the shear strength means nothing.'); }
   if (wl && Vs < VsFull && !far) notes.push('The stirrups are more than counts: Vs is limited to 8√f′c bw d (22.5.1.2).');
   return { round, H, bw, d, dSteel, As, rhoW, AsW, low, prestressed, method: q.method, Aps, dp, fse, share, lt, level, root: q.root, rootLimited: q.rootLimited, lambdaS, axial, axialLimited: axial0 > axial, hasMin, AvMin: AvMinS, abc: q.abc, approx: q.approx, detail: q.detail, Vc: q.Vc, VcMax: q.VcMax, Av, Vs, VsFull, VsMax, VsReq, phiVn, phiVmax, ratio, rule, threshold, needsMin, needs, sMax, AvSReq, sReq, ok: !fails.length, fails, notes };
 }

@@ -5415,7 +5415,7 @@ A steel I-beam with a concrete slab, solid or on steel deck, joined by headed st
 | Method (M) | integer |  | 0 = LRFD, 1 = ASD |
 | Vu (Vu) | number | kN / kip | Required shear (empty = the strength is shown without a comparison) Optional. |
 | Wet Moment (Mw) | number | kN·m / kip·ft | Required moment of the steel beam alone from its weight, the deck, the wet concrete and the workers, without shores (empty = not checked) Optional. |
-| Wet Length (Lb) | number | m / ft | Unbraced length of the top flange at that time (0 = held by the deck all along) |
+| Wet Length (Lb) | number | m / ft | Distance between the braces of the top flange at that time. 0 = held by the steel deck all along, which needs a deck; with a solid slab it has to be given |
 
 | Output | Type | Unit | Description |
 |---|---|---|---|
@@ -5435,7 +5435,7 @@ _Example:_ AISC Shape "W21x50" -> Composite Steel Beam -> Report to a Panel
 
 ### Section Shear
 
-One-way shear strength φVn of a reinforced or prestressed section of any shape by ACI 318-19: the concrete by Table 22.5.5.1 with the size effect and the axial force, with prestress by Table 22.5.6.2 or, with Detailed, by Vci and Vcw (22.5.6.3); stirrups, the limit on the size of the section, minimum stirrups and their spacing. Stirrups are written like bars: "#4 2 legs at 8 in". The web width is the smallest one. Give the shear at the distance d from the support if the support compresses the end of the beam (9.4.3.2). With strands give Mu of the same place. Two-way shear, deep beams and torsion are not covered here.
+One-way shear strength φVn of a reinforced or prestressed section of any shape by ACI 318-19: the concrete by Table 22.5.5.1 with the size effect and the axial force, with prestress by Table 22.5.6.2 or, with Detailed, by Vci and Vcw (22.5.6.3); stirrups, the limit on the size of the section, minimum stirrups and their spacing. Stirrups are written like bars: "#4 2 legs at 8 in". The web width is the smallest one. Give the shear at the distance d from the support if the support compresses the end of the beam (9.4.3.2). With strands give Mu of the same place. Two-way shear, deep beams, torsion, and shear about both axes at once (22.5.1.11) are not covered here.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -5491,7 +5491,7 @@ Torsion together with shear for solid and hollow sections by ACI 318-19, 22.7: t
 |---|---|---|---|
 | phiTn (φTn) | number | kN·m / kip·ft | Design torsion together with this shear |
 | Ratio (DCR) | number |  | Largest ratio of torsion, shear, section size and longitudinal steel |
-| OK (OK) | boolean |  | True if every ratio is 1 or less and the rules for the steel are fulfilled |
+| OK (OK) | boolean |  | True if every ratio is 1 or less and the rules for the steel are fulfilled. The longitudinal steel for torsion is checked only if Long Steel is given |
 | Threshold (φTth) | number | kN·m / kip·ft | φTth: torsion below this may be neglected |
 | Cracking (φTcr) | number | kN·m / kip·ft | Cracking torsion φTcr |
 | Design Torsion (T) | number | kN·m / kip·ft | Torsion that is designed for: Tu, or φTcr with compatibility torsion, or 0 below the threshold |
@@ -5541,7 +5541,7 @@ _Example:_ Reinforced Section -> Slender Column with Pu = 1500, Length = 5, My =
 
 ### Bar Development
 
-Development length of a deformed bar by ACI 318-19: straight in tension by the general formula with the confinement term (cb + Ktr)/db (25.4.2), with a standard hook (25.4.3), in compression (25.4.9), and the Class B lap splice (25.5.2). Needs no section. With the switches off every factor is the one on the safe side. Headed bars, bundled bars and splices in compression are not covered.
+Development length of a deformed bar by ACI 318-19: straight in tension by the general formula with the confinement term (cb + Ktr)/db (25.4.2), with a standard hook (25.4.3), in compression (25.4.9), and the Class B lap splice (25.5.2). Needs no section. Turn on Top Bar and Epoxy where they apply: they make the length longer. The other switches make it shorter, so they are off unless you turn them on. Headed bars, bundled bars and splices in compression are not covered.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -5551,11 +5551,11 @@ Development length of a deformed bar by ACI 318-19: straight in tension by the g
 | fc (fc) | number | MPa / ksi | Concrete strength f′c |
 | fy (fy) | number | MPa / ksi | Yield strength of the bars |
 | Lambda (λ) | number |  | λ: 1 for normalweight, 0.75 for lightweight concrete |
-| Top Bar (Top) | boolean |  | More than 300 mm (12 in) of fresh concrete is placed below the bar |
-| Epoxy (Ep) | boolean |  | Epoxy-coated or zinc and epoxy dual-coated bars |
+| Top Bar (Top) | boolean |  | More than 300 mm (12 in) of fresh concrete is placed below the bar: 1.3 times the length |
+| Epoxy (Ep) | boolean |  | Epoxy-coated or zinc and epoxy dual-coated bars: a longer length |
 | Atr (Atr) | number | cm² / in² | Area of the transverse bars that cross the plane of splitting, within their spacing (0 = not counted) |
 | Atr Spacing (st) | number | mm / in | Spacing of these transverse bars |
-| Bars (n) | integer |  | Number of bars developed or spliced along the plane of splitting |
+| Bars (n) | integer |  | Number of bars developed or spliced along the plane of splitting: needed with Atr (0 = not given) |
 | Hook Ties (HT) | boolean |  | Hook: confining ties with Ath of at least 0.4 Ahs (25.4.3.3) |
 | Hook Core (HC) | boolean |  | Hook: ends in a column core with at least 65 mm (2.5 in) of side cover, or has a side cover of 6db |
 | Comp Ties (CT) | boolean |  | Compression: inside a spiral, circular ties, or ties of at least #4 at most 100 mm (4 in) apart (Table 25.4.9.3) |

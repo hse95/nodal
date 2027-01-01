@@ -40,3 +40,6 @@ describe('component Bar Development', () => {
     const a = await run(true), b = await run(false); for (const n of ['Tension', 'Hook', 'Compression', 'Lap']) near(b.o('a', n), a.o('a', n) * 25.4, 1e-8); near(a.o('a', 'Tension'), 3 / 40 * 60000 / R * 1.3 / (2 / 1.128) * 1.128); expect(b.st('b').state).not.toBe('error'); expect(a.st('b').state).toBe('error'); const t = JSON.stringify((a.o('a', 'Report') as TableValue).rows); for (const q of ['25.4.2.4a', '25.4.3.2', '25.5.2', '25.4.9']) expect(t).toContain(q); expect(t).not.toMatch(/NaN|undefined|Infinity/);
   });
 });
+
+describe('guards from the independent review', () => { it('Atr needs the number of bars; a hook with thin cover is a remark in the report, not a warning', () => { expect(() => dev('#8', { spacing: 3, Atr: 0.22, st: 12, n: 0 })).toThrow(/give Bars/); expect(dev('#8', { spacing: 3, Atr: 0.22, st: 12, n: 4 }).ld).toBeGreaterThan(1.2 * dev('#8', { spacing: 3, Atr: 0.22, st: 12, n: 1 }).ld); expect(dev('#8', { cover: 1.5 }).notes).toEqual([]); expect(dev('#8', { top: true }).ld / dev('#8').ld).toBeCloseTo(1.3, 9); }); });
+
