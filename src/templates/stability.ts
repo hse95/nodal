@@ -12,23 +12,23 @@ import type { Template } from './index';
 const E = 210e9, G = E / 2.6, IN = 0.0254, pi = Math.PI;
 function bracedBeam() {
   const g = new GB('Beam: lateral-torsional buckling with a brace', '');
-  g.slider('L', 'Span [m]', 0, 0, 9, 3, 20, 0.5); g.slider('w', 'Load [kN/m]', 0, 1, 20, 1, 200, 1); g.slider('zq', 'Load height (−1 to 1)', 0, 2, 1, -1, 1, 0.1); g.slider('xb', 'Position of the brace [m]', 0, 3, 4.5, 0.5, 20, 0.25); g.slider('zb', 'Brace height (−1 to 1)', 0, 4, 1, -1, 1, 0.1);
+  g.slider('L', 'Span [m]', 0, 0, 9, 3, 20, 0.5); g.slider('w', 'Load [kN/m]', 0, 1, 20, 1, 200, 1); g.slider('zq', 'Load height', 0, 2, 1, -1, 1, 0.1); g.slider('xb', 'Position of the brace [m]', 0, 3, 4.5, 0.5, 20, 0.25); g.slider('zb', 'Brace height', 0, 4, 1, -1, 1, 0.1);
   g.n('sec', 'fe.sec.aisc', 1, 0, { consts: { Name: 'W21x50' } });
   g.n('xs', 'math.min', 1, 1.5, { label: 'Brace inside the span' }); g.w('xb', 'xs', 'A').w('L', 'xs', 'B');
   g.n('m', 'fe.stab.member', 2, 0); g.w('sec', 'm', 'Section').w('L', 'm', 'Spans').w('w', 'm', 'Load').w('zq', 'm', 'Load Height').w('xs', 'm', 'Brace Positions').w('zb', 'm', 'Brace Height');
   g.n('p1', 'param.panel', 3, 0, { label: 'Modes', w: 420, h: 170 }); g.w('m', 'p1', 'Data', 'Table'); g.n('p2', 'param.panel', 3, 3, { label: 'Critical moment Mcr [kN m]', w: 220, h: 46 }); g.w('m', 'p2', 'Data', 'Mcr'); g.n('p3', 'param.panel', 3, 4.3, { label: 'Equivalent Cb', w: 220, h: 46 }); g.w('m', 'p3', 'Data', 'Cb');
-  g.group('Move the load or the brace and watch the beam', Object.keys(g.ids), BLUE);
+  g.group('Move the load or the brace and watch the beam (heights: 1 = top flange, 0 = shear center, −1 = bottom flange)', Object.keys(g.ids), BLUE);
   // Two halves braced at midspan: each with the moment gradient factor 1.30 of AISC F1-1. Load height and the brace at the top flange change this by some percent.
   const s = findShape('W21x50')!, Iz = s.Iy * IN ** 4, Lb = 4.5, M = 20e3 * 81 / 8, Mcr = 1.2987 * pi / Lb * Math.sqrt(E * Iz * (G * s.J * IN ** 4 + pi ** 2 * E * s.Cw * IN ** 6 / Lb ** 2));
   return { project: g.p, expected: [g.exp('Mcr of half the span with Cb = 1.30 (AISC F2-4)', 'm', 0, 'first', Mcr / M, 0.12, '')] };
 }
 function cantilever() {
   const g = new GB('Cantilever: lateral-torsional buckling', '');
-  g.slider('L', 'Length [m]', 0, 0, 5, 1, 15, 0.25); g.slider('P', 'Tip load [kN]', 0, 1, 50, 1, 500, 1); g.slider('zq', 'Load height (−1 to 1)', 0, 2, 0, -1, 1, 0.1);
+  g.slider('L', 'Length [m]', 0, 0, 5, 1, 15, 0.25); g.slider('P', 'Tip load [kN]', 0, 1, 50, 1, 500, 1); g.slider('zq', 'Load height', 0, 2, 0, -1, 1, 0.1);
   g.n('sec', 'fe.sec.aisc', 1, 0, { consts: { Name: 'W21x50' } });
   g.n('m', 'fe.stab.member', 2, 0, { consts: { Start: 'fixed', End: 'free', Load: 0 } }); g.w('sec', 'm', 'Section').w('L', 'm', 'Spans').w('P', 'm', 'Point Loads').w('L', 'm', 'Point Positions').w('zq', 'm', 'Load Height');
   g.n('p1', 'param.panel', 3, 0, { label: 'Modes', w: 420, h: 170 }); g.w('m', 'p1', 'Data', 'Table'); g.n('p2', 'param.panel', 3, 3, { label: 'Critical moment Mcr [kN m]', w: 220, h: 46 }); g.w('m', 'p2', 'Data', 'Mcr');
-  g.group('Cantilever with a tip load', Object.keys(g.ids), BLUE);
+  g.group('Cantilever with a tip load (height: 1 = top flange, 0 = shear center, −1 = bottom flange)', Object.keys(g.ids), BLUE);
   // Trahair's approximation for a tip load at the shear center, M = (3.95 + 3.52 K)√(EIz GJ)/L, as quoted in Dowswell, Engineering Journal (AISC) 41 (2004).
   const s = findShape('W21x50')!, Iz = s.Iy * IN ** 4, J = s.J * IN ** 4, K = pi / 5 * Math.sqrt(E * s.Cw * IN ** 6 / (G * J));
   return { project: g.p, expected: [g.exp('Critical moment (3.95 + 3.52K)√(EIzGJ)/L', 'm', 1, 'first', (3.95 + 3.52 * K) * Math.sqrt(E * Iz * G * J) / 5 / 1000, 0.03, 'kN m')] };
@@ -73,10 +73,10 @@ function sectionBuckling() {
   return { project: g.p, expected: [g.exp('Local buckling near k = 4 of the flange', 'sb', 2, 'first', fl / top, 0.1, '')] };
 }
 const LIST: Template[] = [
-  { id: 'beam-braced', title: 'Beam with a brace: lateral-torsional buckling', group: 'Complete models', summary: 'Load at the top flange, a brace you can move, Mcr and the twisted beam.', build: bracedBeam },
-  { id: 'cantilever-ltb', title: 'Cantilever: lateral-torsional buckling', group: 'Complete models', summary: 'Tip load at any height of the section.', build: cantilever },
-  { id: 'tee-column', title: 'Tee column: flexural-torsional buckling', group: 'Complete models', summary: 'Bending and twist together under compression.', build: teeColumn },
+  { id: 'beam-braced', title: 'Beam with a brace', group: 'Complete models', summary: 'Lateral-torsional buckling: load at the top flange, a brace you can move, Mcr and the twisted beam.', build: bracedBeam },
+  { id: 'cantilever-ltb', title: 'Cantilever that twists', group: 'Complete models', summary: 'Lateral-torsional buckling with a tip load at any height of the section.', build: cantilever },
+  { id: 'tee-column', title: 'Tee column', group: 'Complete models', summary: 'Flexural-torsional buckling: bending and twist together under compression.', build: teeColumn },
   { id: 'plate-buckling', title: 'Plate buckling', group: 'Complete models', summary: 'Shells in compression, critical stress and the coefficient k.', build: plateBuckling },
-  { id: 'section-buckling', title: 'Cold-formed section: local and distortional buckling', group: 'Complete models', summary: 'Signature curve of a lipped channel in bending.', build: sectionBuckling },
+  { id: 'section-buckling', title: 'Cold-formed section', group: 'Complete models', summary: 'Local and distortional buckling of a lipped channel in bending, with its signature curve.', build: sectionBuckling },
 ];
 export const STABILITY_TEMPLATES: Template[] = LIST.map(t => ({ ...t, build: () => { const r = t.build(); tidy(r.project); return r; } }));

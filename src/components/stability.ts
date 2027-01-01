@@ -42,7 +42,7 @@ C('fe.sec.thin', 'Thin-Walled Section', 'Thin', CAT, 'A section of flat plates w
     const name = `${SHAPES[shape][0].toUpperCase()}${SHAPES[shape].slice(1)}${shape === 10 ? '' : ` ${[h, b, ...([0, 2, 9].includes(shape) ? [c] : []), t].map(g4).join('x')}`}`, sec = sectionFromPlates(name, p), s = known(sec), f = show(u), w = wagner(s);
     const table: TableValue = { k: 'table', title: name, head: ['Property', 'Value'], rows: [['$A$', f.A(s.A)], ['$I_y$, $I_z$', `${f.I(s.Iy)}, ${f.I(s.Iz)}`], ...(s.Iyz ? [['$I_{yz}$', f.I(s.Iyz)]] : []), ['$J$', f.I(s.J)], ['$C_w$', f.Cw(s.Cw)], ['Shear center from the centroid', `y ${f.dim(s.ys)}, z ${f.dim(s.zs)}`], ['$\\beta_y$, $\\beta_z$', `${f.dim(w.by)}, ${f.dim(w.bz)}`], ['$r_0$ about the shear center', f.dim(Math.sqrt(s.r02))]], foot: 'Centroidal axes y (across) and z (up). Corners without radius.', summary: `${name}: A = ${f.A(s.A)}, Cw = ${f.Cw(s.Cw)}` };
     return [sec, table, s.Cw / k ** 6, s.ys / k, s.zs / k];
-  }, { noPreview: true, width: 220, example: 'Thin-Walled Section, Shape 0 -> Section Buckling' });
+  }, { noPreview: true, width: 255, example: 'Thin-Walled Section, Shape 0 -> Section Buckling' });
 
 // ======================================================================= Members
 const bracePorts = (at: PortSpec[]): PortSpec[] => [...at, num('Brace Height', 'Where the braces hold the section: 1 = top, 0 = shear center, −1 = bottom, or between', 1, { nick: 'zb' }), int('Brace Type', '0 = holds sideways movement, 1 = holds twist, 2 = holds both', 0, { nick: 'bt' }), num('Brace Stiffness', 'Stiffness against sideways movement (0 = rigid)', 0, { u: 'spring', nick: 'kb' }), num('Twist Stiffness', 'Stiffness against twist (0 = rigid)', 0, { u: 'rotSpring', nick: 'kt' })];

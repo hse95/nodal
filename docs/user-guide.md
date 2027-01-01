@@ -250,7 +250,7 @@ A slender beam can buckle sideways and twist long before it yields, and an open 
 
 **Plate Buckling Factor** turns the buckling result of a flat plate of shells into the critical stress and the coefficient k. Use 16 or more elements across the width.
 
-Templates: *Beam with a brace*, *Cantilever*, *Tee column*, *Plate buckling* and *Cold-formed section*.
+Templates: *Beam with a brace*, *Cantilever that twists*, *Tee column*, *Plate buckling* and *Cold-formed section*.
 
 ### Dynamics
 

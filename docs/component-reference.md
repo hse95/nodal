@@ -3826,8 +3826,7 @@ _Example:_ Assemble Model -> Linear Static -> Result View
 
 ### Second-Order Analysis
 
-Equilibrium on the deformed structure (P-Δ and P-δ). The geometric stiffness is iterated until the displacements settle. Use several elements per member to capture member curvature effects. Torsional and lateral-torsional buckling of members are not found here; the design checks cover them.
-Equilibrium on the deformed structure through the geometric stiffness (P-Δ and P-δ), iterated until the displacements settle. Members in compression are divided into shorter elements automatically, so that bending between the nodes is included. Torsional and lateral-torsional buckling of members are not found here; the design checks cover them.
+Equilibrium on the deformed structure (P-Δ and P-δ). The geometric stiffness is iterated until the displacements settle. Members in compression are divided into shorter elements automatically, so that bending between the nodes is included. Torsional and lateral-torsional buckling of members are not found here; the design checks cover them.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -3842,8 +3841,7 @@ Equilibrium on the deformed structure through the geometric stiffness (P-Δ and 
 
 ### Buckling Analysis
 
-Elastic critical load factors of a load set with the buckled shapes. Without "Warping and Twist" members buckle in bending and sway only: modes in which they twist (torsional, flexural-torsional and lateral-torsional buckling) are not searched, and the result says so. With it, frame members get their warping stiffness and the moments from the loads, and these modes are found for the whole structure; members are divided into pieces by themselves. The rate of twist runs on through members in line, other ends are free to warp or held. Elastic buckling is not design strength.
-Linear (eigenvalue) buckling: the factors by which the chosen load set must be multiplied to reach elastic instability, with the buckled shapes. Members in compression are divided into shorter elements automatically. Members buckle in bending and sway only: torsional and lateral-torsional buckling are not found here; the design checks cover them.
+Elastic critical load factors of a load set with the buckled shapes. Members in compression are divided into shorter elements automatically. Without "Warping and Twist" members buckle in bending and sway only: modes in which they twist (torsional, flexural-torsional and lateral-torsional buckling) are not searched, and the result says so. With it, frame members get their warping stiffness and the moments from the loads, and these modes are found for the whole structure. The rate of twist runs on through members in line, other ends are free to warp or held. Elastic buckling is not design strength.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
