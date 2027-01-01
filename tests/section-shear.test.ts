@@ -105,6 +105,7 @@ describe('guards from the independent review', () => {
   it('legs too far apart across a wide web, and an axial force beyond the section, do not pass', () => {
     const wide = make(rect(30, 20), { bars: ['bottom 6 #8 at 2.5'] }), q = shear(wide, { Vu: 120000, stirrups: st('#4 2 legs at 4') }); expect(q.ok).toBe(false); expect(q.fails.join()).toMatch(/legs are 26\.5 in.*apart across the width/); expect(shear(wide, { Vu: 120000, stirrups: st('#4 4 legs at 8') }).fails.join()).not.toMatch(/across/);
     const p = shear(make(rect(12, 24), { bars: ['bottom 3 #8 at 2.5', 'top 2 #5 at 2.5'] }), { Nu: -5000000, stirrups: st('#4 2 legs at 6') }); expect(p.ok).toBe(false); expect(p.fails.join()).toMatch(/axial force alone/);
+    const c = shear(make(rect(24, 24), { bars: ['around 12 #9 at 2.5'] }), { Vu: 60000, Nu: 600000, member: 2, stirrups: st('#4 2 legs at 8') }); expect(c.fails).toEqual([]); expect(c.notes.join()).toMatch(/for beams, allows/);
   });
 });
 

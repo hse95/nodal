@@ -17,12 +17,18 @@ const niceStep = (x: number): number => { const p = 10 ** Math.floor(Math.log10(
 const factor = (unit: string): number => SI[unit].f / US[unit].f;
 
 /** Values that have a usual US counterpart, in MPa and ksi: concrete, bars, strands, structural steel, moduli. */
-const STRESS: [number, number][] = [[20, 3], [25, 3.5], [28, 4], [30, 4.5], [35, 5], [40, 6], [250, 36], [345, 50], [355, 50], [420, 60], [500, 75], [1725, 250], [1860, 270], [200000, 29000], [210000, 29000]];
+const STRESS: [number, number][] = [[20, 3], [25, 3.5], [28, 4], [30, 4], [35, 5], [40, 6], [250, 36], [345, 50], [355, 50], [420, 60], [500, 75], [1725, 250], [1860, 270], [200000, 29000], [210000, 29000]];
 /** A size of a section in round inches: whole even inches from 20 in, whole inches from 8 in, halves from 3 in, quarters from 1.2 in. */
 const inches = (x: number): number => { const a = Math.abs(x), s = a >= 20 ? 2 : a >= 8 ? 1 : a >= 3 ? 0.5 : a >= 1.2 ? 0.25 : 0; return s ? Math.sign(x) * Math.round(a / s) * s : digits(x, 2); };
 const inUS = (x: number, unit: string, n: number): number => { const f = factor(unit); return unit === 'dim' ? inches(x * f) : unit === 'stress' ? STRESS.find(q => q[0] === x)?.[1] ?? digits(x * f, n) : digits(x * f, n); };
-/** "50 mm" in a text, such as a row of bars, in quarter inches. */
-const text = (s: string): string => s.replace(/(\d+(?:\.\d+)?)\s*mm\b/g, (_, v) => `${Math.max(0.25, Math.round(Number(v) / 25.4 * 4) / 4)} in`);
+/** Bars by their usual US counterpart. */
+const BARS: [number, number][] = [[10, 3], [12, 4], [16, 5], [20, 6], [22, 7], [25, 8], [28, 9], [32, 10], [36, 11]];
+/** A text such as a row of bars: "Ø25 mm" becomes #8, "50 mm" 2 in, "200 mm" 8 in. */
+const text = (s: string): string => s.replace(/[øØ]\s*(\d+(?:\.\d+)?)\s*mm\b/g, (t, v) => { const b = BARS.find(q => q[0] === Number(v)); return b ? `#${b[1]}` : t; }).replace(/(\d+(?:\.\d+)?)\s*mm\b/g, (_, v) => `${inches(Number(v) / 25.4)} in`);
+/** Formulas of the templates with factors that belong to metric units, and the same for kips, feet, inches and ksi. tests/terms.test.ts finds a formula that is missing here. */
+export const FORMULAS: Record<string, string> = {
+  '25*b*h/10^6': '0.15*b*h/144', 'w*(L/2 - 0.8*h/1000)': 'w*(L/2 - 0.8*h/12)', '5*M*L^2*10^8/(48*4733*sqrt(fc)*I)': '5*M*L^2*12^3/(48*1802.5*sqrt(fc)*I)', '1000*L/360': '12*L/360', '1000*L/240': '12*L/240',
+};
 
 /** `form`: the graph was built from a form whose numbers are already feet and kips. `given` are the sliders with such a number; lengths and loads on components are left alone too. */
 export function graphInUS(graph: GraphDoc, form?: { given: Set<string> }): GraphDoc {
@@ -37,10 +43,11 @@ export function graphInUS(graph: GraphDoc, form?: { given: Set<string> }): Graph
     if (n.type === 'param.slider') {
       if (!unit) continue;
       const f = factor(unit), s = n.state as Record<string, number>, kept = form?.given.has(n.id) ? s.value : null;
-      s.step = niceStep(s.step * f); const to = (x: number) => (unit === 'dim' ? inUS(x, unit, 2) : digits(Math.round(digits(x * f, 2) / s.step) * s.step, 6));
-      s.value = to(s.value); if (unit === 'dim' && s.value >= 3) s.step = 0.5; if (kept !== null) { s.value = kept; s.min = Math.min(s.min, kept); s.max = Math.max(s.max, kept); } s.min = Math.min(to(s.min), s.value); s.max = Math.max(to(s.max), s.value);
+      s.step = niceStep(s.step * f); const to = (x: number) => (unit === 'dim' || unit === 'stress' ? inUS(x, unit, 2) : digits(Math.round(digits(x * f, 2) / s.step) * s.step, 6));
+      s.value = to(s.value); if ((unit === 'dim' && s.value >= 3) || (unit === 'stress' && s.value < 15)) s.step = 0.5; if (kept !== null) { s.value = kept; s.min = Math.min(s.min, kept); s.max = Math.max(s.max, kept); } s.min = Math.min(to(s.min), s.value); s.max = Math.max(to(s.max), s.value);
       continue;
     }
+    if (n.type === 'math.expr' && FORMULAS[n.state.expr as string]) n.state.expr = FORMULAS[n.state.expr as string];
     if (n.type === 'param.panel' && typeof n.state.text === 'string') n.state.text = text(n.state.text);
     for (const [i, p] of portsOf(n, project).inputs.entries()) {
       if (!p.unit || mine(p.unit) || !SI[p.unit] || SI[p.unit].f === US[p.unit].f || p.name === 'Tolerance' || g.wires.some(w => w.to === n.id && w.inp === i)) continue;

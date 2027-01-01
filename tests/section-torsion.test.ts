@@ -73,3 +73,10 @@ describe('component Section Torsion', () => {
     const t = JSON.stringify((a.o('Report') as TableValue).rows); for (const q of ['22.7.7.1', '9.6.4.3', '9.7.6.3.3', 'A_{oh}', '22.7.6.1.2']) expect(t).toContain(q); expect(t).not.toMatch(/NaN|undefined|Infinity/);
   });
 });
+
+describe('guards from the independent review', () => {
+  it('what fails in shear fails here too: legs across a wide web, an axial force beyond the section', () => {
+    const q = tor(make(rect(36, 20), { bars: ['bottom 6 #8 at 2.5', 'top 6 #8 at 2.5'] }), { Tu: 60 * KFT, Vu: 80000, stirrups: st('#5 2 legs at 4') }); expect(q.ok).toBe(false); expect(q.fails.join()).toMatch(/across the width/);
+    const a = tor(make(rect(14, 24), { bars: ['bottom 3 #8 at 2.5', 'top 2 #8 at 2.5'] }), { Tu: 30 * KFT, Vu: 30000, Nu: -5000000, stirrups: st('#4 2 legs at 5') }); expect(a.ok).toBe(false); expect(a.fails.join()).toMatch(/axial force alone/);
+  });
+});
