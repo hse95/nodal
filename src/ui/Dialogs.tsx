@@ -48,14 +48,14 @@ export function ReportDialog(): JSX.Element {
     setBusy(false);
   };
   return <Dialog title="Calculation report">
-    <Show when={!empty()} fallback={<p class="muted">There is no result on the canvas yet. Add an analysis such as Linear Static to a model, then come back here.</p>}>
+    <Show when={!empty()} fallback={<p class="muted">There is no result on the canvas yet. Add an analysis such as Linear Static to a model, or a calculation such as Section Strength, then come back here.</p>}>
       <div class="report">
         <p>A PDF with the model, loads, reactions, member forces, diagrams and code checks. It is made on this device; nothing is uploaded.</p>
         <label class="field">Title<input type="text" value={title()} onInput={e => setTitle(e.currentTarget.value)} /></label>
         <label class="field">Prepared by (optional)<input type="text" value={by()} autocomplete="name" onInput={e => setBy(e.currentTarget.value)} /></label>
         <label class="field">Introduction (optional)<textarea rows={3} value={notes()} onInput={e => setNotes(e.currentTarget.value)} /></label>
         <Show when={analyses().length}><fieldset><legend>Analyses</legend><For each={analyses()}>{a => <label class="check"><input type="checkbox" checked={!off().includes(a.id)} onChange={e => { const on = e.currentTarget.checked; setOff(l => (on ? l.filter(x => x !== a.id) : [...l, a.id])); }} /> {a.name.replace(/ 1$/, '')}</label>}</For></fieldset></Show>
-        <p class="muted">Also included: {[found().checks ? `${found().checks} code check${found().checks > 1 ? 's' : ''}` : '', found().lines ? `${found().lines} influence line${found().lines > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ') || 'nothing else; AISC 360 Check, ACI 318 Beam Check and Influence Line components are added when they are on the canvas'}.</p>
+        <p class="muted">Also included: {[found().checks ? `${found().checks} code check${found().checks > 1 ? 's' : ''}` : '', found().lines ? `${found().lines} influence line${found().lines > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ') || 'nothing else; code checks, section calculations and influence lines are added when they are on the canvas'}.</p>
         <Show when={analyses().length}><label class="check"><input type="checkbox" checked={members()} onChange={e => setMembers(e.currentTarget.checked)} /> Add a table with the end forces of every element</label></Show>
         <label class="field">Paper<select value={paper()} onChange={e => setPaper(e.currentTarget.value as 'A4')}><option value="Letter">Letter</option><option value="A4">A4</option></select></label>
         <div class="row end"><button class="primary" disabled={busy()} onClick={() => void make()}>{busy() ? 'Making the report…' : 'Save PDF'}</button></div>

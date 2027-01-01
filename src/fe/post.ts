@@ -138,3 +138,9 @@ export function shellPrincipal(m: FEModel, c: CaseResult, s: number, layer: 'top
   const dir = (a: number, b: number) => v(a * R[0] + b * R[3], a * R[1] + b * R[4], a * R[2] + b * R[5]);
   return { o: g.origin, d1: dir(cs, sn), d2: dir(-sn, cs), s1: p.s1, s2: p.s2 };
 }
+
+/**
+ * The cases that count for a summary or a design: the combinations when the model has them, else all cases. A linear
+ * result holds the load cases and then the combinations; second-order and direct analyses hold only the combinations.
+ */
+export function governingCases(r: FEResult): CaseResult[] { const n = r.model.cases.length, c = r.model.combos.length; return c && r.cases.length === n + c ? r.cases.slice(n) : r.cases; }

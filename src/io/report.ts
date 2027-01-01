@@ -15,6 +15,7 @@ import { floorOutlines } from '../fe/mass';
 import { outerFacesOf, faceCorners, solidElementValue, SolidQuantity } from '../fe/solid';
 import { resultTable } from '../components/structure';
 import { n4 } from '../design/calc';
+import type { RCSection } from '../design/section';
 import { V3, v, add, mul, unit, len, dist } from '../geom/vec';
 
 export interface ReportOptions {
@@ -47,10 +48,12 @@ export function reportItems(s: ReportSource): ReportItem[] {
   return out;
 }
 /** Components outside the code checks whose table carries a written-out calculation. */
-const CALCULATIONS = new Set(['fe.load.seismic', 'fe.load.wind', 'fe.story']);
+const CALCULATIONS = new Set(['fe.load.seismic', 'fe.load.wind', 'fe.story', 'fe.composite']);
+/** Calculations for one cross-section: their result is a strength or a stress, with a ratio only when a demand is given. */
+const ofSection = (n: NodeData): boolean => n.type.startsWith('fe.rc.') || n.type === 'fe.composite';
 interface Named<T> { node: NodeData; name: string; value: T }
 export function reportChecks(s: ReportSource): Named<TableValue & { calc: CalcSheet }>[] {
-  return s.project.graph.nodes.filter(n => (/^fe\.(check|design)\./.test(n.type) || CALCULATIONS.has(n.type)) && n.enabled !== false).flatMap(node => s.outputs(node.id).flatMap(items).filter(t => t?.k === 'table' && t.calc).map((value, i, all) => ({ node, name: (node.label || registry.get(node.type)!.name) + (node.type.startsWith('fe.design.') ? `: ${value.title}` : all.length > 1 ? ` ${i + 1}` : ''), value })));
+  return s.project.graph.nodes.filter(n => (/^fe\.(check|design|rc)\./.test(n.type) || CALCULATIONS.has(n.type)) && n.enabled !== false).flatMap(node => s.outputs(node.id).flatMap(items).filter(t => t?.k === 'table' && t.calc).map((value, i, all) => ({ node, name: (node.label || registry.get(node.type)!.name) + (node.type.startsWith('fe.design.') ? `: ${value.title}` : all.length > 1 ? ` ${i + 1}` : ''), value })));
 }
 /** Tables of all members from the design components. */
 export function reportDesigns(s: ReportSource): Named<TableValue>[] {
@@ -184,6 +187,17 @@ function chart(pdf: Pdf, xs: number[], ys: number[], xLabel: string, yLabel: str
   pdf.y = y - 26;
 }
 
+/** The concrete section that a calculation got from Reinforced Section or Prestressed Beam, through its first wire. */
+function sectionBehind(s: ReportSource, n: NodeData): RCSection | null { const w = s.project.graph.wires.find(w => w.to === n.id && w.inp === 0), v = w && items(s.outputs(w.from)[w.out])[0]; return v?.k === 'rc-section' ? v : null; }
+function drawSection(pdf: Pdf, s: RCSection, u: UnitSystem): void {
+  const sh = s.section.shape!, xs = sh.outer.map(q => q[0]), ys = sh.outer.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), k = Math.min(300 / (x1 - x0), 150 / (y1 - y0)), H = (y1 - y0) * k; pdf.room(H + 44);
+  const ox = pdf.margin + (pdf.width - 2 * pdf.margin - (x1 - x0) * k) / 2, oy = pdf.y - H - 4, P = (q: number[]): [number, number] => [ox + (q[0] - x0) * k, oy + (q[1] - y0) * k], ring = (r: number[][]) => [...r, r[0]].map(P);
+  pdf.path(ring(sh.outer), { fill: SHELL, stroke: LINE, w: 1 }); for (const r of [...(sh.inner ? [sh.inner] : []), ...(sh.more ?? [])]) pdf.path(ring(r), { fill: [1, 1, 1], stroke: LINE, w: 1 });
+  for (const b of s.steel) pdf.circle(...P(b), Math.max(1.1, b[2] / 2 * k), b[3] ? { fill: POS } : { fill: INK });
+  const dim = (a: number) => n4(a / u.dim.f); pdf.line(ox, oy - 8, ox + (x1 - x0) * k, oy - 8, 0.5, 0.5); for (const x of [ox, ox + (x1 - x0) * k]) pdf.line(x, oy - 11, x, oy - 5, 0.5, 0.5); pdf.text(ox + (x1 - x0) * k / 2, oy - 18, dim(x1 - x0), { size: 8, align: 'center', color: MUTED });
+  pdf.line(ox - 8, oy, ox - 8, oy + H, 0.5, 0.5); for (const y of [oy, oy + H]) pdf.line(ox - 11, y, ox - 5, y, 0.5, 0.5); pdf.text(ox - 13, oy + H / 2 - 3, dim(y1 - y0), { size: 8, align: 'right', color: MUTED }); pdf.y = oy - 26;
+}
+
 // ---- the report ---------------------------------------------------------------------------------------------
 export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Array {
   const pdf = new Pdf(o.paper), u = unitSystem(src.project.units), W = pdf.width - 2 * pdf.margin, all = reportItems(src).filter(r => !o.include || o.include.includes(r.id)), checks = reportChecks(src), lines = reportInfluence(src);
@@ -202,12 +216,12 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
   if (o.notes?.trim()) for (const t of o.notes.trim().split(/\n+/)) p(t);
   const messages = [...new Set(all.flatMap(r => r.result.messages))];
   // A model that several analyses share is described once.
-  const models: { m: FEModel; names: string[]; labels: Map<number, string> }[] = [], keys: string[] = [];
+  const models: { m: FEModel; names: string[]; labels: Map<number, string>; reduced?: boolean }[] = [], keys: string[] = [];
   // Without an analysis (influence lines or checks alone), the assembled models are described.
   const bare = all.length ? [] : src.project.graph.nodes.filter(n => n.type === 'fe.assemble' && n.enabled !== false).flatMap(n => items(src.outputs(n.id)[0]).filter(m => m?.k === 'model').map(m => ({ name: n.label || 'Assemble Model', result: { model: m as FEModel } })));
-  for (const r of [...all, ...bare]) { const m = r.result.model, key = JSON.stringify([m.nodes, m.beams.map(b => [b.n, b.sec, b.mat, b.id]), m.shells.map(s => [s.n, s.t]), m.sections.map(s => s.name), m.loads.length]), i = keys.indexOf(key); if (i >= 0) models[i].names.push(r.name); else { keys.push(key); const vis = m.supports.filter(s => shown(m, s)); models.push({ m, names: [r.name], labels: new Map(vis.map((s, j) => [s.node, `S${j + 1}`])) }); } }
+  for (const r of [...all, ...bare]) { const m = r.result.model, key = JSON.stringify([m.nodes, m.beams.map(b => [b.n, b.sec, b.mat, b.id]), m.shells.map(s => [s.n, s.t]), m.sections.map(s => s.name), m.loads.length]), i = keys.indexOf(key); if (i >= 0) models[i].names.push(r.name); else { keys.push(key); const vis = m.supports.filter(s => shown(m, s)); models.push({ m, names: [r.name], labels: new Map(vis.map((s, j) => [s.node, `S${j + 1}`])), reduced: !!(r.result as Partial<FEResult>).notes?.some(t => t.includes('stiffness × 0.8')) }); } }
   const labelsOf = (m: FEModel) => models.find(x => x.m === m)?.labels ?? new Map(m.supports.filter(s => shown(m, s)).map((s, j) => [s.node, `S${j + 1}`]));
-  const governs = (r: FEResult): CaseResult[] => (r.model.combos.length && r.cases.length > r.model.cases.length ? r.cases.slice(r.model.cases.length) : r.cases);
+  const governs = post.governingCases;
 
   const summary: string[][] = [];
   for (const { name, result: r } of all) {
@@ -222,13 +236,13 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
     if (r.pushover) summary.push([`${name}: largest base shear`, `${F(Math.max(...r.pushover.steps.map(s => s.baseShear)))} ${u.force.label}`, '']);
     if (r.spectrum) summary.push([`${name}: base shear`, `${F(r.spectrum.baseShear)} ${u.force.label}`, r.spectrum.combination]);
   }
-  for (const c of checks) summary.push([`${c.name} (${c.value.calc.code})`, c.value.calc.result ?? `ratio ${c.value.calc.ratio.toFixed(3)}, ${c.value.calc.ok ? 'OK' : 'not OK'}`, '']);
+  for (const c of checks) summary.push([`${c.name} (${c.value.calc.code})`, c.value.calc.result ?? (ofSection(c.node) ? c.value.summary : undefined) ?? `ratio ${c.value.calc.ratio.toFixed(3)}, ${c.value.calc.ok ? 'OK' : 'not OK'}`, '']);
   if (summary.length) { pdf.paragraph('Summary', { size: 12, bold: true, gap: 4 }); table(['Result', 'Value', 'Load case'], summary, [0.52, 0.28, 0.2]); }
   if (messages.length) { pdf.paragraph(messages.length === 1 ? 'Warning from the analysis' : 'Warnings from the analysis', { size: 10.5, bold: true, color: BAD, gap: 2 }); for (const t of messages) p(`• ${t}`, { gap: 2 }); pdf.y -= 4; }
   p(`Units are ${u.force.label} and ${u.len.label}; displacements and section sizes are in ${u.dim.label}. Axial force is positive in tension. $M_y$ is positive when the lower side of a member is in tension; diagrams of moment are drawn on the tension side.`, { size: 8.5, color: MUTED });
 
   // ---- model and loads
-  models.forEach(({ m, names, labels }, mi) => {
+  models.forEach(({ m, names, labels, reduced }, mi) => {
     const T = models.length > 1 ? `Model ${mi + 1} (${names.join(', ')})` : 'Model';
     h1(T);
     p(`${plural(nodeCount(m), 'node')}${m.beams.length ? `, ${plural(m.beams.length, 'line element')}` : ''}${m.shells.length ? `, ${plural(m.shells.length, 'shell element')}` : ''}${m.solids?.length ? `, ${plural(m.solids.length, 'solid element')}` : ''}${(m.springs ?? []).length ? `, ${plural(m.springs.length, 'spring')}` : ''}${(m.masses ?? []).length ? `, ${plural(m.masses.length, 'point mass').replace('masss', 'masses')}` : ''}, ${plural(labels.size, 'support')}. Structural mass ${n4(post.modelMass(m) / u.mass.f)} ${u.mass.label}.`);
@@ -243,6 +257,7 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
     if (m.shells.length) { const g = new Map<string, { id: string; t: number; mat: string; n: number }>(); m.shells.forEach(s => { const key = [s.id, s.t, s.mat].join('|'), x = g.get(key) ?? { id: s.id, t: s.t, mat: m.materials[s.mat].name, n: 0 }; x.n++; g.set(key, x); }); h2('Shells'); table(['ID', `Thickness [${u.dim.label}]`, 'Material', 'Elements'], [...g.values()].slice(0, 60).map(x => [x.id, D(x.t), x.mat, String(x.n)]), [0.25, 0.25, 0.3, 0.2], { align: ['left', 'right', 'left', 'right'] }); }
     h2('Materials'); const mats = [...new Set([...m.beams.map(b => b.mat), ...m.shells.map(s => s.mat), ...(m.solids ?? []).map(s => s.mat)])];
     table(['Material', `$E$ [${u.stress.label}]`, '$\\nu$', `Density [${u.density.label}]`, `Strength [${u.stress.label}]`], mats.map(i => { const x = m.materials[i]; return [x.name, n4(x.E / u.stress.f), n4(x.nu), n4(x.rho / u.density.f), n4(x.fy / u.stress.f)]; }), [0.32, 0.17, 0.13, 0.19, 0.19], { align: right(5) });
+    if (reduced) p('$E$ is 0.8 times that of the material here: the direct analysis method (AISC 360, C2.3) reduces the stiffness for the analysis. The member checks use the full value.', { size: 8.5, color: MUTED });
     const vis = m.supports.filter(s => shown(m, s));
     if (vis.length) {
       h2('Supports'); const state = (s: FESupport, d: number) => (s.fix[d] ? (s.disp?.[d] ? (d < 3 ? `${D(s.disp[d])} ${u.dim.label}` : `${n4(s.disp[d])} rad`) : 'fixed') : (s.spring?.[d] ?? 0) > 0 ? `${n4(s.spring![d] / (d < 3 ? u.spring.f : u.rotSpring.f))}` : 'free');
@@ -370,12 +385,13 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
   if (ratios.length) {
     h1('Code checks');
     if (ratios.length > 1) table(['Check', 'Code', 'Ratio', 'Result'], ratios.map(c => [c.name, c.value.calc.code, c.value.calc.ratio.toFixed(3), c.value.calc.ok ? 'OK' : 'not OK']), [0.46, 0.24, 0.14, 0.16], { align: ['left', 'left', 'right', 'left'], mark: r => (r[3] === 'OK' ? GOOD : BAD) });
-    for (const { node, name, value } of ratios) {
-      const c = value.calc; h2(`${name}, ${c.code}`); table(['Given', ''], c.given, [0.2, 0.8]);
+    const drawn = new Set<RCSection>(); for (const { node, name, value } of ratios) {
+      const c = value.calc; h2(`${name}, ${c.code}`); const pic = sectionBehind(src, node); if (pic && !drawn.has(pic)) { drawn.add(pic); drawSection(pdf, pic, u); caption(`${pic.name}: the concrete, the bars and the strands, with the outer dimensions in ${u.dim.label}.`); } table(['Given', ''], c.given, [0.2, 0.8]);
       for (const s of c.steps) { pdf.room(56); pdf.paragraph(`${s.title} (${s.ref})`, { size: 9.5, bold: true, gap: 1 }); for (const t of s.lines) p(t, { size: 9, gap: 1.5 }); pdf.y -= 4; }
       if (node.type === 'fe.story') table(value.head, value.rows.map(r => r.map(x => (x === '✓' ? 'OK' : x === '✗' ? 'not OK' : x))), value.head.map((_, i) => (i ? 0.86 / (value.head.length - 1) : 0.14)), { align: right(value.head.length) });
       if (!c.steps.length) p('No required strength was given, so there is nothing to check.');
-      pdf.room(24); pdf.paragraph(`Largest ratio ${c.ratio.toFixed(3)}: ${c.ok ? 'passes these checks.' : 'does not pass.'}`, { size: 10, bold: true, color: c.ok ? GOOD : BAD, gap: 2 }); p(c.note, { size: 8.5, color: MUTED });
+      pdf.room(24); if (ofSection(node) && !(c.ratio > 0)) { p(`${value.summary ?? ''}. ${c.ok ? 'The rules checked here are kept.' : 'The rules checked here are not all kept.'}`.replace(/^\. /, ''), { size: 10, bold: true }); p(c.note, { size: 8.5, color: MUTED }); continue; }
+      pdf.paragraph(`Largest ratio ${c.ratio.toFixed(3)}: ${c.ok ? 'passes these checks.' : 'does not pass.'}`, { size: 10, bold: true, color: c.ok ? GOOD : BAD, gap: 2 }); p(c.note, { size: 8.5, color: MUTED });
     }
   }
 

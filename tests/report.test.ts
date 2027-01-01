@@ -7,6 +7,9 @@ import { calculationReport, reportItems, reportChecks, reportInfluence, ReportOp
 import { texLine, withMath, textWidth } from '../src/io/pdf';
 import { setScriptRunner, SCRIPT_PRELUDE } from '../src/components/structure';
 import type { ProjectFile } from '../src/core/types';
+import { unitSystem } from '../src/fe/units';
+import { governingCases, memberStations } from '../src/fe/post';
+import { n4 } from '../src/design/calc';
 
 setScriptRunner(async (code, inputs, outputs) => { const names = Object.keys(inputs); return new Function(...names, `"use strict"; ${SCRIPT_PRELUDE} let ${outputs.join(', ')};\n${code}\nreturn {${outputs.join(', ')}};`)(...names.map(n => inputs[n])); });
 const OPT: ReportOptions = { title: 'Test (1)', by: 'A. Engineer', date: 'December 26, 2026', version: '9.9.9', paper: 'Letter' };
@@ -25,6 +28,24 @@ describe('calculation report', () => {
       wellFormed(t); expect(broken(t), x.id).toBe(''); expect(t, x.id).toContain('Basis of the calculation');
     }
   }, 120000);
+  it('the summary gives the largest value over all combinations, for every example', async () => {
+    // Worked out here from the names of the combinations, not with the function that the report uses.
+    let combos = 0; for (const x of EXAMPLES.filter(e => !e.id.startsWith('bench'))) {
+      const { src } = await open(x.build().project), w = words(calculationReport(src, OPT)), u = unitSystem(src.project.units), items = reportItems(src);
+      for (const { name, result: r } of items) {
+        const names = new Set(r.model.combos.map(c => c.name)), own = r.cases.filter(c => names.has(c.name)), cases = own.length ? own : r.cases; if (!cases.length) continue; if (own.length) combos++;
+        const d = Math.max(...cases.map(c => { let m = 0; for (let i = 0; i < c.u.length; i += 6) m = Math.max(m, Math.hypot(c.u[i], c.u[i + 1], c.u[i + 2])); return m; })) / u.dim.f, got = w.split('|').join(' '); expect(got, `${x.id}: ${name}`).toContain(`largest displacement ${n4(d)}`);
+      }
+    } expect(combos).toBeGreaterThan(5);
+  }, 120000);
+  it('second-order results with more combinations than load cases: no combination is left out of the summary, the reactions and the design', async () => {
+    const { src } = await open(EXAMPLES.find(x => x.id === 'steel-frame-design' || /all members checked/.test(x.title))!.build().project), it = reportItems(src).find(r => r.result.model.combos.length > r.result.model.cases.length)!, r = it.result; expect(r.cases.length).toBe(r.model.combos.length);
+    expect(governingCases(r)).toEqual(r.cases); const w = words(calculationReport(src, OPT)); const flat = (q: string) => q.replace(/[|\s]/g, '').replace(/−/g, '-'); for (const c of r.model.combos) expect(flat(w), c.name).toContain(flat(c.name));
+    let M = 0; for (const c of r.cases) r.model.beams.forEach((_, e) => { for (const f of memberStations(r.model, c, e, 10).f) M = Math.max(M, Math.abs(f[4])); }); expect(w.replace(/\|/g, ' ')).toMatch(new RegExp(`largest bending moment.{0,12}-?${String(n4(M / unitSystem(src.project.units).moment.f)).replace('.', '\\.')}`)); expect(w).toContain('0.8 times that of the material');
+  });
+  it('a section alone gives a report: drawing, data, steps and the strength', async () => {
+    const { src } = await open(TEMPLATES.find(t => t.id === 'concrete-tee')!.build().project), t = raw(calculationReport(src, OPT)), w = words(calculationReport(src, OPT)); expect(reportChecks(src).length).toBe(2); wellFormed(t); expect(w.replace(/\|/g, ' ')).toContain('400.2 kN'); expect(w).toContain('Neutral axis'); expect(w).toContain('the concrete, the bars and the strands'); expect(w).not.toContain('There is no analysis result');
+  });
   it('every benchmark can be reported', async () => {
     for (const x of EXAMPLES.filter(e => e.id.startsWith('bench'))) { const { src } = await open(x.build().project), t = raw(calculationReport(src, OPT)); wellFormed(t); expect(broken(t), x.id).toBe(''); }
   }, 120000);

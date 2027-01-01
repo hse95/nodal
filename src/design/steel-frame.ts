@@ -6,7 +6,7 @@
 import type { FEModel } from '../fe/model';
 import type { CaseResult, FEResult } from '../fe/system';
 import { solveSecondOrder, solveStatic } from '../fe/analysis';
-import { modelMass, memberForces } from '../fe/post';
+import { governingCases, modelMass, memberForces } from '../fe/post';
 import { physicalMembers, PhysicalMember, stations, Station, forcesAt, cbFactor } from './physical';
 import { SteelShape, shapeOf, sectionOf, findShape, angleGeometry } from './shapes';
 import { check, Demand, Edition, MemberCheck, MemberData, Method, Strength } from './aisc360';
@@ -42,7 +42,7 @@ export const settingsOf = (list: SteelSettings[], id: string): SteelSettings => 
 /** Load cases to design for: the combinations when the model has them, else all cases. */
 export function designCases(r: FEResult): CaseResult[] {
   if (!['static', 'second-order', 'nonlinear'].includes(r.kind)) throw new Error(`Design needs the member forces of a static, second-order, direct or nonlinear analysis; this is a ${r.kind} result${r.kind === 'spectrum' ? ' (its values are unsigned envelopes, so compression cannot be told from tension)' : ''}.`);
-  const nc = r.model.combos.length, list = nc && r.cases.length === r.model.cases.length + nc ? r.cases.slice(r.model.cases.length) : r.cases;
+  const list = governingCases(r);
   if (!list.length) throw new Error('This result has no load cases.');
   return list;
 }
