@@ -7,6 +7,7 @@ import { givenOf, interactionSheet } from './section-sheets';
 import type { RCSection } from './section';
 import type { SectionShear, ShearInput, Stirrups } from './section-shear';
 import type { SectionTorsion, TorsionInput } from './section-torsion';
+import type { SlenderAxis, SlenderColumnInput, SlenderResult } from './slender';
 
 type Step = CalcSheet['steps'][number]; type F = ReturnType<typeof lbs>;
 const verdict = (ok: boolean) => (ok ? 'OK' : 'not OK'), rt = (x: number) => (x < 10 ? x.toFixed(3) : '> 10'), END = 'Check against the Code before relying on it.';
@@ -56,4 +57,22 @@ export function torsionSheet(s: RCSection, o: TorsionInput, r: SectionTorsion, u
     steps.push({ ref: '22.7.3.1', title: 'Design strength with this shear', lines: [`$\\phi T_n$ = ${f.M(r.phiTn)}: the stirrups that the shear leaves over, ${r.Al === null ? '' : 'the longitudinal steel, '}and the size of the section`, `$T_u/\\phi T_n$ = ${f.M(r.T)} / ${f.M(r.phiTn)} = ${rt(r.phiTn > 0 ? r.T / r.phiTn : Infinity)}; the largest of all ratios is ${rt(r.ratio)}: ${verdict(r.ok)}`] });
   }
   return { code: 'ACI 318-19', given: [...givenOf(s, u), ['Closed stirrups', `${stirrupText(f, st)}, clear cover ${f.d(o.cover)}, $f_{yt}$ = ${f.s(o.fyt)}`], ['Direction', side], ['Required strength', `$T_u$ = ${f.M(Tu)}, $V_u$ = ${f.F(Vu)}, $N_u$ = ${f.F(o.Nu)} (compression positive)`]], steps, ok: r.ok, ratio: r.ratio, note: [...r.fails, ...r.notes, `The stirrups must be closed with 135° hooks (25.7.1.6), and all torsion steel runs $b_t + d$ beyond where it is needed (9.7.5.3, 9.7.6.3.2). Bending, warping and the seismic provisions are not covered. ${END}`].join(' ') };
+}
+
+// ---- slender column ------------------------------------------------------------------------------------------------------------------
+export function slenderSheet(s: RCSection, o: SlenderColumnInput, r: SlenderResult, u: UnitSystem): CalcSheet {
+  const f = lbs(u), steps: Step[] = [], base = interactionSheet(s, { Pu: o.Pu, My: r.Muy, Mz: r.Muz }, r.cap, u);
+  const one = (a: SlenderAxis, i: 0 | 1) => {
+    const q = a.s, ns = i ? o.Mz : o.My, sw = i ? o.MzS : o.MyS, lines: string[] = [];
+    if (o.sway) lines.push(a.dsBy === 'ΣP' ? `$\\delta_s = 1/(1 - \\Sigma P_u/(0.75\\Sigma P_c))$ = 1/(1 − ${f.F(o.sumPu![i])} / (0.75 × ${f.F(o.sumPc![i])})) = ${a.ds.toFixed(3)}  (6.6.4.6.2(b))` : `$\\delta_s = 1/(1 - Q)$ = 1/(1 − ${n4(o.Q![i])}) = ${a.ds.toFixed(3)}  (6.6.4.6.2(a))`, `End moments $M_{ns} + \\delta_sM_s$: start ${f.M(ns[0])} + ${a.ds.toFixed(3)} × ${f.M(sw[0])} = ${f.M(a.M[0])}; end ${f.M(ns[1])} + ${a.ds.toFixed(3)} × ${f.M(sw[1])} = ${f.M(a.M[1])}  (6.6.4.6.1)`);
+    lines.push(`$r = \\sqrt{I_g/A_g}$ = ${f.d(q.r)}; $kl_u/r$ = ${n4(a.kSway ?? a.k)} × ${f.L(a.lu)} / ${f.d(q.r)} = ${n4(q.klr)}`, o.sway ? `Sway frame: limit 22: slenderness ${q.slender ? 'counts' : 'may be neglected along the length'}  (6.2.5.1(a))` : `Limit $34 + 12(M_1/M_2) \\le 40$ = ${n4(q.limit)}${o.transverse ? ' (transverse loads: $M_1/M_2$ = −1)' : ''}: slenderness ${q.slender ? 'counts' : 'may be neglected'}  (6.2.5.1(b))`);
+    if (q.slender) {
+      const E = `$E_c$ = ${f.s(s.Ec)}, $\\beta_{dns}$ = ${n4(o.betaDns)}`; lines.push(o.stiffness === 'a' ? `$(EI)_{eff} = 0.4E_cI_g/(1 + \\beta_{dns})$ with $I_g$ = ${f.I(q.Ig)}, ${E}  (6.6.4.4.4(a))` : o.stiffness === 'b' ? `$(EI)_{eff} = (0.2E_cI_g + E_sI_{se})/(1 + \\beta_{dns})$ with $I_g$ = ${f.I(q.Ig)}, $I_{se}$ = ${f.I(q.Ise)}, ${E}  (6.6.4.4.4(b))` : `$(EI)_{eff} = E_cI/(1 + \\beta_{dns})$ with $I = (0.80 + 25A_{st}/A_g)(1 - M_u/(P_uh) - 0.5P_u/P_o)I_g$ = ${f.I(q.I)} = ${(q.I / q.Ig).toFixed(3)}$I_g$ (0.35 to 0.875), ${E}  (6.6.4.4.4(c))`,
+        `$P_c = \\pi^2(EI)_{eff}/(kl_u)^2$ = ${f.F(q.Pc)} with $k$ = ${n4(a.k)}  (6.6.4.4.2)`, `$C_m$ = ${q.Cm.toFixed(3)}${o.transverse ? ' (transverse loads)' : q.M2min > Math.abs(a.M2) ? ' ($M_{2,min}$ governs)' : ' $= 0.6 - 0.4M_1/M_2$'}; $\\delta_{ns} = C_m/(1 - P_u/(0.75P_c)) \\ge 1$ = ${q.delta.toFixed(3)}  (6.6.4.5.2)`, `$M_{2,min} = P_u(0.6 + 0.03h)$ (in.) = ${f.M(q.M2min)} with $h$ = ${f.d(a.h)}  (6.6.4.5.4)`, `$M_c = \\delta_{ns}\\max(M_2, M_{2,min})$ = ${q.delta.toFixed(3)} × ${f.M(Math.max(Math.abs(a.M2), q.M2min))} = ${f.M(a.Mc)}`);
+    } else lines.push(`Moment for design: ${f.M(a.Mc)}`);
+    lines.push(`Second-order over first-order moment: ${a.growth.toFixed(3)} ${a.growth <= 1.4 * (1 + 1e-6) ? '≤' : '>'} 1.4: ${verdict(a.growth <= 1.4 * (1 + 1e-6))}  (6.2.5.3)`); steps.push({ ref: o.sway ? '6.6.4.6, 6.6.4.5' : '6.6.4.5', title: `Bending about ${a.axis}`, lines });
+  };
+  one(r.y, 0); one(r.z, 1); steps.push({ ref: '6.6.4.5.4', title: 'Moments for the section', lines: [`Governing: ${r.what}: $M_{uy}$ = ${f.M(r.Muy)}, $M_{uz}$ = ${f.M(r.Muz)}. The minimum moment counts about one axis at a time.`] });
+  if (!s.strands.length) steps.push({ ref: '10.6.1.1', title: 'Longitudinal steel', lines: [`$A_{st}/A_g$ = ${(100 * r.rho).toFixed(2)} %, 1 % to 8 % required: ${verdict(r.rho >= 0.01 - 1e-9 && r.rho <= 0.08 + 1e-9)}`] });
+  return { code: 'ACI 318-19', given: [...givenOf(s, u), ['Column', `${o.sway ? 'Sway' : 'Nonsway'} frame, $l_u$ = ${f.L(o.lu[0])} (bending about y), ${f.L(o.lu[1])} (about z)`], ['Required strength', `$P_u$ = ${f.F(o.Pu)} (compression positive); first-order end moments $M_y$ = ${f.M(o.My[0] + o.MyS[0])}, ${f.M(o.My[1] + o.MyS[1])}; $M_z$ = ${f.M(o.Mz[0] + o.MzS[0])}, ${f.M(o.Mz[1] + o.MzS[1])}`]], steps: [...steps, ...base.steps], ok: r.ok, ratio: r.ratio, note: [...r.fails, ...r.notes, `The beams must be designed for the magnified end moments too (6.6.4.6.3). Whether a frame is nonsway has to be known (6.6.4.3). Shear, ties, splices and the seismic provisions are not covered. ${END}`].join(' ') };
 }
