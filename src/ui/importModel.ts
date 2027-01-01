@@ -48,6 +48,6 @@ export function addImport(g: ImportGraph, name: string): string[] {
   const empty = !project.graph.nodes.length, at = empty ? { x: 60, y: 60 } : freeSpot(), ids = insertFragment(g.graph, at.x, at.y); setSelection([]);
   if (phone()) setTab('model'); else if (ui.layout === 'canvas') setUi('layout', 'split');
   setTimeout(() => window.dispatchEvent(new CustomEvent('nodal:fit', { detail: { all: true } })), 80);
-  toast([`Added ${ids.length} components from ${name}.`, ...g.notes].join(' '), 12000, { label: 'Undo', run: () => { toast(''); undo(); } });
+  toast([`Added ${ids.length} component${ids.length === 1 ? '' : 's'} from ${name}.`, ...g.notes].join(' '), 12000, { label: 'Undo', run: () => { toast(''); undo(); } });
   return ids;
 }

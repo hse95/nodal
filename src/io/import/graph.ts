@@ -67,13 +67,18 @@ export function toGraph(c: Converted, units: 'SI' | 'US'): ImportGraph {
   };
   const usedIds = new Set<string>(), lineLoads = c.loads.filter(l => l.kind === 'line'), wanted = new Set(lineLoads.flatMap(l => (l.kind === 'line' ? l.members : []))), idFor = new Map<string, string>();
   const id1 = (label: string): string => { const b = idOf(label); let i = b, q = 2; while (usedIds.has(i)) i = `${b} ${q++}`; usedIds.add(i); return i; };
-  for (const o of c.groups) {
+  // Members with end releases that were split: only the first and the last piece keep the release of their end.
+  const bars = c.groups.flatMap((o): OutGroup[] => {
+    if (!o.rel || o.as !== 'beam') return [o]; const part = new Map<string, OutMember[]>(); for (const m of o.members) { const e = (m as { ends?: [boolean, boolean] }).ends ?? [true, true], k = `${e[0] ? o.rel[0] : ''}|${e[1] ? o.rel[1] : ''}`, l = part.get(k); if (l) l.push(m); else part.set(k, [m]); }
+    return [...part].map(([k, members], i) => ({ ...o, members, rel: k.split('|') as [string, string], ...(i ? { label: `${o.label}, piece ${i + 1}` } : {}) }));
+  });
+  for (const o of bars) {
     if (!o.members.length) continue; const single = o.members.length === 1, id = id1(o.label), truss = o.as !== 'beam', A = panel(X.a, y, `${o.label}: starts`, o.members.map(m => P(m.a))), B = panel(X.a, y + 120, `${o.label}: ends`, o.members.map(m => P(m.b))), line = add1('crv.line', X.line, y, { label: single ? 'Line' : `${count(o.members.length, 'line')}` }); wire(A, 0, line, 'A'); wire(B, 0, line, 'B');
     const el = add1(truss ? 'fe.truss' : 'fe.beam', X.beam, y, { label: o.label, consts: { ID: id, ...(truss ? { Mode: o.as === 'tension' ? 1 : o.as === 'compression' ? 2 : 0 } : {}) } }); wire(line, 0, el, 'Curve'); wire(section(o, y), 'Section', el, 'Section'); wire(material(o.material, y + 120, 'steel'), 'Material', el, 'Material');
     let low = o.material?.custom ? 300 : 240; if (o.members.some(m => m.name && wanted.has(m.name))) { const p = panel(X.line - 10, y + 120, `${o.label}: names`, o.members.map(m => m.name ?? id)); p.w = 150; wire(p, 0, el, 'ID'); for (const m of o.members) if (m.name) idFor.set(m.name, m.name); low = Math.max(low, 250); } else for (const m of o.members) if (m.name) idFor.set(m.name, id);
     if (!truss) { const a = o.members.map(m => angle(m, o.section)); if (a.every(x => x === a[0])) { if (a[0]) el.consts.Angle = a[0]; } else { const p = panel(X.beam, y + 200, `${o.label}: angles`, a.map(String)); p.w = 150; wire(p, 0, el, 'Angle'); low = 320; } }
     if (o.section?.kind === 'outline') low = Math.max(low, 370);
-    if (o.rel && !truss && (o.rel[0] || o.rel[1])) { const r = add1('fe.release', X.rel, y, { label: `${o.label}: releases`, consts: { Start: o.rel[0], End: o.rel[1] } }); if (o.members.some(m => { const e = (m as { ends?: [boolean, boolean] }).ends; return e && !(e[0] && e[1]); })) notes.push(`${o.label}: the members with end releases were split, and each piece has the releases now. Remove the ones inside.`); wire(el, 0, r, 'Elements'); elements.push(r); } else elements.push(el);
+    if (o.rel && !truss && (o.rel[0] || o.rel[1])) { const r = add1('fe.release', X.rel, y, { label: `${o.label}: releases`, consts: { Start: o.rel[0], End: o.rel[1] } }); wire(el, 0, r, 'Elements'); elements.push(r); } else elements.push(el);
     y += low + 40;
   }
   // ---- shells

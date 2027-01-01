@@ -94,7 +94,8 @@ export default function Assistant(): JSX.Element {
   const withKey = () => engine() === 'claude' && !!key();
   const attach = async (files: Iterable<File>) => {
     for (const f of files) {
-      if (TYPES.includes(f.type) || f.type.startsWith('image/')) {
+      // Some systems call a DXF drawing an image (image/vnd.dxf): the name decides first.
+      if (!formatOf(f.name) && f.type.startsWith('image/')) {
         if (engine() === 'connect') { toast('Attach pictures and PDFs in Claude, where you are talking to it.', 6000); continue; }
         if (pending().length >= 4) { toast('At most four images per message.'); break; }
         try { const img = await readImage(f); setPending(p => [...p, img]); } catch (e) { toast((e as Error).message); }

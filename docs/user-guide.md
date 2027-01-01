@@ -472,7 +472,7 @@ The import window shows the file in 3D before anything is added: the number of m
 
 **Joining.** Members share a node only where their ends are at the same point.
 
-- **Join ends within**: ends closer than this become one point. Columns keep their place and the others come to them, so that columns stay vertical. The window says how many ends moved, and how far.
+- **Join ends within**: ends closer than this become one point. With splitting on, an end that lies this near to the axis of another member is moved onto it, or onto its end point when that is close by. Columns keep their place and the others come to them, so that columns stay vertical. The window says how many ends moved, and how far.
 - **Split members**: where the end of another member meets them, or also where they cross. Without it, such members pass each other without a connection, and the window says how many do.
 - In a building model the axes of members seldom meet: a beam ends at the face of a column, and below its top. Choose *Join ends within 300 mm* there. What is still not connected is counted. Forces from the eccentricity of such joints are lost.
 - Members drawn twice are removed.

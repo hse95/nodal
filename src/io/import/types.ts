@@ -89,7 +89,7 @@ export interface Converted {
   bodies: Mesh[]; points: V3[]; loose: any[];
   supports: RawSupport[]; loads: RawLoad[];
   mesh: MeshReport | null;
-  stats: { members: number; nodes: number; shells: number; plates: number; sections: number; length: number; shortest: number; longest: number; min: V3; max: V3; parts: number; free: number; ends: number; touching: number; crossing: number; merged: number; moved: number; duplicates: number; zero: number; split: number };
+  stats: { members: number; nodes: number; shells: number; plates: number; sections: number; length: number; shortest: number; longest: number; min: V3; max: V3; parts: number; /** Member ends that meet nothing, without the feet of columns. */ free: number; ends: number; touching: number; crossing: number; merged: number; moved: number; duplicates: number; zero: number; split: number };
   facts: string[]; assumed: string[]; warnings: string[]; skipped: Skipped[];
   /** The model lies in the plane z = 0. */
   flat: boolean; shift: V3 | null;

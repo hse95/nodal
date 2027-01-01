@@ -46,8 +46,9 @@ describe('import: IFC building', () => {
     expect(c.assumed.join()).toMatch(/Brick.*Concrete C30\/37 is used.*1 opening in walls and slabs/); expect(c.skipped).toEqual([{ what: 'door', count: 1, why: 'it is not part of the structural model' }]);
   });
   it('the axes do not meet until they are joined; columns stay vertical; the joined frame solves', async () => {
-    const r = await read('building-ifc4.ifc'), a = take(r); expect(a.stats.free).toBe(18); expect(a.warnings.join()).toMatch(/seldom meet/);
-    const c = take(r, { tol: 0.35, split: 'meet', supports: 'pinned', as: { 3: 'out', 4: 'out' } }); expect(c.stats).toMatchObject({ free: 0, parts: 1, members: 9 }); expect(c.supports.length).toBe(4); expect(c.warnings.join()).toMatch(/moved by up to 283 mm/);
+    const r = await read('building-ifc4.ifc'), a = take(r); expect(a.stats.free).toBe(14); expect(a.warnings.join()).toMatch(/seldom meet/);
+    expect(take(r, { tol: 0.3, split: 'meet' }).stats.free, 'the brace ends 360 mm from the top of a column and 200 mm from its axis').toBe(0);
+    const c = take(r, { tol: 0.35, split: 'meet', supports: 'pinned', as: { 3: 'out', 4: 'out' } }); expect(c.stats).toMatchObject({ free: 0, parts: 1, members: 9 }); expect(c.supports.length).toBe(4); expect(c.warnings.join()).toMatch(/moved by up to 361 mm/);
     for (const m of c.groups.find(g => g.label === 'Column 240')!.members) { expect(m.a.x).toBeCloseTo(m.b.x, 9); expect(m.a.y).toBeCloseTo(m.b.y, 9); }
     const g = await run(c); expect(g.errors).toEqual([]); const beams = g.out('fe.assemble', 0)[0]; expect(beams.beams.length).toBe(9);
     // Columns of a building turned by 90°: their depth runs along the x of the building, y of the model.

@@ -54,16 +54,21 @@ export function convert(raw0: RawModel, o: ImportOptions): Converted {
   }
   // ---- members that others meet or cross
   const live = mem.map((_, i) => i).filter(i => { if (L0[i] <= 1e-9 || ends[i][0] === ends[i][1]) { zero++; return false; } return true; }), deg = new Int32Array(nodes.length), hasCol = new Uint8Array(nodes.length + 1); for (const i of live) for (const j of ends[i]) { deg[j]++; if (vertical[i]) hasCol[j] = 1; }
+  const at = new Map<number, number[]>(); for (const i of live) for (const j of ends[i]) { const l = at.get(j); if (l) l.push(i); else at.set(j, [i]); }
   const A = (i: number) => nodes[ends[i][0]], B = (i: number) => nodes[ends[i][1]], mid = [...live].map(i => L0[i]).sort((a, b) => a - b)[Math.floor(live.length / 2)] ?? 1, size = Math.max(2 * tol, mid, diag / 2000), lines = new Grid(size); for (const i of live) lines.line(A(i), B(i), i);
   const cuts = new Map<number, { t: number; n: number }[]>(), put = (i: number, t: number, n: number) => { const l = cuts.get(i); if (l) { if (!l.some(c => c.n === n)) l.push({ t, n }); } else cuts.set(i, [{ t, n }]); }; let touching = 0, crossing = 0, splitN = 0;
+  /** An end beside the last stretch of a member, farther from its end point than the distance but near its axis, goes to that end point. */
+  const alias = new Map<number, number>(), real = (n: number): number => { while (alias.has(n)) n = alias.get(n)!; return n; };
   const first = nodes.length;
   for (let n = 0; n < first; n++) {
-    if (!deg[n]) continue; let hit = 0; const seen = new Set<number>();
+    if (!deg[n] || alias.has(n)) continue; let hit = 0; const seen = new Set<number>();
     for (const i of lines.near(nodes[n])) {
-      if (seen.has(i) || ends[i].includes(n)) continue; seen.add(i); const a = A(i), b = B(i), L = dist(a, b), c = cv.closestPointOnSegment(nodes[n], a, b), d = dist(c.q, nodes[n]); if (d > tol || c.t * L <= tol || (1 - c.t) * L <= tol) continue; hit++;
+      if (seen.has(i) || ends[i].includes(n)) continue; seen.add(i); const a = A(i), b = B(i), L = dist(a, b), c = cv.closestPointOnSegment(nodes[n], a, b), d = dist(c.q, nodes[n]); if (d > tol) continue;
+      if (c.t * L <= tol || (1 - c.t) * L <= tol) { const e = ends[i][c.t < 0.5 ? 0 : 1]; if (o.split !== 'none' && !hasCol[n] && e !== n && !(at.get(n) ?? []).some(m => ends[m].includes(e))) { const far = dist(nodes[e], nodes[n]); merged++; farthest = Math.max(farthest, far); alias.set(n, e); for (const m of at.get(n) ?? []) { ends[m] = ends[m].map(q => (q === n ? e : q)) as [number, number]; (at.get(e) ?? at.set(e, []).get(e)!).push(m); } hit = 0; break; } continue; }
+      hit++;
       if (o.split !== 'none') { put(i, c.t, n); if (hit === 1 && !hasCol[n] && d > 1e-6) { merged++; farthest = Math.max(farthest, d); nodes[n] = c.q; } }
     }
-    if (hit) touching++;
+    if (hit && !alias.has(n)) touching++;
   }
   const pairs = new Set<string>();
   for (const l of lines.cells()) for (let x = 0; x < l.length && pairs.size < 3e6; x++) for (let y = x + 1; y < l.length; y++) {
@@ -76,7 +81,7 @@ export function convert(raw0: RawModel, o: ImportOptions): Converted {
   // ---- pieces; the same piece twice is one
   const pieces: { i: number; n0: number; n1: number; first: boolean; last: boolean }[] = [], have = new Set<string>(); let duplicates = 0;
   for (const i of live) {
-    const c = (cuts.get(i) ?? []).sort((p, q) => p.t - q.t), chain = [ends[i][0], ...c.map(q => q.n), ends[i][1]].filter((n, k, l) => k === 0 || n !== l[k - 1]); if (chain.length > 2) splitN++;
+    const c = (cuts.get(i) ?? []).sort((p, q) => p.t - q.t), chain = [ends[i][0], ...c.map(q => real(q.n)), ends[i][1]].filter((n, k, l) => k === 0 || n !== l[k - 1]); if (chain.length > 2) splitN++;
     for (let k = 0; k + 1 < chain.length; k++) { const h = key2(chain[k], chain[k + 1]); if (have.has(h)) { duplicates++; continue; } have.add(h); pieces.push({ i, n0: chain[k], n1: chain[k + 1], first: k === 0, last: k + 2 === chain.length }); }
   }
   moved = merged;
@@ -108,7 +113,8 @@ export function convert(raw0: RawModel, o: ImportOptions): Converted {
 
   // ---- surfaces
   let bodies: Mesh[] = [], report = null; if (raw.bodies.length && use !== 'structure') { const scaled = raw.bodies.map(b => ({ k: 'mesh' as const, f: b.f, v: b.v.map((x, i) => x * f + (shift ? [shift.x, shift.y, shift.z][i % 3] : 0)) })), r = meshReport(scaled); report = r.report; bodies = use === 'geometry' && !r.report.closed ? scaled : r.bodies; }
-  const points = use === 'geometry' ? raw.points.map(T) : [], free = [...memberNodes].filter(n => now[n] === 1 && !supports.some(s => s.p === nodes[n])).length, parts = new Set([...used].map(root)).size;
+  const points = use === 'geometry' ? raw.points.map(T) : [], foot = new Set(pieces.filter(p => vertical[p.i]).map(p => (nodes[p.n0].z < nodes[p.n1].z ? p.n0 : p.n1))),
+    free = [...memberNodes].filter(n => now[n] === 1 && !foot.has(n) && !supports.some(s => s.p === nodes[n])).length, parts = new Set([...used].map(root)).size;
   const out = { min: v(Infinity, Infinity, Infinity), max: v(-Infinity, -Infinity, -Infinity) }; for (const n of used) boxOf([nodes[n].x, nodes[n].y, nodes[n].z], out.min, out.max); for (const b of bodies) boxOf(b.v, out.min, out.max); for (const p of points) boxOf([p.x, p.y, p.z], out.min, out.max); if (!Number.isFinite(out.min.x)) { out.min = v(); out.max = v(); }
   const loose2: any[] = use === 'geometry' ? geometryOf(raw, T, as) : [];
 
@@ -124,6 +130,7 @@ export function convert(raw0: RawModel, o: ImportOptions): Converted {
     if (farthest > 0.05) warnings.push(`Ends were moved by up to ${Math.round(farthest * 1000)} mm to join them: forces from eccentric joints are lost.`);
   }
   if ((use === 'shell' || use === 'solid') && raw.members.length) warnings.push(`${count(raw.members.length, 'line')} of the file ${raw.members.length === 1 ? 'is' : 'are'} left out: only the surfaces are used.`);
+  if (structure && raw.bodies.length) warnings.push(`${count(raw.bodies.length, 'surface')} of the file ${raw.bodies.length === 1 ? 'is' : 'are'} left out: only the lines are used.`);
   if (report && use !== 'geometry' && use !== 'shell' && !report.closed) warnings.push(`The surface is not closed (${[report.open && count(report.open, 'open edge'), report.tangled && `${count(report.tangled, 'edge')} with more than two faces`, report.flipped && `${count(report.flipped, 'edge')} where the faces point to different sides`].filter(Boolean).join(', ')}). It cannot be filled with solid elements: repair it in the program it comes from.`);
   let blocked = ''; const faces = [...meshes.values()].reduce((s, m) => s + m.f.length, 0), bf = bodies.reduce((s, b) => s + b.f.length, 0);
   if (structure && pieces.length > LIMITS.members) blocked = `This is more than Nodal takes on at once: ${count(pieces.length, 'member')}, the limit is ${LIMITS.members.toLocaleString('en-US')}. Leave groups out below, or export fewer layers.`;

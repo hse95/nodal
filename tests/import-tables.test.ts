@@ -17,6 +17,11 @@ describe('import: tables in CSV', () => {
     const a = await run(c), b = await run(c, 'US'); expect(a.errors).toEqual([]); expect(b.errors).toEqual([]); expect(b.out('fe.static', 1)[0] * 25.4).toBeCloseTo(a.out('fe.static', 1)[0], 4);
     expect(a.of('fe.beam').map(n => n.label)).toEqual(['Column', 'Girder']);
   });
+  it('a split member keeps its end releases at its own ends only', async () => {
+    // A beam of 8 m with a hinge at each end, met in the middle by a strut: wL²/8 cannot form there any more, and the hinges stay outside.
+    const t = 'Units\nLength\nm\n\nNodes\nName,X,Y,Z\na,0,0,0\nb,8,0,0\nc,4,0,0\nd,4,0,-3\n\nMembers\nName,Start,End,Section,Start release,End release\nB,a,b,W12x26,pin,pin\nS,d,c,W12x26\n', c = take(await read('r.csv', t), { split: 'meet' }), g = await run(c); expect(c.stats).toMatchObject({ members: 3, split: 1 }); expect(g.errors).toEqual([]);
+    expect(g.of('fe.release').map(n => [n.consts.Start, n.consts.End])).toEqual([['ry rz', ''], ['', 'ry rz']]);
+  });
   it('rows of numbers stay points; other files are refused with the reason', async () => {
     const r = await read('p.csv', '0,0,0\n1,0,0\n1,2,3\n'); expect(r.points.length).toBe(3); expect(take(r, { unit: 'm' }).use).toBe('geometry');
     await expect(read('t.txt', 'Dear all,\nplease find\n')).rejects.toThrow(/neither points/); await expect(read('t.csv', 'Nodes\nName,X\n1,0\n')).rejects.toThrow(/tables Nodes and Members are needed/); await expect(read('t.csv', '  \n')).rejects.toThrow(/empty/);
