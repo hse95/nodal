@@ -3,6 +3,7 @@
  * beams by concrete.ts (flexure at both faces, shear, minimum steel) with the steel area they need, columns by column.ts
  * (axial force with bending about both axes, slenderness, shear). Pounds, inches and psi inside; SI in the settings.
  */
+import { refusePartial } from '../fe/system';
 import type { FEModel } from '../fe/model';
 import type { CaseResult, FEResult } from '../fe/system';
 import { physicalMembers, PhysicalMember, stations, Station } from './physical';
@@ -119,6 +120,7 @@ function columnRow(m: FEModel, p: PhysicalMember, r: ColumnRebar, cases: CaseRes
   return { kind: 'column', id: p.id, no: p.no, els: p.els.map(q => q.e), length: p.L, ratio, ok, governs: pm ? (cap.capped ? 'axial compression (φPn,max)' : 'axial force and bending') : 'shear', combo: pm ? cases[best.c].name : S.combo, x: pm ? best.x : S.x, size: s.shape === 'circle' ? `Ø ${(s.h * 25.4).toFixed(0)} mm` : `${(s.b * 25.4).toFixed(0)} × ${(s.h * 25.4).toFixed(0)} mm`, section: s, Pu: best.P, Muy: best.My, Muz: best.Mz, My0: best.My0, Mz0: best.Mz0, slender: best.sl, ratioPM, rho, shear: S, notes };
 }
 export function concreteDesign(result: FEResult, opt: ConcreteOptions, cancelled: () => boolean = () => false): ConcreteDesign {
+  refusePartial(result);
   const m = result.model, cases = designCases(result), rows: ConcreteRow[] = [], skipped = new Set<string>(), util = new Array<number>(m.beams.length).fill(0), messages: string[] = [], quick = new Map<string, ReturnType<typeof strengthSurface>>();
   if (!opt.rebar.length) throw new Error('Connect the reinforcement: Beam Reinforcement for beams and Column Reinforcement for columns.');
   for (const p of physicalMembers(m)) {

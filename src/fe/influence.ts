@@ -91,7 +91,7 @@ export function chain(m: FEModel, els: number[]): { e: number; flip: boolean }[]
 
 export const influenceLine = (model: FEModel, opt: InfluenceOptions, cancelled?: () => boolean): InfluenceResult => runSerial(influenceSteps(model, opt, cancelled));
 export function* influenceSteps(model: FEModel, opt: InfluenceOptions, cancelled?: () => boolean): Steps<InfluenceResult> {
-  const messages = checkModel(model), resp = parseResponse(opt.response), ids = (opt.ids ?? []).map(x => x.trim()).filter(Boolean);
+  const messages = checkModel(model, opt), resp = parseResponse(opt.response), ids = (opt.ids ?? []).map(x => x.trim()).filter(Boolean);
   const dir = opt.dir ?? v(0, 0, -1);
   if (!(len(dir) > 0)) throw new ModelError('The load direction must not be zero');
   const d = unit(dir), nPos = Math.min(2000, Math.max(2, Math.round(opt.positions ?? 100)));

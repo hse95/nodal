@@ -3327,7 +3327,7 @@ Channel (C) section. The shear-center offset is ignored. Local z is the depth di
 
 ### Angle Section
 
-Angle (L) section. Properties are about the axes parallel to the legs; the rotation of the principal axes is ignored. Local z is the depth direction (strong-axis bending is about local y).
+Angle (L) section. Forces, moments, Iy and Iz are about the axes parallel to the legs. The product of inertia is included, so an angle loaded along one leg also moves sideways. The shear-center offset is ignored. For code checks use an angle from AISC Shape. Local z is the depth direction (strong-axis bending is about local y).
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -3413,7 +3413,7 @@ _Example:_ Points 0, 0; 300, 0; 200, 500; 100, 500 -> Custom Section -> Beam
 
 ### Generic Section
 
-A cross-section given by its properties alone, for shapes that no other section component covers. Without an Outline the 3D view can only draw a solid rectangle with the same area and stiffness, so for a tee, double tee, girder or any known shape use Tee, Double Tee, Precast or Custom Section.
+A cross-section given by its properties alone, for shapes that no other section component covers. Local y and z are taken as its principal axes: for an unsymmetric shape use Custom Section, which includes the product of inertia. Without an Outline the 3D view can only draw a solid rectangle with the same area and stiffness, so for a tee, double tee, girder or any known shape use Tee, Double Tee, Precast or Custom Section.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -3450,7 +3450,7 @@ _Example:_ Panel with "IPE200, 28.5, 1943, 142, 6.98" -> Section Table
 
 ### Section Properties
 
-The properties of a cross-section.
+The properties of a cross-section. Iyz is the product of inertia: zero when y and z are the principal axes.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -3465,6 +3465,7 @@ The properties of a cross-section.
 | Name (N) | text |  | Section name |
 | Top (yt) | number | mm / in | Distance from the member axis (centroid) to the top face |
 | Bottom (yb) | number | mm / in | Distance from the member axis (centroid) to the bottom face |
+| Iyz (Iyz) | number | cm⁴ / in⁴ | Product of inertia |
 
 ### Beam
 
@@ -3825,7 +3826,7 @@ _Example:_ Assemble Model -> Linear Static -> Result View
 
 ### Second-Order Analysis
 
-Equilibrium on the deformed structure through the geometric stiffness (P-Δ and P-δ), iterated until the displacements settle. Use several elements per member to capture member curvature effects. Torsional and lateral-torsional buckling of members are not found here; the design checks cover them.
+Equilibrium on the deformed structure through the geometric stiffness (P-Δ and P-δ), iterated until the displacements settle. Members in compression are divided into shorter elements automatically, so that bending between the nodes is included. Torsional and lateral-torsional buckling of members are not found here; the design checks cover them.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -3840,7 +3841,7 @@ Equilibrium on the deformed structure through the geometric stiffness (P-Δ and 
 
 ### Buckling Analysis
 
-Linear (eigenvalue) buckling: the factors by which the chosen load set must be multiplied to reach elastic instability, with the buckled shapes. Members buckle in bending and sway only: torsional and lateral-torsional buckling are not found here; the design checks cover them.
+Linear (eigenvalue) buckling: the factors by which the chosen load set must be multiplied to reach elastic instability, with the buckled shapes. Members in compression are divided into shorter elements automatically. Members buckle in bending and sway only: torsional and lateral-torsional buckling are not found here; the design checks cover them.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -3877,7 +3878,7 @@ _Example:_ Tower -> Modal Analysis -> first period
 
 ### Nonlinear Analysis
 
-Large-displacement analysis (Newton–Raphson with load steps, or arc-length to pass limit points). Cables and trusses use an exact large-strain bar; frame members use a co-rotational formulation (large rotations, small strains); shells and springs stay geometrically linear. Give a monitored point to get the load–displacement path at that node.
+Large-displacement analysis (Newton–Raphson with load steps, or arc-length to pass limit points). Cables and trusses use an exact large-strain bar; frame members use a co-rotational formulation (large rotations, small strains), and those in compression are divided into shorter elements automatically; shells and springs stay geometrically linear. A load step that does not converge is repeated in smaller steps; if the full load cannot be reached, the component shows an error and its results are marked as partial. Give a monitored point to get the load–displacement path at that node.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|

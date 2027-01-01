@@ -24,7 +24,7 @@
  */
 import type { ProjectFile, NodeData } from '../core/types';
 import type { DataTree } from '../core/tree';
-import { FEModel, FEBeam, beamEnds, memberAxes, nodeXYZ, nodeCount } from '../fe/model';
+import { FEModel, FEBeam, beamEnds, memberAxes, nodeXYZ, nodeCount, principalSection } from '../fe/model';
 import { FESystem } from '../fe/system';
 import { initialStiffness } from '../fe/links';
 import { shellGeometry, shellNodalAreas } from '../fe/shell';
@@ -232,7 +232,10 @@ export function openSeesScript(m: FEModel, o: OpenSeesOptions = {}): string {
     return n;
   };
   m.beams.forEach((b, e) => {
-    const { R, L: len, a } = axes[e], s = m.sections[b.sec], mt = m.materials[b.mat], z = row(R, 2), rhoA = mt.rho * s.A;
+    const { R, L: len, a } = axes[e], s0 = m.sections[b.sec], pr = b.type === 'beam' ? principalSection(s0) : null, s = pr?.sec ?? s0, mt = m.materials[b.mat], z = pr ? row(R, 1).map((y, i) => -pr.s * y + pr.c * row(R, 2)[i]) : row(R, 2), rhoA = mt.rho * s.A;
+    // Unsymmetric section: the element stands in its principal axes, and its forces are turned back into y and z.
+    const turn = pr ? `(${num(pr.c)}, ${num(pr.s)})` : 'None';
+    if (pr) remark(`Members with an unsymmetric section (${note(s0.name)}) stand in their principal axes here; their forces are turned back into the y and z axes of Nodal.`);
     const i = endNode(b, 0, R), j = endNode(b, 1, R), tag = e + 1;
     memberNodes.push([i, j]);
     out.elements.push(`# ${tag}: ${note(b.id)}, ${note(s.name)}, ${note(mt.name)}`);
@@ -257,9 +260,9 @@ export function openSeesScript(m: FEModel, o: OpenSeesOptions = {}): string {
         const inner = GAUSS.map(([x], k) => newNode([0, 1, 2].map(d => [a.x, a.y, a.z][d] + x * len * R[d]), `load point ${k + 1} on member ${b.id}`)), chain = [i, ...inner, j], tags = [0, 1, 2, 3].map(k => `E_PART + ${4 * e + k + 1}`);
         tags.forEach((tg, k) => one(tg, chain[k], chain[k + 1]));
         uniform.forEach((u, lc) => { const w = u.get(e); if (w) GAUSS.forEach(([x, wt], k) => addNode(lc, inner[k], [...toGlobal(R, w.w1.map((q, d) => wt * len * (q + (w.w2[d] - q) * x))), 0, 0, 0])); });
-        memberRows.push(`${tag}: ('parts', (${tags[0]}, ${tags[3]}), None)`);
-      } else { one(String(tag), i, j); memberRows.push(`${tag}: ('frame', (${tag},), None)`); }
-    } else { out.elements.push(`ops.element('elasticBeamColumn', ${tag}, ${i}, ${j}, ${num(s.A)}, ${E}, ${G}, ${I}, ${t})`); memberRows.push(`${tag}: ('frame', (${tag},), None)`); }
+        memberRows.push(`${tag}: ('parts', (${tags[0]}, ${tags[3]}), ${turn})`);
+      } else { one(String(tag), i, j); memberRows.push(`${tag}: ('frame', (${tag},), ${turn})`); }
+    } else { out.elements.push(`ops.element('elasticBeamColumn', ${tag}, ${i}, ${j}, ${num(s.A)}, ${E}, ${G}, ${I}, ${t})`); memberRows.push(`${tag}: ('frame', (${tag},), ${turn})`); }
     // Distributed mass: Hermite consistent matrix with the polar inertia rho (Iy + Iz) about the axis, or half of it all at each end.
     if (ownMass && rhoA > 0) {
       const Ip = s.Iy + s.Iz;
@@ -499,7 +502,10 @@ def results(factors):
         if kind == 'bar':
             N = ops.eleResponse(tags[0], 'axialForce')[0]
             q = [-N, 0.0, 0.0, 0.0, 0.0, 0.0, N, 0.0, 0.0, 0.0, 0.0, 0.0]
-        else: q = list(ops.eleResponse(tags[0], 'localForce')[:6]) + list(ops.eleResponse(tags[-1], 'localForce')[6:])
+        else:
+            q = list(ops.eleResponse(tags[0], 'localForce')[:6]) + list(ops.eleResponse(tags[-1], 'localForce')[6:])
+            if axes:
+                for i in (1, 4, 7, 10): q[i], q[i + 1] = axes[0] * q[i] - axes[1] * q[i + 1], axes[1] * q[i] + axes[0] * q[i + 1]
         for c, f in factors.items():
             for i, x in enumerate(END_LOADS.get(c, {}).get(m, ())): q[i] -= f * x
         out['members'][m] = q

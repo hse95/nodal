@@ -266,7 +266,7 @@ export class Engine {
 
   private async solveNode(node: NodeData, def: ComponentDef, wires: WireData[], project: ProjectFile, token: number): Promise<CacheEntry> {
     const { inputs: inPorts, outputs: outPorts } = def.ports ? def.ports(node, project) : { inputs: def.inputs, outputs: def.outputs };
-    const messages: string[] = [];
+    const messages: string[] = [], failures: string[] = [];
     const mk = (state: NodeStatus['state'], outputs: DataTree[], inputs: (DataTree | null)[] = []): CacheEntry =>
       ({ sig: '', outputs, version: this.versionCounter++, inputs, status: { state, messages, ms: 0 } });
     const empty = () => outPorts.map(() => new DataTree());
@@ -311,6 +311,7 @@ export class Engine {
     const ctx: SolveContext = {
       node, project, units: project.units,
       warn: (m) => { if (!messages.includes(m)) messages.push(m); },
+      fail: (m) => { failures.push(m); },
       cancelled: () => token !== this.runToken || !!this.outerCancelled?.(),
       keep: patch => { Object.assign(node.state, patch); this.onKeep?.(node.id, patch); },
       runSubgraph: async (graph: GraphDoc, inputs: Record<string, DataTree>) => {
@@ -377,6 +378,9 @@ export class Engine {
           if (token !== this.runToken) return mk('pending', empty(), trees);
         }
       } else outputs = empty();
+      if (failures.length) { messages.unshift(...new Set(failures)); return mk('error', outputs, trees); }
+      // Results that an analysis marked as partial: every component that reads them says so.
+      for (let i = 0; i < inPorts.length; i++) if (inPorts[i].type === 'result') for (const r of trees[i]?.allItems() ?? []) if ((r as { errors?: string[] })?.errors?.length) { ctx.warn('These values come from a partial result: the analysis did not reach the full load. See the message at the analysis component.'); break; }
       return mk(messages.length ? 'warning' : 'ok', outputs, trees);
     } catch (e) {
       messages.unshift((e as Error).message || String(e));

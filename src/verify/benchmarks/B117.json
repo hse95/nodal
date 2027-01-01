@@ -1,0 +1,97 @@
+{
+  "id": "B117",
+  "number": 117,
+  "group": "Defaults and invalid inputs",
+  "title": "Angle cantilever: unsymmetric bending",
+  "description": "An angle with its legs along y and z, loaded at the tip along z. It also moves sideways. Before 0.25.1 the product of inertia was left out: the deflection of the equal angle was 35 % too small and the sideways movement was missing. The benchmarks of the earlier versions did not catch this.",
+  "source": "Unsymmetric bending of beams: δz = PL³/3E · Iz/(Iy Iz − Iyz²), δy = PL³/3E · Iyz/(Iy Iz − Iyz²) (for example Boresi & Schmidt, Advanced Mechanics of Materials, chapter 7).",
+  "builder": "angleCantilever",
+  "params": {
+    "E": 210000000000.0,
+    "h": 0.1,
+    "b": 0.1,
+    "t": 0.01,
+    "L": 2,
+    "P": 1000
+  },
+  "checks": [
+    {
+      "label": "L100×100×10: deflection along the load",
+      "tex": "\\frac{PL^3}{3E}\\frac{I_z}{I_yI_z-I_{yz}^2}",
+      "quantity": "down",
+      "expected": {
+        "reference": "down"
+      },
+      "tolerance": 1e-06,
+      "unit": "m",
+      "params": {}
+    },
+    {
+      "label": "L100×100×10: movement across it",
+      "tex": "\\frac{PL^3}{3E}\\frac{|I_{yz}|}{I_yI_z-I_{yz}^2}",
+      "quantity": "side",
+      "expected": {
+        "reference": "side"
+      },
+      "tolerance": 1e-06,
+      "unit": "m",
+      "params": {}
+    },
+    {
+      "label": "L150×100×12: deflection along the load",
+      "tex": "\\frac{PL^3}{3E}\\frac{I_z}{I_yI_z-I_{yz}^2}",
+      "quantity": "down",
+      "expected": {
+        "reference": "down"
+      },
+      "tolerance": 1e-06,
+      "unit": "m",
+      "params": {
+        "h": 0.15,
+        "t": 0.012
+      }
+    },
+    {
+      "label": "L150×100×12: movement across it",
+      "tex": "\\frac{PL^3}{3E}\\frac{|I_{yz}|}{I_yI_z-I_{yz}^2}",
+      "quantity": "side",
+      "expected": {
+        "reference": "side"
+      },
+      "tolerance": 1e-06,
+      "unit": "m",
+      "params": {
+        "h": 0.15,
+        "t": 0.012
+      }
+    },
+    {
+      "label": "L100×150×12 (long leg across the load): deflection along the load",
+      "tex": "\\frac{PL^3}{3E}\\frac{I_z}{I_yI_z-I_{yz}^2}",
+      "quantity": "down",
+      "expected": {
+        "reference": "down"
+      },
+      "tolerance": 1e-06,
+      "unit": "m",
+      "params": {
+        "b": 0.15,
+        "t": 0.012
+      }
+    },
+    {
+      "label": "L100×150×12 (long leg across the load): movement across it",
+      "tex": "\\frac{PL^3}{3E}\\frac{|I_{yz}|}{I_yI_z-I_{yz}^2}",
+      "quantity": "side",
+      "expected": {
+        "reference": "side"
+      },
+      "tolerance": 1e-06,
+      "unit": "m",
+      "params": {
+        "b": 0.15,
+        "t": 0.012
+      }
+    }
+  ]
+}

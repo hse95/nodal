@@ -7,6 +7,7 @@ import { V3, v, add, mul, len } from '../geom/vec';
 import * as cv from '../geom/curve';
 import { unitSystem, UnitSystem } from '../fe/units';
 import type { BeamPart, ElementPart } from '../fe/model';
+import { normalStress } from '../fe/model';
 import { runJob } from '../fe/client';
 import type { FEResult } from '../fe/system';
 import { influenceBands } from '../fe/influence';
@@ -129,14 +130,15 @@ C('fe.res.fiber', 'Fiber Stresses', 'Fib', 'Structure', 'Normal stress at the to
   [P('Points', 'point', 'Where the stresses are read', { list: true, nick: 'P' }), list('Top', 'Stress at the top fiber', { u: 'stress', nick: 'σt' }), list('Bottom', 'Stress at the bottom fiber', { u: 'stress', nick: 'σb' }), num('Highest', 'Largest tension (or smallest compression)', undefined, { u: 'stress', nick: 'max' }), num('Lowest', 'Largest compression', undefined, { u: 'stress', nick: 'min' })],
   ([r, c, ids, ct, cb, n], ctx) => {
     const u = U(ctx), res = r as FEResult, m = res.model, cr = res.cases[post.caseIndex(res, c ? String(c) : undefined)]; if (!cr) throw new Error('This result has no load cases');
-    const want = ((ids ?? []) as string[]).map(String), Pp: V3[] = [], T: number[] = [], B: number[] = [], k = Math.max(1, n);
+    const want = ((ids ?? []) as string[]).map(String), Pp: V3[] = [], T: number[] = [], B: number[] = [], k = Math.max(1, n); let skew = false;
     m.beams.forEach((b, e) => {
       if (b.type !== 'beam' || (want.length && !want.includes(b.id))) return;
       // The outline is used where it agrees with the fiber distance of the section (a table section only has a stand-in outline).
       const s = m.sections[b.sec], z = s.shape?.outer.map(q => q[1]) ?? [], real = z.length > 0 && Math.abs(Math.max(...z.map(Math.abs)) - s.cz) < 1e-6 * s.cz, top = ct > 0 ? ct * u.dim.f : real ? Math.max(...z) : s.cz, bot = cb > 0 ? cb * u.dim.f : real ? -Math.min(...z) : s.cz;
-      post.memberStations(m, cr, e, k).f.forEach((f, i) => { Pp.push(out(post.memberDeflected(m, cr, e, i / k, 0), u)); T.push((f[0] / s.A - f[4] * top / s.Iy) / u.stress.f); B.push((f[0] / s.A + f[4] * bot / s.Iy) / u.stress.f); });
+      post.memberStations(m, cr, e, k).f.forEach((f, i) => { if (s.Iyz) { const at = normalStress(s, f[0], f[4], f[5]), pick = (top: boolean) => s.shape!.outer.filter(q => Math.abs(q[1] - (top ? Math.max(...z) : Math.min(...z))) < 1e-6 * s.cz).map(q => at(q[0], q[1])).reduce((a, x) => (Math.abs(x) > Math.abs(a) ? x : a)); Pp.push(out(post.memberDeflected(m, cr, e, i / k, 0), u)); T.push(pick(true) / u.stress.f); B.push(pick(false) / u.stress.f); skew = true; return; } Pp.push(out(post.memberDeflected(m, cr, e, i / k, 0), u)); T.push((f[0] / s.A - f[4] * top / s.Iy) / u.stress.f); B.push((f[0] / s.A + f[4] * bot / s.Iy) / u.stress.f); });
     });
     if (!Pp.length) throw new Error('No beam element has one of these IDs');
+    if (skew) ctx.warn('Unsymmetric section: the stresses at the top and bottom are the largest ones at the corners there, with bending about both axes and the product of inertia.');
     let hi = -Infinity, lo = Infinity; for (const x of [...T, ...B]) { hi = Math.max(hi, x); lo = Math.min(lo, x); }
     return [Pp, T, B, hi, lo];
   }, { noPreview: true, example: 'Linear Static with combination "PT + DL + LL" -> Fiber Stresses' });

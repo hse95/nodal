@@ -9,11 +9,10 @@
  *                              Fedkiw, Cheng and Kang 2002, second order). J = 2 ∫φ dA + 2 Σ φ_hole A_hole.
  *   Asy, Asz                   I² / ∫ Q²/b, the shear area with the same strain energy as Jourawski's shear stresses V Q/(I b)
  *
- * The section is moved so that its centroid lies on the member axis. Bending is about the y and z axes of the section: the
- * product of inertia Iyz is reported, not used, so an outline with neither axis of symmetry is only right for bending about
- * axes that happen to be principal.
+ * The section is moved so that its centroid lies on the member axis. Forces and moments refer to the y and z axes of the
+ * section; the product of inertia Iyz couples the two bending directions when neither axis is one of symmetry (model.ts, principalSection).
  */
-import { plasticModulus, Section, SectionShape } from './model';
+import { plasticModulus, productOfInertia, Section, SectionShape } from './model';
 
 type Ring = number[][];
 export interface OutlineProperties { A: number; y: number; z: number; Iy: number; Iz: number; Iyz: number; J: number; Asy: number; Asz: number; Zy: number; Zz: number; outer: Ring; holes: Ring[] }
@@ -158,7 +157,7 @@ const made = new Map<string, Section>();
 export function secOutline(name: string, outer: Ring, holes: Ring[] = []): Section {
   const key = JSON.stringify([name, outer, holes]), old = made.get(key); if (old) return old;
   const p = outlineProperties(outer, holes), far = (k: number) => Math.max(...p.outer.map(q => Math.abs(q[k]))), shape: SectionShape = { outer: p.outer, ...(p.holes.length ? { inner: p.holes[0] } : {}), ...(p.holes.length > 1 ? { more: p.holes.slice(1) } : {}) };
-  const s: Section = { k: 'section', name, A: p.A, Iy: p.Iy, Iz: p.Iz, J: p.J, Asy: p.Asy, Asz: p.Asz, cy: far(0), cz: far(1), shape, Zy: p.Zy, Zz: p.Zz };
+  const s: Section = { k: 'section', name, A: p.A, Iy: p.Iy, Iz: p.Iz, ...productOfInertia(p.Iyz, p.Iy, p.Iz), J: p.J, Asy: p.Asy, Asz: p.Asz, cy: far(0), cz: far(1), shape, Zy: p.Zy, Zz: p.Zz };
   if (made.size > 200) made.clear();
   made.set(key, s); return s;
 }

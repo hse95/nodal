@@ -134,5 +134,7 @@ export function sectionOf(s: SteelShape): fm.Section {
     case 'RHS': base = fm.secRectHollow(B, D, tf); break;
     case 'CHS': base = fm.secTube(D, tf); break;
   }
-  return { ...base, ...shear, ...props, aisc: s } as fm.Section;
+  // Angles: the product of inertia that gives the tabulated radius of gyration about the minor principal axis; negative with both legs on the positive sides.
+  const Iyz: { Iyz?: number } = s.kind === 'L' ? { Iyz: -Math.sqrt(Math.max(0, (s.Ix - s.Iz!) * (s.Iy - s.Iz!))) * i4 } : {};
+  return { ...base, ...shear, ...props, ...Iyz, aisc: s } as unknown as fm.Section;
 }
