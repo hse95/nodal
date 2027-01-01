@@ -1,10 +1,10 @@
 {
-  "id": "B130",
-  "number": 130,
+  "id": "B150",
+  "number": 150,
   "group": "Connections",
   "title": "Eccentric bolt and weld groups by the instantaneous center",
   "description": "Coefficients C of bolt groups and the strength of a C-shaped weld under an inclined load. The center is found by iteration from the load–deformation curve of the AISC Manual, R = Rult(1 − e^(−10Δ))^0.55 for bolts.",
-  "source": "Brandt 1982, Engineering Journal 19(2), Example 1; AISC design examples II.A-20 and II.A-24, v16.0; the bolt group example of the Maple Flow documentation; a public spreadsheet for the weld (see the theory manual, 11.8).",
+  "source": "Brandt 1982, Engineering Journal 19(2), Example 1; AISC design examples II.A-20 and II.A-24, v16.0; the bolt group example of the Maple Flow documentation; a public spreadsheet for the weld (links in the theory manual, 11.7).",
   "builder": "connCenter",
   "params": {},
   "checks": [

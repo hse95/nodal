@@ -915,6 +915,64 @@ Verification (`tests/section-engine.test.ts`, `section-unbonded.test.ts`, `secti
 
 Further checks: rectangles and circles against the older functions ($10^{-9}$), T-sections against the bridge rating ($10^{-9}$), a pretensioned T-section against the LRFD formula (2 %), an L-shape with a hole against a million cells (0.2 %) and, cracked, against the fiber code (0.3 %, concrete stress 1 %), cracked rectangles, T-sections and prestressed sections against closed forms ($10^{-9}$), camber against double integration ($10^{-5}$).
 
+### 11.7 Steel connections and anchors
+
+Source: `src/design/conn-bolts.ts`, `conn-welds.ts`, `conn-groups.ts`, `conn-shear.ts`, `conn-forces.ts`, `conn-moment.ts`, `conn-base.ts` and `anchors.ts`. The engines work in kips, inches and ksi. Each limit state is one object with its demand, strength and written-out steps, from which the table, the calculation sheet and the ratio are made. The drawings (`figure.ts`, `conn-figures.ts`) are to scale and are the same on the canvas and in the report.
+
+**Bolts (J3).** $r_n = F_{nv}A_b$ for each shear plane; combined tension by J3-3; tearout and bearing for every bolt with its own clear distance in the direction of its own force. A concentric group counts each bolt with the least of shear, bearing and tearout. Slip: $\mu D_uh_fT_bn_s$ with $D_u$ = 1.13 and $k_{sc}$. Prying follows Part 9 of the AISC Manual with $F_u$ and a tributary length given by the user.
+
+**Eccentric groups.** The instantaneous center is found by Newton's method for the three equations of equilibrium, with a bisection as a fallback. Bolts: $R = R_{ult}(1 - e^{-10\Delta})^{0.55}$, 0.34 in. at the farthest bolt. Welds are cut into short pieces with $0.60F_{EXX}(1 + 0.50\sin^{1.5}\theta)[p(1.9 - 0.9p)]^{0.3}$; the piece that reaches its own ultimate deformation first controls. The elastic method takes the same groups with $I_p$; forces out of the plane always use it, without the directional increase and without contact of the parts.
+
+**Shear tab.** The conventional configuration applies to one line of 2 to 12 bolts with $a \le 3\tfrac12$ in. and the limits on the thickness; the eccentricity of the bolts is $a/2$. Otherwise the extended one: eccentricity from the weld to the center of the bolts, shear with bending of the plate, its lateral-torsional buckling (F11), flexural rupture, and the largest thickness for which the plate yields before the bolts break. The weld must have $5/8$ of the thickness of the plate. Coped webs: shear, block shear, and bending at the cope with the local buckling of Dowswell (2018).
+
+**Concentrated forces (J10.1 to J10.8).** Flange bending, web yielding, crippling, sidesway and compression buckling, and the panel zone with and without its inelastic deformation. The stiffeners and the doubler that are needed follow from the largest shortfall.
+
+**Base plate.** Design Guide 1, 2nd edition: concentric load, small and large moment, and uplift. The length $Y$ and the rod force follow from equilibrium with the bearing strength $0.85f_c'\sqrt{A_2/A_1} \le 1.7f_c'$. The plate in tension is checked over the whole width, as in the guide; the thickness for a spread of 45° is written beside it.
+
+**Anchors (ACI 318-19, Chapter 17).** Steel, breakout, pullout, side-face blowout, pryout and the interaction. Projected areas are exact unions of rectangles. With three or four close edges $h_{ef}$ is limited to $c_{a,max}/1.5$ or $s/3$. Shear toward an edge is checked for the first row with all of the shear, or the last row when the washers are welded.
+
+**What could not be read.** AISC 360-22 could not be opened. Its equations and section numbers are those quoted in the AISC design examples v16.0; the text of AISC 360-16 was read for Sections J1 to J10, except for some equations of J10 that the copy shows badly (J10-5b, J10-6, J10-7, J10-10 to J10-12), which are from general knowledge and checked with the values of example II.B-1. The pretension of F3148 bolts could not be confirmed, so they are refused in slip-critical joints. The 15th and 16th edition of the Manual could not be opened: Table 10-9 for six and more rows is not confirmed. The text of ACI 318-19, Chapters 17 and 22, could not be opened; the equations come from examples that quote it.
+
+Verification (benchmarks B150 to B156, `tests/connections-*.test.ts`):
+
+| Checked | Against | Agreement |
+|---|---|---|
+| Coefficient C of bolt groups | Brandt (1982) 1.40; AISC II.A-20 3.07, II.A-24 3.55; an example of Maple Flow 4.467 | 0.6 % or better |
+| C-shaped weld, inclined load | a public [spreadsheet](https://docs.google.com/spreadsheets/d/1mERCS0Ox1mBiwGvuVq9D5JJpXBzIYUw0): 70.11 kip, elastic 41.07 kip | 0.7 %, 0.1 % |
+| Bolts, slip, welds | AISC First Semester Design Examples v16.0, J.1 to J.5 | 0.5 % |
+| Shear tab, double angle, flange plates, J10 | AISC II.A-18, II.A-1A, II.B-1, LRFD and ASD, as listed by [SDS2](https://techsupport.sds2.com/main/Engineering/AISC16/AISC-II.A-18.htm) | 0.6 % |
+| Coped W18x35 | Dowswell (2018), 1030 kip·in | 2 % (fillets left out) |
+| Base plates | Design Guide 1, Examples 4.1, 4.6, 4.7 | 0.5 %, 2 %, 1 % |
+| Anchors | ACI 355.3R Examples 1, 5, 6; an example of SkyCiv; an ACI webinar | 0.5 %; 2 % |
+
+### 11.8 Foundations
+
+Source: `src/design/soil.ts`, `footing.ts`, `punching.ts`, `retaining.ts` and `src/components/foundations.ts`.
+
+**Soil pressure.** The soil takes no tension: $q = \max(0, a + bx + cy)$. The plane that balances $N$, $Ne_x$ and $Ne_y$ is the minimum of a convex function, found by Newton's method with a line search, for any resultant inside the footing. The pressed area is a polygon, and the integrals over it are exact. All shears and moments of the footing come from integrals of this pressure less the weight of footing and soil, so no approximation is made for moments about both axes or partial contact. The effective area of Meyerhof can be chosen for the soil.
+
+**Spread footing.** Service combinations are compared with the allowable pressure, overturning and sliding; strength combinations design the concrete. Which is which is an input. One-way shear follows Table 22.5.5.1(c) of ACI 318-19 with $\rho_w$, which gives less than $2\sqrt{f_c'}$ for lightly reinforced footings: older examples do not show this. 13.2.6.2 permits to leave out $\lambda_s$; the default keeps it. Least steel 0.0018 of the gross section, band of 13.3.3.3, development from the critical section of 13.2.7, bearing of the column and dowels. When a size is 0 it grows in steps of 3 in. or 50 mm until every check passes, and the thickness is then trimmed.
+
+**Punching.** The perimeter at $d/2$ is made of short pieces, so columns at an edge, at a corner and beside openings use the same code. Near an edge the closed and the open perimeter are both checked. $\gamma_v$ acts on the moment about the centroid of the perimeter. Openings within $4h$ take away the part between their tangents. Studs and stirrups: Tables 22.6.6.1 to 22.6.6.3 and the outer section.
+
+**Retaining wall.** Rankine or Coulomb pressure on the vertical plane through the heel. The surcharge loads the soil under the base but does not count against overturning and sliding. Stem, toe and heel use 1.2D + 1.6H and 0.9D + 1.6H with and without the surcharge on the heel.
+
+**Bearing capacity and settlement.** The general equation with the factors of Vesić, Hansen, Meyerhof or Terzaghi and the water table through effective unit weights. $N_\gamma$ of Terzaghi is an approximation within 10 % of his table. Settlement: influence factors of Steinbrenner (1934) for a rectangle on a layer; a rigid footing settles 0.93 times the center.
+
+**Soil springs.** Winkler's model: at each node of a mat or strip a spring $k_sA_i$ with the tributary area. One-way springs are short bars that carry compression only, which the linear static analysis takes out where they would pull (Section 5.3). A strip along X or Y also gets the rolling stiffness $k_sb^3/12$ per length.
+
+Verification (benchmarks B157 to B161, `tests/foundations-*.test.ts`):
+
+| Checked | Against | Agreement |
+|---|---|---|
+| Soil pressure, one and two eccentricities | closed forms of [Irles and Irles](https://core.ac.uk/download/230689783.pdf); 400 random resultants in equilibrium | 0.1 % |
+| Bearing capacity | EM 1110-1-1905; an example of the New Jersey Institute of Technology, 504 kPa | 0.5 %, 1 % |
+| Settlement | half-space 1.122 and 0.561; integral of Boussinesq's strains | 0.1 %, 1 % |
+| Spread footing | ACI example, 12 ft square; StructurePoint | 1 %; 1.5 % |
+| Punching | StructurePoint (interior, edge, round); ACI 421.1R Example 2; Dlubal 9962 | 0.5 %; 4 % outer section |
+| Retaining wall | StructurePoint (ACI 318-19); a course example of Kansas State University | 0.3 %; 3.5 % (rounded $K_a$) |
+| Strip on springs | Hetényi (1946), load in the middle and at the end; triangle of pressure after lift-off | 0.4 %; 3 % |
+
 ## 12 Form-finding
 
 Source: `src/geom/formfind.ts`.
@@ -1208,6 +1266,12 @@ Any concrete section, and the composite beam (Section 11.6):
 - Composite steel beams: no negative moment, no elastic method for slender webs, no check of the stud spacing, no deflection under wet concrete. The steel alone under wet concrete is checked only when its moment is given.
 - The constants of ACI 318-19 in psi are used in SI projects too; ACI 318M rounds them slightly differently.
 - Losses are an estimate for usual members; their scatter in tests is large. The camber multipliers are averages.
+- Connections: the forces are typed or taken from the analysis; the joints stay rigid, pinned or released in the model. Not covered: end plates with bolts in tension for moments, seismic connections (AISC 341 and 358), the uniform force method at the edges of a gusset, shear lag of the brace, welds of stiffeners, HSS and truss connections, and fire. A concrete footing under a base plate is checked with Spread Footing.
+- Base plates: no moments about both axes, no shear lugs, no stiffened plates, rods in the two outer rows only. Anchors: cast-in with heads only; of the seismic rules only the factor 0.75.
+- Footings: one column, constant thickness, no top bars, no soil layers. Strips and mats: forces and pressures come from the analysis; their bars are designed with the section components. Winkler springs do not act on each other, so settlement beside the loaded area is not predicted. Pile caps are not covered.
+- Punching: no drop panels or capitals, no prestress, no shift of the unbalanced moment to bending (8.4.2.2.4), no integrity steel.
+- Retaining walls: no groundwater, earthquake pressure, counterforts, sloping back, global stability or settlement.
+- Clauses whose text could not be opened are named in Sections 11.7 and 11.8.
 
 The utilization of Section 9 is a simplified stress ratio, not a code check.
 
@@ -1312,6 +1376,16 @@ The full source of each benchmark is given in the verification report. The curve
 - Taylor, R. L., Beresford, P. J. & Wilson, E. L. (1976). A non-conforming element for stress analysis. *International Journal for Numerical Methods in Engineering* 10, 1211–1219.
 - Timoshenko, S. P. & Gere, J. M. (1961). *Theory of Elastic Stability*, 2nd ed. McGraw-Hill.
 - Timoshenko, S. P. & Goodier, J. N. *Theory of Elasticity*. McGraw-Hill.
+- American Institute of Steel Construction. *Companion to the AISC Steel Construction Manual, Volume 1: Design Examples*, v16.0, and *First Semester Design Examples*, v16.0.
+- American Concrete Institute. ACI 421.1R, *Guide to Shear Reinforcement for Slabs*; ACI 355.3R, *Guide for Design of Anchorage to Concrete*.
+- Brandt, G. D. (1982). Rapid determination of ultimate strength of eccentrically loaded bolt groups. *Engineering Journal* (AISC) 19(2).
+- Dowswell, B. (2006). Effective length factors for gusset plate buckling. *Engineering Journal* (AISC) 43(2).
+- Dowswell, B. (2018). Local strength of single-coped beams. *Engineering Journal* (AISC).
+- Fisher, J. M. & Kloiber, L. A. (2006). *Base Plate and Anchor Rod Design*, AISC Design Guide 1, 2nd ed.
+- Hetényi, M. (1946). *Beams on Elastic Foundation*. University of Michigan Press.
+- Irles Más, R. & Irles Más, F. (1992). Explicit stresses under rectangular detached footings with biaxial bending (in Spanish). *Informes de la Construcción* 44(419), 78–89.
+- Steinbrenner, W. (1934). Tafeln zur Setzungsberechnung. *Die Straße* 1.
+- U.S. Army Corps of Engineers (1992). *Bearing Capacity of Soils*, EM 1110-1-1905.
 - Devalapura, R. K. & Tadros, M. K. (1992). Stress-strain modeling of 270 ksi low-relaxation prestressing strands. *PCI Journal* 37(2), 100–106.
 - Martin, L. D. (1977). A rational method for estimating camber and deflection of precast prestressed members. *PCI Journal* 22(1), 100–108.
 - Zia, P., Preston, H. K., Scott, N. L. & Workman, E. B. (1979). Estimating prestress losses. *Concrete International* 1(6), 32–38.

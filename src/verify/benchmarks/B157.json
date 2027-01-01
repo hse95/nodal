@@ -1,6 +1,6 @@
 {
-  "id": "B137",
-  "number": 137,
+  "id": "B157",
+  "number": 157,
   "group": "Foundations",
   "title": "Soil pressure without tension, bearing capacity, settlement",
   "description": "A square footing with the load off its center in one and in two directions (pressure over the mean pressure N/A), bearing capacity factors, and the settlement of a square on a half-space over qB(1 − ν²)/E.",
