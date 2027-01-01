@@ -164,7 +164,7 @@ let rhinoPromise: Promise<any> | null = null;
 async function rhino(): Promise<any> {
   rhinoPromise ??= (async () => {
     const mod: any = await import('rhino3dm');
-    const inBrowser = typeof window !== 'undefined';
+    const inBrowser = typeof window !== 'undefined' || 'WorkerGlobalScope' in globalThis;      // also in the worker that reads files
     const opts: any = {};
     if (inBrowser) { const url = (await import('rhino3dm/rhino3dm.wasm?url')).default; opts.locateFile = () => url; }
     return await (mod.default ?? mod)(opts);
@@ -189,9 +189,12 @@ export async function export3dm(set: GeometrySet): Promise<Uint8Array> {
   for (const p of set.points) doc.objects().addPoint([p.x, p.y, p.z]);
   return doc.toByteArray();
 }
-export async function parse3dm(buf: ArrayBuffer): Promise<any[]> {
+export async function parse3dm(buf: ArrayBuffer): Promise<any[]> { return (await read3dm(buf)).items; }
+/** The objects of a 3DM file and the number of its unit system (2 mm, 3 cm, 4 m, 8 in, 9 ft). */
+export async function read3dm(buf: ArrayBuffer): Promise<{ items: any[]; unit: number }> {
   const rh = await rhino(), doc = rh.File3dm.fromByteArray(new Uint8Array(buf));
   if (!doc) throw new Error('The 3DM file could not be read');
+  let unit = 0; try { const u = doc.settings().modelUnitSystem; unit = Number(u?.value ?? u) || 0; } catch { /* an old file without one */ }
   const out: any[] = [], objects = doc.objects();
   for (let i = 0; i < objects.count; i++) {
     const g = objects.get(i).geometry();
@@ -213,7 +216,7 @@ export async function parse3dm(buf: ArrayBuffer): Promise<any[]> {
     }
   }
   if (!out.length) throw new Error('No meshes, curves or points could be read from the 3DM file. Surfaces and solids are imported through their saved render meshes: shade the model once before saving it.');
-  return out;
+  return { items: out, unit };
 }
 
 /** Import by file extension. */
