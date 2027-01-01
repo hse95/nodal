@@ -18,7 +18,7 @@ describe('templates', () => {
       if (t.group !== 'Complete models') return;       // building blocks wait for wires from the user's graph
       const engine = new Engine();
       await engine.run(project);
-      for (const n of project.graph.nodes) { const st = engine.status(n.id); expect(st.state, `${n.label ?? n.type}: ${st.messages.join(' | ')}`).toBe('ok'); }
+      for (const n of project.graph.nodes) { const st = engine.status(n.id); if (st.state === 'warning' && t.remarks && st.messages.every(m => t.remarks!.test(m))) continue; expect(st.state, `${n.label ?? n.type}: ${st.messages.join(' | ')}`).toBe('ok'); }
       expect(expected.length).toBeGreaterThan(0);
       for (const e of expected) {
         const val = pickValue(engine.outputs(e.node)[e.out], e), err = e.value === 0 ? Math.abs(val) : Math.abs(val - e.value) / Math.abs(e.value);

@@ -26,18 +26,21 @@ export interface FaceRule {
   normal?: { n: number[]; angle: number };
   /** Faces inside a box with its sides along the axes. */
   box?: { lo: number[]; hi: number[] };
+  /** IDs of the solids the faces were picked on, and the box around what was found: keeps the rule from reaching other bodies of the model. */
+  ids?: string[]; bounds?: { lo: number[]; hi: number[] };
 }
 type V = number[];
 const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len = (a: V) => Math.hypot(a[0], a[1], a[2]);
 const xyz = (X: ArrayLike<number>, n: number): V => [X[3 * n], X[3 * n + 1], X[3 * n + 2]];
 
-export function pickFaces(X: ArrayLike<number>, faces: OuterFace[], r: FaceRule): OuterFace[] {
+export function pickFaces(X: ArrayLike<number>, faces: OuterFace[], r: FaceRule, solids?: { id: string }[]): OuterFace[] {
+  if (r.ids?.length && solids) { const own = new Set(r.ids); faces = faces.filter(f => own.has(solids[f.el].id)); }
   let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (const f of faces) for (const n of f.n) for (let d = 0; d < 3; d++) { lo[d] = Math.min(lo[d], X[3 * n + d]); hi[d] = Math.max(hi[d], X[3 * n + d]); }
   const tol = 1e-5 * (len(sub(hi, lo)) || 1); let out = faces;
   if (r.patch) out = growFace(X, faces, r.patch.p, r.patch.angle);
   if (r.plane) { const { o, n } = r.plane, L = len(n) || 1, t = Math.max(r.plane.tol ?? 0, tol); out = out.filter(f => f.n.every(k => Math.abs(dot(sub(xyz(X, k), o), n)) <= t * L)); }
   if (r.normal) { const L = len(r.normal.n) || 1, c = Math.cos(r.normal.angle * Math.PI / 180) - 1e-9; out = out.filter(f => { const [a, b, q] = faceCorners(f.n).map(k => xyz(X, k)), m = cross(sub(b, a), sub(q, a)); return dot(m, r.normal!.n) >= c * len(m) * L; }); }
-  if (r.box) { lo = r.box.lo.map(x => x - tol); hi = r.box.hi.map(x => x + tol); out = out.filter(f => f.n.every(k => [0, 1, 2].every(d => X[3 * k + d] >= lo[d] && X[3 * k + d] <= hi[d]))); }
+  for (const b of [r.box, r.bounds]) if (b) { lo = b.lo.map(x => x - tol); hi = b.hi.map(x => x + tol); out = out.filter(f => f.n.every(k => [0, 1, 2].every(d => X[3 * k + d] >= lo[d] && X[3 * k + d] <= hi[d]))); }
   return out;
 }
 

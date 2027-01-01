@@ -4,7 +4,7 @@ import type { SymCSC } from './sparse';
 import { IterativeFactor, Levels } from './multigrid';
 
 /** Equations from which a mesh of 10-node tetrahedra is solved by iteration (docs/theory-manual.md, 5.6, has the measurements). */
-export const ITERATIVE_FROM = 90000;
+export const ITERATIVE_FROM = 60000;
 /** True when the equations are to be solved by iteration: only for meshes that have midside nodes. */
 export function wantsIterative(s: FESystem): boolean {
   const q = s.model.solids; if (!s.nv || !q!.some(x => x.n.length === 10)) return false;

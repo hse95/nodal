@@ -15,6 +15,8 @@ import { solveDirect, DirectOptions } from '../design/direct';
 import { steelDesign, SteelOptions, SteelDesign } from '../design/steel-frame';
 import { concreteDesign, ConcreteOptions, ConcreteDesign } from '../design/concrete-frame';
 import type { FEResult } from './system';
+import { meshSolid, MeshRequest, SolidMesh } from './tet/mesher';
+import { solveSolidPlasticSteps, PlasticOptions } from './solid-plastic';
 
 export type FEJob =
   | { type: 'analysis'; model: FEModel; options: AnalysisOptions }
@@ -24,14 +26,20 @@ export type FEJob =
   | { type: 'steps'; model: FEModel; options: StepOptions }
   | { type: 'direct'; model: FEModel; options: DirectOptions }
   | { type: 'steel-design'; result: FEResult; options: SteelOptions }
-  | { type: 'concrete-design'; result: FEResult; options: ConcreteOptions };
-export type FEJobResult = FEResult | SizingResult | InfluenceResult | MovingResult | ReturnType<typeof vehicleSteps> | SteelDesign | ConcreteDesign;
+  | { type: 'concrete-design'; result: FEResult; options: ConcreteOptions }
+  | { type: 'solid-mesh'; request: MeshRequest }
+  | { type: 'solid-plastic'; model: FEModel; options: PlasticOptions };
+export type FEJobResult = FEResult | SizingResult | InfluenceResult | MovingResult | ReturnType<typeof vehicleSteps> | SteelDesign | ConcreteDesign | SolidMesh;
 
 /** The model that a job works on. */
-export const jobModel = (job: FEJob): FEModel => ('model' in job ? job.model : job.result.model);
+export const jobModel = (job: FEJob): FEModel => ('model' in job ? job.model : 'result' in job ? job.result.model : NO_MODEL);
+/** Stands for the model of a job that has none yet: the making of a mesh. */
+const NO_MODEL = { k: 'model', nodes: [], beams: [], shells: [] } as unknown as FEModel;
 /** A job as steps, which the solver worker can share with helper workers (parallel.ts). */
 export function* jobSteps(job: FEJob, cancelled?: () => boolean): Steps<FEJobResult> {
   if (job.type === 'analysis') return yield* analysisSteps(job.model, job.options, cancelled);
+  if (job.type === 'solid-mesh') return meshSolid(job.request, cancelled);
+  if (job.type === 'solid-plastic') return yield* solveSolidPlasticSteps(job.model, job.options, cancelled);
   if (job.type === 'influence') return yield* influenceSteps(job.model, job.options, cancelled);
   if (job.type === 'moving') return movingLoads(job.model, job.options, cancelled);
   if (job.type === 'steps') return vehicleSteps(job.model, job.options, cancelled);

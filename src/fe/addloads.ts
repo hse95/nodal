@@ -38,11 +38,11 @@ export function addLoads(m: FEModel, parts: LoadPart[], tol = 1e-3): FEModel {
       loads.push({ lc, t: 'node', node, f: [...arr(l.f), ...arr(l.m)] });
     } else if (l.kind === 'gravity') loads.push({ lc, t: 'gravity', dir: arr(l.dir) });
     else if (l.kind === 'face') {
-      const hit = l.rule ? pickFaces(m.nodes, outerFacesOf(m), l.rule) : growFace(m.nodes, outerFacesOf(m), arr(l.p), l.angle);
+      const hit = l.rule ? pickFaces(m.nodes, outerFacesOf(m), l.rule, m.solids) : growFace(m.nodes, outerFacesOf(m), arr(l.p), l.angle);
       for (const f of hit) loads.push({ lc, t: 'face', el: f.el, face: f.face, p: l.q, dir: l.dir ? arr(l.dir) : null, projected: l.projected });
       if (!hit.length) warnings.push('A solid face load found no solid elements to act on.');
     } else if (l.kind === 'resultant') {
-      const hit = pickFaces(m.nodes, outerFacesOf(m), l.rule);
+      const hit = pickFaces(m.nodes, outerFacesOf(m), l.rule, m.solids);
       if (hit.length) for (const q of spread(m.nodes, hit, arr(l.f), arr(l.m), l.at ? arr(l.at) : null)) loads.push({ lc, t: 'node', node: q.node, f: [...q.f, 0, 0, 0] });
       else warnings.push('A force on faces of a solid found no face to act on.');
     } else if (l.kind === 'line' && l.at) throw new ModelError('Connect the loads of a Tendon to the Loads input of Assemble Model, not to Add Loads: they belong to the elements that the Tendon component puts out.');

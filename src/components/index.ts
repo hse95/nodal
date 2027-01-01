@@ -12,5 +12,6 @@ import './section-checks';
 import './bridge';
 import './bridges';
 import './solids';
+import './solids-mesh';
 import '../verify/component';
 export { registry } from '../core/graph';

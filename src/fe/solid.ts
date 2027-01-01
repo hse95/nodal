@@ -331,24 +331,29 @@ export const solidX = (m: FEModel, s: FESolid): number[][] => s.n.map(i => [m.no
 /** Volume of a solid (absolute value). */
 export const solidVolume = (X: number[][]): number => Math.abs(RULES[X.length].reduce((v, q) => v + q.w * jacobian(X, solidShape(X.length, q.p).d).det, 0));
 
-export type SolidQuantity = 'disp' | 'ux' | 'uy' | 'uz' | 'vonMises' | 's1' | 's2' | 's3' | 'sxx' | 'syy' | 'szz' | 'sxy' | 'syz' | 'szx';
-export const SOLID_QUANTITIES: Record<SolidQuantity, string> = { disp: 'Displacement', ux: 'Displacement X', uy: 'Displacement Y', uz: 'Displacement Z', vonMises: 'von Mises stress', s1: 'Principal stress 1', s2: 'Principal stress 2', s3: 'Principal stress 3 (smallest)', sxx: 'Stress σxx', syy: 'Stress σyy', szz: 'Stress σzz', sxy: 'Shear stress τxy', syz: 'Shear stress τyz', szx: 'Shear stress τzx' };
+export type SolidQuantity = 'peq' | 'err' | 'disp' | 'ux' | 'uy' | 'uz' | 'vonMises' | 's1' | 's2' | 's3' | 'sxx' | 'syy' | 'szz' | 'sxy' | 'syz' | 'szx';
+export const SOLID_QUANTITIES: Record<Exclude<SolidQuantity, 'peq' | 'err'>, string> = { disp: 'Displacement', ux: 'Displacement X', uy: 'Displacement Y', uz: 'Displacement Z', vonMises: 'von Mises stress', s1: 'Principal stress 1', s2: 'Principal stress 2', s3: 'Principal stress 3 (smallest)', sxx: 'Stress σxx', syy: 'Stress σyy', szz: 'Stress σzz', sxy: 'Shear stress τxy', syz: 'Shear stress τyz', szx: 'Shear stress τzx' };
+/** Quantities that only some results have: the plastic strain of Elastic-Plastic Solids, and the estimated error of the mesh. */
+export const EXTRA_QUANTITIES: Record<'peq' | 'err', string> = { peq: 'Equivalent plastic strain', err: 'Estimated error of the element' };
+export const quantityName = (q: SolidQuantity): string => ({ ...SOLID_QUANTITIES, ...EXTRA_QUANTITIES })[q];
 const COMP = ['sxx', 'syy', 'szz', 'sxy', 'syz', 'szx'];
 export function solidStressValue(s: ArrayLike<number>, q: SolidQuantity): number {
   const c = COMP.indexOf(q);
   return c >= 0 ? s[c] : q === 'vonMises' ? vonMises3D(s) : principal3D(s)[q === 's1' ? 0 : q === 's2' ? 1 : 2];
 }
-interface SolidCase { u: Float64Array; solidS?: Float64Array; solidN?: Float64Array }
+interface SolidCase { u: Float64Array; solidS?: Float64Array; solidN?: Float64Array; peqN?: Float64Array; peqE?: Float64Array }
 const dispValue = (u: Float64Array, n: number, q: SolidQuantity) => (q === 'disp' ? Math.hypot(u[6 * n], u[6 * n + 1], u[6 * n + 2]) : u[6 * n + (q === 'ux' ? 0 : q === 'uy' ? 1 : 2)]);
 const isDisp = (q: SolidQuantity) => q === 'disp' || q === 'ux' || q === 'uy' || q === 'uz';
 /** Value of a quantity in solid e: from the mean stress of the element, or the mean displacement of its nodes. */
 export function solidElementValue(m: FEModel, c: SolidCase, e: number, q: SolidQuantity): number {
+  if (q === 'peq') return c.peqE?.[e] ?? 0;
   if (isDisp(q)) { const n = m.solids![e].n; return n.reduce((a, i) => a + dispValue(c.u, i, q), 0) / n.length; }
   return solidStressValue(c.solidS!.subarray(6 * e, 6 * e + 6), q);
 }
 /** Values at the nodes of the solids, one per place of solidSlots(m): derived quantities come from the averaged stress components. */
 export function solidNodalValues(m: FEModel, c: SolidCase, q: SolidQuantity): Float64Array {
   const sl = solidSlots(m), out = new Float64Array(sl.count);
+  if (q === 'peq') return c.peqN ? Float64Array.from(c.peqN) : out;
   for (let i = 0; i < sl.count; i++) out[i] = isDisp(q) ? dispValue(c.u, sl.node[i], q) : solidStressValue(c.solidN!.subarray(6 * i, 6 * i + 6), q);
   return out;
 }

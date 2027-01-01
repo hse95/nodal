@@ -467,13 +467,13 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
       case 'gravity': fl.push({ lc, t: 'gravity', dir: toArr(l.dir) }); break;
       case 'temp': beams.forEach((b, el) => { if (match(l.ids, b.id)) fl.push({ lc, t: 'temp', el, dT: l.dT, gy: l.gy, gz: l.gz }); }); if (l.dT) solids.forEach((s, el) => { if (match(l.ids, s.id)) fl.push({ lc, t: 'solidTemp', el, dT: l.dT }); }); break;
       case 'face': {
-        outer ??= outerFaces(solids); const hit = l.rule ? pickFaces(merger.coords, outer, l.rule) : growFace(merger.coords, outer, toArr(l.p), l.angle);
+        outer ??= outerFaces(solids); const hit = l.rule ? pickFaces(merger.coords, outer, l.rule, solids) : growFace(merger.coords, outer, toArr(l.p), l.angle);
         for (const f of hit) fl.push({ lc, t: 'face', el: f.el, face: f.face, p: l.q, dir: l.dir ? toArr(l.dir) : null, projected: l.projected });
         if (!hit.length) warnings.push('A solid face load found no solid elements to act on.');
         break;
       }
       case 'resultant': {
-        const hit = pickFaces(merger.coords, (outer ??= outerFaces(solids)), l.rule);
+        const hit = pickFaces(merger.coords, (outer ??= outerFaces(solids)), l.rule, solids);
         if (!hit.length) { warnings.push('A force on faces of a solid found no face to act on.'); break; }
         for (const q of spread(merger.coords, hit, toArr(l.f), toArr(l.m), l.at ? toArr(l.at) : null)) fl.push({ lc, t: 'node', node: q.node, f: [...q.f, 0, 0, 0] });
         break;
@@ -520,7 +520,7 @@ function connect(parts: CouplingPart[], merger: NodeMerger, m: { beams: FEBeam[]
     return k;
   };
   for (const c of parts) {
-    const hit = pickFaces(X, outer, c.rule); if (!hit.length) { warnings.push(`The connection "${c.name}" found no face of a solid, so it joins nothing. Check the rules of its Pick Solid Faces component.`); continue; }
+    const hit = pickFaces(X, outer, c.rule, m.solids); if (!hit.length) { warnings.push(`The connection "${c.name}" found no face of a solid, so it joins nothing. Check the rules of its Pick Solid Faces component.`); continue; }
     if (c.type === 'shell') {
       // Shell nodes that lie on the picked faces, and the shell edges between them.
       const area = new Set(hit.flatMap(f => f.n)), tree = hit.map(f => f.n.slice(0, f.n.length === 6 ? 3 : f.n.length).map(n => [X[3 * n], X[3 * n + 1], X[3 * n + 2]])), ids = c.ids?.length ? c.ids : null, sh = m.shells.filter(s => !ids || ids.includes(s.id)), t = Math.max(0, ...sh.map(s => s.t)), band = c.band > 0 ? c.band : t / 2;

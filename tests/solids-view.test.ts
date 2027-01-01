@@ -39,5 +39,5 @@ describe('solids and stages in the 3D view', () => {
     expect(resultTable(r, 0, 2, u).length).toBe(1 + 4); expect(resultTable(r, 1, 2, u).length).toBe(1 + 8); expect(resultTable(r, 0, 21, u).length).toBe(4); expect(resultTable(r, 0, 20, u).length).toBe(3);
   });
   it('contour lists follow the kinds of elements', () => { const m = buildModel([solid(corners, M)], [], []); expect(contourNames(m).map(x => x[0])).toContain('szz'); expect(contourNames(m).map(x => x[0])).not.toContain('Nx'); });
-  it('every component of this package has an icon of its own', () => { const ids = registry.all().map(d => d.id).filter(i => /^fe\.(solid|creep|stage|res\.solid)/.test(i)); expect(ids.length).toBe(13); for (const i of ids) expect(hasIcon(i), i).toBe(true); });
+  it('every component of this package has an icon of its own', () => { const ids = registry.all().map(d => d.id).filter(i => /^fe\.(solid|creep|stage|res\.solid)/.test(i)); expect(ids.length).toBe(25); for (const i of ids) expect(hasIcon(i), i).toBe(true); });
 });

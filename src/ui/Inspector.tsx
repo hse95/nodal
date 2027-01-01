@@ -14,7 +14,7 @@ import { nodeXYZ, sectionModuli } from '../fe/model';
 import * as post from '../fe/post';
 import { resultTable } from '../components/structure';
 import { contourNames } from './scene';
-import { SOLID_NAMES, SOLID_QUANTITIES, SolidQuantity, solidElementValue, solidVolume, solidX } from '../fe/solid';
+import { SOLID_NAMES, quantityName, SolidQuantity, solidElementValue, solidVolume, solidX } from '../fe/solid';
 import { toCSV, importFile } from '../io/formats';
 import { runOptimizer, stopOptimizer, optRunning, optStatus, reinstate } from './optimizer';
 import { sparkline } from './Canvas';
@@ -95,7 +95,7 @@ function PickPanel(): JSX.Element {
         <Match when={data().pk.kind === 'solid' && m().solids?.[data().pk.index]}>{(() => { const i = data().pk.index, so = m().solids![i], U = u();
           return <table class="kv"><tbody>{row('ID', so.id)}{row('Element', SOLID_NAMES[so.n.length])}{row('Material', m().materials[so.mat].name)}{row(`Volume [${U.len.label}³]`, solidVolume(solidX(m(), so)) / U.len.f ** 3)}
             <Show when={cr()?.solidS}><tr class="sep"><th colSpan={2}>Case {cr()!.name}, mean stress of the element, global axes</th></tr>
-              <For each={['sxx', 'syy', 'szz', 'sxy', 'syz', 'szx', 's1', 's2', 's3', 'vonMises'] as SolidQuantity[]}>{q => row(`${SOLID_QUANTITIES[q]} [${U.stress.label}]`, solidElementValue(m(), cr()!, i, q) / U.stress.f)}</For></Show></tbody></table>; })()}</Match>
+              <For each={['sxx', 'syy', 'szz', 'sxy', 'syz', 'szx', 's1', 's2', 's3', 'vonMises'] as SolidQuantity[]}>{q => row(`${quantityName(q)} [${U.stress.label}]`, solidElementValue(m(), cr()!, i, q) / U.stress.f)}</For></Show></tbody></table>; })()}</Match>
         <Match when={data().pk.kind === 'shell' && m().shells[data().pk.index]}>{(() => { const i = data().pk.index, sh = m().shells[i], U = u(); const val = (q: post.ShellQuantity, layer: 'top' | 'bottom' = 'top') => (cr() ? post.shellElementValue(m(), cr()!, i, q, layer) : 0);
           return <table class="kv"><tbody>{row('ID', sh.id)}{row('Element', sh.n.length === 4 ? 'Quadrilateral (MITC4 + enriched membrane)' : 'Triangle (DKT + constant strain)')}{row(`Thickness [${U.dim.label}]`, sh.t / U.dim.f)}{row('Material', m().materials[sh.mat].name)}
             <Show when={cr()}><tr class="sep"><th colSpan={2}>Case {cr()!.name}, element center, local axes</th></tr>
@@ -211,7 +211,7 @@ function StatePanel(props: { n: NodeData; setState: (k: string, v: any) => void;
         <label class="field small"><span>Scale (−1 = automatic)</span><input type="number" step="any" value={s().scale} onChange={e => props.setState('scale', Number(e.currentTarget.value))} /></label>
         <Show when={r().model.beams.length}><label class="field"><span>Member diagram</span><select value={s().diagram} onChange={e => props.setState('diagram', e.currentTarget.value)}><option value="none">None</option><option value="N">Axial force N</option><option value="Vy">Shear Vy</option><option value="Vz">Shear Vz</option><option value="T">Torsion T</option><option value="My">Bending moment My</option><option value="Mz">Bending moment Mz</option></select></label>
           <div class="row">{check('utilization', 'Color by utilization')}{check('sections', 'Section shapes')}{check('localAxes', 'Local axes')}</div></Show>
-        <Show when={r().model.shells.length || r().model.solids?.length}><label class="field"><span>{r().model.shells.length ? 'Shell contour' : 'Contour'}</span><select value={s().contour} onChange={e => props.setState('contour', e.currentTarget.value)}><option value="none">None</option><For each={contourNames(r().model)}>{([k, name]) => <option value={k}>{name}</option>}</For></select></label></Show>
+        <Show when={r().model.shells.length || r().model.solids?.length}><label class="field"><span>{r().model.shells.length ? 'Shell contour' : 'Contour'}</span><select value={s().contour} onChange={e => props.setState('contour', e.currentTarget.value)}><option value="none">None</option><For each={contourNames(r().model, r())}>{([k, name]) => <option value={k}>{name}</option>}</For></select></label></Show>
         <Show when={r().model.shells.length}><div class="row"><label class="field small"><span>Surface</span><select value={s().layer} onChange={e => props.setState('layer', e.currentTarget.value)}><option value="top">Top (+z)</option><option value="mid">Middle</option><option value="bottom">Bottom (−z)</option></select></label>{check('principal', 'Principal directions')}</div></Show>
         <div class="row">{check('reactions', 'Reactions')}{check('loads', 'Loads')}{check('supports', 'Supports')}{check('values', 'Values')}{check('nodes', 'Node numbers')}</div>
       </>}</Show></div></Match>

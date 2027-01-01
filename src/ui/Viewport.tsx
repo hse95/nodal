@@ -277,8 +277,8 @@ export function Viewport(): JSX.Element {
       const b = builder.bounds(), axis = ui.sectionAxis, lo = b.min[axis], hi = b.max[axis];
       clipPlane.normal.set(axis === 'x' ? -1 : 0, axis === 'y' ? -1 : 0, axis === 'z' ? -1 : 0);
       clipPlane.constant = lo + (hi - lo) * ui.sectionPos;
-      renderer.clippingPlanes = [clipPlane];
-    } else renderer.clippingPlanes = [];
+      renderer.clippingPlanes = [clipPlane]; builder.setCut([axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0], clipPlane.constant);
+    } else { renderer.clippingPlanes = []; builder.setCut(null); }
     invalidate();
   };
 
@@ -522,7 +522,7 @@ function ResultBar(): JSX.Element {
       <Show when={r().modes.length} fallback={<Show when={r().cases.length > 1 && r().kind !== 'pushover' && r().kind !== 'history' && r().kind !== 'staged'}><select value={active()!.state.caseIndex} aria-label="Load case" data-tip="Load case|The case or combination that is shown." onChange={e => set('caseIndex', Number(e.currentTarget.value))}><For each={r().cases}>{(c, i) => <option value={i()} selected={i() === active()!.state.caseIndex}>{c.name}</option>}</For></select></Show>}>
         <select value={active()!.state.mode} aria-label="Mode" data-tip="Mode|The mode shape that is shown." onChange={e => set('mode', Number(e.currentTarget.value))}><For each={r().modes}>{(m, i) => <option value={i()}>{m.label}</option>}</For></select></Show>
       <Show when={r().model.beams.length && !r().modes.length}><select value={active()!.state.diagram} aria-label="Member diagram" data-tip="Diagram|The internal force drawn along the members." onChange={e => set('diagram', e.currentTarget.value)}><For each={DIAGRAMS}>{([k, name]) => <option value={k}>{name}</option>}</For></select></Show>
-      <Show when={r().model.shells.length || r().model.solids?.length}><select value={active()!.state.contour} aria-label="Shell contour" data-tip="Contour|The result colored on the shells and solids." onChange={e => set('contour', e.currentTarget.value)}><option value="none">No contour</option><For each={contourNames(r().model)}>{([k, name]) => <option value={k}>{name}</option>}</For></select></Show>
+      <Show when={r().model.shells.length || r().model.solids?.length}><select value={active()!.state.contour} aria-label="Shell contour" data-tip="Contour|The result colored on the shells and solids." onChange={e => set('contour', e.currentTarget.value)}><option value="none">No contour</option><For each={contourNames(r().model, r())}>{([k, name]) => <option value={k}>{name}</option>}</For></select></Show>
       <div class="togs"><Tog k="deformed" icon="deformed" label="Deformed" title="The deflected shape, exaggerated." /><Tog k="loads" icon="loads" label="Loads" title="The loads of this case." /><Tog k="reactions" icon="reactions" label="Reactions" title="The forces and moments at the supports." /><Tog k="values" icon="values" label="Values" title="Numbers next to diagrams, loads and reactions." /><Tog k="nodes" icon="nodes" label="Nodes" title="Node numbers, the same as in the result tables and the step-by-step view." /><Show when={r().model.beams.length}><Tog k="sections" icon="sections" label="Sections" title="Members with their cross-section shapes." /></Show><Tog k="animate" icon="play" label="Animate" title="Play the deformation." /></div>
     </div>}</Show>
   </>;
