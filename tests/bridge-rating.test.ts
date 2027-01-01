@@ -81,14 +81,15 @@ describe('the page behind the rating', () => {
   });
 });
 
-describe('64 bridges in four states, from their public record alone', () => {
+describe('104 bridges in nine states, from their public record alone', () => {
+  // The rules were written with the first file at hand. The second holds bridges that were rated only after the rules were final.
   it('stay within the ranges that the page and the report state', async () => {
-    const fs = await import('node:fs'), rows = fs.readFileSync('tests/fixtures/nbi-ratings.csv', 'utf8').trim().split('\n').slice(1).map(l => l.split(',')), R: Record<string, number[]> = {}; expect(rows.length).toBe(64);
-    for (const a of rows) {
-      const n = (i: number) => Number(a[i]), q = rateBridge(readRecord({ STATE_CODE_001: a[0], STRUCTURE_NUMBER_008: a[1], YEAR_BUILT_027: n(2), YEAR_RECONSTRUCTED_106: n(3), DESIGN_LOAD_031: a[4], STRUCTURE_KIND_043A: a[5], STRUCTURE_TYPE_043B: a[6], MAIN_UNIT_SPANS_045: n(7), APPR_SPANS_046: n(8), MAX_SPAN_LEN_MT_048: n(9), STRUCTURE_LEN_MT_049: n(10), ROADWAY_WIDTH_MT_051: n(11), DECK_WIDTH_MT_052: n(12), DEGREES_SKEW_034: n(13), SURFACE_TYPE_108A: a[14], SUPERSTRUCTURE_COND_059: a[15], INV_RATING_METH_065: a[16], INVENTORY_RATING_066: n(17), OPR_RATING_METH_063: a[18], OPERATING_RATING_064: n(19) })), o = official(q)!;
-      (R['kind' in q.inferred.bridge ? q.inferred.bridge.kind : 'slab'] ??= []).push(36 * o.calc.inventory / o.inventory);
+    const fs = await import('node:fs'), { SPREAD } = await import('../src/bridge/rating'), R: Record<string, number[]> = {}, blind: number[] = [];
+    for (const file of ['nbi-ratings', 'nbi-ratings-blind']) for (const line of fs.readFileSync(`tests/fixtures/${file}.csv`, 'utf8').trim().split('\n').slice(1)) {
+      const a = line.split(','), n = (i: number) => Number(a[i]), q = rateBridge(readRecord({ STATE_CODE_001: a[0], STRUCTURE_NUMBER_008: a[1], YEAR_BUILT_027: n(2), YEAR_RECONSTRUCTED_106: n(3), DESIGN_LOAD_031: a[4], STRUCTURE_KIND_043A: a[5], STRUCTURE_TYPE_043B: a[6], MAIN_UNIT_SPANS_045: n(7), APPR_SPANS_046: n(8), MAX_SPAN_LEN_MT_048: n(9), STRUCTURE_LEN_MT_049: n(10), ROADWAY_WIDTH_MT_051: n(11), DECK_WIDTH_MT_052: n(12), DEGREES_SKEW_034: n(13), SURFACE_TYPE_108A: a[14], SUPERSTRUCTURE_COND_059: a[15], INV_RATING_METH_065: a[16], INVENTORY_RATING_066: n(17), OPR_RATING_METH_063: a[18], OPERATING_RATING_064: n(19) })), o = official(q)!, x = 36 * o.calc.inventory / o.inventory;
+      (R['kind' in q.inferred.bridge ? q.inferred.bridge.kind : 'slab'] ??= []).push(x); if (file.endsWith('blind')) blind.push(x);
     }
-    const range = (k: string, lo: number, hi: number, count: number, mid: number) => { const l = R[k].sort((a, b) => a - b); expect(l.length, k).toBe(count); expect(l[0], k).toBeGreaterThan(lo - 0.006); expect(l[count - 1], k).toBeLessThan(hi + 0.006); expect(l[count >> 1], k).toBeGreaterThan(mid - 0.06); expect(l[count >> 1], k).toBeLessThan(mid + 0.06); };
-    range('slab', 0.42, 1.04, 19, 0.8); range('prestressed', 0.56, 1.19, 20, 0.88); range('steel', 0.79, 2.91, 14, 1.17); range('tbeam', 0.49, 2.04, 11, 1.29);
-  }, 300_000);
+    for (const [k, [lo, hi, count]] of Object.entries(SPREAD)) { const l = R[k].sort((a, b) => a - b); expect(l.length, k).toBe(count); expect(l[0], k).toBeCloseTo(lo, 2); expect(l[count - 1], k).toBeCloseTo(hi, 2); }
+    blind.sort((a, b) => a - b); expect(blind.length).toBe(40); near((blind[19] + blind[20]) / 2, 1, 0.02); expect(blind.filter(x => x > 0.8 && x < 1.25).length).toBeGreaterThanOrEqual(29);
+  }, 400_000);
 });

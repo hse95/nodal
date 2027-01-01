@@ -29,6 +29,13 @@ describe('the truck made heavier until the bridge can take no more', () => {
     const r = slabResponse(b); expect(r.at([{ s: 50, P: 32 }]).w.every(Number.isFinite)).toBe(true);
   }, 120_000);
 });
+describe('the limit against OpenSees', () => {
+  // OpenSeesPy 3, the same fibers, laws and loads: forceBeamColumn with three Lobatto points, Concrete01/02, Steel01/02 and InitStrainMaterial, displacement control.
+  it('slab, prestressed, steel and T-beam: the largest load within 0.1 %', async () => {
+    const { SAMPLES } = await import('../src/bridge/samples'), { inferBridge } = await import('../src/bridge/rating'), ref = [1.909, 3.938, 4.925, 2.714];
+    SAMPLES.forEach((r, i) => { const p = pushTruck(inferBridge(r).bridge); expect(Math.abs(p.limit / ref[i] - 1), r.crosses).toBeLessThan(1e-3); });
+  }, 120_000);
+});
 describe('girder rating against the Wisconsin DOT Bridge Manual, chapter 45', () => {
   const near = (a: number, b: number, tol: number) => expect(Math.abs(a / b - 1), `${a} vs ${b}`).toBeLessThan(tol), pick = (r: ReturnType<typeof rateGirder>, c: string, w = 'Span 1') => r.points.find(p => p.check === c && p.where.includes(w))!;
   const V = { ...PS, prestressed: { ...PS.prestressed!, stirrups: { Av: 0.4, s: 20, fy: 60 } } };

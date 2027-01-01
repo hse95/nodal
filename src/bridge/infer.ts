@@ -70,7 +70,6 @@ export function inferSlab(r: BridgeRecord, known: Known = {}): Inferred {
   const pad = (given: number[] | undefined, k: number) => (given ? Array.from({ length: k }, (_, i) => given[Math.min(i, given.length - 1)]) : undefined);
   const bottom = put('bottom', 'Bottom bars of the spans', 'in²/ft', pad(known.bottom, ns), () => bottomNeed, how), top = ns > 1 ? put('top', 'Top bars over the piers', 'in²/ft', pad(known.top, ns - 1), () => topNeed, how) : [];
   shell.bottom = bottom.map(As => ({ As, d: db })); shell.top = top.map(As => ({ As, d: dt }));
-  if (!known.bottom) facts.push({ key: 'caution', label: 'How sure this is', value: 'fair', unit: '', source: 'rule', why: 'Rated from their record alone, 19 bridges in two states got 0.42 to 1.04 times their official inventory rating, in the middle 0.8.' });
   return { bridge: shell, facts: wording(r, facts), design };
 }
 export { lfdImpact, lrfdStrip };

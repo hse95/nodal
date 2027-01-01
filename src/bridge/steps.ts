@@ -11,7 +11,7 @@ export const CHECKS: Record<CheckLine['check'], string> = { bending: 'bending', 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? x.toFixed(d) : '\\infty'), U = (u: string) => `\\;\\text{${u}}`, n0 = (x: number) => (Math.abs(x) >= 100 ? f(x, 0) : f(x, 1));
 const factors = (lrfr: boolean) => (lrfr ? { dc: '1.25', dw: '1.50', inv: '1.75', op: '1.35' } : { dc: '1.3', dw: '1.3', inv: '2.17', op: '1.3' });
 /** RF = (C − dead) / (γ L) for the two levels. */
-function rating(p: { C: number; dead: string; D: number; LL: number; inventory: number; operating: number }, lrfr: boolean, d = 1): Step[] {
+function ratingSteps(p: { C: number; dead: string; D: number; LL: number; inventory: number; operating: number }, lrfr: boolean, d = 1): Step[] {
   const g = factors(lrfr), one = (title: string, k: string, r: number): Step => ({ title, tex: `RF=\\dfrac{C-\\sum\\gamma_D D}{\\gamma_L\\,(L+I)}`, numbers: `=\\dfrac{${f(p.C, d)}-${f(p.D, d)}}{${k}\\times ${f(p.LL, d)}}=\\mathbf{${f(r)}}`, refs: ['mbe'] });
   return [{ title: 'Factored dead load', tex: `\\sum\\gamma_D D=${p.dead}`, numbers: `=${f(p.D, d)}`, refs: ['mbe'] }, one('Inventory rating factor', g.inv, p.inventory), one('Operating rating factor', g.op, p.operating)];
 }
@@ -24,7 +24,7 @@ export function slabLine(p: SlabPoint, lrfr: boolean, fc: number, fy: number, co
     lrfr ? { title: `Width that carries one lane, ${p.lanes}`, tex: p.lanes.startsWith('two') ? 'E=84+1.44\\sqrt{L_1 W_1}\\le \\dfrac{12\\,W}{N_L}' : 'E=10+5\\sqrt{L_1 W_1}', numbers: `\\Rightarrow E=${f(p.E, 1)}${U('in')}`, refs: ['lrfd'] } : { title: 'Width that carries one line of wheels', tex: 'E=4+0.06\\,S\\le 7\\;\\text{ft}', numbers: `\\Rightarrow E=${f(p.E / 12, 2)}${U('ft')}`, refs: ['std'] },
     { title: 'Impact', tex: lrfr ? 'IM=33\\,\\%\\;\\text{on the axles}' : 'I=\\dfrac{50}{S+125}\\le 0.30', numbers: lrfr ? undefined : `=${f(p.impact, 3)}`, refs: [lrfr ? 'lrfd' : 'std'] },
     { title: `Live load moment: ${p.vehicle}`, tex: `L+I=\\dfrac{M_{\\text{lane}}}{${lrfr ? 'E' : '2E'}}`, numbers: `=${f(s * p.MLL)}${U(u)}`, refs: ['nodal'] },
-    ...rating({ C: p.C, dead: `${g.dc}\\,D_C+${g.dw}\\,D_W=${g.dc}\\times ${f(s * p.MDC)}+${g.dw}\\times ${f(s * p.MDW)}`, D, LL: s * p.MLL, inventory: p.inventory, operating: p.operating }, lrfr)] };
+    ...ratingSteps({ C: p.C, dead: `${g.dc}\\,D_C+${g.dw}\\,D_W=${g.dc}\\times ${f(s * p.MDC)}+${g.dw}\\times ${f(s * p.MDW)}`, D, LL: s * p.MLL, inventory: p.inventory, operating: p.operating }, lrfr)] };
 }
 export function girderLine(p: GirderPoint, lrfr: boolean, g0: { moment: number; shear: number }, spacing: number, tee: boolean, condition: number): CheckLine {
   const d = p.detail, s = p.sign, g = factors(lrfr), spec = lrfr ? 'lrfd' : 'std', D = s * (Number(g.dc) * (p.D1 + p.D2) + Number(g.dw) * p.DW), pc = Math.max(0.85, condition), steps: Step[] = [], add = (title: string, tex: string, numbers?: string, ...refs: string[]) => steps.push({ title, tex, numbers, refs: refs.length ? refs : [spec] });
@@ -51,7 +51,7 @@ export function girderLine(p: GirderPoint, lrfr: boolean, g0: { moment: number; 
   else if (p.rule === 'rcV') { add('Nominal shear strength', 'V_n=2\\sqrt{f\'_c}\\,b_w d+\\dfrac{A_v f_y d}{s}', `=${n0(d.Vc)}+${n0(d.Vs)}=${n0(d.Vn)}${U('kip')}`); }
   const phi = d.phi ?? 1, cap = shearD ? 'V_n' : 'M_n', N = shearD ? d.Vn : d.Mn; add('Capacity', lrfr ? `C=\\varphi_c\\,\\varphi\\,${cap}` : `C=\\varphi\\,${cap}`, `=${lrfr ? f(pc) + '\\times ' : ''}${f(phi)}\\times ${n0(N)}=${n0(p.C)}${U(p.unit)}`, 'mbe'); lanes();
   add(`Live load: ${p.vehicle}`, 'L+I=g\\,(1+I)\\,M_{\\text{lane}}'.replace('M_', shearD ? 'V_' : 'M_'), `=${n0(s * p.LL)}${U(p.unit)}`, 'nodal');
-  steps.push(...rating({ C: p.C, dead: `${g.dc}\\,(D_1+D_2)+${g.dw}\\,D_W=${g.dc}\\,(${n0(s * p.D1)}+${n0(s * p.D2)})+${g.dw}\\times ${n0(s * p.DW)}`, D, LL: s * p.LL, inventory: p.inventory, operating: p.operating }, lrfr)); return line;
+  steps.push(...ratingSteps({ C: p.C, dead: `${g.dc}\\,(D_1+D_2)+${g.dw}\\,D_W=${g.dc}\\,(${n0(s * p.D1)}+${n0(s * p.D2)})+${g.dw}\\times ${n0(s * p.DW)}`, D, LL: s * p.LL, inventory: p.inventory, operating: p.operating }, lrfr)); return line;
 }
 /** A formula as plain text, for tables that show no typeset formulas. */
 export function texToText(t: string): string { let s = t; for (let i = 0; i < 4; i++) s = s.replace(/\\d?frac\{((?:[^{}]|\{[^{}]*\})*)\}\{((?:[^{}]|\{[^{}]*\})*)\}/g, '($1)/($2)').replace(/\\sqrt\{((?:[^{}]|\{[^{}]*\})*)\}/g, '√($1)').replace(/\\(?:text|mathbf)\{([^{}]*)\}/g, '$1'); return s.replace(/\\(?:left|right|[,;:! ])/g, m => (/left|right/.test(m) ? '' : ' ')).replace(/\\quad/g, '  ').replace(/\\times|\\cdot/g, '×').replace(/\\varphi|\\phi/g, 'φ').replace(/\\gamma/g, 'γ').replace(/\\beta/g, 'β').replace(/\\rho/g, 'ρ').replace(/\\theta/g, 'θ').replace(/\\sum/g, 'Σ').replace(/\\cot/g, 'cot ').replace(/\\min/g, 'min').replace(/\\le/g, '≤').replace(/\\Rightarrow/g, '→').replace(/\\infty/g, '∞').replace(/\\%/g, '%').replace(/[{}]/g, '').replace(/_|\^\*?/g, m => (m[0] === '^' ? '^' : '')).replace(/\\/g, '').replace(/ +/g, ' ').trim(); }

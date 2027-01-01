@@ -319,6 +319,23 @@ Model the complete structure, including props and temporary supports, and give t
 
 Example: *Bridge girder built in stages, with creep*.
 
+### Load rating of bridges (beta)
+
+Open **Bridge Rating** in the ribbon, or add `?bridge` to the address.
+
+1. **Find the bridge.** Type its river or road and the state, coordinates, a map link, or its number in the US National Bridge Inventory. Nodal shows what it found, with coordinates and a map, and asks whether it is the right one. For any other bridge choose *Enter by hand*.
+2. **Check the inputs.** They are listed in three groups: given by you, from the public record, and by fixed rules. Each says why it has its value. Type over any of them; say whether the value comes from plans or a measurement.
+3. **Read the rating.** HS20 by load factors (LFR) or HL-93 by load and resistance factors (LRFR). Select a check to see its formulas with their numbers and sources.
+4. **Report**, **Save to share** (an ordinary Nodal file; whoever opens it gets the same bridge and the same rating), or **Open on the canvas**, where every step is a component.
+
+**An estimate or a rating?** The public record does not hold the bars, the strands or the size of the girders. While these are assumed, the page says *Estimate*. For 104 bridges in nine states such an estimate was between 0.42 and 2.91 times the official inventory rating. It is not for posting or permits. With values from plans or measurements it becomes a calculation of that bridge.
+
+**The official rating** is never used. It appears after the calculation, to compare.
+
+**Heavy Truck** makes an HS20 truck heavier at its worst place until the concrete crushes or the load falls. It shows what is left above the rating; it is not a rating.
+
+Covered: concrete slabs, concrete T-beams, and prestressed or steel girders with a concrete deck, simple or continuous. Not covered: box beams, trusses, arches, frames, culverts, timber, the deck itself, bearings and foundations.
+
 ## 5 Results
 
 ### What is drawn

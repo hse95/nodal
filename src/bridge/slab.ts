@@ -131,12 +131,11 @@ export function rateSlab(b: SlabBridge, method: Method, only?: number[], load: O
   const lrfr = method === 'LRFR', g = lrfr ? { DC: 1.25, DW: 1.5, inv: 1.75, op: 1.35 } : { DC: 1.3, DW: 1.3, inv: 2.17, op: 1.3 };
   // Live load moments for one lane; each span has its own impact (LFR) and width.
   const S = (i: number, pier: boolean) => (pier ? (b.spans[i] + b.spans[i + 1]) / 2 : b.spans[i]);
-  const lrfd = lrfr ? mv(HL93) : null, cache = new Map<number, ReturnType<typeof mv>>();
-  const live = (I: number) => { if (lrfd) return lrfd; let q = cache.get(I); if (!q) cache.set(I, q = mv(standardLoad(load, I))); return q; };
+  const live = mv(lrfr ? HL93 : standardLoad(load, 0));
   const at = (e: number, t: number, i: number, pier: boolean, sign: 1 | -1): SlabPoint => {
     const x = st.x[e] + t * st.h[e], bar = sign > 0 ? b.bottom[i] : b.top[i], depth = st.depthAt(x), extra = depth - (sign > 0 ? b.depth : b.haunch?.depth ?? b.depth);
     const d = bar.d + extra, f = flexure(bar.As, d, b.fc, b.fy), I = lrfr ? 0.33 : lfdImpact(S(i, pier));
-    const q = live(I).filter(s => Math.abs(s.p.x / FT - x) < 1e-6).map(s => (sign > 0 ? s.max : s.min)).sort((p, r) => sign * (r.value - p.value))[0];
+    const g0 = live.filter(s => Math.abs(s.p.x / FT - x) < 1e-6).map(s => (sign > 0 ? s.max : s.min)).sort((p, r) => sign * (r.value - p.value))[0], q = lrfr ? g0 : { ...g0, value: g0.value * (1 + I) };
     const strip = lrfr ? lrfdStrip(S(i, pier), b.width, b.roadway, b.skew) : { E: 12 * lfdWheelWidth(S(i, pier)), lanes: 'one line of wheels' };
     const MLL = q.value / KFT * (lrfr ? 12 / strip.E : 12 / (2 * strip.E)), MDC = M(dc, e, t), MDW = M(dw, e, t) * b.dw;
     const phi = lrfr ? phiFlexure(f.et, b.fy) : 0.9, C = phi * (lrfr ? Math.max(0.85, b.condition) : 1) * f.Mn;

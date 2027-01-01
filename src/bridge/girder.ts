@@ -91,7 +91,7 @@ export function sectionsOf(b: GirderBridge, lrfr = false) {
   const ends = b.spans.reduce((l, s) => [...l, l[l.length - 1] + s], [0]), near = (x: number) => heavy > 0 && ends.slice(1, -1).some((p, i) => x > p - heavy * b.spans[i] && x < p + heavy * b.spans[i + 1]), cuts = ends.slice(1, -1).flatMap((p, i) => [p - heavy * b.spans[i], p + heavy * b.spans[i + 1]]);
   return { eff, P, T, B, ratio, bare, comp, comp3, E, neg, negC, negB, ends, near, cuts };
 }
-export function rateGirder(b: GirderBridge, method: 'LRFR' | 'LFR', only?: number[], load: OldLoad = 'HS20', parts = 40): GirderRating {
+export function rateGirder(b: GirderBridge, method: 'LRFR' | 'LFR', only?: number[], load: OldLoad = 'HS20', parts = 40, shears = true): GirderRating {
   const lrfr = method === 'LRFR', n = b.spans.length, L = (i: number, pier = false) => (pier ? (b.spans[i] + b.spans[i + 1]) / 2 : b.spans[i]), notes: string[] = [], S = b.spacing;
   const { eff, P, T, B, ratio, bare, comp, comp3, E, neg, negC, negB, ends, near, cuts } = sectionsOf(b, lrfr);
   // ---- analysis: the girder carries the deck, the composite girder the rest. Prestressed girders are simple beams until the deck is cast.
@@ -99,8 +99,8 @@ export function rateGirder(b: GirderBridge, method: 'LRFR' | 'LFR', only?: numbe
   const shore = (x: number, i: number) => { const a = x - ends[i], l = b.spans[i]; return { M: a * (l - a) / 2, V: Math.abs(l / 2 - a) }; };
   const eg = bare.h - bare.y + b.deck.haunch + b.deck.t / 2, Kg = (1 / ratio) * (bare.I + bare.A * eg * eg) , wheel = B ? 12 : 11;
   const lanes = (l: number) => (lrfr ? lrfdLanes(S, l, b.deck.t, B ? bare.I + bare.A * eg * eg : Kg, b.count, b.skew) : { moment: S / wheel, momentOne: S / (B ? 13 : 14), shear: S / wheel, shearOne: S / 14 });
-  const runs = new Map<string, ReturnType<typeof movingLoads>['stations']>(), run = (what: 'moment' | 'shear', I: number) => { const k = what + (lrfr ? '' : I); let q = runs.get(k); if (!q) runs.set(k, q = movingLoads(whole.model, { response: what, vehicles: lrfr ? HL93 : standardLoad(load, I), stations: whole.h.length }).stations); return q; };
-  const live = (what: 'moment' | 'shear', x: number, l: number, sign: 1 | -1) => { const q = run(what, lfdImpact(l)).filter(s => Math.abs(s.p.x / FT - x) < 1e-5); return what === 'moment' ? q.map(s => (sign > 0 ? s.max : s.min)).sort((p, r) => sign * (r.value - p.value))[0] : q.flatMap(s => [s.max, s.min]).sort((p, r) => Math.abs(r.value) - Math.abs(p.value))[0]; };
+  const runs = new Map<string, ReturnType<typeof movingLoads>['stations']>(), run = (what: 'moment' | 'shear') => { let q = runs.get(what); if (!q) runs.set(what, q = movingLoads(whole.model, { response: what, vehicles: lrfr ? HL93 : standardLoad(load, 0), stations: whole.h.length }).stations); return q; };
+  const live = (what: 'moment' | 'shear', x: number, l: number, sign: 1 | -1) => { const q = run(what).filter(s => Math.abs(s.p.x / FT - x) < 1e-5), g = what === 'moment' ? q.map(s => (sign > 0 ? s.max : s.min)).sort((p, r) => sign * (r.value - p.value))[0] : q.flatMap(s => [s.max, s.min]).sort((p, r) => Math.abs(r.value) - Math.abs(p.value))[0]; return g && !lrfr ? { ...g, value: g.value * (1 + lfdImpact(l)) } : g; };
   const g = lrfr ? { dc: 1.25, dw: 1.5, inv: 1.75, op: 1.35 } : { dc: 1.3, dw: 1.3, inv: 2.17, op: 1.3 }, phis = lrfr ? Math.max(0.85, b.condition) : 1, points: GirderPoint[] = [];
   const at = (e: number, t: number, i: number) => { const x = whole.x[e] + t * whole.h[e], q = w2(e, t), p = w1 ? w1(e, t) : shore(x, i); return { x, D1: p.M * b.dc1, D2: q.M * b.dc2, DW: q.M * b.dw, V1: p.V * b.dc1, V2: q.V * b.dc2, VW: q.V * b.dw }; };
   const strength = (where: string, a: ReturnType<typeof at>, sign: 1 | -1, C: number, LL: number, detail: Record<string, number>, vehicle: string, rule: string) => { const rest = C - sign * (g.dc * (a.D1 + a.D2) + g.dw * a.DW), q = sign * LL; points.push({ where, x: a.x, sign, check: 'bending', C, D1: a.D1, D2: a.D2, DW: a.DW, LL, unit: 'kip·ft', inventory: q > 1e-9 ? rest / (g.inv * q) : Infinity, operating: q > 1e-9 ? rest / (g.op * q) : Infinity, detail, vehicle, rule }); };
@@ -141,6 +141,7 @@ export function rateGirder(b: GirderBridge, method: 'LRFR' | 'LFR', only?: numbe
     else if (P?.top) { const r = teeStrength(P.top.As, P.top.d, P.top.b, P.top.b, 0, P.fc, P.top.fy), phi = lrfr ? phiFlexure(r.et, P.top.fy) : 0.9; strength(where, { ...a, D1: 0 }, -1, phis * phi * r.Mn, LL, { ...r, phi, As: P.top.As, d: P.top.d, b: P.top.b, fc: P.fc, fy: P.top.fy }, q.vehicle, 'rc'); }
   };
   const shear = (x: number, i: number, where: string): void => {
+    if (!shears) return;
     const e = Math.max(0, whole.x.findIndex(q => q >= x - 1e-6) - 1), a = at(e, 1, i), l = L(i), q = live('shear', whole.x[e + 1], l, 1), VL = Math.abs(q.value) / KIP * lanes(l).shear, VD = a.V1 + a.V2; let Vn = 0, phi = 0.9, detail: Record<string, number> = {}, rule = '';
     if (T) { const pl = T.negative && near(x) ? T.negative : T.positive, Vp = 0.58 * T.Fy * pl.D * pl.tw, d0 = T.stiffeners ?? Infinity, k = Number.isFinite(d0) && d0 <= 3 * pl.D ? 5 + 5 / (d0 / pl.D) ** 2 : 5, h = pl.D / pl.tw, r = Math.sqrt(ES * k / T.Fy), C = h <= 1.12 * r ? 1 : h <= 1.4 * r ? 1.12 * r / h : 1.57 / h ** 2 * ES * k / T.Fy; Vn = Vp * (k > 5 && where.startsWith('Pier') || k > 5 && !where.startsWith('End') ? C + 0.87 * (1 - C) / Math.sqrt(1 + (d0 / pl.D) ** 2) : C); phi = 1; detail = { Vp, C, k, Vn, D: pl.D, tw: pl.tw }; rule = 'steelV'; }
     else {

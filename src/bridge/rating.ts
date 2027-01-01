@@ -13,6 +13,14 @@ export const TONNE = 0.90718474;
 export interface Observation { kind: 'crack' | 'loss'; face: 'bottom' | 'top'; span: number; at: number; percent: number; note: string }
 export interface Rating { method: 'LRFR' | 'LFR'; load: string; lines: CheckLine[]; governing: CheckLine; inventory: number; operating: number; tons?: { inventory: number; operating: number }; notes: string[] }
 export interface Inferred { bridge: SlabBridge | GirderBridge; facts: Fact<any>[]; design: string; section?: string; outline?: number[][] }
+/** How far ratings from a record alone were from the official inventory rating: lowest and highest ratio and number of bridges, 104 in nine states (tests/fixtures/nbi-ratings*.csv). */
+export const SPREAD = { slab: [0.42, 1.09, 24], prestressed: [0.56, 1.25, 35], steel: [0.58, 2.91, 32], tbeam: [0.49, 2.04, 13] } as const;
+const MAIN = ['bottom', 'Aps', 'AsBottom', 'plates', 'girder'];
+/** Whether the main steel is assumed, and what that means, in words. Null when it was given. */
+export function estimate(q: Pick<Rated, 'inferred'>): { assumed: number; of: number; text: string } | null {
+  const f = q.inferred.facts.filter(x => x.key !== 'condition'), b = q.inferred.bridge, k = 'kind' in b ? b.kind : 'slab', key = k === 'steel' ? ['girder', 'plates'] : MAIN.slice(0, 3); if (!f.some(x => key.includes(x.key) && x.source === 'rule')) return null;
+  const [lo, hi, n] = SPREAD[k], what = k === 'steel' ? 'size of the girders is' : 'main steel is'; return { assumed: f.filter(x => x.source === 'rule').length, of: f.length, text: `The ${what} assumed, not known. For ${n} test bridges such an estimate was ${lo} to ${hi} times the official rating.` };
+}
 export interface Rated { record: BridgeRecord; form: 'slab' | 'girder'; inferred: Inferred; lfr: Rating; lrfr: Rating; fingerprint: string }
 
 const ofSlab = (q: SlabRating, b: SlabBridge): Rating => { const lines = q.points.map(p => slabLine(p, q.method === 'LRFR', b.fc, b.fy, b.condition)); return { ...pick(q), lines, governing: lines[q.points.indexOf(q.governing)] }; };
@@ -32,7 +40,12 @@ function lose(b: SlabBridge | GirderBridge, seen: Observation[]): void {
 }
 /** The record as the calculation sees it: without the official rating and without anything that follows from it. */
 export const blind = (r: BridgeRecord): BridgeRecord => ({ ...r, rating: { method: '', inventory: null, operating: null, tons: true }, posted: '', postingEval: '', raw: {} });
-export function inferBridge(record: BridgeRecord, known: Known = {}): Inferred { const r = blind(record); return isSlab(r) ? inferSlab(r, known) : inferGirder(r, known); }
+const kept = new Map<string, string>();
+export function inferBridge(record: BridgeRecord, known: Known = {}): Inferred {
+  // The design of unknown steel takes a moment; the page and every component of a canvas ask for the same bridge. Each gets its own copy.
+  const r = blind(record), key = JSON.stringify([r, known]); let t = kept.get(key); if (!t) { t = JSON.stringify(isSlab(r) ? inferSlab(r, known) : inferGirder(r, known)); kept.set(key, t); if (kept.size > 40) kept.delete(kept.keys().next().value!); }
+  return JSON.parse(t) as Inferred;
+}
 export function rateBridge(record: BridgeRecord, known: Known = {}, seen: Observation[] = []): Rated {
   const inferred = inferBridge(record, known), b = inferred.bridge; lose(b, seen); const girder = 'kind' in b;
   const lfr = girder ? ofGirder(rateGirder(b, 'LFR', undefined, 'HS20', 20), b) : ofSlab(rateSlab(b, 'LFR'), b), lrfr = girder ? ofGirder(rateGirder(b, 'LRFR', undefined, 'HS20', 20), b) : ofSlab(rateSlab(b, 'LRFR'), b);

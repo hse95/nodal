@@ -344,6 +344,7 @@ export function openProject(p: ProjectFile, keepUndo = false, restored = false):
   setUi({ panX: v.panX ?? 60, panY: v.panY ?? 60, zoom: v.zoom ?? 1 });
   afterChange();
   setDirty(false);
+  if (!restored && p.graph.nodes.some(n => n.type === 'bridge.inputs')) toast('This file holds a rated bridge, one component for each step.', 12000, { label: 'See the bridge', run: () => { toast(''); setUi('dialog', 'bridge'); } });
   // Restored work comes back with the view it was left in; anything else is fitted to the canvas.
   if (!(restored && p.view)) requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('nodal:fit')));
 }

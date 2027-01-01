@@ -814,6 +814,32 @@ The ratio is taken along the line from zero through $(P_u, M_{uy}, M_{uz})$, tha
 
 Verification: B80 and B81 (tied and spiral columns, seven control points each), B82 (biaxial bending with an inclined neutral axis) and B83 (moment magnification) against StructurePoint examples; B84 (beam steel, bending, shear, stirrups) against closed forms. Section 15.2 describes the independent second implementation.
 
+### 11.5 Load rating of bridges
+
+Code: `src/bridge`. Sources are listed in `refs.ts` and printed with each report. US customary units.
+
+**Model.** Slabs: a strip one foot wide with the true depth along the spans. Girders: one inner girder with its part of the deck; girder and wet deck act on the girder alone, later loads on the composite section (3n for lasting loads on steel girders). Live loads move over the line by the method of section 4.
+
+**Rating factor.** `RF = (C − Σ γD D) / (γL (L + I))`. LFR: 1.3 for dead load, 2.17 (inventory) and 1.3 (operating) for live load, HS20 truck or lane. LRFR: 1.25 and 1.5, 1.75 and 1.35, HL-93, with the condition factor.
+
+**Share of a lane.** Slabs: the strips of LRFD 4.6.2.3, or a wheel line over 4 + 0.06 S (at most 7 ft). Girders: LRFD 4.6.2.2, or S/5.5 (S/6 for T-beams) of a wheel line.
+
+**Strength.** Reinforced concrete: rectangular stress block. Prestressed: LRFD 5.6.3 or the average strand stress of the Standard Specifications; tension in the concrete by Service III (0.19 √f′c ≤ 0.6 ksi) or 6 √f′c (psi). Steel: plastic moment of the composite section with the reduction for its ductility, `Mn = My + 0.4 (Mu − Ms)` at the pier for LFR in continuous spans, flange buckling between cross-frames by LRFD 6.10.8, webs by 6.10.9, and overload (0.95 Fy, or 0.80 Fy when not composite). Shear of concrete members only when the stirrups are given.
+
+**Unknown inputs.** Strengths by year of construction (Manual for Bridge Evaluation). Depths and spacing by the proportions of the time. Bars, strands and girder sizes by designing the bridge again for the design load of its record: allowable stresses before 1980, load factors after, LRFD for HL-93. The official rating is taken out of the record before any of this starts.
+
+**Limit.** `push.ts`: force-based fiber elements. Concrete by Kent, Scott and Park with a tensile strength of 4 √f′c (psi) that falls to zero at a strain of 0.001; bilinear steel, Giuffré–Menegotto–Pinto strands. Fibers of an unshored girder start with the strains of the stage in which it stood alone. Girders that are made continuous for live load carry all their loads as a continuous beam here. The limit is the largest load before the first concrete fiber reaches a strain of 0.0033 or the load falls.
+
+**Verification.** `tests/bridge-rating.test.ts`, `tests/bridge-push.test.ts`, `tests/bridge-canvas.test.ts`: WisDOT Bridge Manual E45-1, E45-2, E45-4, E45-5, E45-6 and E45-8; limits against OpenSees for four bridges (within 0.1 %); official ratings of 104 bridges, 40 of them rated only after the rules were final:
+
+| Inventory rating, calculated / official | Bridges | Middle | Within 25 % | More than 10 % above |
+|---|---|---|---|---|
+| Rated while the rules were written | 64 | 0.89 | 52 % | 28 % |
+| Rated after the rules were final | 40 | 1.00 | 75 % | 25 % |
+| Design load alone as the estimate, same 40 | 40 | 0.89 | 70 % | 10 % |
+
+From the record alone the calculation is hardly closer to the official rating than the design load is, and it errs on the unsafe side more often. The bridges were designed for that load, and the record holds no more about their strength.
+
 ## 12 Form-finding
 
 Source: `src/geom/formfind.ts`.

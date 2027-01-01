@@ -62,6 +62,8 @@ function section(name: string, L: Layer[], M1: number, z0: number): FiberSection
   const mats: UniaxialMaterial[] = [...all.map(q => q.m), { t: 'elastic', E: 29000 * KSI }], fibers = [...all.map((q, i) => [0, (q.z - z0) * IN, q.A * IN ** 2, i]), ...[-1, 1].map(s => [s * 10 * IN, 0, 1e-3 * IN ** 2, all.length])]; return { name, fibers, mats, nip: 3 };
 }
 
+/** What goes into the solver, for a comparison with another program. */
+export interface PushModel { x: number[]; supports: number[]; dead: number[]; axles: { x: number; P: number }[]; at: number; sections: FiberSection[] }
 /** Front axle, direction and multiple at which the weakest section first reaches its strength. */
 export function worstTruck(r: Response): { s: number; dir: 1 | -1; k: number; at: number } {
   let best = { s: 0, dir: 1 as 1 | -1, k: Infinity, at: 0 };
@@ -69,7 +71,7 @@ export function worstTruck(r: Response): { s: number; dir: 1 | -1; k: number; at
   return best;
 }
 
-export function pushTruck(b: SlabBridge | GirderBridge, parts = 16): Push {
+export function pushTruck(b: SlabBridge | GirderBridge, parts = 16, watch?: (m: PushModel) => void): Push {
   const girder = 'kind' in b, r = girder ? girderResponse(b) : slabResponse(b), t = worstTruck(r), ends = r.ends, total = r.length, n = b.spans.length;
   // ---- stations: even parts of each span, the axles, the worst section
   const axles = AXLES.map(a => ({ x: t.dir > 0 ? t.s - a.at : total - (t.s - a.at), P: a.P })).filter(a => a.x > 0 && a.x < total), set = new Set<number>(), put = (x: number) => set.add(Math.round(x * 1e4) / 1e4); b.spans.forEach((s, i) => { for (let k = 0; k <= parts; k++) put(ends[i] + s * k / parts); });
@@ -98,6 +100,7 @@ export function pushTruck(b: SlabBridge | GirderBridge, parts = 16): Push {
   const loads = [...xs.slice(1).map((x, i) => lineLoad(v(0, 0, -dead((xs[i] + x) / 2) * KIP / FT), undefined, { lc: 'D', ids: [`n${i}`] })), ...axles.map(a => pointLoad(v(a.x * FT, 0, 0), v(0, 0, -a.P * per * KIP), v(), 'truck'))], model = buildModel(els, sups, loads, 1e-5);
   // The displacement that is driven: under the heavy axle in the span that bends most.
   const u = r.at(axles.map(a => ({ s: a.x, P: a.P }))).w, far = axles.reduce((a, q) => { const w = (x: number) => u[r.x.reduce((k, y, i) => (Math.abs(y - x) < Math.abs(r.x[k] - x) ? i : k), 0)]; return w(q.x) > w(a.x) ? q : a; }), node = Array.from({ length: model.nodes.length / 3 }, (_, k) => k).find(k => Math.abs(nodeXYZ(model, k).x - far.x * FT) < 1e-4)!, span = b.spans[spanOf(far.x)], goal = span * FT / 50;
+  watch?.({ x: xs, supports: ends, dead: xs.slice(1).map((x, i) => dead((xs[i] + x) / 2)), axles: axles.map(a => ({ x: a.x, P: a.P * per })), at: far.x, sections: els.map(e => e.fiber) });
   const res = solveNLStatic(model, { nl: { geometry: 'linear', gravity: 'D', gravitySteps: 4, pattern: 'truck', control: 'displacement', direction: '-z', node, protocol: [goal], step: goal / 60, drop: 0.8, sections: 9999, frames: 2, tol: 1e-5 } } as never), nl = res.nl!, k = nl.t, w = nl.disp!.map(q => q / IN);
   // ---- what happens when: strains of every section at every step
   const events: PushEvent[] = [], seen = new Set<string>(); let limit = 0, end = k.length;

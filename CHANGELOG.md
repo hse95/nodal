@@ -4,16 +4,20 @@
 
 **Bridge Rating (beta)**
 
-- A page of its own, from the ribbon or `?bridge` in the address: find a reinforced concrete slab bridge in the National Bridge Inventory by coordinates, a map link or its number, and get its inventory and operating rating for HS20 (LFR) and HL-93 (LRFR). Steel, prestressed and girder bridges are not covered yet.
-- The calculation is fixed: the same bridge with the same inputs gives the same numbers and the same Rating ID every time, and no AI takes part in it. What the record does not hold (depth, bars, materials) follows from written rules, each shown with its reason, until you give the value from plans or a measurement.
-- Checked against the slab example of the Wisconsin DOT Bridge Manual: moments within 1 % and the rating factors 1.04 and 1.35 for HL-93. For seven Kansas bridges rated from their record alone, the results are 0 to 33 % below the official ratings. The page also shows the estimate of a University of Kansas study beside each result.
-- The bridge stands in a sketch of its surroundings. A truck of any weight crosses it, the slab bends and cracks where the analysis says so, with sound. A report lists every input with its source and every step.
+- A page of its own, from the ribbon or `?bridge` in the address. Find a US bridge by its river or road and the state, by coordinates, a map link or its number, and confirm it on a map; or enter any bridge anywhere by hand. It rates concrete slabs, T-beams, and prestressed and steel girders, simple or continuous, for HS20 (LFR) and HL-93 (LRFR).
+- The calculation is fixed: the same bridge with the same inputs gives the same numbers and the same Rating ID every time. No AI takes part in it, and it never sees the official rating, which is shown only afterwards, to compare. What is not known follows from written rules, each shown with its reason and source; values from plans or measurements replace them.
+- Every step is a component: *Bridge Record*, *Bridge Inputs*, *Bridge Model*, *Load Rating*, *Heavy Truck* and *Compare With Official*. A rated bridge saves as an ordinary Nodal file that gives the same rating wherever it is opened.
+- *Heavy Truck*: a nonlinear analysis that makes the truck heavier until the bridge reaches its limit, with concrete that cracks and crushes, steel that yields, and prestress. The limit agrees with OpenSees within 0.1 % for four bridges.
+- A report with typeset formulas, drawings and numbered references.
+- The bridge stands in a sketch of its surroundings and bends and cracks under a truck of any weight, with sound.
+- Checked against the examples of the Wisconsin DOT Bridge Manual (slab, prestressed girder, steel girder): most values within 1 to 3 %, shear within 6 %. From the public record alone a rating is only an estimate, and the page says so: for 104 bridges in nine states it was 0.42 to 2.91 times the official inventory rating. For the 40 of them that were rated only after the rules were final, the middle value was 1.00 and three in four lay within 25 %. Taking the design load alone does almost as well, so the gain comes with values from plans or measurements.
 
 **Sections are drawn in their true shape**
 
 - *Double Tee Section*, *Tee Section*, *Precast Section* (PCI double tees, AASHTO I-beams I to VI and bulb-tees, by name) and *Custom Section*: any outline, with holes. Before, such members could only be given by their properties, and the 3D view drew a plain rectangle. The computed area, centroid and moment of inertia agree with the published tables within 0.1 %, and the torsion constant with an independent finite element program within 0.5 %.
 - *Generic Section* takes an *Outline*. Without one it says that the picture is only a stand-in.
 - The shape is shown on the component, in the Inspector with its dimensions, and beside a beam in the 3D view. A beam with a wide section opens in the 3D view instead of from the front, and tendons are visible inside the concrete.
+- Concrete in fiber sections can carry tension until it cracks, and fibers can start with a strain (prestress, construction stages).
 - Fiber sections can have sloping sides, so tees and girders work in nonlinear analyses.
 - A new example, *Prestressed double tee*.
 
