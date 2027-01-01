@@ -19,7 +19,7 @@ import { material, buildModel, secRect, type FEModel, type Section, type Support
 import { beam, lineLoad, support } from '../fe/parts';
 import { solveStatic } from '../fe/analysis';
 import { memberForces } from '../fe/post';
-import { movingLoads, vehicle, type Axle, type Governing, type Vehicle } from '../fe/moving';
+import { movingProbe, vehicle, type Axle, type Governing, type Vehicle } from '../fe/moving';
 
 export interface SlabBridge {
   /** Span lengths between bearings [ft]. */
@@ -71,10 +71,10 @@ export const HL93: Vehicle[] = [
 /** Live loads of the Standard Specifications, 3.7: H and HS trucks and their lane loads. HS20 is 1; H15 and HS15 are 3/4 of the 20-ton load, H10 is 1/2, HS25 is 5/4. */
 export type OldLoad = 'H10' | 'H15' | 'HS15' | 'H20' | 'HS20' | 'HS25';
 const SCALE: Record<OldLoad, number> = { H10: 0.5, H15: 0.75, HS15: 0.75, H20: 1, HS20: 1, HS25: 1.25 };
-/** The truck, or the lane load with one 18 kip load (two over piers), with the impact I on all of it. */
-export const standardLoad = (name: OldLoad, I: number): Vehicle[] => {
+/** The truck, or the lane load with one 18 kip load (two over piers; 26 kip for shear), with the impact I on all of it. */
+export const standardLoad = (name: OldLoad, I: number, shear = false): Vehicle[] => {
   const f = SCALE[name] * (1 + I), axles = name.startsWith('HS') ? TRUCK : [axle(8), axle(32, 14)];
-  return [vehicle(`${name} truck`, axles, { fAxle: f, neglect: false }), vehicle(`${name} lane + 18 kip`, [axle(18)], { lane: LANE, fAxle: f, fLane: f }), vehicle(`${name} lane + two 18 kip`, [axle(18), axle(18, 0, Infinity)], { lane: LANE, fAxle: f, fLane: f, scope: 'pier' })];
+  return [vehicle(`${name} truck`, axles, { fAxle: f, neglect: false }), vehicle(`${name} lane + ${shear ? 26 : 18} kip`, [axle(shear ? 26 : 18)], { lane: LANE, fAxle: f, fLane: f }), ...(shear ? [] : [vehicle(`${name} lane + two 18 kip`, [axle(18), axle(18, 0, Infinity)], { lane: LANE, fAxle: f, fLane: f, scope: 'pier' })])];
 };
 /** Gross weight of the truck in US tons. */
 export const TONS: Record<OldLoad, number> = { H10: 10, H15: 15, HS15: 27, H20: 20, HS20: 36, HS25: 45 };
@@ -126,7 +126,7 @@ export function rateSlab(b: SlabBridge, method: Method, only?: number[], load: O
   const dc = dead.cases.find(c => c.name === 'DC')!, dw = dead.cases.find(c => c.name === 'DW')!;
   /** Bending moment at the start (t = 0) or the end (t = 1) of an element, in kip·ft per foot; sagging positive. */
   const M = (cr: typeof dc, e: number, t: number) => memberForces(st.model, cr, e, t * st.h[e] * FT)[4] / KFT;
-  const mv = (vs: Vehicle[]) => movingLoads(st.model, { response: 'moment', vehicles: vs, stations: st.h.length }).stations;
+  const mv = (vs: Vehicle[]) => movingProbe(st.model, { response: 'moment', vehicles: vs });
   const points: SlabPoint[] = [], spanOf = (x: number) => { let i = 0; while (i < n - 1 && x > st.ends[i + 1] + 1e-9) i++; return i; };
   const lrfr = method === 'LRFR', g = lrfr ? { DC: 1.25, DW: 1.5, inv: 1.75, op: 1.35 } : { DC: 1.3, DW: 1.3, inv: 2.17, op: 1.3 };
   // Live load moments for one lane; each span has its own impact (LFR) and width.
@@ -135,7 +135,7 @@ export function rateSlab(b: SlabBridge, method: Method, only?: number[], load: O
   const at = (e: number, t: number, i: number, pier: boolean, sign: 1 | -1): SlabPoint => {
     const x = st.x[e] + t * st.h[e], bar = sign > 0 ? b.bottom[i] : b.top[i], depth = st.depthAt(x), extra = depth - (sign > 0 ? b.depth : b.haunch?.depth ?? b.depth);
     const d = bar.d + extra, f = flexure(bar.As, d, b.fc, b.fy), I = lrfr ? 0.33 : lfdImpact(S(i, pier));
-    const g0 = live.filter(s => Math.abs(s.p.x / FT - x) < 1e-6).map(s => (sign > 0 ? s.max : s.min)).sort((p, r) => sign * (r.value - p.value))[0], q = lrfr ? g0 : { ...g0, value: g0.value * (1 + I) };
+    const g0 = [...live.at(x * FT, sign)].sort((p, r) => sign * (r.value - p.value))[0], q = lrfr ? g0 : { ...g0, value: g0.value * (1 + I) };
     const strip = lrfr ? lrfdStrip(S(i, pier), b.width, b.roadway, b.skew) : { E: 12 * lfdWheelWidth(S(i, pier)), lanes: 'one line of wheels' };
     const MLL = q.value / KFT * (lrfr ? 12 / strip.E : 12 / (2 * strip.E)), MDC = M(dc, e, t), MDW = M(dw, e, t) * b.dw;
     const phi = lrfr ? phiFlexure(f.et, b.fy) : 0.9, C = phi * (lrfr ? Math.max(0.85, b.condition) : 1) * f.Mn;
@@ -153,6 +153,7 @@ export function rateSlab(b: SlabBridge, method: Method, only?: number[], load: O
   const inventory = Math.min(...points.map(p => p.inventory)), operating = Math.min(...points.map(p => p.operating));
   for (const p of points) if (p.c / p.d > 0.42) notes.push(`${p.where}: the section is heavily reinforced (c/d = ${(p.c / p.d).toFixed(2)}); its failure would not be ductile.`);
   if (b.skew > 20) notes.push(`The skew is ${b.skew}°. The strip method does not show the larger shear and torsion at the obtuse corners.`);
+  live.dispose();
   return { method, load: lrfr ? 'HL-93' : load, points, governing, inventory, operating, ...(lrfr ? {} : { tons: { inventory: TONS[load] * inventory, operating: TONS[load] * operating } }), notes };
 }
 function check(b: SlabBridge): void {

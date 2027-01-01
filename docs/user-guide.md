@@ -328,9 +328,13 @@ Open **Bridge Rating** in the ribbon, or add `?bridge` to the address.
 3. **Read the rating.** HS20 by load factors (LFR) or HL-93 by load and resistance factors (LRFR). Select a check to see its formulas with their numbers and sources.
 4. **Report**, **Save to share** (an ordinary Nodal file; whoever opens it gets the same bridge and the same rating), or **Open on the canvas**, where every step is a component.
 
-**An estimate or a rating?** The public record does not hold the bars, the strands or the size of the girders. While these are assumed, the page says *Estimate*. For 104 bridges in nine states such an estimate was between 0.42 and 2.91 times the official inventory rating. It is not for posting or permits. With values from plans or measurements it becomes a calculation of that bridge.
+**An estimate or a rating?** The public record does not hold the bars, the strands or the size of the girders. While these are assumed, the page gives an estimate with a range. Nodal rates the ten most alike bridges of the same state first and learns from their official ratings. *Fair estimate*, *Rough estimate* or *Do not rely on this estimate* says how far to trust it. In a test on 169 bridges in all 50 states, 70 % of the estimates were within 25 % of the official inventory rating, and the official rating lay inside the range for 78 %. An estimate is not for posting or permits.
+
+Everything that is assumed is listed first. Change any of it, and the model and the rating are made again at once. With values from plans or measurements it becomes a calculation of that bridge.
 
 **The official rating** is never used. It appears after the calculation, to compare.
+
+**On the canvas or with Claude**: insert the template *Bridge rating* and write the bridge into *Find Bridge*. Then every step is a component: *Similar Bridges*, *Design Reserve*, *Bridge Inputs*, *Load Effects*, *Capacity* and *Rating Factor*, with its formulas. To build it yourself, start with *Find Bridge* for a US bridge ("Dyer Road, Big Blue River, Kansas"), or with *Bridge Record* for any other. *Find Bridge* reads the public record the same way every time and keeps it in the file. The same Rating ID means the same inputs, the same rules and the same numbers.
 
 **Heavy Truck** makes an HS20 truck heavier at its worst place until the concrete crushes or the load falls. It shows what is left above the rating; it is not a rating.
 

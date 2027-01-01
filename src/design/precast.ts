@@ -19,11 +19,15 @@ const TABLE: Record<string, () => number[][]> = {
   'AASHTO IV': () => aashto(54, 8, 0, 6, 9, 8, 20, 26, 8), 'AASHTO V': () => aashto(63, 5, 3, 4, 10, 8, 42, 28, 8, 8), 'AASHTO VI': () => aashto(72, 5, 3, 4, 10, 8, 42, 28, 8, 8),
   'BT-54': () => aashto(54, 3.5, 2, 2, 4.5, 6, 42, 26, 6, 5), 'BT-63': () => aashto(63, 3.5, 2, 2, 4.5, 6, 42, 26, 6, 5), 'BT-72': () => aashto(72, 3.5, 2, 2, 4.5, 6, 42, 26, 6, 5),
 };
+/** Deeper bulb-tees with the flanges of the BT-72, in place of the many shapes of single states. Not from a published table. */
+const DEEP: Record<string, () => number[][]> = {
+  'BT-84': () => aashto(84, 3.5, 2, 2, 4.5, 6, 42, 26, 6, 5), 'BT-96': () => aashto(96, 3.5, 2, 2, 4.5, 6, 42, 26, 6, 5),
+};
 export const PRECAST_NAMES = Object.keys(TABLE);
 const key = (s: string) => s.toUpperCase().replace(/AASHTO|TYPE|PCI|BEAM|GIRDER|[\s\-_]/g, '');
 const ROMAN: Record<string, string> = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V', 6: 'VI' };
 /** Finds a standard section: "10DT24", "AASHTO Type IV", "BT-72". The outline is in inches, bottom at 0. */
 export function findPrecast(name: string): { name: string; outline: number[][] } | null {
-  const q = key(name), n = PRECAST_NAMES.find(x => key(x) === (ROMAN[q] ?? q));
-  return n ? { name: n, outline: TABLE[n]() } : null;
+  const q = key(name), all = { ...TABLE, ...DEEP }, n = Object.keys(all).find(x => key(x) === (ROMAN[q] ?? q));
+  return n ? { name: n, outline: all[n]() } : null;
 }

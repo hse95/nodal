@@ -820,25 +820,47 @@ Code: `src/bridge`. Sources are listed in `refs.ts` and printed with each report
 
 **Model.** Slabs: a strip one foot wide with the true depth along the spans. Girders: one inner girder with its part of the deck; girder and wet deck act on the girder alone, later loads on the composite section (3n for lasting loads on steel girders). Live loads move over the line by the method of section 4.
 
-**Rating factor.** `RF = (C − Σ γD D) / (γL (L + I))`. LFR: 1.3 for dead load, 2.17 (inventory) and 1.3 (operating) for live load, HS20 truck or lane. LRFR: 1.25 and 1.5, 1.75 and 1.35, HL-93, with the condition factor.
+**Rating factor.** `RF = (C − Σ γD D) / (γL (L + I))`. LFR: 1.3 for dead load, 2.17 (inventory) and 1.3 (operating) for live load, HS20 truck or lane. LRFR: 1.25 and 1.5, 1.75 and 1.35, HL-93, with the condition factor and the system factor.
 
-**Share of a lane.** Slabs: the strips of LRFD 4.6.2.3, or a wheel line over 4 + 0.06 S (at most 7 ft). Girders: LRFD 4.6.2.2, or S/5.5 (S/6 for T-beams) of a wheel line.
+**Share of a lane.** Slabs: the strips of LRFD 4.6.2.3, or a wheel line over 4 + 0.06 S (at most 7 ft). Girders: LRFD 4.6.2.2, or S/5.5 (S/6 for T-beams) of a wheel line. Three girders: not more than the lever rule with two lanes gives; two girders: the lever rule. For LFR shear a wheel at the support is spread as on a simple beam between the girders.
 
-**Strength.** Reinforced concrete: rectangular stress block. Prestressed: LRFD 5.6.3 or the average strand stress of the Standard Specifications; tension in the concrete by Service III (0.19 √f′c ≤ 0.6 ksi) or 6 √f′c (psi). Steel: plastic moment of the composite section with the reduction for its ductility, `Mn = My + 0.4 (Mu − Ms)` at the pier for LFR in continuous spans, flange buckling between cross-frames by LRFD 6.10.8, webs by 6.10.9, and overload (0.95 Fy, or 0.80 Fy when not composite). Shear of concrete members only when the stirrups are given.
+**Strength.** Reinforced concrete: rectangular stress block. Prestressed: LRFD 5.6.3 or the average strand stress of the Standard Specifications; tension in the concrete by Service III (0.19 √f′c ≤ 0.6 ksi) or 6 √f′c (psi). Steel: plastic moment of the composite section with the reduction for its ductility, `Mn = My + 0.4 (Mu − Ms)` at the pier for LFR in continuous spans, flange buckling between cross-frames by LRFD 6.10.8, webs by 6.10.9, and overload (0.95 Fy, or 0.80 Fy when not composite). Composite steel at a pier: the moment of each construction stage on the section of that stage; slender webs with the load-shedding factor Rb. Shear of concrete members only when the stirrups are given: LRFR by LRFD 5.7.3.4.2 (εs not below −0.0004, at most 0.18 f′c bv dv + Vp at a simple support), LFR by Vci and Vcw. Sections where shear is checked are nodes of the mesh. Not checked: the outer girder (a note appears when it takes more truck load than the inner one), the tie of the strands at the support, bars cut off in the span, legal and permit loads.
 
-**Unknown inputs.** Strengths by year of construction (Manual for Bridge Evaluation). Depths and spacing by the proportions of the time. Bars, strands and girder sizes by designing the bridge again for the design load of its record: allowable stresses before 1980, load factors after, LRFD for HL-93. The official rating is taken out of the record before any of this starts.
+**Unknown inputs.** Strengths by year of construction (Manual for Bridge Evaluation). Depths and spacing by the proportions of the time. Bars, strands and girder sizes by designing the bridge again for the design load of its record and a design reserve (below): allowable stresses before 1980, load factors after, LRFD for HL-93. The official rating is taken out of the record before any of this starts.
 
 **Limit.** `push.ts`: force-based fiber elements. Concrete by Kent, Scott and Park with a tensile strength of 4 √f′c (psi) that falls to zero at a strain of 0.001; bilinear steel, Giuffré–Menegotto–Pinto strands. Fibers of an unshored girder start with the strains of the stage in which it stood alone. Girders that are made continuous for live load carry all their loads as a continuous beam here. The limit is the largest load before the first concrete fiber reaches a strain of 0.0033 or the load falls.
 
-**Verification.** `tests/bridge-rating.test.ts`, `tests/bridge-push.test.ts`, `tests/bridge-canvas.test.ts`: WisDOT Bridge Manual E45-1, E45-2, E45-4, E45-5, E45-6 and E45-8; limits against OpenSees for four bridges (within 0.1 %); official ratings of 104 bridges, 40 of them rated only after the rules were final:
+**Verification.** `tests/bridge-rating.test.ts`, `tests/bridge-push.test.ts`, `tests/bridge-canvas.test.ts`: WisDOT Bridge Manual E45-1, E45-2, E45-4, E45-5, E45-6 and E45-8; limits against OpenSees for four bridges (within 0.1 %); and `tests/bridge-published.test.ts`: 13 published examples with 176 values, half of them within 0.25 %, 144 within 3 %. Official ratings of 550 bridges in all 50 states (`tests/fixtures/nbi-blind.csv`), drawn at random from about 250,000 in the public inventory and rated only after rules 1.2 were final, without similar bridges:
 
-| Inventory rating, calculated / official | Bridges | Middle | Within 25 % | More than 10 % above |
-|---|---|---|---|---|
-| Rated while the rules were written | 64 | 0.89 | 52 % | 28 % |
-| Rated after the rules were final | 40 | 1.00 | 75 % | 25 % |
-| Design load alone as the estimate, same 40 | 40 | 0.89 | 70 % | 10 % |
+| Inventory rating, calculated / official | Bridges | Middle | Within 25 % | Within 50 % | More than 10 % above |
+|---|---|---|---|---|---|
+| Prestressed girders | 137 | 0.94 | 71 % | 91 % | 23 % |
+| Slabs | 95 | 1.00 | 64 % | 87 % | 33 % |
+| Steel girders | 254 | 1.00 | 60 % | 84 % | 33 % |
+| T-beams | 64 | 0.96 | 59 % | 84 % | 30 % |
+| **All** | **550** | **0.99** | **63 %** | **86 %** | **30 %** |
+| The same bridges by the first rules (1.1) | 550 | 0.96 | 56 % | 80 % | 30 % |
+| "36 tons" for every bridge | 550 | 0.93 | 51 % | 78 % | 26 % |
 
-From the record alone the calculation is hardly closer to the official rating than the design load is, and it errs on the unsafe side more often. The bridges were designed for that load, and the record holds no more about their strength.
+**What limits an estimate.** A flexible statistical model trained on 2,100 other bridges, with every field of the record that could matter, comes within 25 % for 63 % of them, and for 70 % when it also knows the habits of the state. The rules reach 63 %. The rest is not in the record: the real size of the girders and the amount of steel. Values from plans or measurements remove that part.
+
+**Similar bridges.** `similar.ts`. Same state, material and type, span within 0.8 to 1.25 times, built or rebuilt within 15 years, with a calculated official rating. Distance: one point for 10 % of span, 6 years, another design load, 120 miles; 0.7 for the other kind of continuity, 0.5 for another owner. The ten nearest are rated by the same rules; `k` is the weighted median of official over calculated, with weights `1 / (0.25 + distance)`. Estimate: calculated rating times `k`. Range: `k · exp(±1.1 √(s² + 0.12²))` with the weighted spread `s` of `ln k`. Both constants were fitted so that four in five of 449 bridges lay inside. The bridge itself is never among the ten. With fewer than four, the range is 0.5 to 2.
+
+Test (`tests/fixtures/nbi-similar.csv`, rules 1.3): 189 other bridges, four in most states, drawn at random, rated and sealed before their official ratings were read. 19 were refused (kind, span or number of spans outside the calculation) and one has no usable official rating.
+
+| Inventory rating, estimate / official | Bridges | Middle | Within 25 % | Within 50 % | Official rating inside the range |
+|---|---|---|---|---|---|
+| First set (100 drawn) | 88 | 1.03 | 70 % | 90 % | 82 % of 84 |
+| Second set (89 drawn) | 81 | 1.00 | 70 % | 84 % | 74 % of 81 |
+| **Both** | **169** | **1.01** | **70 %** | **87 %** | **78 % of 165** |
+| Both, without similar bridges | 169 | 1.03 | 56 % | 85 % | |
+| Both, no similar bridge at the same site | 118 | 1.02 | 66 % | 85 % | |
+
+*Fair estimate*: the upper end of the range is at most 1.8 times the lower one. 80 % of these 111 bridges came within 25 %, against 54 % of the other 54. The limit of 1.8 was chosen after the test; among the 449 bridges of the fit the shares are 82 % and 62 %. *Do not rely on this estimate*: more than 2.8 times, or a superstructure in poor condition, whose lost steel is not in the record.
+
+Tried without gain, and left out: the new federal fields on beam lines and deck (SNBI) and the element data of the inspections. A search of the web for plans of 100 of these bridges gave usable sections for about four, and open photos for none.
+
+**Design reserve.** A designer takes the next larger section, so bridges carry a little more than they were designed for. The section is therefore chosen for `D + ρ L` instead of `D + L`. `ρ = ρ(kind, design code) × ρ(state)`, both in `practice.ts`, are averages of the same 2,100 bridges, which are not among the 550. A state's value is drawn towards 1 as if ten more bridges without a reserve had been counted. ρ has no effect once the section is given. Other changes from rules 1.1, each because the training bridges showed it: steel girders count as composite from 1980 on instead of 1965; a missing design load before 1985 means H15; prestressed girders and T-beams designed for H loads were designed for the HS truck of that class; long prestressed spans get deeper bulb-tees and 0.6 in strands; a T-beam becomes deeper when its bars would not fit; decks of timber or steel are refused.
 
 ## 12 Form-finding
 

@@ -393,7 +393,8 @@ export interface MovingResult {
 }
 const NOTHING = (n: number): Governing => ({ value: 0, vehicle: '', dir: 1, gap: 0, axles: [], lane: [], w: 0, concurrent: new Array<number>(n).fill(0) });
 
-export function movingLoads(model: FEModel, opt: MovingOptions, cancelled?: () => boolean): MovingResult {
+/** What every station needs: the influence lines and the governing position of one extreme. */
+function reader(model: FEModel, opt: MovingOptions, cancelled?: () => boolean) {
   const resp = parseResponse(opt.response), vs = opt.vehicles ?? [], factor = opt.factor ?? 1;
   if (!vs.length) throw new ModelError('Connect at least one Vehicle.');
   if (!(factor >= 0) || !Number.isFinite(factor)) throw new ModelError('The factor on the live load (lanes × presence × distribution) must not be negative.');
@@ -435,7 +436,34 @@ export function movingLoads(model: FEModel, opt: MovingOptions, cancelled?: () =
       return best;
     };
     const station = (st: { s: number; e: number; x: number; node: number; p: V3 }): MovingStation => { const fs = lines(st); return { ...st, max: extreme(fs, 1, st, true), min: extreme(fs, -1, st, true) }; };
+    return { set, resp, vs, extra, onPath, want, L, lines, extreme, station };
+  } catch (e) { set.dispose(); throw e; }
+}
+/**
+ * The same extremes as `movingLoads`, but only where they are asked for: at path distances that are nodes of the model, on
+ * both sides of the node, for one sign. For a design that rates hundreds of trial sections. Call `dispose` at the end.
+ */
+export function movingProbe(model: FEModel, opt: MovingOptions): { at(s: number, sign: 1 | -1): Governing[]; dispose(): void } {
+  const { set, lines, extreme } = reader(model, opt), kept = new Map<string, Governing[]>();
+  return {
+    at(s, sign) {
+      const key = `${sign}:${s}`; let q = kept.get(key); if (q) return q; q = []; const tol = 1e-6 * set.length;
+      set.path.forEach(({ e, flip }, i) => {
+        for (const end of [0, 1]) {
+          const at = set.start[i] + end * set.L[e]; if (Math.abs(at - s) > tol) continue;
+          if (end === 0 && q!.length && set.plain(i)) { q!.push(q![q!.length - 1]); continue; }
+          const t = flip ? 1 - end : end, [a, b] = beamEnds(model, model.beams[e]), st = { s: at, e, x: t * set.L[e], node: -1, p: add(a, mul(sub(b, a), t)) }; q!.push(extreme(lines(st), sign, st, true));
+        }
+      });
+      kept.set(key, q); return q;
+    },
+    dispose: () => set.dispose(),
+  };
+}
 
+export function movingLoads(model: FEModel, opt: MovingOptions, cancelled?: () => boolean): MovingResult {
+  const { set, resp, vs, extra, onPath, want, L, lines, extreme, station } = reader(model, opt, cancelled);
+  try {
     // ---- stations
     const list: { s: number; e: number; x: number; node: number; p: V3 }[] = [], n = Math.min(2000, Math.max(1, Math.round(opt.stations ?? 60)));
     if (resp.kind === 'reaction') {

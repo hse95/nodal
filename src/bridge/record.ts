@@ -7,8 +7,9 @@ import type { OldLoad } from './slab';
 /** The public feature service (Bureau of Transportation Statistics, National Transportation Atlas Database). */
 export const NBI_URL = 'https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/NTAD_National_Bridge_Inventory/FeatureServer/0/query';
 const FIELDS = ['STATE_CODE_001', 'COUNTY_CODE_003', 'STRUCTURE_NUMBER_008', 'FEATURES_DESC_006A', 'FACILITY_CARRIED_007', 'LOCATION_009', 'LATDD', 'LONGDD', 'YEAR_BUILT_027', 'YEAR_RECONSTRUCTED_106', 'TRAFFIC_LANES_ON_028A', 'ADT_029', 'YEAR_ADT_030', 'PERCENT_ADT_TRUCK_109', 'DESIGN_LOAD_031', 'DEGREES_SKEW_034',
-  'OPEN_CLOSED_POSTED_041', 'STRUCTURE_KIND_043A', 'STRUCTURE_TYPE_043B', 'MAIN_UNIT_SPANS_045', 'APPR_SPANS_046', 'MAX_SPAN_LEN_MT_048', 'STRUCTURE_LEN_MT_049', 'ROADWAY_WIDTH_MT_051', 'DECK_WIDTH_MT_052', 'DECK_COND_058', 'SUPERSTRUCTURE_COND_059', 'SUBSTRUCTURE_COND_060', 'CULVERT_COND_062',
-  'OPR_RATING_METH_063', 'OPERATING_RATING_064', 'INV_RATING_METH_065', 'INVENTORY_RATING_066', 'POSTING_EVAL_070', 'DATE_OF_INSPECT_090', 'SURFACE_TYPE_108A'];
+  'OPEN_CLOSED_POSTED_041', 'STRUCTURE_KIND_043A', 'STRUCTURE_TYPE_043B', 'MAIN_UNIT_SPANS_045', 'APPR_SPANS_046', 'MAX_SPAN_LEN_MT_048', 'STRUCTURE_LEN_MT_049', 'ROADWAY_WIDTH_MT_051', 'DECK_WIDTH_MT_052', 'DECK_STRUCTURE_TYPE_107', 'DECK_COND_058', 'SUPERSTRUCTURE_COND_059', 'SUBSTRUCTURE_COND_060', 'CULVERT_COND_062',
+  'OPR_RATING_METH_063', 'OPERATING_RATING_064', 'INV_RATING_METH_065', 'INVENTORY_RATING_066', 'POSTING_EVAL_070', 'DATE_OF_INSPECT_090', 'SURFACE_TYPE_108A', 'OWNER_022'];
+export const recordFields = FIELDS.join(',');
 
 export interface BridgeRecord {
   id: string; state: string; county: string; carries: string; crosses: string; location: string; lat: number; lon: number;
@@ -19,7 +20,8 @@ export interface BridgeRecord {
   /** ft */
   maxSpan: number; length: number; roadway: number; deck: number;
   condition: { deck: number | null; superstructure: number | null; substructure: number | null };
-  surface: string; posted: string; postingEval: string; inspected: string;
+  /** Item 107: 1 and 2 are concrete; empty when it is not known. */ deckType?: string;
+  /** Item 22, the agency that owns it */ owner?: string; surface: string; posted: string; postingEval: string; inspected: string;
   /** Ratings as recorded: the method, and metric tons of the HS20 (MS18) truck or, for factors, the rating factor. */
   rating: { method: string; inventory: number | null; operating: number | null; tons: boolean };
   raw: Record<string, unknown>;
@@ -42,7 +44,7 @@ export function readRecord(a: Record<string, any>): BridgeRecord {
     built: n('YEAR_BUILT_027'), rebuilt: n('YEAR_RECONSTRUCTED_106'), lanes: n('TRAFFIC_LANES_ON_028A'), adt: n('ADT_029'), adtYear: n('YEAR_ADT_030'), trucks: n('PERCENT_ADT_TRUCK_109'),
     loadCode: s('DESIGN_LOAD_031'), load: LOADS[s('DESIGN_LOAD_031')] ?? null, skew: n('DEGREES_SKEW_034') === 99 ? 0 : n('DEGREES_SKEW_034'), kind: s('STRUCTURE_KIND_043A'), type: s('STRUCTURE_TYPE_043B').padStart(2, '0'), spans: n('MAIN_UNIT_SPANS_045'), approachSpans: n('APPR_SPANS_046'),
     maxSpan: r2(n('MAX_SPAN_LEN_MT_048') * M), length: r2(n('STRUCTURE_LEN_MT_049') * M), roadway: r2(n('ROADWAY_WIDTH_MT_051') * M), deck: r2((n('DECK_WIDTH_MT_052') || n('ROADWAY_WIDTH_MT_051')) * M),
-    condition: { deck: c('DECK_COND_058'), superstructure: c('SUPERSTRUCTURE_COND_059'), substructure: c('SUBSTRUCTURE_COND_060') }, surface: s('SURFACE_TYPE_108A'), posted: s('OPEN_CLOSED_POSTED_041'), postingEval: s('POSTING_EVAL_070'), inspected: s('DATE_OF_INSPECT_090'),
+    condition: { deck: c('DECK_COND_058'), superstructure: c('SUPERSTRUCTURE_COND_059'), substructure: c('SUBSTRUCTURE_COND_060') }, surface: s('SURFACE_TYPE_108A'), owner: s('OWNER_022').replace(/^0+/, ''), deckType: s('DECK_STRUCTURE_TYPE_107'), posted: s('OPEN_CLOSED_POSTED_041'), postingEval: s('POSTING_EVAL_070'), inspected: s('DATE_OF_INSPECT_090'),
     rating: { method, inventory: value(inv), operating: value(op), tons: !FACTOR.has(method) || Number(op) > 5 }, raw: a, source: 'nbi',
   };
 }
@@ -71,11 +73,18 @@ export const formOf = (r: BridgeRecord): { form: Form; continuous: boolean } => 
 /** The name by which the page, the report and the file call a bridge. */
 export function bridgeName(r: BridgeRecord): string { if (r.name) return r.name; const low = (t: string) => t.toLowerCase().replace(/(^|[\s(])\w/g, c => c.toUpperCase()).replace(/\bMc(\w)/g, (_, c) => 'Mc' + c.toUpperCase()); return r.crosses ? `${low(r.crosses)} bridge` : `Bridge ${r.id.replace(/^0+/, '')}`; }
 
-// ---- finding a bridge by words
+// ---- finding a bridge
+/** "39.10, -96.64", a map link that holds such a pair, or the number of a bridge. Anything else is read as words. */
+export function readPlace(t: string): { lat: number; lon: number } | { id: string; state?: string } | null {
+  const m = t.match(/@?(-?\d{1,2}\.\d{2,})\s*[,/ ]\s*(-?\d{1,3}\.\d{2,})/) ?? t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/); if (m) return { lat: Number(m[1]), lon: Number(m[2]) };
+  const id = t.trim(); if (/^[0-9A-Z.-]{4,15}$/i.test(id) && /\d{3}/.test(id)) return { id };
+  // "NBI 750080" or "number 0100226" inside a sentence, or five digits and more next to the name of a state
+  const n = /\b(?:nbi|number|no\.?|structure|bridge|#)\s*(?:number|no\.?|#|id)?\s*:?\s*#?([0-9][0-9A-Z.-]{2,14})\b/i.exec(t) ?? /\b(\d{5,15})\b/.exec(t); if (!n || !/\d{3}/.test(n[1])) return null; const state = readWords(`QQ ${t.replace(n[0], ' ')}`)?.state; return { id: n[1].replace(/[.-]+$/, ''), ...(state ? { state } : {}) };
+}
 const STATES: Record<string, string> = { alabama: '01', alaska: '02', arizona: '04', arkansas: '05', california: '06', colorado: '08', connecticut: '09', delaware: '10', 'district of columbia': '11', florida: '12', georgia: '13', hawaii: '15', idaho: '16', illinois: '17', indiana: '18', iowa: '19', kansas: '20', kentucky: '21', louisiana: '22', maine: '23', maryland: '24', massachusetts: '25', michigan: '26', minnesota: '27', mississippi: '28', missouri: '29', montana: '30', nebraska: '31', nevada: '32', 'new hampshire': '33', 'new jersey': '34', 'new mexico': '35', 'new york': '36', 'north carolina': '37', 'north dakota': '38', ohio: '39', oklahoma: '40', oregon: '41', pennsylvania: '42', 'rhode island': '44', 'south carolina': '45', 'south dakota': '46', tennessee: '47', texas: '48', utah: '49', vermont: '50', virginia: '51', washington: '53', 'west virginia': '54', wisconsin: '55', wyoming: '56', 'puerto rico': '72' };
 const ABBR: Record<string, string> = { AL: '01', AK: '02', AZ: '04', AR: '05', CA: '06', CO: '08', CT: '09', DE: '10', DC: '11', FL: '12', GA: '13', HI: '15', ID: '16', IL: '17', IN: '18', IA: '19', KS: '20', KY: '21', LA: '22', ME: '23', MD: '24', MA: '25', MI: '26', MN: '27', MS: '28', MO: '29', MT: '30', NE: '31', NV: '32', NH: '33', NJ: '34', NM: '35', NY: '36', NC: '37', ND: '38', OH: '39', OK: '40', OR: '41', PA: '42', RI: '44', SC: '45', SD: '46', TN: '47', TX: '48', UT: '49', VT: '50', VA: '51', WA: '53', WV: '54', WI: '55', WY: '56', PR: '72' };
 export const STATE_NAMES: Record<string, string> = Object.fromEntries(Object.entries(STATES).map(([n, c]) => [c, n.replace(/(^| )\w/g, x => x.toUpperCase()).replace(' Of ', ' of ')]));
-const SKIP = new Set(['BRIDGE', 'THE', 'OVER', 'ON', 'IN', 'AT', 'NEAR', 'OF', 'AND', 'ROAD', 'STREET', 'HIGHWAY', 'CARRYING', 'CROSSING', 'USA', 'UNITED', 'STATES', 'STATE', 'A', 'TO', 'WITH', 'THAT', 'IS', 'MY', 'THIS']);
+const SKIP = new Set(['BRIDGE', 'THE', 'OVER', 'ON', 'IN', 'AT', 'NEAR', 'OF', 'AND', 'ROAD', 'STREET', 'HIGHWAY', 'CARRYING', 'CROSSING', 'USA', 'UNITED', 'STATES', 'STATE', 'A', 'TO', 'WITH', 'THAT', 'IS', 'MY', 'THIS', 'NBI', 'RD', 'AVE', 'AVENUE', 'BY', 'COUNTY', 'CITY', 'NORTH', 'SOUTH', 'EAST', 'WEST', 'MILE', 'MILES', 'X1']);
 /** "McDowell Creek, Kansas" or "Main St over Brush Creek in Iowa": the state and the words to look for in the names of the road, the river and the place. */
 export function readWords(text: string): { state: string | null; words: string[] } | null {
   let t = ` ${text.replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim()} `, state: string | null = null;

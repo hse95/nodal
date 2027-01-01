@@ -10,6 +10,7 @@
  */
 import { GB, Expected, trussBridge, BLUE, GREEN, RED, PURPLE } from '../examples';
 import { tidy } from '../ui/untangle';
+import { bridgeTemplate } from '../bridge/canvas';
 import type { ProjectFile } from '../core/types';
 
 export interface Template {
@@ -207,6 +208,7 @@ const LIST: Template[] = [
   { id: 'block-section', title: 'Material and section', group: 'Building blocks', summary: 'With a readout of the section properties.', build: blockSection },
   { id: 'block-loads', title: 'Load cases and combination', group: 'Building blocks', summary: 'Dead load, live load and a factored combination.', build: blockLoads },
   { id: 'block-results', title: 'Results readout', group: 'Building blocks', summary: 'Result view, reactions and moment envelope.', build: blockResults },
+  { id: 'bridge-rating', title: 'Bridge rating', group: 'Building blocks', summary: 'Load rating of a US bridge, one component for each step. Write the bridge into Find Bridge: road, river and state, coordinates or number.', build: () => ({ project: bridgeTemplate(), expected: [] }) },
 ];
 /** The templates, each spread out so that no component overlaps another in any display mode. */
 export const TEMPLATES: Template[] = LIST.map(t => ({ ...t, build: () => { const r = t.build(); tidy(r.project); return r; } }));

@@ -8,24 +8,29 @@
  */
 import { flexure, lfdImpact, lrfdStrip, rateSlab, type OldLoad, type SlabBridge, type SlabPoint } from './slab';
 import type { BridgeRecord } from './record';
+import { designLoad, reserveOf } from './practice';
 
 export type Source = 'record' | 'rule' | 'measured' | 'plans';
 export interface Fact<T = number> { key: string; label: string; value: T; unit: string; source: Source; why: string; /** key of the source in refs.ts */ ref?: string }
 export interface Inferred { bridge: SlabBridge; facts: Fact<any>[]; design: string }
 /** Values that replace the rules: from plans or from a measurement, in the units of SlabBridge. */
 export interface Known { spans?: number[]; depth?: number; haunchDepth?: number; haunchLength?: number; fc?: number; fy?: number; bottom?: number[]; top?: number[]; overlay?: number; barrier?: number; cover?: number; coverTop?: number;
-  /** Girder bridges. */ count?: number; spacing?: number; deckDepth?: number; fcGirder?: number; fpu?: number; fpe?: number; girder?: string; Aps?: number; stirrups?: number[]; Fy?: number; composite?: number; plates?: number[]; web?: number; AsBottom?: number; AsTop?: number;
-  from?: Record<string, 'measured' | 'plans'> }
+  /** Girder bridges. */ count?: number; spacing?: number; deckDepth?: number; fcGirder?: number; fpu?: number; fpe?: number; girder?: string; Aps?: number; stirrups?: number[]; Fy?: number; composite?: number; plates?: number[]; web?: number; AsBottom?: number; AsTop?: number; /** how much more than its design load the section was chosen for */ reserve?: number; /** how far the rating may be off while the section is assumed, from similar bridges: lower end, most likely value and upper end as multiples of it */ range?: number[];
+  from?: Record<string, 'measured' | 'plans' | 'rule'> }
 
 /** A bridge entered by hand has no item numbers and no public record. */
 export const wording = (r: BridgeRecord, facts: Fact<any>[]): Fact<any>[] => (r.source === 'nbi' ? facts : facts.map(f => ({ ...f, source: f.source === 'record' ? 'plans' : f.source, ref: f.ref === 'nbi' || f.ref === 'code' ? undefined : f.ref, why: f.source === 'record' && f.key === 'spans' ? 'Entered by hand.' : f.why.replace(/ ?\(items? [^)]*\)/g, '').replace('The record has no', 'There is no').replace('in the record', 'given') })));
-export const GIVEN = (from?: string): string => (from === 'measured' ? 'Measured.' : 'Given by you.');
+export const GIVEN = (from?: string): string => (from === 'measured' ? 'Measured.' : from === 'rule' ? RESERVE : 'Given by you.');
+/** Why the sections are a little stronger than the design load asks for. */
+export const RESERVE = 'The section is chosen for the dead load and ρ times the live load: what bridges of this kind, time and state had on average. Not used once the section is given.';
 const half = (x: number) => Math.ceil(x * 2 - 1e-9) / 2;
 /** Where the calculation does not apply, a sentence that says why; null when it does. */
 export function notCovered(r: BridgeRecord): string | null {
   if (!(r.maxSpan > 0 && r.length > 0 && r.deck > 0)) return 'The record has no span, length or width.';
   const concrete = ['1', '2'].includes(r.kind), steel = ['3', '4'].includes(r.kind), ps = ['5', '6'].includes(r.kind);
   if (!((r.type === '01' && concrete) || (r.type === '02' && (concrete || steel || ps)) || (r.type === '04' && concrete))) return 'This kind of bridge is not in the calculation. It rates concrete slabs, T-beams, and prestressed or steel girders with a concrete deck.';
+  if (r.type === '02' && /^[3-8]$/.test(r.deckType ?? '')) return 'The deck is of steel or timber. The calculation takes girders with a concrete deck.';
+  if (ps && r.maxSpan > 200) return 'The span is longer than one precast girder can be. Such bridges are spliced or cast in place, and the calculation does not take them.';
   if (r.deck < 12) return 'The deck is too narrow for a truck lane.';
   if (r.spans > 12) return 'The record has more spans than the calculation takes.';
   return null;
@@ -55,10 +60,10 @@ export function inferSlab(r: BridgeRecord, known: Known = {}): Inferred {
   const shell: SlabBridge = { spans: simple ? [long] : spans, depth, haunch, width: r.deck, roadway: r.roadway || r.deck, skew: r.skew, fc, fy, wc: 150, dc: R2(2 * barrier / r.deck), dw: overlay, condition, bottom: [], top: [] };
   const ns = shell.spans.length, D = haunch?.depth ?? depth, db = depth - cb, dt = D - ct; shell.bottom = Array.from({ length: ns }, () => ({ As: 1, d: db })); shell.top = Array.from({ length: ns - 1 }, () => ({ As: 1, d: dt }));
   // ---- design again
-  const load: OldLoad = r.load === 'HL-93' || r.load === null ? (r.load === null ? (year < 1944 ? 'H15' : 'HS20') : 'HS20') : r.load, lrfd = r.load === 'HL-93', wsd = !lrfd && year < 1980;
+  const { load, code } = designLoad(r, year, 'slab'), lrfd = code === 'lrfd', wsd = code === 'asd', rho = put('reserve', 'Design reserve ρ', '', known.reserve, () => reserveOf(r, 'slab', code), RESERVE);
   const fs = fy <= 33 ? 18 : fy <= 40 ? 20 : 24, demand = lrfd ? rateSlab(shell, 'LRFR') : rateSlab(shell, 'LFR', undefined, load);
   const need = (p: SlabPoint): number => {
-    const s = p.sign, dead = s * p.MDC, wear = s * p.MDW, ll = Math.max(0, s * p.MLL), d = p.d;
+    const s = p.sign, dead = s * p.MDC, wear = s * p.MDW, ll = rho * Math.max(0, s * p.MLL), d = p.d;
     if (wsd) { const nn = Math.round(29000 / (57 * Math.sqrt(1000 * fc))), k = nn * 0.4 * fc / (nn * 0.4 * fc + fs), j = 1 - k / 3; return 12 * (dead + wear + ll) / (fs * j * d); }
     const Mu = lrfd ? 1.25 * dead + 1.5 * wear + 1.75 * ll : 1.3 * (dead + wear + 5 / 3 * ll), q = Mu * 12 / 0.9, b = 0.85 * fc * 12;
     return b * (d - Math.sqrt(Math.max(0, d * d - 2 * q / b))) / fy;

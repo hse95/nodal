@@ -122,6 +122,7 @@ export function nextFrame(fn: () => void): void {
 }
 let runQueued = false;
 engine.onProgress = (id) => setSolvingNode(id);
+engine.onKeep = (id, patch) => { const i = project.graph.nodes.findIndex(n => n.id === id); if (i < 0) return; setProject('graph', 'nodes', i, 'state', s => ({ ...s, ...patch })); scheduleAutosave(); };
 engine.onUpdate = () => { setSolvingNode(null); setRunTick(t => t + 1); };
 /** Run the graph on a snapshot of the project (coalesced to once per animation frame). */
 export function scheduleRun(): void {

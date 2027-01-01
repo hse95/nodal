@@ -168,6 +168,8 @@ export class Engine {
   onUpdate: (() => void) | null = null;
   /** Called when a node starts/finishes solving (for progress display). */
   onProgress: ((nodeId: string | null) => void) | null = null;
+  /** A component asks for something to be stored with it in the project. */
+  onKeep: ((nodeId: string, patch: Record<string, unknown>) => void) | null = null;
   /** Values injected into cluster input nodes when this engine evaluates a subgraph. */
   clusterInputs: Record<string, DataTree> | null = null;
   /** For an engine that evaluates a subgraph: whether the run it belongs to has been abandoned. */
@@ -237,10 +239,10 @@ export class Engine {
       if (token !== this.runToken) return;
       const node = byId.get(id)!, def = this.reg.get(node.type);
       const ws = incoming.get(id) ?? [];
-      const sig = JSON.stringify([node.type, node.state, node.consts, node.mods ?? 0, node.matching ?? 0, node.enabled !== false, project.units,
+      const sigOf = () => JSON.stringify([node.type, node.state, node.consts, node.mods ?? 0, node.matching ?? 0, node.enabled !== false, project.units,
         ws.map(w => [w.inp, w.from, w.out, this.cache.get(w.from)?.version ?? 0]),
         node.type === 'cluster' ? project.clusters[node.state.clusterId] ?? 0 : 0,
-        node.type === 'cluster.in' && this.clusterInputs ? this.versionCounter : 0]);
+        node.type === 'cluster.in' && this.clusterInputs ? this.versionCounter : 0]), sig = sigOf();
       const cached = this.cache.get(id);
       if (cached && cached.sig === sig) return;
       if (!def) {
@@ -250,7 +252,7 @@ export class Engine {
       active.add(id); this.onProgress?.(id);
       const t0 = performance.now();
       const entry = await this.solveNode(node, def, ws, project, token);
-      entry.sig = sig; entry.status.ms = performance.now() - t0;
+      entry.sig = entry.status.state === 'error' ? sig : sigOf(); entry.status.ms = performance.now() - t0;
       active.delete(id);
       if (token !== this.runToken) return;           // result belongs to an abandoned run
       this.cache.set(id, entry);
@@ -310,6 +312,7 @@ export class Engine {
       node, project, units: project.units,
       warn: (m) => { if (!messages.includes(m)) messages.push(m); },
       cancelled: () => token !== this.runToken || !!this.outerCancelled?.(),
+      keep: patch => { Object.assign(node.state, patch); this.onKeep?.(node.id, patch); },
       runSubgraph: async (graph: GraphDoc, inputs: Record<string, DataTree>) => {
         const sub = new Engine(this.reg);
         sub.clusterInputs = inputs; sub.outerCancelled = ctx.cancelled;

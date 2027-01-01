@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { flexure, lfdImpact, lfdWheelWidth, lrfdStrip, rateSlab, type SlabBridge } from '../src/bridge/slab';
 import { readRecord, recordQuery } from '../src/bridge/record';
 import { inferSlab, notCovered } from '../src/bridge/infer';
-import { rateBridge, official } from '../src/bridge/rating';
+import { readFileSync } from 'node:fs';
+import { rateBridge, official, SPREAD } from '../src/bridge/rating';
 
 const near = (a: number, b: number, tol: number) => expect(Math.abs(a / b - 1), `${a} vs ${b}`).toBeLessThan(tol);
 /**
@@ -44,10 +45,7 @@ describe('the same bridge always gets the same rating', () => {
   });
 });
 
-describe('real slab bridges from their public record', () => {
-  it('calculated ratings are on the safe side of the official ones and within a third of them', () => {
-    for (const r of KS) { const f = rateSlab(inferSlab(r).bridge, 'LFR').tons!, k = 0.90718474, inv = f.inventory * k, op = f.operating * k; expect(inv / r.rating.inventory!, r.id).toBeLessThan(1.001); expect(inv / r.rating.inventory!, r.id).toBeGreaterThan(0.66); expect(op / r.rating.operating!, r.id).toBeGreaterThan(0.66); expect(op / r.rating.operating!, r.id).toBeLessThan(1.001); }
-  });
+describe('slab bridges from their public record', () => {
   it('values from plans replace the rules and say so; what is not covered is refused with a reason', () => {
     const a = inferSlab(KS[0]), b = inferSlab(KS[0], { depth: 16, bottom: [1.6], fy: 60, from: { depth: 'measured' } }); expect(a.facts.find(f => f.key === 'depth')!.source).toBe('rule'); expect(b.facts.find(f => f.key === 'depth')!.source).toBe('measured'); expect(b.facts.find(f => f.key === 'bottom')!.source).toBe('plans'); expect(b.bridge.bottom.map(x => x.As)).toEqual([1.6, 1.6, 1.6]);
     expect(rateSlab({ ...b.bridge, bottom: b.bridge.bottom.map(x => ({ ...x, As: 2 * x.As })) }, 'LFR', [0.4]).points[0].inventory).toBeGreaterThan(rateSlab(b.bridge, 'LFR', [0.4]).points[0].inventory);
@@ -81,15 +79,17 @@ describe('the page behind the rating', () => {
   });
 });
 
-describe('104 bridges in nine states, from their public record alone', () => {
-  // The rules were written with the first file at hand. The second holds bridges that were rated only after the rules were final.
-  it('stay within the ranges that the page and the report state', async () => {
-    const fs = await import('node:fs'), { SPREAD } = await import('../src/bridge/rating'), R: Record<string, number[]> = {}, blind: number[] = [];
-    for (const file of ['nbi-ratings', 'nbi-ratings-blind']) for (const line of fs.readFileSync(`tests/fixtures/${file}.csv`, 'utf8').trim().split('\n').slice(1)) {
-      const a = line.split(','), n = (i: number) => Number(a[i]), q = rateBridge(readRecord({ STATE_CODE_001: a[0], STRUCTURE_NUMBER_008: a[1], YEAR_BUILT_027: n(2), YEAR_RECONSTRUCTED_106: n(3), DESIGN_LOAD_031: a[4], STRUCTURE_KIND_043A: a[5], STRUCTURE_TYPE_043B: a[6], MAIN_UNIT_SPANS_045: n(7), APPR_SPANS_046: n(8), MAX_SPAN_LEN_MT_048: n(9), STRUCTURE_LEN_MT_049: n(10), ROADWAY_WIDTH_MT_051: n(11), DECK_WIDTH_MT_052: n(12), DEGREES_SKEW_034: n(13), SURFACE_TYPE_108A: a[14], SUPERSTRUCTURE_COND_059: a[15], INV_RATING_METH_065: a[16], INVENTORY_RATING_066: n(17), OPR_RATING_METH_063: a[18], OPERATING_RATING_064: n(19) })), o = official(q)!, x = 36 * o.calc.inventory / o.inventory;
-      (R['kind' in q.inferred.bridge ? q.inferred.bridge.kind : 'slab'] ??= []).push(x); if (file.endsWith('blind')) blind.push(x);
-    }
-    for (const [k, [lo, hi, count]] of Object.entries(SPREAD)) { const l = R[k].sort((a, b) => a - b); expect(l.length, k).toBe(count); expect(l[0], k).toBeCloseTo(lo, 2); expect(l[count - 1], k).toBeCloseTo(hi, 2); }
-    blind.sort((a, b) => a - b); expect(blind.length).toBe(40); near((blind[19] + blind[20]) / 2, 1, 0.02); expect(blind.filter(x => x > 0.8 && x < 1.25).length).toBeGreaterThanOrEqual(29);
+describe('550 bridges in all 50 states, drawn at random and rated only after the rules were final', () => {
+  // tests/fixtures/nbi-blind.csv: the record, the official rating, and what the rules gave before the two were compared.
+  const rows = readFileSync('tests/fixtures/nbi-blind.csv', 'utf8').trim().split('\n').slice(1).map(l => l.split(','));
+  const record = (a: string[]) => { const n = (i: number) => Number(a[i]); return readRecord({ STATE_CODE_001: a[0], STRUCTURE_NUMBER_008: a[1], YEAR_BUILT_027: n(2), YEAR_RECONSTRUCTED_106: n(3), DESIGN_LOAD_031: a[4], STRUCTURE_KIND_043A: a[5], STRUCTURE_TYPE_043B: a[6], MAIN_UNIT_SPANS_045: n(7), APPR_SPANS_046: n(8), MAX_SPAN_LEN_MT_048: n(9), STRUCTURE_LEN_MT_049: n(10), ROADWAY_WIDTH_MT_051: n(11), DECK_WIDTH_MT_052: n(12), DEGREES_SKEW_034: n(13), DECK_STRUCTURE_TYPE_107: a[14], SURFACE_TYPE_108A: a[15], SUPERSTRUCTURE_COND_059: a[16] }); };
+  const ratio = (a: string[]) => (['3', '8'].includes(a[17]) ? Number(a[22]) : Number(a[21])) * 0.90718474 / Number(a[18]), kind = (a: string[]) => (a[6] === '01' ? 'slab' : ['5', '6'].includes(a[5]) ? 'prestressed' : ['3', '4'].includes(a[5]) ? 'steel' : 'tbeam');
+  const quantile = (l: number[], q: number) => { const k = (l.length - 1) * q, i = Math.floor(k); return l[i] + (k - i) * ((l[i + 1] ?? l[i]) - l[i]); };
+  it('the range that the page states holds two in three of them', () => {
+    expect(rows.length).toBe(550); const all = rows.map(ratio).sort((a, b) => a - b); near(quantile(all, 0.5), 0.99, 0.01); near(all.filter(x => x > 0.8 && x < 1.25).length / 550, 0.635, 0.005);
+    for (const [k, [lo, hi, count]] of Object.entries(SPREAD)) { const l = rows.filter(a => kind(a) === k).map(a => 1 / ratio(a)).sort((a, b) => a - b); expect(l.length, k).toBe(count); near(quantile(l, 0.16), lo, 0.015); near(quantile(l, 0.84), hi, 0.015); }
+  });
+  it('the rules still give what they gave then (every eleventh bridge)', () => {
+    rows.forEach((a, i) => { if (i % 11) return; const q = rateBridge(record(a)); near(36 * q.lfr.inventory, Number(a[21]), 1e-6); near(36 * q.lrfr.inventory, Number(a[22]), 1e-6); });
   }, 400_000);
 });

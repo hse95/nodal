@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.24.0 (2027-01-01)
+
+**Corrections to the load rating.** Ratings made with 0.23.0 should be repeated.
+
+- 13 published worked examples with 176 values (state DOT manuals, FHWA, NSBA) were recalculated. Bending agreed; shear did not always, and some errors were on the unsafe side. Corrected: shear of prestressed girders under LRFR now follows the strain-based method of LRFD 5.7.3.4.2; wheels over a support count in full for LFR shear; the reduction for slender webs (Rb); the order of construction at the piers of composite steel girders; bridges with two or three girders; sections close to supports no longer depend on the mesh.
+- Not checked, and said so: the outer girder when it takes more load than the inner ones, the strand anchorage at the support, legal and permit trucks.
+
+**Closer estimates, with a range**
+
+- *Similar Bridges*: Nodal rates the ten most alike bridges of the same state by the same rules, holds them against their official ratings, and expects the same of this bridge. How much they differ gives the range.
+- Tested on 189 more bridges, drawn at random from all 50 states and rated before their official ratings were read. 19 are of a kind that Nodal refuses; 169 could be compared. 70 % came within 25 % of the official inventory rating (56 % without similar bridges) and 87 % within 50 %. The official rating lay inside the range for 78 %.
+- Every estimate now says how far it can be trusted: *Fair estimate*, *Rough estimate*, or *Do not rely on this estimate*.
+- What is assumed stands out on the page, in the report and on the canvas, and the model is rebuilt as soon as a value is changed.
+- A value that is given always counts: an unknown girder name is refused instead of being replaced in silence, and a value that has no place in this kind of bridge is named. A rolled girder can be given at any span, also where the rules assume a welded one; AASHTO V and VI, BT-54 and BT-63 are new.
+- Rating a bridge is about six times faster, with the same numbers to the last digit, and the similar bridges are rated beside the page.
+- *Design Reserve*: how much more than its design load a bridge of this kind, time and state usually carries. Visible, with its source, and without effect once the section is given.
+
+**Every step on the canvas**
+
+- *Load Effects*, *Capacity* and *Rating Factor*: RF = (C − ΣγD·D) / (γL·(L + I)) from the loads and the strength of every section, each with its formulas, numbers and sources. *Load Rating* still does it in one component.
+- A template, *Bridge rating*, puts the whole chain on the canvas; only the bridge has to be filled in.
+- Plates given for a continuous steel girder no longer stop the calculation.
+
+**The same bridge, the same rating, whoever asks**
+
+- New component *Find Bridge*: give the names of the road or river and the state, coordinates, a map link or the number, and it reads the public record itself, by the same fixed rules as the Bridge Rating page. The record is stored in the file, so the file gives the same rating later and without a connection. Claude and the AI Assistant now use it for US bridges.
+- Why: for one bridge, twelve fresh browsers gave the same numbers to the last digit, but six separate Claude conversations that typed the public record into *Bridge Record* by hand gave three different ratings, because they rounded and filled in the missing spans differently. With *Find Bridge*, six differently worded requests led to one record and one rating.
+- The official rating travels in a closed envelope that only *Compare With Official* opens, so an assistant cannot see it before its own rating is done.
+- *Bridge Record* no longer fills in spans and a width when they are missing; it asks for them.
+- The search of the Bridge Rating page understands a number inside a sentence, such as "NBI 750080, Kansas".
+
 ## 0.23.0 (2026-12-31)
 
 **Bridge Rating (beta)**
