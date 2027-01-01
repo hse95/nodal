@@ -40,7 +40,7 @@ for (let i = 0, seed = 5001; i < count; seed++) {
   const m = frameOnly(randomModel(seed, frames[seed % 3]).model), sets = [...m.cases, ...m.combos.map(c => c.name)];
   let factors: Map<string, number[]>;
   try {
-    factors = new Map(sets.map(name => { try { return [name, likeLinearFloors(() => solveBuckling(m, { kind: 'buckling', loadSet: name, modes: 3 })).modes.map(x => x.value)]; } catch (e) { if (/only puts|no axial/.test((e as Error).message)) return [name, []]; throw e; } }));
+    factors = new Map(sets.map(name => { try { return [name, likeLinearFloors(() => solveBuckling(m, { kind: 'buckling', asDrawn: true, loadSet: name, modes: 3 })).modes.map(x => x.value)]; } catch (e) { if (/only puts|no axial/.test((e as Error).message)) return [name, []]; throw e; } }));
   } catch (e) { skip('second-order', /not stable/.test((e as Error).message) ? 'not stable' : (e as Error).message); continue; }
   i++;
   add('buckling', seed, { script: openSeesScript(m, { modes: 0 }), extra: { buckling: { modes: 3 } } }, o => {
@@ -52,8 +52,8 @@ for (let i = 0, seed = 5001; i < count; seed++) {
   // Second order: loads scaled so that the worst load set stands at 20 to 70 % of its critical load.
   const lowest = Math.min(...[...factors.values()].map(f => f[0] ?? Infinity)), m2 = structuredClone(m);
   if (Number.isFinite(lowest)) scaleLoads(m2, lowest * (0.2 + 0.5 * rng(seed + 7)()));
-  const second = (name: string) => likeLinearFloors(() => solveSecondOrder(m2, { kind: 'second-order', loadSet: name, tol: 1e-12, maxIter: 200 }));
-  const settles = (name: string) => { if (second(name).messages.some(x => /did not converge/.test(x))) throw new Error('the iteration does not settle'); };
+  const second = (name: string) => likeLinearFloors(() => solveSecondOrder(m2, { kind: 'second-order', asDrawn: true, loadSet: name, tol: 1e-12, maxIter: 200 }));
+  const settles = (name: string) => { if (second(name).errors?.length) throw new Error('the iteration does not settle'); };
   // The axial forces change with the deflections, so a structure can lose its stability below the linear buckling load.
   for (let k = 0; k < 4; k++) try { sets.forEach(settles); break; } catch (e) { if (process.env.SHOW) console.log(seed, k, (e as Error).message.slice(0, 60)); skip('second-order', 'loads halved'); scaleLoads(m2, 0.5); }
   const res = sets.map(name => second(name).cases[0]);

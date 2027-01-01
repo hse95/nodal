@@ -228,7 +228,7 @@ export function makeTendon(members: BeamPart[], o: TendonOptions): Tendon {
   // ---- losses that are the same along the tendon
   const mean = (f: (i: number) => number) => { let s = 0; for (let i = 0; i + 1 < n; i++) s += (f(i) + f(i + 1)) / 2 * (lt[i + 1] - lt[i]); return s / Lt; };
   // Strain of the concrete beside the tendon under the prestress alone, per unit tendon force: (1/A + z²/Iy + y²/Iz)/E.
-  const flexible = (i: number) => { const b = run[pts[i].bit]; return (1 / b.sec.A + pts[i].z ** 2 / b.sec.Iy + pts[i].y ** 2 / b.sec.Iz) / b.mat.E; }, share = o.shortening ?? 0;
+  const flexible = (i: number) => { const b = run[pts[i].bit], q = b.sec, p = q.Iyz ?? 0, { y, z } = pts[i]; return (1 / q.A + (p ? (z * z * q.Iz - 2 * y * z * p + y * y * q.Iy) / (q.Iy * q.Iz - p * p) : z ** 2 / q.Iy + y ** 2 / q.Iz)) / b.mat.E; }, share = o.shortening ?? 0;
   const lossES = share > 0 ? share * o.E * mean(i => P1[i] * flexible(i)) / (1 + share * EA * mean(flexible)) : 0, lossLT = o.longTerm ?? 0, drop = (lossES + lossLT) * o.area;
   const P = P1.map(p => p - drop);
   if (!(Math.min(...P) > 0)) throw new ModelError('The losses are larger than the tendon force. Check the jacking force, the area and the long-term loss.');

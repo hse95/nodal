@@ -78,3 +78,11 @@ describe('refusals and messages', () => {
     const g = run([bar(v(), v(5, 0, 0), fm.secGeneric('mine', 0.01, 1e-4, 1e-5, 1e-6))], fork(5), [lineLoad(v(0, 0, -1e3))]); expect(g.messages.join()).toMatch(/"mine" are not known/); const C = sectionFromPlates('C', platesC(0.2, 0.07, 0.006, 0.01)); expect(first([bar(v(), v(5, 0, 0), C)], fork(5), [lineLoad(v(0, 0, -1e3))])).toBeGreaterThan(0);
   });
 });
+describe('members as single elements', () => {
+  const H = 6, F = (P: number) => fm.buildModel([bar(v(), v(0, 0, H))], [support(v(), 'fixed'), support(v(0, 0, H), 'ux uy rx ry rz')], [pointLoad(v(0, 0, H), v(0, 0, -P))]);
+  it('a fixed-fixed column in one element: divided, drawn from the pieces, and as drawn when asked', () => {
+    const r = runAnalysis(F(1e5), { kind: 'buckling', modes: 3, twist: {} }); near(r.modes[0].value * 1e5, (G * w.J + pi ** 2 * E * w.Cw / H ** 2) / w.r02, 1e-3, 'torsional, ends free to warp'); near(r.modes.find((_, i) => r.twist!.kinds[i].text.startsWith('bending'))!.value * 1e5, 4 * pi ** 2 * E * w.Iz / H ** 2, 2e-3, 'bending'); expect(r.model.beams).toHaveLength(1); expect(r.modes[0].shape).toHaveLength(12); expect(r.modes[0].fine!.n[0]).toBeGreaterThanOrEqual(8); expect(Math.max(...Array.from(r.modes[0].fine!.shape, Math.abs))).toBeGreaterThan(0.5); expect(r.twist!.steps[0]).toBe(r.modes[0].fine!.n[0]);
+    const two = fm.buildModel([bar(v(), v(0, 0, H / 2)), bar(v(0, 0, H / 2), v(0, 0, H))], [support(v(), 'fixed'), support(v(0, 0, H), 'ux uy rx ry rz')], [pointLoad(v(0, 0, H), v(0, 0, -1e5))]), rough = runAnalysis(two, { kind: 'buckling', modes: 1, twist: {}, asDrawn: true }); expect(rough.modes[0].fine!.n[0]).toBe(1); expect(rough.modes[0].value).toBeGreaterThan(r.modes[0].value * 1.0001);
+  });
+  it('the axial force asks for more pieces than eight when higher modes are wanted', () => { const r = runAnalysis(F(1e5), { kind: 'buckling', modes: 12, twist: {} }); expect(r.modes[0].fine!.n[0]).toBeGreaterThan(8); });
+});

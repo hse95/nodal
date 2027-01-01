@@ -14,6 +14,7 @@
  *
  * Nonlinear static analysis for teaching and early design, not an ASCE 41 evaluation.
  */
+import { coarseWarning } from './refine';
 import { FEModel, FESpring, FELoad, nodeXYZ, nodeCount } from './model';
 import { FESystem, FEResult, CaseResult, CaseLoads, ModelError, now } from './system';
 import { kinOf } from './post';
@@ -67,7 +68,8 @@ export function parseDirection(dir: string): { d: number; sg: number } {
 
 export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
   if (model.solids?.length) throw new ModelError('Pushover analysis does not support solid elements. Model the parts that yield with frame elements and plastic hinges.');
-  const t0 = now(), warn = checkModel(model), base = new FESystem(model, cancelled);
+  const t0 = now(), warn = checkModel(model, opt), base = new FESystem(model, cancelled);
+  if (model.beams.some(b => b.hinge && model.sections[b.sec].Iyz)) warn.push('Plastic hinges on an unsymmetric section (an angle, for example) form separately about local y and z. Its real plastic bending is about inclined axes: do not rely on the strength of these members here.');
   base.messages.push(...warn);
   const nn0 = nodeCount(model), nb = model.beams.length, ns = model.shells.length, nk0 = (model.springs ?? []).length;
   const { d, sg } = parseDirection(opt.direction ?? 'x');
@@ -393,6 +395,7 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
   if (vUnit === 0) vUnit = 1;
   steps.forEach((s, i) => { s.baseShear = path[i][0] * vUnit; path[i][1] = s.baseShear; });
 
+  if (opt.pDelta) { const coarse = coarseWarning(model, cases); if (coarse) base.messages.push(coarse); }
   const out = base.finish('pushover', cases, [], t0, `, ${steps.length} steps, ${hinges.filter(h => h.formed >= 0).length} hinges; ${stop}`);
   out.path = path;
   out.pushover = {

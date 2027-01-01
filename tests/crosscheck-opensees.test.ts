@@ -33,8 +33,8 @@ describe('stored OpenSees answers', () => {
   for (const s of fx.unstable) it(`a mechanism is reported, seed ${s.seed}`, () => { expect(() => solveStatic(s.model)).toThrow(/not stable|unstable|no element provides/); });
   for (const s of fx.analyses) it(`${s.what}, seed ${s.seed}`, () => {
     const o = s.opensees;
-    if (s.what === 'second-order') for (const [name, c] of Object.entries(o as Record<string, OpsCase>)) cased(s.model, likeLinearFloors(() => solveSecondOrder(s.model, { kind: 'second-order', loadSet: name, tol: 1e-12, maxIter: 200 })).cases[0], c, 1e-7);
-    if (s.what === 'buckling') for (const [name, f] of Object.entries(o as Record<string, number[]>)) if (f.length) likeLinearFloors(() => solveBuckling(s.model, { kind: 'buckling', loadSet: name, ...s.options })).modes.forEach((m, i) => expect(Math.abs(m.value / f[i] - 1), `${name}, mode ${i + 1}`).toBeLessThan(1e-5));
+    if (s.what === 'second-order') for (const [name, c] of Object.entries(o as Record<string, OpsCase>)) cased(s.model, likeLinearFloors(() => solveSecondOrder(s.model, { kind: 'second-order', asDrawn: true, loadSet: name, tol: 1e-12, maxIter: 200 })).cases[0], c, 1e-7);
+    if (s.what === 'buckling') for (const [name, f] of Object.entries(o as Record<string, number[]>)) if (f.length) likeLinearFloors(() => solveBuckling(s.model, { kind: 'buckling', asDrawn: true, loadSet: name, ...s.options })).modes.forEach((m, i) => expect(Math.abs(m.value / f[i] - 1), `${name}, mode ${i + 1}`).toBeLessThan(1e-5));
     if (s.what === 'spectrum') {
       const r = solveSpectrum(s.model, { kind: 'spectrum', ...s.options }), z = r.spectrum!;
       z.modes.forEach((m, i) => { expect(Math.abs(m.T / o.period[i] - 1)).toBeLessThan(1e-7); expect(Math.abs(m.mEff - o.mass[i]) / z.totalMass).toBeLessThan(1e-6); });

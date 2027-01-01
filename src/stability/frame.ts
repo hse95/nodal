@@ -11,13 +11,13 @@
  * section axes. Every other member end is free to warp, or held against warping where asked for. Six freedoms of the joint turn as a vector; the
  * moments and shears at member ends act on the turned joint (addEnds in element.ts).
  */
-import { FEModel, FEBeam, FELoad, nodeCount, nodeXYZ, beamEnds, Section } from '../fe/model';
+import { FEModel, FEBeam, FELoad, nodeCount, nodeXYZ, Section } from '../fe/model';
 import { FESystem, FEResult, CaseLoads, ModeResult, ModelError, now } from '../fe/system';
 import { SymCSC, buildPattern } from '../fe/sparse';
 import { Mat, zeros, localStiffness, congruence, BeamKin, matVec } from '../fe/beam';
 import { kinOf, forceReader } from '../fe/post';
 import { checkModel, refuseTendons } from '../fe/analysis';
-import { add, mul, sub } from '../geom/vec';
+import { divide, plan, joinMode, compression, unitRatio, tooCoarse, FIRST, HIGHER, SMALL } from '../fe/refine';
 import { ThinWalled, thinWalled } from './thinwall';
 import { elasticK, torsionK, geometricK, toCentroid, addEnds, Resultants } from './element';
 import { positiveModes, Modes, NotHeld } from './eigen';
@@ -30,6 +30,8 @@ export interface TwistOptions {
   loadHeight?: number;
   /** Smallest number of pieces per member (default 8). */
   pieces?: number;
+  /** Keep the elements of the model as they are drawn: for studies of the mesh. */
+  asDrawn?: boolean;
 }
 /** What the 3D view needs to draw members that twist: per mode and frame member, the displacement and the rotation of its axis at equal steps, in global axes. */
 export interface TwistInfo {
@@ -44,8 +46,19 @@ export interface TwistInfo {
 const UNKNOWN = (s: Section): ThinWalled => { const o = s.shape?.outer ?? [[-s.cy, -s.cz], [s.cy, s.cz]], y = o.map(q => q[0]), z = o.map(q => q[1]); return { name: s.name, A: s.A, Iy: s.Iy, Iz: s.Iz, Iyz: (s as { Iyz?: number }).Iyz ?? 0, J: s.J, Cw: 0, ys: 0, zs: 0, Py: 0, Pz: 0, r02: (s.Iy + s.Iz) / s.A, top: Math.max(...z), bottom: Math.min(...z), right: Math.max(...y), left: Math.min(...y), source: 'unknown' }; };
 export const heightOf = (s: ThinWalled, h: number): number => s.zs + (h >= 0 ? h * (s.top - s.zs) : -h * (s.bottom - s.zs));
 
-interface Piece { e: number; x0: number; L: number; nodes: [number, number]; rel: boolean[]; chi: [number, number]; extra: number[]; first: boolean; last: boolean }
+interface Piece { e: number; x0: number; L: number; nodes: [number, number]; rel: boolean[]; chi: [number, number]; extra: number[] }
+/** Buckling with warping and twist. Every frame member has at least eight pieces, and more where its axial force asks for them (refine.ts); `asDrawn` keeps the elements of the model. */
 export function solveTwistBuckling(model: FEModel, opt: TwistOptions, cancelled: () => boolean = () => false): FEResult {
+  const want = Math.max(2, Math.min(40, Math.round(opt.pieces ?? 8))), count = (b: FEBeam) => (b.type !== 'beam' || opt.asDrawn ? 1 : Math.max(1, Math.ceil(want / (b.cn ?? 1))));
+  let coarse = 1; while (model.beams.reduce((s, b) => s + Math.ceil(count(b) / coarse), 0) > 24000 && coarse < want) coarse *= 2;
+  let n = Uint8Array.from(model.beams, b => Math.ceil(count(b) / coarse)), r = solveDivided(model, opt, n, cancelled), left: number[] = [];
+  if (opt.asDrawn) return r;
+  const unit = model.beams.map((b, e) => (b.type === 'beam' ? compression(r.cases[0], e) * unitRatio(model, e) : 0));
+  for (let pass = 0; pass < 4; pass++) { const v = r.modes.map(q => q.value), p = plan(model, unit.map(x => Math.max(x * v[0], x * v[v.length - 1] * FIRST / HIGHER)), SMALL * 10, FIRST, n); left = p.left; if (!p.some) break; n = p.n as typeof n; r = solveDivided(model, opt, n, cancelled); }
+  if (left.length) r.messages.push(tooCoarse(model, left)); if (coarse > 1) r.messages.push('The model is large, so its members are divided into fewer pieces than usual. Buckling between the joints may be overestimated.');
+  return r;
+}
+function solveDivided(model: FEModel, opt: TwistOptions, division: Uint8Array, cancelled: () => boolean): FEResult {
   const t0 = now(), warn = checkModel(model), sys = new FESystem(model, cancelled); sys.messages.push(...warn);
   const warpEnds = opt.warpEnds ?? 0, lift = opt.loadHeight ?? 0; if (![0, 1, 2].includes(warpEnds)) throw new ModelError('The choice for warping at member ends must be 0, 1 or 2.'); if (!(Math.abs(lift) <= 1)) throw new ModelError('The height of the loads must be between −1 (bottom) and 1 (top).');
   const frames = model.beams.map((b, e) => (b.type === 'beam' ? e : -1)).filter(e => e >= 0); if (!frames.length) throw new ModelError('"Warping and twist" concerns frame members, and this model has none. Switch it off for trusses, shells and solids.');
@@ -63,25 +76,14 @@ export function solveTwistBuckling(model: FEModel, opt: TwistOptions, cancelled:
   for (const e of frames) { const i = model.beams[e].sec; if (props.has(i)) continue; const s = model.sections[i], t = thinWalled(s); if (!t) unknown.add(s.name); props.set(i, t ?? UNKNOWN(s)); }
   if (unknown.size) sys.messages.push(`The warping constant and the shear center of ${[...unknown].map(n => `"${n}"`).join(', ')} are not known. These members twist against uniform torsion only, about their centroid. Use AISC Shape, Thin-Walled Section, or an I, channel, angle or hollow section where twist matters.`);
 
-  // ---- pieces
-  const want = Math.max(2, Math.min(40, Math.round(opt.pieces ?? 8))), count = (b: FEBeam) => Math.max(1, Math.ceil(want / (b.cn ?? 1)));
-  let total = frames.reduce((s, e) => s + count(model.beams[e]), 0), coarse = 1; while (total / coarse > 24000) coarse *= 2;
-  if (coarse > 1) sys.messages.push(`The model is large, so its members are divided into fewer pieces than usual. Buckling between the joints may be overestimated.`);
-  const nodes = model.nodes.slice(), beams: FEBeam[] = model.beams.slice(), pieces: Piece[] = [], of = new Map<number, number[]>(), extraBeams: FEBeam[] = [], pieceBeam: number[] = [];
+  // ---- pieces: refine.ts divides the members; releases are taken off, because a released end gets a freedom of its own here instead of being condensed
+  const cut = divide({ ...model, loads: [] }, division), pieces: Piece[] = [], of = new Map<number, number[]>(), pieceBeam: number[] = [];
   for (const e of frames) {
-    const b = model.beams[e], n = Math.max(1, Math.ceil(count(b) / coarse)), L = kinOf(model, e).L, [pa, pb] = beamEnds(model, b), ids = [b.n[0]], list: number[] = [];
-    for (let i = 1; i < n; i++) { const p = add(pa, mul(sub(pb, pa), i / n)); ids.push(nodes.length / 3); nodes.push(p.x, p.y, p.z); } ids.push(b.n[1]);
-    for (let i = 0; i < n; i++) {
-      const rel = new Array<boolean>(12).fill(false); for (let d = 0; d < 6; d++) { if (i === 0) rel[d] = !!b.rel[d]; if (i === n - 1) rel[6 + d] = !!b.rel[6 + d]; }
-      const off: FEBeam['off'] = b.off && (i === 0 || i === n - 1) ? [i === 0 ? b.off[0] : [0, 0, 0], i === n - 1 ? b.off[1] : [0, 0, 0]] : null;
-      // The first piece takes the place of the member, the others follow after all elements of the model. Releases are not condensed here: a released end gets a freedom of its own.
-      const q: FEBeam = { ...b, n: [ids[i], ids[i + 1]], rel: new Array<boolean>(12).fill(false), off }; if (i === 0) { beams[e] = q; pieceBeam.push(e); } else { extraBeams.push(q); pieceBeam.push(-extraBeams.length); }
-      list.push(pieces.length); pieces.push({ e, x0: L * i / n, L: L / n, nodes: [ids[i], ids[i + 1]], rel, chi: [-1, -1], extra: [], first: i === 0, last: i === n - 1 });
-    }
+    const n = division[e], L = kinOf(model, e).L, list: number[] = [];
+    for (let i = 0; i < n; i++) { const at = i ? cut.at[e] + i - 1 : e, q = cut.model.beams[at]; list.push(pieces.length); pieceBeam.push(at); pieces.push({ e, x0: L * i / n, L: L / n, nodes: q.n, rel: q.rel, chi: [-1, -1], extra: [] }); cut.model.beams[at] = { ...q, rel: new Array<boolean>(12).fill(false) }; }
     of.set(e, list);
   }
-  const nb0 = beams.length; extraBeams.forEach(b => beams.push(b)); pieceBeam.forEach((q, i) => { if (q < 0) pieceBeam[i] = nb0 - q - 1; });
-  const fine: FEModel = { ...model, nodes, beams, loads: [] }, S = new FESystem(fine, cancelled), base = 6 * S.nn;
+  const fine = cut.model, S = new FESystem(fine, cancelled), base = 6 * S.nn;
   const pieceAt = new Map(pieceBeam.map((q, i) => [q, i]));
 
   // ---- freedoms beyond the six of the nodes: rates of twist, and the released ends of members
@@ -184,7 +186,7 @@ export function solveTwistBuckling(model: FEModel, opt: TwistOptions, cancelled:
   if (!m.complete) sys.messages.push('The higher buckling modes did not settle completely; the first one is reliable, but some of the others may be inaccurate or missing.');
 
   // ---- shapes and names of the modes
-  const steps = frames.map(e => of.get(e)!.length), shapes: Float64Array[] = [], kinds: TwistInfo['kinds'] = [], modes: ModeResult[] = [], n0 = nodeCount(model), many = new Set(frames.map(e => model.beams[e].id)).size > 1;
+  const steps = frames.map(e => of.get(e)!.length), shapes: Float64Array[] = [], kinds: TwistInfo['kinds'] = [], modes: ModeResult[] = [], many = new Set(frames.map(e => model.beams[e].id)).size > 1;
   m.vectors.forEach((x, mi) => {
     const all = new Float64Array(base + extraNode.length); for (let i = 0; i < all.length; i++) all[i] = eq[i] >= 0 ? x[eq[i]] : 0; for (const [i, t] of S.terms) { let s = 0; for (const q of t) if (eq[q.d] >= 0) s += q.c * x[eq[q.d]]; all[i] = s; }
     const out = new Float64Array(6 * steps.reduce((s, n) => s + n + 1, 0)), energy = new Map<string, number[]>(); let o = 0, big = 0;
@@ -201,10 +203,10 @@ export function solveTwistBuckling(model: FEModel, opt: TwistOptions, cancelled:
       energy.set(b.id, sum);
     }
     const sign = (() => { let g = 1, mx = 0; for (let i = 0; i < out.length; i += 6) for (let d = 0; d < 3; d++) if (Math.abs(out[i + d]) > mx) { mx = Math.abs(out[i + d]); g = Math.sign(out[i + d]); } return g; })(), c = sign / (big || 1); for (let i = 0; i < out.length; i++) out[i] *= c; shapes.push(out);
-    const u = new Float64Array(6 * n0); for (let i = 0; i < 6 * n0; i++) u[i] = all[i]; S.toGlobalAxes(u); for (let i = 0; i < u.length; i++) u[i] *= c;
+    const u = all.slice(0, base); S.toGlobalAxes(u); for (let i = 0; i < u.length; i++) u[i] *= c;
     const tot = [0, 0, 0, 0, 0]; let member = '', most = -1; for (const [id, s] of energy) { s.forEach((q, i) => { tot[i] += q; }); if (s[0] + s[1] + s[2] > most) { most = s[0] + s[1] + s[2]; member = id; } }
     const twist = tot[2] / (tot[0] + tot[1] + tot[2] || 1), text = kindOf(tot[0], tot[1], tot[2], tot[3], tot[4]); kinds.push({ text, member, twist });
-    modes.push({ value: m.values[mi], shape: u, label: `Mode ${mi + 1}: load factor ${m.values[mi].toPrecision(6)}, ${text}${many ? `, mostly in "${member}"` : ''}` });
+    modes.push(joinMode(model, cut, { value: m.values[mi], shape: u, label: `Mode ${mi + 1}: load factor ${m.values[mi].toPrecision(6)}, ${text}${many ? `, mostly in "${member}"` : ''}` }));
   });
   S.stats.tSolve = now() - ts;
   if (modes[0].value < 1) sys.messages.push(`The first buckling load factor is ${modes[0].value.toPrecision(4)} (< 1): load set "${name}" exceeds the elastic critical load.`);

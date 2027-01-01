@@ -1,0 +1,43 @@
+/**
+ * Benchmark builders for the settings that a new component has, and for numbers that are not finite (version 0.25.1). The
+ * earlier benchmarks used fine meshes, symmetric sections and load levels that happened to work, and so they missed four errors.
+ */
+import { v } from '../geom/vec';
+import { material, secAngle, secTube, FEModel } from '../fe/model';
+import { beamChain, support, pointLoad } from '../fe/parts';
+import { analysisSteps, AnalysisOptions } from '../fe/analysis';
+import { runSerial } from '../fe/parallel';
+import type { Built, Builder } from './builders';
+import { mk, uAt, BUILDERS } from './builders';
+
+const steel = (E: number) => material('Steel', E, 0.3, 7850, 355e6, 1.2e-5);
+/** One element per member, as the Beam component makes it. Ends: 1 pinned–pinned, 2 cantilever, 3 fixed–pinned, 4 fixed–fixed. */
+const defaultColumn: Builder = (p): Built => {
+  const sec = secTube(p.d, p.t), top = v(0, 0, p.L), bc = Math.round(p.bc);
+  const model = mk(beamChain(v(), top, 1, steel(p.E), sec), [support(v(), bc === 1 ? 'ux uy uz rz' : 'fixed'), ...(bc === 2 ? [] : [support(top, bc === 4 ? 'ux uy rx ry rz' : 'ux uy')])], [pointLoad(top, v(0, 0, -1))]);
+  return { model, options: { kind: 'buckling', modes: 4 }, quantities: { ratio: r => r.modes[0].value / (Math.PI ** 2 * p.E * sec.Iy / p.L ** 2) } };
+};
+/** Tip movement of a cantilever column by the exact elastica EI θ'' + P sin θ + H cos θ = 0 (shooting, Runge–Kutta). */
+export function elasticaColumn(P: number, H: number, L: number, EI: number): number {
+  const go = (k0: number, N: number): [number, number] => { let t = 0, k = k0, x = 0; const h = L / N, f = (q: number) => -(P * Math.sin(q) + H * Math.cos(q)) / EI; for (let i = 0; i < N; i++) { const a = k, e = f(t), b = k + h / 2 * e, g = f(t + h / 2 * a), c = k + h / 2 * g, m = f(t + h / 2 * b), d = k + h * m, s = f(t + h * c); x += h * Math.sin(t + h / 2 * a); t += h / 6 * (a + 2 * b + 2 * c + d); k += h / 6 * (e + 2 * g + 2 * m + s); } return [k, x]; };
+  let a = 1e-7, lo = 0, hi = 0, prev = go(a, 300)[0]; for (let q = 1e-6; q < 5; q *= 1.05) { const y = go(q, 300)[0]; if (y * prev < 0) { lo = a; hi = q; break; } a = q; prev = y; }
+  for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (go(m, 3000)[0] * go(lo, 3000)[0] <= 0) hi = m; else lo = m; }
+  return go(lo, 3000)[1];
+}
+const loadedColumn: Builder = (p): Built => {
+  const sec = secTube(p.d, p.t), top = v(0, 0, p.L), n = Math.round(p.n), model = mk(beamChain(v(), top, n, steel(p.E), sec), [support(v(), 'fixed')], [pointLoad(top, v(p.share * p.P, 0, -p.P))]);
+  return { model, options: { kind: 'nonlinear', steps: Math.round(p.steps) }, quantities: { tip: r => uAt(r, top, 0), loadFactor: r => r.path?.[r.path.length - 1][0] ?? NaN }, reference: () => ({ tip: elasticaColumn(p.P, p.share * p.P, p.L, p.E * sec.Iy) }) };
+};
+const angleCantilever: Builder = (p): Built => {
+  const sec = secAngle(p.h, p.b, p.t), tip = v(p.L, 0, 0), model = mk(beamChain(v(), tip, 1, steel(p.E), sec), [support(v(), 'fixed')], [pointLoad(tip, v(0, 0, -p.P))]);
+  const I = sec.Iyz ?? 0, D = sec.Iy * sec.Iz - I * I, k = p.P * p.L ** 3 / (3 * p.E);
+  return { model, options: { kind: 'static' }, quantities: { down: r => -uAt(r, tip, 2), side: r => Math.abs(uAt(r, tip, 1)) }, reference: () => ({ down: k * sec.Iz / D, side: k * Math.abs(I) / D }) };
+};
+/** Counts the analyses that refuse a model with one number that is not finite. */
+const notFinite: Builder = (p): Built => {
+  const top = v(0, 0, p.L), model = mk(beamChain(v(), top, 2, steel(p.E), secTube(p.d, p.t)), [support(v(), 'fixed')], [pointLoad(top, v(1000, 0, -5000))]);
+  const kinds: AnalysisOptions[] = [{ kind: 'static' }, { kind: 'second-order' }, { kind: 'buckling' }, { kind: 'modal' }, { kind: 'nonlinear' }];
+  const refused = (spoil: (m: FEModel) => void) => () => kinds.filter(o => { const m = structuredClone(model); spoil(m); try { runSerial(analysisSteps(m, o)); return false; } catch (e) { return /not a number|infinite/.test((e as Error).message); } }).length;
+  return { model, options: { kind: 'static' }, quantities: { accepted: () => kinds.filter(o => { try { runSerial(analysisSteps(structuredClone(model), o)); return true; } catch { return false; } }).length, load: refused(m => { const l = m.loads[0]; if (l.t === 'node') l.f[2] = NaN; }), section: refused(m => { m.sections[0].Iy = NaN; }), material: refused(m => { m.materials[0].E = Infinity; }), point: refused(m => { m.nodes[3] = NaN; }) } };
+};
+Object.assign(BUILDERS, { defaultColumn, loadedColumn, angleCantilever, notFinite });

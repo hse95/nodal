@@ -217,7 +217,13 @@ Each load has a **Case** name. Loads with the same name are solved together; com
 
 Analyses run in a background worker, so the interface stays responsive. The status in the top bar shows what is being solved, with a **Cancel** link.
 
-For second-order, buckling and nonlinear analyses, split each member into several elements (for example `Size` = one quarter of the member length; for large rotations, ten or more per member).
+Second-order, buckling and nonlinear analyses divide members in compression into shorter elements by themselves, at least four per member, and say so in *Info*. Your elements, IDs and result tables stay the same. Set a smaller `Size` yourself for members that bend through large rotations without compression (ten or more elements per member), and for Nonlinear Static and Nonlinear Time History, whose elements are not divided.
+
+If Nonlinear Analysis cannot reach the full load, it turns red and names the load factor it reached. Its results are then marked *partial* in the 3D view, tables, charts and the report, and the design checks do not accept them.
+
+A number that is not valid, for example from a division by zero, stops the analysis with a message that names the load, section, material or point where it arrives.
+
+**Angles and other unsymmetric sections** move sideways as well when they are loaded along one leg. Moments and forces refer to the axes of the drawn section, not to its principal axes.
 
 ### Buckling with twist
 
@@ -272,7 +278,7 @@ Loads and combinations → **Notional Loads** → Assemble Model → **Direct An
 
 - Without settings, every member is unbraced over its full length with K = 1. Draw a member that no joint braces as one line, or read the messages about members drawn in pieces. **Steel Member Settings** gives brace points (0.5 is midspan), lengths, Cb, Fu and Ae for rupture, or Section E5 for angles.
 - Connect the *Result* output of Steel Design to a Result View with utilization colors, and *Table* and *Calculations* to Panels. With names in the *Shapes* input, every ID gets the lightest passing shape.
-- Use Direct Analysis for design forces, and Linear Static or Second-Order Analysis for deflections and drift. Use four or more elements per member in second-order analyses.
+- Use Direct Analysis for design forces, and Linear Static or Second-Order Analysis for deflections and drift. Members in compression are divided into shorter elements automatically.
 
 Connections, torsion of open sections and serviceability are not checked. Example: *Steel frame with all members checked*.
 
@@ -643,7 +649,7 @@ The chat is in Nodal, and your messages go straight to Anthropic.
 
 Each check in the Verification panel shows its reference formula typeset next to the computed and reference values. Opening a benchmark as an example gives the same comparison as a table in a panel.
 
-The **Verification** tab of the ribbon lists the 113 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
+The **Verification** tab of the ribbon lists the 117 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
 
 Clicking a benchmark opens it as a project, in one of two ways, chosen with the switch at the left of the tab:
 

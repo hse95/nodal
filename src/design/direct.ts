@@ -6,6 +6,7 @@
  * the member strengths (E4, F2).
  * For ASD the analysis runs under 1.6 times the combinations and the results are divided by 1.6 (C2.1(d)).
  */
+import { refusePartial } from '../fe/system';
 import type { FEModel, LoadPart } from '../fe/model';
 import type { CaseResult, FEResult } from '../fe/system';
 import { solveSecondOrder, solveStatic } from '../fe/analysis';
@@ -28,10 +29,10 @@ export function crossSectionStrength(m: FEModel, e: number): number {
 function reduced(m: FEModel, tau: Float64Array | null, alpha: number): FEModel {
   const out: FEModel = { ...m, materials: m.materials.map(x => ({ ...x, E: 0.8 * x.E, G: 0.8 * x.G })) };
   if (alpha !== 1) out.combos = m.combos.map(c => ({ name: c.name, factors: c.factors.map(f => alpha * f) }));
-  if (tau) { out.sections = [...m.sections]; out.beams = m.beams.map((b, e) => { if (tau[e] === 1) return b; const s = m.sections[b.sec]; out.sections.push({ ...s, Iy: s.Iy * tau[e], Iz: s.Iz * tau[e] }); return { ...b, sec: out.sections.length - 1 }; }); }
+  if (tau) { out.sections = [...m.sections]; out.beams = m.beams.map((b, e) => { if (tau[e] === 1) return b; const s = m.sections[b.sec]; out.sections.push({ ...s, Iy: s.Iy * tau[e], Iz: s.Iz * tau[e], ...(s.Iyz ? { Iyz: s.Iyz * tau[e] } : {}) }); return { ...b, sec: out.sections.length - 1 }; }); }
   return out;
 }
-const scaled = (c: CaseResult, f: number): CaseResult => { if (f === 1) return c; const k = (a: Float64Array) => a.map(x => x * f), q = c.equilibrium; return { ...c, u: k(c.u), reactions: k(c.reactions), beamQ: k(c.beamQ), beamD: k(c.beamD), beamW: k(c.beamW), shellS: k(c.shellS), ...(c.springF ? { springF: k(c.springF) } : {}), equilibrium: { ...q, applied: q.applied.map(x => x * f), reactions: q.reactions.map(x => x * f), error: q.error * f, maxResidual: q.maxResidual * f } }; };
+const scaled = (c: CaseResult, f: number): CaseResult => { if (f === 1) return c; const k = (a: Float64Array) => a.map(x => x * f), q = c.equilibrium; return { ...c, u: k(c.u), reactions: k(c.reactions), beamQ: k(c.beamQ), beamD: k(c.beamD), beamW: k(c.beamW), shellS: k(c.shellS), ...(c.springF ? { springF: k(c.springF) } : {}), ...(c.axial ? { axial: c.axial } : {}), ...(c.fine ? { fine: { ...c.fine, c: scaled(c.fine.c, f) } } : {}), equilibrium: { ...q, applied: q.applied.map(x => x * f), reactions: q.reactions.map(x => x * f), error: q.error * f, maxResidual: q.maxResidual * f } }; };
 
 export function solveDirect(model: FEModel, opt: DirectOptions, cancelled?: () => boolean): FEResult {
   if (!model.combos.length) {
@@ -39,7 +40,8 @@ export function solveDirect(model: FEModel, opt: DirectOptions, cancelled?: () =
     model = { ...model, combos: model.cases.map((name, i) => ({ name, factors: model.cases.map((_, j) => (i === j ? 1 : 0)) })) };
   }
   const alpha = opt.method === 'ASD' ? 1.6 : 1, base = reduced(model, null, alpha), nb = model.beams.length;
-  const first = solveSecondOrder(base, { kind: 'second-order' }, cancelled), cases = [...first.cases], messages = [...first.messages], tau1: DirectInfo['tau1'] = [], low = new Map<number, { tau: number; set: string }>();
+  const whole = (r: FEResult): FEResult => { refusePartial(r); return r; };
+  const first = whole(solveSecondOrder(base, { kind: 'second-order' }, cancelled)), cases = [...first.cases], messages = [...first.messages], tau1: DirectInfo['tau1'] = [], low = new Map<number, { tau: number; set: string }>();
   if (opt.tau) {
     const Pns = Float64Array.from({ length: nb }, (_, e) => crossSectionStrength(model, e));
     // The stiffness depends on the load set, so a set with αPr > 0.5 Pns somewhere is solved again on its own, until τb settles.
@@ -48,7 +50,7 @@ export function solveDirect(model: FEModel, opt: DirectOptions, cancelled?: () =
       let t = taus(cases[i]); if (t.every(x => x === 1)) return;
       for (let it = 0; ; it++) {
         const full = t.findIndex(x => x <= 0.01); if (full >= 0) throw new Error(`Combination "${cb.name}": the axial force in member "${model.beams[full].id}" reaches its cross-section strength Fy·A, so no stiffness is left for the direct analysis (τb = 0). Use a larger section.`);
-        cases[i] = solveSecondOrder(reduced(model, t, alpha), { kind: 'second-order', loadSet: cb.name }, cancelled).cases[0];
+        cases[i] = whole(solveSecondOrder(reduced(model, t, alpha), { kind: 'second-order', loadSet: cb.name }, cancelled)).cases[0];
         const u = taus(cases[i]), d = Math.max(...u.map((x, e) => Math.abs(x - t[e]))); t = u;
         if (d < 1e-6) break;
         if (it >= 20) { messages.push(`Combination "${cb.name}": τb did not settle in 20 passes (change ${d.toExponential(1)}).`); break; }

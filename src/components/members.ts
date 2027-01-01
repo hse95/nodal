@@ -41,7 +41,7 @@ C('fe.modifiers', 'Stiffness Modifiers', 'Mod', 'Structure', 'Multiplies the ben
   ([m, ids, fy, fz, fj]) => {
     if (!(fy > 0 && fz > 0 && fj > 0)) throw new Error('The factors must be positive. To remove the bending stiffness of a member end, use Releases.');
     const model = m as fm.FEModel, l = idsOf(ids), sections = [...model.sections], map = new Map<number, number>(), missing = (l ?? []).filter(id => !model.beams.some(b => b.id === id)); if (missing.length) throw new Error(`No line element has the ID ${missing.join(', ')}. IDs in the model: ${[...new Set(model.beams.map(b => b.id))].slice(0, 12).join(', ')}.`);
-    const beams = model.beams.map(b => { if (l && !l.includes(b.id)) return b; let i = map.get(b.sec); if (i === undefined) { const s = model.sections[b.sec]; i = sections.length; sections.push({ ...s, Iy: s.Iy * fy, Iz: s.Iz * fz, J: s.J * fj }); map.set(b.sec, i); } return { ...b, sec: i }; });
+    const beams = model.beams.map(b => { if (l && !l.includes(b.id)) return b; let i = map.get(b.sec); if (i === undefined) { const s = model.sections[b.sec]; i = sections.length; sections.push({ ...s, Iy: s.Iy * fy, Iz: s.Iz * fz, ...(s.Iyz ? { Iyz: s.Iyz * Math.sqrt(fy * fz) } : {}), J: s.J * fj }); map.set(b.sec, i); } return { ...b, sec: i }; });
     return [{ ...model, sections, beams }];
   }, { example: 'Assemble Model -> Stiffness Modifiers (columns 0.7) -> Stiffness Modifiers (beams 0.35) -> Second-Order Analysis' });
 

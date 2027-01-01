@@ -1,0 +1,294 @@
+{
+  "id": "B115",
+  "number": 115,
+  "group": "Defaults and invalid inputs",
+  "title": "Column under axial and lateral load with the default load steps",
+  "description": "Cantilever column (tube 114.3 × 6.3 mm, 5 m, 10 elements) under an axial load P and a lateral load of 1 % of P, by the nonlinear analysis. Its Euler load is 64.8 kN, so 80 kN is beyond it. Before 0.25.1 several of these cases stopped early, for example 5 kN at a tip movement of 1.31 mm, because the line search judged steps by changes of the energy below its rounding error. The benchmarks of the earlier versions did not catch this.",
+  "source": "Exact elastica EI θ″ + P sin θ + H cos θ = 0, integrated by shooting (Timoshenko & Gere, Theory of Elastic Stability, art. 2.7).",
+  "builder": "loadedColumn",
+  "params": {
+    "E": 210000000000.0,
+    "d": 0.1143,
+    "t": 0.0063,
+    "L": 5,
+    "n": 10,
+    "steps": 5,
+    "P": 5000,
+    "share": 0.01
+  },
+  "checks": [
+    {
+      "label": "Tip movement, P = 5 kN, 5 steps",
+      "quantity": "tip",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "P": 5000,
+        "steps": 5
+      }
+    },
+    {
+      "label": "Load factor reached, P = 5 kN, 5 steps",
+      "quantity": "loadFactor",
+      "expected": {
+        "value": 1
+      },
+      "tolerance": 1e-09,
+      "unit": "",
+      "params": {
+        "P": 5000,
+        "steps": 5
+      }
+    },
+    {
+      "label": "Tip movement, P = 5 kN, 10 steps",
+      "quantity": "tip",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "P": 5000,
+        "steps": 10
+      }
+    },
+    {
+      "label": "Load factor reached, P = 5 kN, 10 steps",
+      "quantity": "loadFactor",
+      "expected": {
+        "value": 1
+      },
+      "tolerance": 1e-09,
+      "unit": "",
+      "params": {
+        "P": 5000,
+        "steps": 10
+      }
+    },
+    {
+      "label": "Tip movement, P = 10 kN, 5 steps",
+      "quantity": "tip",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "P": 10000,
+        "steps": 5
+      }
+    },
+    {
+      "label": "Load factor reached, P = 10 kN, 5 steps",
+      "quantity": "loadFactor",
+      "expected": {
+        "value": 1
+      },
+      "tolerance": 1e-09,
+      "unit": "",
+      "params": {
+        "P": 10000,
+        "steps": 5
+      }
+    },
+    {
+      "label": "Tip movement, P = 10 kN, 10 steps",
+      "quantity": "tip",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "P": 10000,
+        "steps": 10
+      }
+    },
+    {
+      "label": "Load factor reached, P = 10 kN, 10 steps",
+      "quantity": "loadFactor",
+      "expected": {
+        "value": 1
+      },
+      "tolerance": 1e-09,
+      "unit": "",
+      "params": {
+        "P": 10000,
+        "steps": 10
+      }
+    },
+    {
+      "label": "Tip movement, P = 20 kN, 5 steps",
+      "quantity": "tip",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "P": 20000,
+        "steps": 5
+      }
+    },
+    {
+      "label": "Load factor reached, P = 20 kN, 5 steps",
+      "quantity": "loadFactor",
+      "expected": {
+        "value": 1
+      },
+      "tolerance": 1e-09,
+      "unit": "",
+      "params": {
+        "P": 20000,
+        "steps": 5
+      }
+    },
+    {
+      "label": "Tip movement, P = 20 kN, 10 steps",
+      "quantity": "tip",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "P": 20000,
+        "steps": 10
+      }
+    },
+    {
+      "label": "Load factor reached, P = 20 kN, 10 steps",
+      "quantity": "loadFactor",
+      "expected": {
+        "value": 1
+      },
+      "tolerance": 1e-09,
+      "unit": "",
+      "params": {
+        "P": 20000,
+        "steps": 10
+      }
+    },
+    {
+      "label": "Tip movement, P = 40 kN, 5 steps",
+      "quantity": "tip",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "P": 40000,
+        "steps": 5
+      }
+    },
+    {
+      "label": "Load factor reached, P = 40 kN, 5 steps",
+      "quantity": "loadFactor",
+      "expected": {
+        "value": 1
+      },
+      "tolerance": 1e-09,
+      "unit": "",
+      "params": {
+        "P": 40000,
+        "steps": 5
+      }
+    },
+    {
+      "label": "Tip movement, P = 40 kN, 10 steps",
+      "quantity": "tip",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "P": 40000,
+        "steps": 10
+      }
+    },
+    {
+      "label": "Load factor reached, P = 40 kN, 10 steps",
+      "quantity": "loadFactor",
+      "expected": {
+        "value": 1
+      },
+      "tolerance": 1e-09,
+      "unit": "",
+      "params": {
+        "P": 40000,
+        "steps": 10
+      }
+    },
+    {
+      "label": "Tip movement, P = 80 kN, 5 steps",
+      "quantity": "tip",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "P": 80000,
+        "steps": 5
+      }
+    },
+    {
+      "label": "Load factor reached, P = 80 kN, 5 steps",
+      "quantity": "loadFactor",
+      "expected": {
+        "value": 1
+      },
+      "tolerance": 1e-09,
+      "unit": "",
+      "params": {
+        "P": 80000,
+        "steps": 5
+      }
+    },
+    {
+      "label": "Tip movement, P = 80 kN, 10 steps",
+      "quantity": "tip",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "P": 80000,
+        "steps": 10
+      }
+    },
+    {
+      "label": "Load factor reached, P = 80 kN, 10 steps",
+      "quantity": "loadFactor",
+      "expected": {
+        "value": 1
+      },
+      "tolerance": 1e-09,
+      "unit": "",
+      "params": {
+        "P": 80000,
+        "steps": 10
+      }
+    },
+    {
+      "label": "One element for the whole column, P = 40 kN",
+      "quantity": "tip",
+      "expected": {
+        "reference": "tip"
+      },
+      "tolerance": 0.01,
+      "unit": "m",
+      "params": {
+        "P": 40000,
+        "n": 1
+      }
+    }
+  ]
+}

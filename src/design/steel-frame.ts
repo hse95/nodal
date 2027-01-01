@@ -3,6 +3,7 @@
  * combination of a result; and, on request, the lightest passing shape for each group of members with the same ID, with a
  * new analysis after each change.
  */
+import { refusePartial } from '../fe/system';
 import type { FEModel } from '../fe/model';
 import type { CaseResult, FEResult } from '../fe/system';
 import { solveSecondOrder, solveStatic } from '../fe/analysis';
@@ -137,6 +138,7 @@ export function reanalyze(like: FEResult, m: FEModel, cancelled?: () => boolean)
  * become heavier, so that the search cannot go back and forth forever.
  */
 export function steelDesign(result: FEResult, opt: SteelOptions, cancelled: () => boolean = () => false): SteelDesign {
+  refusePartial(result);
   // The model of a direct analysis carries 0.8 E and 0.8 G; the model handed on has the full stiffness again.
   const full = (m: FEModel): FEModel => (result.direct ? { ...m, materials: m.materials.map(x => ({ ...x, E: x.E / 0.8, G: x.G / 0.8 })) } : m); let base = full(result.model);
   const lists = [opt.candidates ?? [], ...opt.settings.map(s => s.shapes)], shapes = new Map<string, SteelShape>();

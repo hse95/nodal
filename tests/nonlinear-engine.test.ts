@@ -47,7 +47,7 @@ describe('limits: the nonlinear engine equals the linear analyses when nothing y
   it('static with P-Δ: elastic members equal the second-order analysis', () => {
     const els = [...beamChain(v(), v(0, 0, 5), 3, mat, col), ...beamChain(v(6, 0, 0), v(6, 0, 5), 3, mat, col), ...beamChain(v(0, 0, 5), v(6, 0, 5), 2, mat, bm)];
     const m = buildModel(els, [support(v()), support(v(6, 0, 0))], [pointLoad(v(0, 0, 5), v(3e4, 1e4, -7e5), v(), 'A'), pointLoad(v(6, 0, 5), v(0, 0, -7e5), v(), 'A')]);
-    const a = runAnalysis(m, { kind: 'second-order', loadSet: 'A', tol: 1e-12 }).cases[0], c = last(stat(m, { geometry: 'pdelta', pattern: 'A', control: 'load', protocol: [1], step: 0.25, node: nearestNode(m, v(0, 0, 5)), tol: 1e-11 }).cases);
+    const a = runAnalysis(m, { kind: 'second-order', asDrawn: true, loadSet: 'A', tol: 1e-12 }).cases[0], c = last(stat(m, { geometry: 'pdelta', pattern: 'A', control: 'load', protocol: [1], step: 0.25, node: nearestNode(m, v(0, 0, 5)), tol: 1e-11 }).cases);
     expect(diff(c.u, a.u)).toBeLessThan(1e-8); expect(diff(c.reactions, a.reactions)).toBeLessThan(1e-8); expect(diff(c.beamQ, a.beamQ)).toBeLessThan(1e-7);
   });
   for (const consistentMass of [false, true]) it(`time history with floors, mass source and Rayleigh damping, ${consistentMass ? 'consistent' : 'lumped'} mass`, () => {
@@ -137,7 +137,7 @@ describe('cases that are easy to get wrong', () => {
   });
   it('a load beyond the collapse load stops with the reason, and keeps the results up to there', () => {
     const f = { name: '', fibers: rectFibers(-0.025, 0.025, -0.05, 0.05, 1, 20, 0), mats: [steelLaw(200e9, 250e6, 0, false)], nip: 5 }, m = buildModel(beamChain(v(), v(2, 0, 0), 2, mat, secRect(0.05, 0.1)).map(e => ({ ...e, fiber: f })), [support(v())], [pointLoad(v(2, 0, 0), v(0, 0, -1000), v(), 'P')]), Pu = 250e6 * 0.05 * 0.01 / 4 / 2;
-    const r = stat(m, { geometry: 'linear', pattern: 'P', direction: '-z', control: 'load', protocol: [2 * Pu / 1000], step: 0.5, node: nearestNode(m, v(2, 0, 0)) }), n = r.nl!; expect(n.completed).toBe(false); expect(n.stop).toMatch(/no equilibrium found beyond a load factor/); expect(r.messages.join()).toMatch(/stopped early/); expect(last(n.t) * 1000 / Pu).toBeGreaterThan(0.99); expect(last(n.t) * 1000 / Pu).toBeLessThan(1.0001);
+    const r = stat(m, { geometry: 'linear', pattern: 'P', direction: '-z', control: 'load', protocol: [2 * Pu / 1000], step: 0.5, node: nearestNode(m, v(2, 0, 0)) }), n = r.nl!; expect(n.completed).toBe(false); expect(n.stop).toMatch(/no equilibrium found beyond a load factor/); expect(r.errors!.join()).toMatch(/stopped at a load factor of .* before the target/); expect(last(n.t) * 1000 / Pu).toBeGreaterThan(0.99); expect(last(n.t) * 1000 / Pu).toBeLessThan(1.0001);
   });
   it('a softening section is reported, and displacement control follows it down', () => {
     const conc = { t: 'concrete' as const, fc: 30e6, ec0: 0.002, fcu: 3e6, ecu: 0.004 }, f = { name: 'plain', fibers: rectFibers(-0.1, 0.1, -0.1, 0.1, 1, 10, 0), mats: [conc], nip: 5 }, m = buildModel([{ ...beam(v(), v(0, 0, 1), material('C', 3e10, 0.2, 0, 3e7, 0), secRect(0.2, 0.2)), fiber: f }], [support(v()), support(v(0, 0, 1), 'ux uy rx ry rz')], [pointLoad(v(0, 0, 1), v(0, 0, -1000), v(), 'P')]);

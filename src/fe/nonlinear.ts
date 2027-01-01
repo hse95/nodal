@@ -12,6 +12,7 @@
  * A trial state is always measured from the last converged (committed) state. When a step does not converge it is thrown away
  * and repeated in smaller parts; when the smallest part fails too, the analysis stops and says so.
  */
+import { coarseWarning } from './refine';
 import type { FEModel, FiberSection } from './model';
 import { nodeCount, nodeXYZ } from './model';
 import { FESystem, FEResult, CaseLoads, CaseResult, ModelError, ElementState, now } from './system';
@@ -821,7 +822,7 @@ function remarks(core: Core, rec: Recorder): void {
 
 // ---- nonlinear static -----------------------------------------------------------------------------
 export function solveNLStatic(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
-  const t0 = now(), o = opt.nl ?? {}, warn = checkModel(model), core = new Core(model, o, cancelled), sys = core.sys, nw = new Newton(core), nn = nodeCount(model);
+  const t0 = now(), o = opt.nl ?? {}, warn = checkModel(model, opt), core = new Core(model, o, cancelled), sys = core.sys, nw = new Newton(core), nn = nodeCount(model);
   sys.messages.push(...warn);
   if ((o.geometry ?? 'pdelta') !== 'linear') refuseTendons(model, [o.gravity, o.pattern].map(x => (x ?? '').trim()));
   const { d, sg } = parseDirection(o.direction ?? 'x'), node = o.node ?? -1, byDisp = (o.control ?? 'displacement') === 'displacement';
@@ -909,12 +910,14 @@ export function solveNLStatic(model: FEModel, opt: AnalysisOptions, cancelled?: 
   if (!stop) { stop = 'all targets were reached'; completed = true; }
   stability();
   if (through.length) sys.messages.push(`A softening section could not hold the loads and snapped through to another state of equilibrium: ${through.slice(0, 4).map(([a, l, m]) => `at ${(1000 * a).toPrecision(4)} mm the base shear went from ${(l * shear1 / 1000).toPrecision(4)} to ${(m * shear1 / 1000).toPrecision(4)} kN`).join('; ')}${through.length > 4 ? `; and ${through.length - 4} more` : ''}. The movement in between is not part of a static analysis.`);
-  if (!completed) sys.messages.push(`The analysis stopped early: ${stop}.`);
+  if (!completed && byDisp) sys.messages.push(`The analysis stopped early: ${stop}.`);
   if (snaps.length && (count - 1) % stride !== 0) snaps.push({ sn: core.snapshot(), label: `Step ${count - 1}: δ = ${(1000 * dis[dis.length - 1]).toPrecision(4)} mm, V = ${(shear[shear.length - 1] / 1000).toPrecision(4)} kN` });
   const cases = snaps.map(q => core.recover(q.label, q.sn, 1)); nw.release();
   remarks(core, rec);
   sys.notes.push(`Nonlinear static analysis, ${GEO[core.geometry]}, ${byDisp ? 'displacement' : 'load'} control: ${count - 1} converged increments, ${core.conv.cuts} repeated with smaller steps; ${stop}. Largest unbalance ${core.conv.worst.toExponential(1)} of the force level (tolerance ${core.conv.tol.toExponential(0)}).`);
+  if (core.geometry !== 'linear') { const coarse = coarseWarning(model, cases); if (coarse) sys.messages.push(coarse); }
   const out = sys.finish('nonlinear', cases, [], t0, `, ${count - 1} increments, largest load ${(Math.max(...shear.map(Math.abs)) / 1000).toPrecision(4)} kN`);
+  if (!completed && !byDisp) out.errors = [`The analysis stopped at a load factor of ${lambda.toPrecision(3)} before the target of ${targets[targets.length - 1]}: ${stop}. The results end there; they are partial.`];
   out.path = path; out.nl = { ...common(core, rec, 'static', stop, completed, t0, o.sections ?? 12), disp: dis, shear };
   return out;
 }
@@ -964,7 +967,7 @@ function valueAfter(r: Rec, t: number, tiny: number): number {
   return i > 0 && Math.abs(r.t[i - 1] - t) <= tiny ? r.y[i - 1] : valueAt(r, t);
 }
 export function solveNLHistory(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
-  const t0 = now(), o = opt.nl ?? {}, warn = checkModel(model), core = new Core(model, o, cancelled), sys = core.sys, nw = new Newton(core), n = core.neq, nn = nodeCount(model);
+  const t0 = now(), o = opt.nl ?? {}, warn = checkModel(model, opt), core = new Core(model, o, cancelled), sys = core.sys, nw = new Newton(core), n = core.neq, nn = nodeCount(model);
   sys.messages.push(...warn);
   if ((o.geometry ?? 'pdelta') !== 'linear') refuseTendons(model, [o.gravity, o.input].map(x => (x ?? '').trim()));
   const AX = ['X', 'Y', 'Z'], ground = [0, 1, 2].map(d => clean(o.ground?.[d], `The ground motion in ${AX[d]}`)), load = (o.input ?? '').trim() ? clean(o.record, 'The record of the load set') : null;
@@ -1093,6 +1096,7 @@ export function solveNLHistory(model: FEModel, opt: AnalysisOptions, cancelled?:
   sys.notes.push(`${alpha === 0 ? 'Newmark average acceleration' : `Hilber–Hughes–Taylor method, α = ${alpha.toPrecision(3)}`}, Δt = ${dt.toPrecision(3)} s, ${GEO[core.geometry]}, ${o.consistentMass ? 'consistent' : 'lumped'} mass. ${zeta > 0 ? `Rayleigh damping ${(100 * zeta).toPrecision(3)} % at T = ${Ta.toPrecision(3)} s and ${Tb.toPrecision(3)} s, proportional to mass and to the ${initial ? 'initial' : 'last converged tangent'} stiffness without links.` : 'No Rayleigh damping.'} The analysis starts at rest in static equilibrium.`);
   sys.notes.push(`${cv.steps} time steps, ${cv.cuts} cuts, ${cv.iterations} iterations, ${cv.factorizations} factorizations; largest unbalance ${cv.worst.toExponential(1)} of the force level (tolerance ${cv.tol.toExponential(0)}); largest energy error ${(100 * info.energyError).toExponential(1)} %${alpha < 0 ? ' (includes the numerical dissipation of the time integration)' : ''}.`);
   if (zeta > 0 && dt > Ta / 10) sys.messages.push(`The time step (${dt.toPrecision(3)} s) is more than a tenth of the period ${Ta.toPrecision(3)} s; the response at that period loses accuracy. Use a smaller time step.`);
+  if (core.geometry !== 'linear') { const coarse = coarseWarning(model, cases); if (coarse) sys.messages.push(coarse); }
   const out = sys.finish('history', cases, [], t0, `, nonlinear, ${cv.steps} steps of ${dt.toPrecision(3)} s, peak ${pk.value.toPrecision(4)} at ${pk.t.toPrecision(4)} s`);
   const dirs = ground.map((g, d) => (g ? AX[d] : '')).filter(x => x);
   out.history = { t: ts, monitor: ms, baseShear: base[main], frameTimes: frames.map(f => f.t), peak: { t: pk.t, value: pk.value }, peakShear: pv, dt, damping: { zeta, a0, a1, Ta, Tb }, input: [dirs.length ? 'ground acceleration (g)' : '', load ? o.input! : ''].filter(x => x).join(' and '), direction: dirs.join(', ') || 'load set' };

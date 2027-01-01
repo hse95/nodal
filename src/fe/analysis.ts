@@ -5,6 +5,8 @@
  * Web Worker (the app) and in Node (tests and CI).
  */
 import { FEModel, nodeXYZ, nodeCount } from './model';
+import { badModel, badResult } from './finite';
+import { plan, divide, joinCase, joinMode, divisionNote, tooCoarse, unitRatio, compression, SMALL, FIRST, HIGHER, COROT } from './refine';
 import { FESystem, FEResult, CaseResult, CaseLoads, ModeResult, ModelError, superpose, now } from './system';
 import { SymCSC, Factor, jacobiEigen, denseCholesky } from './sparse';
 import { dist, V3 } from '../geom/vec';
@@ -35,6 +37,8 @@ export interface AnalysisOptions {
   maxIter?: number;
   steps?: number;
   arcLength?: boolean;
+  /** Second-order, buckling and nonlinear: keep the elements as they are, without dividing members in compression. For comparisons with another program on the same mesh. */
+  asDrawn?: boolean;
   /** Nonlinear: a displacement to record along the load path (node index and DOF 0..5), as a third column of `path`. */
   monitor?: { node: number; dof: number };
   /** Pushover: gravity load set applied first, lateral pattern (uniform, triangular, mode, or a load set name), direction ("x", "-y", …), control node, target displacement of the control node, smallest tangent stiffness as a fraction of the initial one, P-Δ from the gravity axial forces, and the largest number of steps. */
@@ -49,8 +53,9 @@ export interface AnalysisOptions {
 
 // ---- model checks ---------------------------------------------------------------
 /** Checks that can be made before any matrix is built. Throws ModelError for fatal problems; returns warnings. */
-export function checkModel(m: FEModel): string[] {
-  const warn: string[] = [];
+export function checkModel(m: FEModel, opt?: unknown): string[] {
+  const warn: string[] = [], bad = badModel(m, opt);
+  if (bad) throw new ModelError(bad);
   const nn = nodeCount(m);
   if (m.beams.length + m.shells.length + (m.springs ?? []).length + (m.solids ?? []).length + (m.links ?? []).length === 0) throw new ModelError('The model has no elements. Connect line, shell or spring elements to the Assemble component.');
   if (m.supports.length === 0) throw new ModelError('The model has no supports, so it can move freely. Add at least one Support component.');
@@ -236,7 +241,7 @@ export function* solveStaticSteps(model: FEModel, cancelled?: () => boolean): St
     sys.notes.push('The model contains tension-only, compression-only or cable members: every load case and combination was solved separately (no superposition).');
   }
   if (sys.stats.inactiveDofs) sys.notes.push(`${sys.stats.inactiveDofs} degrees of freedom without any stiffness (e.g. rotations at pure truss nodes) were switched off automatically.`);
-  for (const c of cases) if (c.equilibrium.relError > 1e-6) sys.messages.push(`Load set "${c.name}": equilibrium check is off by ${(c.equilibrium.relError * 100).toExponential(2)} %. The model may be ill-conditioned.`);
+  for (const c of cases) if (!(c.equilibrium.relError <= 1e-6)) sys.messages.push(`Load set "${c.name}": equilibrium check is off by ${(c.equilibrium.relError * 100).toExponential(2)} %. The model may be ill-conditioned.`);
   return sys.finish('static', cases, [], t0);
 }
 
@@ -263,7 +268,33 @@ const SECOND_ORDER_ONE_WAY = definePart('second-order-one-way', ({ model, opt }:
 });
 export const solveSecondOrder = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveSecondOrderSteps(model, opt, cancelled));
 export function* solveSecondOrderSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
-  const t0 = now(), warn = checkModel(model);
+  return yield* onDivided(model, opt, cancelled, secondOrderOf);
+}
+/**
+ * Runs an analysis with the members in compression divided into shorter elements where that matters (refine.ts). The axial
+ * forces that decide come from a linear analysis of the undivided model; where there is none (a cable structure that is only
+ * stable under tension), all frame members are divided.
+ */
+function* onDivided(model: FEModel, opt: AnalysisOptions, cancelled: (() => boolean) | undefined, run: (m: FEModel, o: AnalysisOptions, c?: () => boolean) => Steps<FEResult>, limit = FIRST): Steps<FEResult> {
+  const warn = checkModel(model, opt);
+  if (opt.asDrawn) return yield* run(model, opt, cancelled);
+  const r = new Float64Array(model.beams.length);
+  if (model.beams.some(b => b.type === 'beam')) {
+    let st: FEResult | null = null;
+    try { st = yield* solveStaticSteps({ ...model, loads: model.loads.filter(l => !l.tendon) }, cancelled); } catch (e) { if (cancelled?.()) throw e; }
+    const sets = st ? st.cases.filter(c => !opt.loadSet || c.name === opt.loadSet) : [];
+    model.beams.forEach((b, e) => { if (b.type === 'beam') r[e] = st ? Math.max(0, ...sets.map(c => compression(c, e))) * unitRatio(model, e) : 1; });
+  }
+  const p = plan(model, r, SMALL, limit);
+  if (!p.some) { const out = yield* run(model, opt, cancelled); if (p.left.length) out.messages.push(tooCoarse(model, p.left)); return out; }
+  const pieces = divide(model, p.n), out = yield* run(pieces.model, opt, cancelled);
+  out.model = model; out.cases = out.cases.map(c => joinCase(model, pieces, c));
+  out.messages = [...new Set([...model.warnings, ...warn, ...out.messages])]; out.notes.unshift(divisionNote(model, p.n));
+  if (p.left.length) out.messages.push(tooCoarse(model, p.left));
+  return out;
+}
+function* secondOrderOf(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
+  const t0 = now(), warn = checkModel(model, opt);
   const sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
   // Tension-only, compression-only and cable members: like in the static analysis, each load set finds its own set of
@@ -284,7 +315,7 @@ export function* solveSecondOrderSteps(model: FEModel, opt: AnalysisOptions, can
     else for (const { i, x0 } of items) cases.push(yield* secondOrderSet(sys, K, x0, sets[i], opt));
   }
   noteTorsion(sys);
-  return sys.finish('second-order', cases, [], t0);
+  const out = sys.finish('second-order', cases, [], t0); markPartial(out, 'The second-order iteration did not settle. The loads are probably close to the buckling load: run a Buckling Analysis.'); return out;
 }
 /** One load set with tension- or compression-only members: the iteration is repeated until the set of active members stays the same. */
 function* secondOrderOneWay(sys: FESystem, set: { name: string; loads: CaseLoads }, opt: AnalysisOptions): Steps<CaseResult> {
@@ -326,7 +357,7 @@ function* secondOrderSet(sys: FESystem, K: SymCSC, x0: Float64Array, set: { name
       res.axial = N;
       if (Math.sqrt(dn) <= tol * Math.sqrt(nn) + 1e-300) { converged = true; break; }
     }
-    if (!converged) sys.messages.push(`Load set "${set.name}": second-order iteration did not converge in ${maxIter} iterations.`);
+    if (!converged) res.partial = 'not converged';
     return res;
   }
 }
@@ -412,8 +443,40 @@ function modeShape(sys: FESystem, x: Float64Array): Float64Array {
 /** Linear buckling: (K + lambda Kg(N_ref)) phi = 0 with N_ref from a linear static solution of the reference load set. */
 export const solveBuckling = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveBucklingSteps(model, opt, cancelled));
 export function* solveBucklingSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
-  if (opt.twist) return solveTwistBuckling(model, { loadSet: opt.loadSet, modes: opt.modes, ...opt.twist }, cancelled);
-  const t0 = now(), warn = checkModel(model);
+  if (opt.twist) return solveTwistBuckling(model, { loadSet: opt.loadSet, modes: opt.modes, asDrawn: opt.asDrawn, ...opt.twist }, cancelled);
+  const warn = checkModel(model, opt);
+  if (opt.asDrawn) return yield* bucklingOf(model, opt, cancelled);
+  const frames = model.beams.some(b => b.type === 'beam'), ratio = new Float64Array(model.beams.length), unit = new Float64Array(model.beams.length);
+  // First with the elements as they are. Their factors are never too low, so an element that stays far below its own Euler load
+  // at the highest of these factors needs no division; the others are divided until the error is small (refine.ts).
+  let r: FEResult | null = null, failed: unknown = null, N: CaseResult | null = null;
+  try { r = yield* bucklingOf(model, opt, cancelled); N = r.cases[0]; } catch (e) { if (!frames || cancelled?.() || !(e instanceof ModelError)) throw e; failed = e; }
+  if (!frames) return r!;
+  if (!N) {
+    // No free node, or no mode with these elements: the axial forces come from the linear analysis.
+    const st = yield* solveStaticSteps(model, cancelled), name = opt.loadSet || (model.combos[0]?.name ?? model.cases[0]); N = st.cases.find(c => c.name === name) ?? null; if (!N) throw failed;
+  }
+  const force = N; model.beams.forEach((b, e) => { if (b.type === 'beam') { const c = compression(force, e); unit[e] = c > 1e-12 * model.materials[b.mat].E * model.sections[b.sec].A ? c * unitRatio(model, e) : 0; } });
+  let n: Uint8Array | undefined, left: number[] = [];
+  for (let pass = 0; pass < 5; pass++) {
+    const v = r?.modes.map(q => q.value) ?? [], top = v.length ? v[v.length - 1] : 0;
+    // Without factors every member in compression is divided into four.
+    for (let e = 0; e < ratio.length; e++) ratio[e] = r ? Math.max(unit[e] * v[0], unit[e] * top * FIRST / HIGHER) : unit[e] > 0 ? 1e-9 : 0;
+    const p = plan(model, ratio, r ? SMALL * 10 : 0, FIRST, n); left = p.left;
+    if (!p.some) { if (!r) throw failed; break; }
+    n = p.n; const pieces = divide(model, n);
+    r = yield* bucklingOf(pieces.model, opt, cancelled);
+    r.model = model; r.cases = r.cases.map(c => joinCase(model, pieces, c)); r.modes = r.modes.map(q => joinMode(model, pieces, q));
+    r.messages = [...new Set([...model.warnings, ...warn, ...r.messages])];
+  }
+  const out = r!; if (n) out.notes.unshift(divisionNote(model, n)); if (left.length) out.messages.push(tooCoarse(model, left));
+  // Bars with one element and no bending: their own buckling is not part of the eigenvalue problem.
+  const first = out.modes[0].value, bars = model.beams.map((b, e) => ({ b, e })).filter(({ b }) => b.type === 'truss' || b.type === 'compression').filter(({ b }) => Math.min(model.sections[b.sec].Iy, model.sections[b.sec].Iz) > 0).map(({ b, e }) => ({ id: b.id, f: 1 / (compression(force, e) * unitRatio(model, e)) })).filter(q => q.f < first).sort((a, b) => a.f - b.f);
+  if (bars.length) out.messages.push(`${bars.length} truss member(s) reach their own Euler load before the structure buckles, the first "${bars[0].id}" at a load factor of ${bars[0].f.toPrecision(4)}. Truss members have no bending, so this analysis does not find their buckling.`);
+  return out;
+}
+function* bucklingOf(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
+  const t0 = now(), warn = checkModel(model, opt);
   const sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
   const loads = sys.buildLoads(true), K = sys.assembleK(), f = yield* sys.factorP(K);
@@ -472,7 +535,7 @@ export function* solveBucklingSteps(model: FEModel, opt: AnalysisOptions, cancel
 /** Natural frequencies and mode shapes: K phi = omega^2 M phi. */
 export const solveModal = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveModalSteps(model, opt, cancelled));
 export function* solveModalSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
-  const t0 = now(), warn = checkModel(model);
+  const t0 = now(), warn = checkModel(model, opt);
   const sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
   const K = sys.assembleK(), f = yield* sys.factorP(K), M = sys.assembleM(opt.consistentMass !== false);
@@ -510,18 +573,25 @@ export function* solveModalSteps(model: FEModel, opt: AnalysisOptions, cancelled
  * lowers the total potential energy, which makes the iteration behave like a
  * safeguarded energy minimization for cable nets.
  */
+/** Cases that did not reach the full load (or did not settle) become errors of the result, and their names say so wherever they appear. */
+export function markPartial(r: FEResult, advice = 'The structure may have no equilibrium near this state at a higher load (buckling or a mechanism), or the load steps are too large. Try more load steps, or Arc Length to follow the path past a limit point.'): void {
+  for (const c of r.cases) if (c.partial && !c.of) { c.of = c.name; c.name = `${c.of} (partial: ${c.partial})`; (r.errors ??= []).push(`Load set "${c.of}": ${c.reached === undefined ? 'the analysis did not converge' : `the analysis stopped at a load factor of ${c.reached.toPrecision(3)}, before the full load`}. The results shown are partial. ${advice}`); }
+}
 interface NLState { u: Float64Array; R: Float64Array }
 const NONLINEAR_SET = definePart('nonlinear-set', ({ model, opt }: { model: FEModel; opt: AnalysisOptions }) => { const s = nonlinearSetUp(model, opt); return (i: number) => s.solveSet(i); });
 export const solveNonlinear = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveNonlinearSteps(model, opt, cancelled));
 export function* solveNonlinearSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
+  return yield* onDivided(model, opt, cancelled, nonlinearOf, COROT);
+}
+function* nonlinearOf(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
   const t0 = now(), { sys, count, start, solveSet } = nonlinearSetUp(model, opt, cancelled);
   const rs = yield* runParts(NONLINEAR_SET, { model, opt }, Array.from({ length: count }, (_, i) => i), solveSet, { bytes: helperBytes(sys, sys.pattern) });
-  const out = sys.finish('nonlinear', gatherSets(sys, rs), [], t0);
+  const out = sys.finish('nonlinear', gatherSets(sys, rs), [], t0); markPartial(out);
   out.path = [start, ...rs.flatMap(r => r.path ?? [])];
   return out;
 }
 function nonlinearSetUp(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): { sys: FESystem; count: number; start: number[]; solveSet: (i: number) => SetResult } {
-  const warn = checkModel(model);
+  const warn = checkModel(model, opt);
   const sys = new FESystem(model, cancelled, true);
   sys.messages.push(...warn);
   const bars: number[] = [], corot: number[] = [], linearFrames: number[] = [];
@@ -635,10 +705,13 @@ function nonlinearSetUp(model: FEModel, opt: AnalysisOptions, cancelled?: () => 
     // With rigid floors the reduced load vector depends on their rotation: it is formed again after every evaluation.
     let Ff = freeOf(Fext); const fn = Math.max(norm(Ff), 1e-12);
     let state: NLState = { u: new Float64Array(ndof), R: identity() };
-    let totalIt = 0, lambda = 0;
+    let totalIt = 0, lambda = 0, reached = 1;
     const trial = (x: Float64Array, s: number) => { const t = copyState(state); apply(t, x, s); return t; };
     // Rotational load terms use the accumulated rotation increments (exact for rotations about one fixed axis).
     const potential = (uu: Float64Array, lam: number, energy: number) => { let w = 0; for (let i = 0; i < ndof; i++) w += Fext[i] * uu[i]; return energy - lam * w; };
+    // The forces come from strains, and those from differences of coordinates, so they carry a rounding error of about EA/L times the
+    // last digit of the coordinates. A residual below it cannot be reduced: it counts as converged even if the loads are tiny.
+    const floor = 8 * 2.2e-16 * size * Math.max(0, ...barData.map(b => b.EA / b.Ln), ...corotData.map(c => Math.abs(c.el.K7[0][0])));
     const scaleK = Math.max(barData[0]?.EA ?? 0, corotData[0] ? Math.abs(corotData[0].el.K7[0][0]) * corotData[0].el.l0 : 0, 1);
     const factorReg = (Kt: SymCSC, mu0: number): { f: Factor; mu: number } => {
       const dg = Kt.diagonal(); let avg = 0; for (let i = 0; i < neq; i++) avg += Math.abs(dg[i]);
@@ -657,37 +730,45 @@ function nonlinearSetUp(model: FEModel, opt: AnalysisOptions, cancelled?: () => 
     };
 
     if (!opt.arcLength) {
-      let mu = 0;
-      for (let step = 1; step <= nSteps; step++) {
+      let mu = 0, done = 0, h = 1 / nSteps, step = 1;
+      // A step that does not converge is taken back and repeated with half its size; after a success the size grows again.
+      while (step <= nSteps) {
         if (cancelled?.()) throw new Error('Analysis cancelled');
-        lambda = step / nSteps;
-        let converged = false;
-        for (let it = 0; it < maxIter; it++) {
+        const goal = step / nSteps; lambda = done + h < goal - 1e-12 ? done + h : goal;
+        const before = copyState(state); let converged = false;
+        for (let it = 0; it < (h < 1 / nSteps - 1e-12 ? Math.min(maxIter, 60) : maxIter); it++) {
           totalIt++;
           const st = evaluate(state, true, lambda);
           const r = new Float64Array(neq); const fi = freeOf(st.fint); if (turning.length) Ff = freeOf(Fext);
           for (let i = 0; i < neq; i++) r[i] = lambda * Ff[i] - fi[i];
-          if (norm(r) <= tol * fn && it > 0) { converged = true; break; }
+          if (norm(r) <= Math.max(tol * fn, floor) && it > 0) { converged = true; break; }
           if (norm(r) <= 1e-13 * fn) { converged = true; break; }
           const fr = factorReg(st.Kt!, mu); mu = fr.mu;
           const du = fr.f.solve(r); fr.f.dispose?.();
-          // Backtracking on the total potential energy.
-          const P0 = potential(state.u, lambda, st.energy);
+          // Backtracking on the total potential energy. Close to equilibrium the energy changes by less than its own rounding
+          // error (which comes from the strains, computed from differences of coordinates, times the axial forces). There it
+          // cannot judge a step, and the unbalanced force decides.
+          const P0 = potential(state.u, lambda, st.energy); let gain = 0, level = 0; for (let i = 0; i < neq; i++) gain += r[i] * du[i];
+          for (const N of st.Nbar) level += Math.abs(N); for (const q of st.cr) level += Math.abs(q.s[0]);
+          const rounding = 64 * 2.2e-16 * (Math.abs(st.energy) + Math.abs(P0 - st.energy) + size * level), r0 = norm(r);
+          const closer = (et: { fint: Float64Array }): boolean => { const f = freeOf(et.fint), F = turning.length ? freeOf(Fext) : Ff; let s = 0; for (let i = 0; i < neq; i++) s += (lambda * F[i] - f[i]) ** 2; return Math.sqrt(s) <= r0; };
           // A floor turns by at most half a radian per iteration: with almost no stiffness at the start it could otherwise go around several times.
           const spin = turning.reduce((a, g) => Math.max(a, Math.abs(du[sys.eq[6 * g.def.master + 5]] ?? 0)), 0), first = spin > 0.5 ? 0.5 / spin : 1;
           let alpha = first, ok = false;
           for (let ls = 0; ls < 30; ls++) {
             const ut = trial(du, alpha), et = evaluate(ut, false);
-            if (potential(ut.u, lambda, et.energy) <= P0 + 1e-14 * Math.abs(P0)) { ok = true; break; }
+            if (potential(ut.u, lambda, et.energy) <= P0 + 1e-14 * Math.abs(P0) || (Math.abs(alpha * gain) <= rounding && closer(et))) { ok = true; break; }
             alpha /= 2;
           }
           if (!ok) { mu = mu === 0 ? 1e-8 : mu * 10; continue; }
           apply(state, du, alpha);
           if (alpha === first) mu = mu < 1e-12 ? 0 : mu / 10; else if (alpha < 0.25) mu = mu === 0 ? 1e-8 : mu * 2;
         }
-        if (!converged) { sys.messages.push(`Load set "${set.name}": Newton iteration did not converge at load step ${step} of ${nSteps}. Try more load steps.`); break; }
-        record(lambda, state.u);
+        if (!converged) { state = before; lambda = done; mu = 0; h /= 2; if (h < 1 / (64 * nSteps)) break; continue; }
+        done = lambda; h = Math.min(2 * h, 1 / nSteps);
+        if (lambda === goal) { record(lambda, state.u); step++; }
       }
+      if (step <= nSteps) { lambda = done; if (done > (step - 1) / nSteps + 1e-12) record(done, state.u); reached = done; }
     } else {
       // Cylindrical arc-length: constraint |du_step| = dl, root choice by the angle with the previous step.
       let dl = 0, dl0 = 0; let prevStep: Float64Array | null = null;
@@ -711,7 +792,7 @@ function nonlinearSetUp(model: FEModel, opt: AnalysisOptions, cancelled?: () => 
           state = copyState(start); apply(state, dU, 1);
           const s2 = evaluate(state, true, lam), fi = freeOf(s2.fint); if (turning.length) Ff = freeOf(Fext);
           const r = new Float64Array(neq); for (let i = 0; i < neq; i++) r[i] = lam * Ff[i] - fi[i];
-          if (norm(r) <= tol * fn) { ok = true; break; }
+          if (norm(r) <= Math.max(tol * fn, floor)) { ok = true; break; }
           const f2 = factorReg(s2.Kt!, 0).f, dr = f2.solve(r), dt = f2.solve(Ff);
           f2.dispose?.();
           // Quadratic for the load increment: |dU + dr + x*dt|^2 = dl^2.
@@ -745,11 +826,11 @@ function nonlinearSetUp(model: FEModel, opt: AnalysisOptions, cancelled?: () => 
         lambda = 1;
         record(1, state.u);
       }
-      if (lambda < 1 - 1e-6) sys.messages.push(`Load set "${set.name}": the arc-length path was followed to load factor ${lambda.toPrecision(4)} in ${maxSteps} steps (the full load was not reached). The path may contain a limit point below the applied load; see the load-displacement history.`);
+      if (lambda < 1 - 1e-6) reached = lambda;
     }
     // Recover results: linear elements through the standard route, bars and co-rotational frames from their own state.
     const u = state.u;
-    const lf = opt.arcLength ? lambda : 1;
+    const lf = opt.arcLength ? lambda : reached;
     const scaled: CaseLoads = { F: Fext.map(x => x * lf) as Float64Array, feq: set.loads.feq.map(x => x * lf) as Float64Array, w: set.loads.w, sT: set.loads.sT?.map(x => x * lf) };
     const res = sys.recover(set.name, u, scaled);
     const fin = evaluate(state, false);
@@ -760,6 +841,9 @@ function nonlinearSetUp(model: FEModel, opt: AnalysisOptions, cancelled?: () => 
       if (kin.Tc) { d = matVec(kin.Tc, d); kin.released.forEach((ci, a) => { let s = 0; kin.released.forEach((cj, bb) => { s += kin.kccInv![a][bb] * feq[cj]; }); d[ci] += s; }); }
       res.beamQ.set(endForces(kin, d, feq), 12 * cd.e);
     });
+    // Bars are exact for any stretching, frame members only for small strains.
+    const strain = corotData.reduce((q, cd, k) => Math.max(q, Math.abs(fin.cr[k].p[0]) / cd.el.l0), 0);
+    if (strain > 0.05) sys.messages.push(`Load set "${set.name}": frame members stretch or shorten by up to ${(100 * strain).toPrecision(3)} % of their length. This analysis assumes small strains, so the result is not reliable. Check the size of the loads and the section.`);
     const react = [0, 0, 0], applied = [0, 0, 0];
     res.reactions.fill(0);
     for (let i = 0; i < ndof; i++) {
@@ -776,6 +860,7 @@ function nonlinearSetUp(model: FEModel, opt: AnalysisOptions, cancelled?: () => 
     for (let i = 0; i < ndof; i++) fLevel = Math.max(fLevel, (Math.abs(fin.fint[i]) + Math.abs(scaled.F[i])) / (i % 6 < 3 ? 1 : size));
     res.equilibrium = { applied, reactions: react, error: err, relError: err / Math.max(fLevel, 1e-300), maxResidual: 0 };
     res.iterations = totalIt;
+    if (reached < 1) { res.reached = reached; res.partial = `${(100 * reached).toPrecision(3)} % of the load`; }
     return res;
   };
   const sets = loadSets(sys, loads, opt.loadSet);
@@ -787,6 +872,11 @@ function dotN(a: Float64Array, b: Float64Array): number { let s = 0; for (let i 
 export const runAnalysis = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(analysisSteps(model, opt, cancelled));
 /** The analysis as steps, some of which may be done on several cores (parallel.ts). */
 export function* analysisSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
+  const r = yield* analysisOf(model, opt, cancelled), bad = badResult(r, ['model', 'cases', 'modes', 'stats']);      // cases and modes are checked in finish()
+  if (bad) throw new ModelError(bad);
+  return r;
+}
+function* analysisOf(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
   switch (opt.kind) {
     case 'static': return yield* solveStaticSteps(model, cancelled);
     case 'second-order': return yield* solveSecondOrderSteps(model, opt, cancelled);
