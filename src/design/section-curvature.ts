@@ -8,7 +8,7 @@
  */
 import { momentCurvature, MKResult, outlineFibers } from '../fe/fiber';
 import type { FiberSection, UniaxialMaterial } from '../fe/model';
-import { EP, ES, needStress, RCSection, ruptureOf, strandStress } from './section';
+import { EP, ES, needStress, polygonOf, RCSection, ruptureOf, strandStress } from './section';
 
 const IN = 0.0254, LB = 4.4482216152605, PSI = LB / IN ** 2;
 export interface CurvatureInput {
@@ -33,6 +33,8 @@ export function fibersOf(s: RCSection, o: Pick<CurvatureInput, 'ec0' | 'e20' | '
   return { name: s.name, fibers, mats, nip: 5 };
 }
 export interface Curvature extends MKResult { /** Curvature without load (camber of the prestress), 0 without strands. */ k0: number }
+/** Largest total strain of a strand: the least elongation that ASTM A416 asks for. */
+export const STRAND_END = 0.035;
 export function sectionCurvature(s: RCSection, o: CurvatureInput): Curvature {
   needStress(s); const bad = (ok: boolean, why: string) => { if (!ok) throw new Error(why); };
   bad(o.ec0 > 0.0005 && o.ec0 < 0.01, 'The strain of the concrete at its peak is about 0.002'); bad(o.e20 > o.ec0, 'The crushing strain must be larger than the strain at the peak'); bad(o.residual >= 0 && o.residual <= 1, 'The residual stress is a share of f′c between 0 and 1'); bad(o.ecu > 0, 'The ultimate concrete strain must be positive'); bad(o.kmax >= 0, 'Give the curvature as a positive number, or 0 to go on until a limit is reached'); bad(o.cells >= 4 && o.cells <= 200, 'Cells must lie between 4 and 200');
@@ -43,7 +45,15 @@ export function sectionCurvature(s: RCSection, o: CurvatureInput): Curvature {
   const end = o.kmax > 0 ? o.kmax / IN : (o.ecu + o.esu) / (0.5 * D * IN); if (end <= k0) throw new Error('The curvature must be larger than the one the prestress causes');
   // Steps that grow with the square of their number: short ones where the section cracks and yields.
   const steps = (to: number) => [...(k0 ? Array.from({ length: 4 }, (_, i) => k0 * (i + 1) / 4) : []), ...Array.from({ length: 240 }, (_, i) => k0 + (to - k0) * ((i + 1) / 240) ** 2)], go = (to: number) => run(steps(to), 2 * Math.abs(to)); let r = go(end); if (!(o.kmax > 0)) r = go(Math.min(end, r.ultimate.k));
+  // The largest strains themselves: of the concrete at its edge, not at the middle of the outermost fiber, and of the strands with their initial strain.
+  const ca = Math.cos(angle), sa = Math.sin(angle), edge = polygonOf(s.col.rings![0]), strain = (r: MKResult, i: number, y: number, z: number) => r.e0[i] + (r.k[i] * ca - r.kq[i] * sa) * z * IN - (r.k[i] * sa + r.kq[i] * ca) * y * IN;
+  const reached = (r: MKResult, i: number) => ({ ec: Math.max(0, ...edge.map(q => -strain(r, i, q[0], q[1]))), es: Math.max(0, ...s.bars.map(b => Math.abs(strain(r, i, b.y, b.z)))), ep: Math.max(0, ...s.strands.map(b => b.e0 + strain(r, i, b.y, b.z))) }), esp = Math.min(o.esu, STRAND_END);
+  const share = (i: number) => { const q = reached(r, i); return Math.max(q.ec / o.ecu, q.es / o.esu, q.ep / esp); };
+  { const i = r.k.findIndex((k, j) => k > Math.max(0, k0) && share(j) >= 1); if (i > 0) {
+    const a = share(i - 1), b = share(i), q = reached(r, i), kEnd = a < 1 ? r.k[i - 1] + (r.k[i] - r.k[i - 1]) * (1 - a) / (b - a) : r.k[i], first = r.first && r.first.k <= kEnd ? r.first : null; r = momentCurvature(def, { N, angle, path: [...r.k.slice(1, i), kEnd], dk: 2 * Math.abs(kEnd) }); if (!r.first) r.first = first;
+    if (r.converged) r.ultimate.why = q.ec / o.ecu >= b * 0.999999 ? 'the concrete reached its ultimate strain' : q.ep / esp >= b * 0.999999 ? `a strand reached a strain of ${(100 * esp).toPrecision(2)} %${esp < o.esu ? ', the least elongation in ASTM A416' : ''}` : 'the steel reached its ultimate strain'; } }
+  r.k.forEach((_, i) => { const q = reached(r, i); r.ec[i] = q.ec; r.es[i] = Math.max(q.es, q.ep); });
   // The first yield again with short steps: the curve has a corner there.
   if (r.first) { const i = r.k.findIndex(k => k > r.first!.k), a = r.k[i - 1], b = r.k[i]; if (i > 1) { const f = run([...r.k.slice(1, i), ...Array.from({ length: 24 }, (_, j) => a + (b - a) * (j + 1) / 24)], 2 * Math.abs(b)).first; if (f) r.first = f; } }
-  const from = k0 ? r.k.findIndex(k => Math.abs(k - k0) < 1e-9 * Math.abs(k0)) : 0, cut = <T,>(l: T[]) => l.slice(Math.max(0, from)), out: Curvature = { ...r, k: cut(r.k), M: cut(r.M), e0: cut(r.e0), ec: cut(r.ec), es: cut(r.es), k0 }; out.peak = out.M.reduce((p, m, i) => (m > p.M ? { k: out.k[i], M: m } : p), { k: out.k[0], M: out.M[0] }); return out;
+  const from = k0 ? r.k.findIndex(k => Math.abs(k - k0) < 1e-9 * Math.abs(k0)) : 0, cut = <T,>(l: T[]) => l.slice(Math.max(0, from)), out: Curvature = { ...r, k: cut(r.k), M: cut(r.M), e0: cut(r.e0), ec: cut(r.ec), es: cut(r.es), kq: cut(r.kq), k0 }; out.peak = out.M.reduce((p, m, i) => (m > p.M ? { k: out.k[i], M: m } : p), { k: out.k[0], M: out.M[0] }); return out;
 }

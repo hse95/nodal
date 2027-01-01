@@ -79,10 +79,12 @@ export function strengthAt(s: ColumnSection, theta: number, c: number): Point {
   }
   return { c, theta, Pn: P, My, Mz, epsT, epsTy, phi: phiOf(epsT, epsTy, !!s.spiral) };
 }
-/** Po of Equation 22.4.2.2 (fy at most 80,000 psi), with strands 22.4.2.3, the largest design axial strength φPn,max (Table 22.4.2.1), and pure tension. */
+/** Yield strength of low-relaxation strand as a share of fpu (ASTM A416). */
+const FPY = 0.9;
+/** Po of Equation 22.4.2.2 (fy at most 80,000 psi), with strands 22.4.2.3, the largest design axial strength φPn,max (Table 22.4.2.1), and pure tension, in which a strand counts with fpy at most (22.4.3.1). */
 export function axialLimits(s: ColumnSection): { Po: number; phiPmax: number; phiPt: number; Ast: number } {
   const Ast = s.bars.reduce((t, b) => t + b.A, 0), St = s.strands ?? [], Apt = St.reduce((t, b) => t + b.A, 0), Po = 0.85 * s.fc * (grossArea(s) - Ast - Apt) + Math.min(s.fy, 80000) * Ast - St.reduce((t, b) => t + b.A * (b.fse - ECU * b.Ep), 0);
-  return { Po, phiPmax: (s.spiral ? 0.75 * 0.85 : 0.65 * 0.80) * Po, phiPt: 0.9 * (s.fy * Ast + St.reduce((t, b) => t + b.A * b.stress(Infinity), 0)), Ast };
+  return { Po, phiPmax: (s.spiral ? 0.75 * 0.85 : 0.65 * 0.80) * Po, phiPt: 0.9 * (s.fy * Ast + St.reduce((t, b) => t + b.A * FPY * b.stress(Infinity), 0)), Ast };
 }
 export function checkSection(s: ColumnSection): void {
   if (!(s.h > 0) || (s.shape === 'rect' && !(s.b > 0)) || !(s.fc > 0) || !(s.fy > 0)) throw new Error('Column dimensions and strengths must be positive');
@@ -104,7 +106,7 @@ export function neutralAxis(s: ColumnSection, theta: number, Pn: number): Point 
   let lo = 1e-6 * s.h, hi = 1e4 * (s.h + s.b); for (let i = 0; i < 200; i++) { const m = Math.sqrt(lo * hi); if (strengthAt(s, theta, m).Pn < Pn) lo = m; else hi = m; }
   return strengthAt(s, theta, Math.sqrt(lo * hi));
 }
-export interface Capacity { /** Demand over capacity along the ray from the origin through (Pu, Muy, Muz). */ ratio: number; point: Point; phiPn: number; phiMy: number; phiMz: number; /** The limit φPn,max governs. */ capped: boolean }
+export interface Capacity { /** Demand over capacity along the ray from the origin through (Pu, Muy, Muz). */ ratio: number; point: Point; phiPn: number; phiMy: number; phiMz: number; /** The largest axial force governs: φPn,max, or in tension with strands φPnt,max. */ capped: boolean }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /**
  * The point of the nominal surface on the ray through (Pu, My, Mz), searched over all directions θ of the compression side. It is
@@ -145,7 +147,7 @@ export function capacity(s: ColumnSection, Pu: number, Muy: number, Muz: number)
   if (e > 1e-6) { let fa = -1, a = want - Math.PI / 2 + 1e-6; for (let i = 1; i <= 60 && e > 1e-6; i++) { const t = want - Math.PI / 2 + Math.PI * i / 60 - 1e-6, f = off(along(t)); if (fa <= 0 && f > 0) take(solve(a, t)); a = t; fa = f; } }
   const mb = best.My * sy + best.Mz * cz, miss = Math.abs(best.Pn * s.h * Mu - mb * Pu * s.h) / (Math.hypot(best.Pn * s.h, mb) * Math.hypot(Pu * s.h, Mu)); if (!(miss < 1e-5) || !(mb > 0) || e > 1e-3) best = rayPoint(s, Pu, Muy, Muz) ?? best;
   const phiPn = best.phi * best.Pn, phiMy = best.phi * best.My, phiMz = best.phi * best.Mz, m = phiMy * sy + phiMz * cz;
-  let ratio = Math.abs(Pu) * s.h > Mu ? Pu / phiPn : Mu / m; const capped = Pu / lim.phiPmax > ratio; if (capped) ratio = Pu / lim.phiPmax;
+  let ratio = Math.abs(Pu) * s.h > Mu ? Pu / phiPn : Mu / m; const axial = Pu >= 0 ? Pu / lim.phiPmax : s.strands?.length ? -Pu / lim.phiPt : 0, capped = axial > ratio; if (capped) ratio = axial;
   return { ratio, point: best, phiPn, phiMy, phiMz, capped };
 }
 /** The design strength surface as triangles, for a quick estimate of the ratio. The triangles lie inside the convex surface, so the estimate is on the high side by a few percent at most. */

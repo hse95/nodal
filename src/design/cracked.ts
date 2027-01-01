@@ -14,7 +14,7 @@
 import { moments } from '../fe/outline';
 
 import { clipRing, reach } from './column';
-import { crackingMoment, EP, ES, polygonOf, RCSection, ruptureOf } from './section';
+import { chords, crackingMoment, EP, ES, polygonOf, RCSection, ruptureOf } from './section';
 
 export interface ElasticState {
   /** Strain at the axis and its slopes along z and y. */
@@ -68,14 +68,15 @@ export function effectiveInertia(Ma: number, Mcr: number, Ig: number, Icr: numbe
 export function crackedInertia(s: RCSection, want: number): { Icr: number; c: number } {
   const M = ruptureOf(s) * s.g.A * s.col.h, st = elasticState({ ...s, strands: s.strands.map(b => ({ ...b, e0: 0 })) }, 0, M * Math.sin(want), M * Math.cos(want), true); return { Icr: Math.abs(Math.sin(want)) > 0.5 ? st.Iy : st.Iz, c: st.c };
 }
-export interface CrackControl { /** Stress of the steel next to the tension face, or its change after decompression, [psi]; clear cover; largest and given distance between the bars there [in]. */ fs: number; cc: number; sMax: number; s: number; kind: 'bars' | 'strands' | 'both'; count: number; ok: boolean; /** Class C limit Δfps <= 36 ksi (24.3.2.2), or no limit on the spacing below 20 ksi. */ low: boolean }
+export interface CrackControl { /** Stress of the steel next to the tension face, or its change after decompression, [psi]; clear cover; largest and given distance between the bars there [in]. */ fs: number; cc: number; sMax: number; s: number; kind: 'bars' | 'strands' | 'both'; count: number; /** One bar next to the face (in each web): `s` is then the width of the face (24.3.3). */ single: boolean; ok: boolean; /** Class C limit Δfps <= 36 ksi (24.3.2.2), or no limit on the spacing below 20 ksi. */ low: boolean }
 /** Spacing of the steel nearest to the tension face, 24.3.2. */
 export function crackControl(s: RCSection, st: ElasticState): CrackControl | null {
   if (!(st.c > 0 && st.c < Infinity)) return null;
   const n = [Math.cos(st.theta), Math.sin(st.theta)], far = reach(s.col, st.theta + Math.PI), all = [...s.bars.map((b, i) => ({ ...b, f: -st.bars[i], kind: 0 })), ...s.strands.map((b, i) => ({ ...b, f: st.dfps[i], kind: 1 }))].map(b => ({ ...b, h: far + b.y * n[0] + b.z * n[1], t: b.y * n[1] - b.z * n[0] })), low = Math.min(...all.map(b => b.h - b.d / 2)), row = all.filter(b => b.h - b.d / 2 < low + 0.75 * b.d).sort((p, q) => p.t - q.t), fs = Math.max(...row.map(b => b.f)); if (!(fs > 0)) return null;
   const kinds = new Set(row.map(b => b.kind)), kind = kinds.size > 1 ? 'both' : kinds.has(1) ? 'strands' : 'bars', k = kind === 'bars' ? 1 : kind === 'strands' ? 2 / 3 : 5 / 6, cc = low, sMax = k * Math.min(15 * 40000 / fs - 2.5 * cc, 12 * 40000 / fs);
   let gap = 0; for (let i = 1; i < row.length; i++) { const p = row[i - 1], q = row[i], inC = [0.25, 0.5, 0.75].every(w => edgeInside(s, p.y + w * (q.y - p.y), p.z + w * (q.z - p.z))); if (inC) gap = Math.max(gap, Math.hypot(q.y - p.y, q.z - p.z)); }
-  const quiet = kind === 'strands' && fs <= 20000; return { fs, cc, sMax, s: gap, kind, count: row.length, low: quiet, ok: quiet || (gap <= sMax * (1 + 1e-9) && !(kind !== 'bars' && fs > 36000)) };
+  const single = !(gap > 0); if (single) gap = Math.max(0, ...chords(s.col.rings!, st.theta, -far * (1 - 1e-6)).map(([a, b]) => b - a));
+  const quiet = kind === 'strands' && fs <= 20000; return { fs, cc, sMax, s: gap, kind, count: row.length, single, low: quiet, ok: quiet || (gap <= sMax * (1 + 1e-9) && !(kind !== 'bars' && fs > 36000)) };
 }
 const edgeInside = (s: RCSection, y: number, z: number): boolean => s.col.rings!.every((r, i) => { const p = polygonOf(r, 60); let on = false; for (let a = 0, b = p.length - 1; a < p.length; b = a++) if ((p[a][1] > z) !== (p[b][1] > z) && y < (p[b][0] - p[a][0]) * (z - p[a][1]) / (p[b][1] - p[a][1]) + p[a][0]) on = !on; return on === (i === 0); });
 

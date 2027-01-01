@@ -259,7 +259,7 @@ For one cross-section no model is needed. Connect any section (Tee, Double Tee, 
 - `point 0 60 mm #8` (from the vertical axis, above the bottom)
 - strands: `6 x 0.5 in at 2 in` (number, diameter, height above the bottom)
 
-The Inspector draws the section with its bars. Then connect what you need: **Section Strength** (φMn in four directions, with every step), **Interaction Diagram** (axial force and bending about both axes), **Cracked Section** (service stresses, Icr, Ie, bar spacing) and **Section Moment–Curvature**. Connect *Report* or *Table* to a Panel. For a pretensioned beam leave *Effective Stress* at 0 and put **Prestressed Beam** behind Reinforced Section: it calculates the losses, checks the stresses and gives the camber, and its *Section* output goes on to the strength.
+Give a flange its effective width (ACI 318-19, 6.3.2): the whole width counts. The Inspector draws the section with its bars. Steel that overlaps is refused, and close bars or a thin cover give a warning. Then connect what you need: **Section Strength** (φMn in four directions, with every step), **Interaction Diagram** (axial force and bending about both axes), **Cracked Section** (service stresses, Icr, Ie, bar spacing) and **Section Moment–Curvature**. Connect *Report* or *Table* to a Panel. For a pretensioned beam leave *Effective Stress* at 0 and put **Prestressed Beam** behind Reinforced Section: it calculates the losses, checks the stresses and gives the camber, and its *Section* output goes on to the strength.
 
 **Composite Steel Beam** takes an AISC shape with a concrete slab, on deck or solid, by AISC 360-22. The template *Concrete T-section* shows the chain. Shear, unbonded tendons and slenderness are not covered.
 

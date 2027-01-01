@@ -5208,7 +5208,7 @@ _Example:_ Column 400 x 400 with 8 bars, Pu = 1500, My = 120 -> Report to a Pane
 
 ### Reinforced Section
 
-A concrete cross-section of any shape with its bars and, if wanted, bonded pretensioned strands: the input of Section Strength, Interaction Diagram, Cracked Section, Section Moment–Curvature and Prestressed Beam. Bars are written one row per line: "bottom 4 #8 cover 1.5 in" (clear cover), "top 2 #5 at 60 mm" (to the bar centers), "around 8 #9 cover 1.5 in", "around 3x4 #9 cover 1.5 in" (along width x depth of a rectangle), or "point 0 60 mm #8" (from the vertical axis through the centroid, above the bottom). Sizes: #3 to #18, a diameter such as Ø25 mm, or "area 0.79". Numbers without mm or in are in section units. Rows are shared equally by the stems of a double tee or the webs of a box. Unbonded tendons are not covered.
+A concrete cross-section of any shape with its bars and, if wanted, bonded pretensioned strands: the input of Section Strength, Interaction Diagram, Cracked Section, Section Moment–Curvature and Prestressed Beam. Bars are written one row per line: "bottom 4 #8 cover 1.5 in" (clear cover), "top 2 #5 at 60 mm" (to the bar centers), "around 8 #9 cover 1.5 in", "around 3x4 #9 cover 1.5 in" (along width x depth of a rectangle), or "point 0 60 mm #8" (from the vertical axis through the centroid, above the bottom). Sizes: #3 to #18, a diameter such as Ø25 mm, or "area 0.79". Numbers without mm or in are in section units. Rows are shared equally by the stems of a double tee or the webs of a box. The whole width of a flange counts: give the effective width of 6.3.2. Warns about close bars and thin cover. Unbonded tendons are not covered.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -5309,7 +5309,7 @@ Service loads on a reinforced or pretensioned section of any shape: neutral axis
 | Icr (Icr) | number | cm⁴ / in⁴ | Cracked moment of inertia |
 | Ie (Ie) | number | cm⁴ / in⁴ | Effective moment of inertia for deflection |
 | Spacing (s) | number | mm / in | Largest bar spacing for crack control |
-| OK (OK) | boolean |  | True if the bars next to the tension face are close enough |
+| OK (OK) | boolean |  | True if the bars next to the tension face are close enough (24.3.2, 24.3.3) |
 | Table (T) | any |  | Uncracked and cracked section side by side, for a Panel |
 | Report (R) | any |  | The calculation step by step with formulas, numbers and clauses, for a Panel and the calculation report |
 
@@ -5331,7 +5331,7 @@ Moment–curvature of a reinforced or pretensioned section of any shape with a c
 | Crushing Strain (εc20) | number |  | Strain at which the concrete stress has fallen to the residual stress |
 | Residual (r) | number |  | Residual stress as a share of f′c |
 | Concrete Strain (εcu) | number |  | Ultimate strain of the concrete: the end of the curve |
-| Steel Strain (εsu) | number |  | Ultimate strain of bars and strands: the end of the curve |
+| Steel Strain (εsu) | number |  | Ultimate strain of the bars: the end of the curve. Strands end at 0.035 in total, or earlier if this is smaller |
 | Hardening (b) | number |  | Stiffness of the bars after yield as a share of Es |
 | Cells (nf) | integer |  | Fiber cells over the depth and the width |
 

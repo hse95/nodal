@@ -174,7 +174,7 @@ function plate() {
 /** A concrete T-section from its bars to strength, service stresses and moment–curvature. */
 function concreteTee() {
   const g = new GB('Concrete T-section', '');
-  g.slider('h', 'Depth [mm]', 0, 0, 600, 300, 1500, 10); g.slider('b', 'Flange width [mm]', 0, 1, 1000, 300, 3000, 50); g.slider('tf', 'Flange thickness [mm]', 0, 2, 120, 60, 300, 10); g.slider('tw', 'Web width [mm]', 0, 3, 300, 150, 1000, 10);
+  g.slider('h', 'Depth [mm]', 0, 0, 600, 300, 1500, 10); g.slider('b', 'Effective flange width [mm]', 0, 1, 1000, 300, 3000, 50); g.slider('tf', 'Flange thickness [mm]', 0, 2, 120, 60, 300, 10); g.slider('tw', 'Web width [mm]', 0, 3, 300, 150, 1000, 10);
   g.n('bars', 'param.panel', 0, 4.2, { label: 'Bars, one row per line', w: 190, h: 64, state: { text: 'bottom 4 #8 cover 50 mm' } }); g.slider('Mu', 'Factored moment [kN m]', 0, 6, 320, 0, 3000, 10); g.slider('Ms', 'Service moment [kN m]', 0, 7, 200, 0, 3000, 10);
   g.n('sec', 'fe.sec.tee', 1, 0.5); g.w('h', 'sec', 'Depth').w('b', 'sec', 'Width').w('tf', 'sec', 'Flange').w('tw', 'sec', 'Web');
   g.n('rc', 'fe.rc.section', 2, 0.5, { consts: { fc: 28, fy: 420 } }); g.w('sec', 'rc', 'Section').w('bars', 'rc', 'Bars');

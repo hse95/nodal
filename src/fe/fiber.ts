@@ -304,6 +304,8 @@ export interface MKPoint { k: number; M: number }
 export interface MKResult {
   /** Curvature, moment, axial strain, and the largest concrete compression strain and steel strain at every point. */
   k: number[]; M: number[]; e0: number[]; ec: number[]; es: number[];
+  /** Curvature about the perpendicular axis at every point (zero for a symmetric section). */
+  kq: number[];
   /** First yield (steel at fy/E, or concrete at its peak strain), the equal-area idealization, and the end of the curve. */
   first: (MKPoint & { why: string }) | null; yield: MKPoint | null; ultimate: MKPoint & { why: string }; peak: MKPoint; EI: number; converged: boolean;
 }
@@ -341,8 +343,8 @@ export function momentCurvature(def: FiberSection, o: MKOptions): MKResult {
     }
     return { ec, es, yielded };
   };
-  const out: MKResult = { k: [], M: [], e0: [], ec: [], es: [], first: null, yield: null, ultimate: { k: 0, M: 0, why: '' }, peak: { k: 0, M: 0 }, EI: s.k0[3] * ca * ca + 2 * s.k0[4] * sa * ca + s.k0[5] * sa * sa, converged: true };
-  const push = () => { const q = strains(), m = M(); out.k.push(k); out.M.push(m); out.e0.push(e0); out.ec.push(q.ec); out.es.push(q.es); if (Math.abs(m) > Math.abs(out.peak.M)) out.peak = { k, M: m }; return q; };
+  const out: MKResult = { k: [], M: [], e0: [], ec: [], es: [], kq: [], first: null, yield: null, ultimate: { k: 0, M: 0, why: '' }, peak: { k: 0, M: 0 }, EI: s.k0[3] * ca * ca + 2 * s.k0[4] * sa * ca + s.k0[5] * sa * sa, converged: true };
+  const push = () => { const q = strains(), m = M(); out.k.push(k); out.M.push(m); out.e0.push(e0); out.ec.push(q.ec); out.es.push(q.es); out.kq.push(kq); if (Math.abs(m) > Math.abs(out.peak.M)) out.peak = { k, M: m }; return q; };
   // The axial force first, in steps, without curvature.
   const Nfull = o.N; let ok = true;
   for (let i = 1; i <= 10 && ok; i++) { o = { ...o, N: Nfull * i / 10 }; ok = solve(0); if (ok) c.set(t); }

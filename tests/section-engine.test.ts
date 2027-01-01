@@ -232,3 +232,27 @@ describe('composite steel beam', () => {
     near(compositeBeam(w21, { ...base, left: 200, right: 20 }).b, 67.5 + 20); const bad = (o: Partial<CompositeInput>, re: RegExp, s = w21) => expect(() => compositeBeam(s, { ...base, ...o })).toThrow(re); bad({ hr: 4 }, /3 in/); bad({ Hs: 4 }, /1 1\/2 in/); bad({ Hs: 7.4 }, /1\/2 in/); bad({ ds: 1 }, /3\/4 in/); bad({ tc: 1 }, /2 in/); bad({ n: 0 }, /number of studs/); bad({ fc: 28 }, /units/); bad({ Fy: 345 }, /units/); bad({}, /I-shape/, findShape('HSS8x4x1/4')!); bad({}, /too slender/, builtUpI(40, 10, 0.25, 0.5));
   });
 });
+
+describe('guards: nothing unsafe passes in silence', () => {
+  const o = { P: 0, want: UP, kmax: 0, ec0: 0.002, e20: 0.005, residual: 0.2, ecu: 0.003, tension: true, et: 0.001, hard: 0, esu: 0.1, cells: 24 };
+  it('steel that overlaps is refused, close steel and thin cover are named', () => {
+    const row = 'bottom 4 #8 cover 1.5'; expect(() => make(tee(30, 48, 6, 14), { bars: [row, row] })).toThrow(/overlap/); expect(() => make(rect(14, 24), { strands: ['6 x 0.5 at 3', '6 x 0.5 at 3'] })).toThrow(/overlap/); expect(() => make(rect(14, 24), { strands: ['6 x 0.5 at 3'], spacing: 0.2 })).toThrow(/overlap/); expect(() => make(rect(14, 24), { bars: ['point 0 3 #8', 'point 0.2 3 #8'] })).toThrow(/overlap/); expect(() => make(rect(14, 24), { bars: ['point 0 3 #8'], strands: ['point 0.3 3 0.5'] })).toThrow(/overlap/);
+    expect(make(tee(30, 48, 6, 14), { bars: [row, 'bottom 4 #8 cover 3.5'] }).notes).toEqual([]); expect(make(rect(14, 24), { bars: ['bottom 9 #8 cover 1.5'] }).notes.join()).toMatch(/clear distance between two bars is 0\.25 in.*25\.2\.1/); expect(make(rect(14, 24), { bars: ['bottom 2 #8 cover 0.1'] }).notes.join()).toMatch(/cover is only 0\.1 in/); expect(make(rect(14, 24), { strands: ['4 x 0.6 at 3'], spacing: 1.5 }).notes.join()).toMatch(/25\.2\.4/); expect(make(rect(14, 24), { bars: ['point 0 3 #8', 'point 1 3 #8'] }).notes.join()).toMatch(/bundled/);
+  });
+  it('a flange beyond 8 times its thickness and lightweight concrete without Ec are named', () => {
+    const bars = ['bottom 4 #8 cover 1.5']; expect(make(tee(30, 14 + 2 * 48, 6, 14), { bars }).notes).toEqual([]); expect(make(tee(30, 14 + 2 * 51, 6, 14), { bars }).notes.join()).toMatch(/6\.3\.2\.1/); expect(make(rect(14, 24), { bars, lambda: 0.75 }).notes.join()).toMatch(/Give Ec/); expect(make(rect(14, 24), { bars, lambda: 0.75, Ec: 2.5e6 }).notes).toEqual([]); expect(make(secCircle(24 * IN), { bars: ['around 8 #8 cover 1.5'] }).notes).toEqual([]);
+  });
+  it('axial tension: strands count with fpy = 0.9 fpu at most, 22.4.3.1', () => {
+    const s = make(rect(14, 24), { fc: 5000, fse: 160000, strands: ['4 x 0.5 at 3', '4 x 0.5 at 21'] }), limit = 0.9 * 0.9 * 270000 * 8 * 0.153; near(axialLimits(s.col).phiPt, limit); near(capacity(s.col, -280000, 0, 0).ratio, 280000 / limit); expect(capacity(s.col, -280000, 1000, 0).ratio).toBeGreaterThan(1); expect(() => strengthAbout(s.col, UP, -280000)).toThrow(/axial tension/);
+  });
+  it('sustained compression counts at the ends too: by hand at the transfer length', () => {
+    const s = make(rect(12, 24), { fc: 5000, strands: ['4 x 0.6 at 3', '4 x 0.6 at 5', '4 x 0.6 at 16'] }), L = 480, w0 = 25, r = prestressedBeam(s, { L, w0, wd: 20, wl: 20, fpj: 202500, fci: 4900, Eci: 0, RH: 70, VS: 0, Kcr: 2, zEnd: null, harp: 0.4, lump: 0, mult: [1.85, 1.8, 2.7, 2.45, 3] }), P = 12 * 0.217 * r.loss.fse, e = 12 - 8, x = 30, M = 45 * x * (L - x) / 2, S = 12 * 24 ** 2 / 6, f = P / 288 + P * e / S - M / S, c = r.checks.find(q => q.stage === 'sustained' && /End/.test(q.where))!; near(c.bottom, f); expect(f).toBeGreaterThan(0.45 * 5000); expect(c.ok).toBe(false); expect(r.ok).toBe(false);
+  });
+  it('one bar: the width of the face counts, 24.3.3', () => {
+    for (const [b, ok] of [[10, true], [24, false]] as [number, boolean][]) { const s = make(rect(b, 24), { bars: ['bottom 1 #8 cover 2'] }), one = -elasticState(s, 0, 1e6, 0, true).bars[0], q = crackControl(s, elasticState(s, 0, 1e6 * 36000 / one, 0, true))!; expect(q.single).toBe(true); near(q.s, b, 1e-4); expect(q.ok).toBe(ok); }
+  });
+  it('moment–curvature ends when the edge of the concrete, or a strand with its prestrain, reaches its limit', () => {
+    const s = make(tee(40, 30, 5, 14), { bars: ['bottom 3 #11 at 2.705 side 2', 'bottom 3 #11 at 5.115 side 2', 'top 5 #8 at 2.5'] }); for (const cells of [12, 24, 60]) { const r = sectionCurvature(s, { ...o, cells }), i = r.k.length - 1; near(r.ec[i], 0.003, 1e-3); near(r.k[i] * s.g.top * IN - r.e0[i], 0.003, 1e-3); } near(sectionCurvature(s, { ...o, cells: 12 }).ultimate.k, sectionCurvature(s, { ...o, cells: 60 }).ultimate.k, 0.01);
+    const p = make(tee(30, 48, 6, 14), { fc: 6000, fse: 160000, strands: ['4 x 0.5 at 3'] }), r = sectionCurvature(p, { ...o, ecu: 0.02, e20: 0.05 }); near(r.es[r.es.length - 1], 0.035, 1e-3); expect(r.ultimate.why).toMatch(/A416/);
+  });
+});

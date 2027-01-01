@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.25.0
+## 0.25.0 (2027-01-01)
 
 **Any concrete section**
 
@@ -9,6 +9,7 @@
 - *Prestressed Beam*: losses by the method of Zia and others, stresses at transfer and in service, camber and deflection of a simple span. It passes the section on with the calculated effective stress.
 - *Composite Steel Beam* (AISC 360-22, Chapter I): full and partial composite action, studs, deck ribs, lower-bound moment of inertia.
 - A template, *Concrete T-section*.
+- Guards: steel that overlaps is refused; close bars, thin cover, a flange wider than 8 times its thickness on a side, and lightweight concrete without its modulus give a warning. Strands in axial tension count with 0.9 fpu at most, and the stress under sustained loads is checked over the whole span.
 
 **Correction**
 
