@@ -118,6 +118,8 @@ export interface SolidOp {
   /** Nodal forces of a unit free volumetric-type strain (ε0 = 1 in all three directions). */
   thermal: Float64Array;
   lambda: number; mu: number;
+  /** Stresses at the integration points without the matrix S (elements of large meshes, tet10.ts). */
+  gauss?(u: ArrayLike<number>, free: number): Float64Array;
 }
 export function lame(m: Material): { lambda: number; mu: number } {
   if (!(m.nu > -1 && m.nu < 0.5)) throw new SolidShapeError(`Material "${m.name}": Poisson's ratio must be between -1 and 0.5 (not included) for solid elements; it is ${m.nu}.`);
@@ -125,7 +127,7 @@ export function lame(m: Material): { lambda: number; mu: number } {
 }
 
 /** Gradients of the shape functions and of the modes, and the integration weight, at each integration point. */
-function gradients(X: number[][]): { g: Pt[]; w: number }[] {
+export function pointGradients(X: number[][]): { g: Pt[]; w: number }[] {
   const nn = X.length, J0 = jacobian(X, solidShape(nn, CENTER[nn]).d);
   return RULES[nn].map(q => {
     const J = jacobian(X, solidShape(nn, q.p).d);
@@ -138,7 +140,7 @@ function gradients(X: number[][]): { g: Pt[]; w: number }[] {
 
 /** All element matrices for corner coordinates X (oriented) and a material. */
 export function solidOperator(X: number[][], mat: Material): SolidOp {
-  const nn = X.length, { lambda, mu } = lame(mat), pts = gradients(X), nt = pts[0].g.length, n = 3 * nn, N = 3 * nt, np = pts.length;
+  const nn = X.length, { lambda, mu } = lame(mat), pts = pointGradients(X), nt = pts[0].g.length, n = 3 * nn, N = 3 * nt, np = pts.length;
   const F = new Float64Array(N * N), thermal = new Float64Array(n), k3 = 3 * lambda + 2 * mu;
   let volume = 0;
   for (const { g, w } of pts) {
@@ -182,6 +184,7 @@ export function solidOperator(X: number[][], mat: Material): SolidOp {
 
 /** Stress at the integration points: 6 values each. `free` is a free strain in all three directions (α ΔT). */
 export function solidGaussStress(op: SolidOp, u: ArrayLike<number>, free = 0): Float64Array {
+  if (op.gauss) return op.gauss(u, free);
   const n = 3 * op.nn, out = new Float64Array(6 * op.np), p0 = (3 * op.lambda + 2 * op.mu) * free;
   for (let r = 0; r < out.length; r++) { let s = 0; const o = r * n; for (let j = 0; j < n; j++) s += op.S[o + j] * u[j]; out[r] = r % 6 < 3 ? s - p0 : s; }
   return out;
@@ -195,7 +198,7 @@ export function solidNodeStress(nn: number, gp: Float64Array): { mean: number[];
 /** Geometric stiffness ∫ (∇N_a · σ ∇N_b) I dV of the compatible displacements for stresses at the integration points. */
 export function solidGeometric(X: number[][], gp: Float64Array): Mat {
   const nn = X.length, K = zeros(3 * nn);
-  gradients(X).forEach(({ g, w }, p) => {
+  pointGradients(X).forEach(({ g, w }, p) => {
     const [sx, sy, sz, sxy, syz, szx] = gp.subarray(6 * p, 6 * p + 6);
     for (let b = 0; b < nn; b++) {
       const [x, y, z] = g[b], t = [sx * x + sxy * y + szx * z, sxy * x + sy * y + syz * z, szx * x + syz * y + sz * z];

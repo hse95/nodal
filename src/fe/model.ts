@@ -18,6 +18,7 @@
  */
 import type { CreepLaw } from './creep';
 import { orientSolid, outerFaces, growFace } from './solid';
+import { pickFaces, areaOf, spread, rigidTerms, distributingTerms, shellEdgeTerms, FaceRule, FECoupling, CouplingPart } from './faces';
 import { V3, v, sub, unit, cross, dot, len, mul, add, xPoint, xRotate, Plane } from '../geom/vec';
 
 export interface Material {
@@ -216,7 +217,8 @@ export interface SpringPart { k: 'element'; kind: 'spring'; id: string; a: V3; b
 /** Point mass at a node: translational mass and rotational inertia about global X, Y, Z. Mass only: it adds no weight to gravity loads. */
 export interface MassPart { k: 'element'; kind: 'mass'; p: V3; m: number; I: number[]; summary: string }
 /** Solid element: 8 corners (hexahedron: bottom face counter-clockwise seen from above, then the top face), 6 (wedge: bottom triangle, then the top one), 4 (tetrahedron) or 10 (tetrahedron with midside nodes 12, 23, 31, 14, 24, 34). */
-export interface SolidPart { k: 'element'; kind: 'solid'; id: string; pts: V3[]; mat: Material; summary: string }
+/** `near`: smallest distance between two nodes of the mesh it belongs to; nodes that close are not joined, whatever the merge tolerance. */
+export interface SolidPart { k: 'element'; kind: 'solid'; id: string; pts: V3[]; mat: Material; near?: number; summary: string }
 /**
  * Two-node nonlinear link in its own axes (x from a to b; y and z as for a member with `ref` and `angle`; for coincident
  * or zero-length use, `ref` is required). Each of the six directions has its own law or none. Linear analyses use the
@@ -254,7 +256,9 @@ export type LoadPart = { k: 'load'; lc: string; summary: string; tendon?: true }
   | { kind: 'temp'; ids: string[] | null; dT: number; gy: number; gz: number }
   | { kind: 'pressure'; ids: string[] | null; p: number; dir: V3 | null; projected: boolean }
   /** Pressure on the outer face of the solids nearest to p, and on all faces reached from it over edges that turn by less than `angle` degrees. Positive pushes into the solid, or along `dir` if given. */
-  | { kind: 'face'; p: V3; angle: number; q: number; dir: V3 | null; projected: boolean }
+  | { kind: 'face'; p: V3; angle: number; q: number; dir: V3 | null; projected: boolean; /** Replaces the point and the angle. */ rule?: FaceRule }
+  /** Force and moment at a point (null = the middle of the area), spread over faces of the solids. */
+  | { kind: 'resultant'; rule: FaceRule; f: V3; m: V3; at: V3 | null }
   /** Mass source: masses equal to the vertical loads of these cases times a factor over g, added to the element and point masses (`self`: false leaves the element masses out). */
   | { kind: 'mass'; factors: Record<string, number>; self: boolean; shift?: [number, number] }
   | { kind: 'combo'; factors: Record<string, number> });
@@ -296,6 +300,8 @@ export interface FEModel {
   springs: FESpring[]; masses: FEMass[];
   /** Solids, nonlinear links, rigid diaphragms and the mass source (from version 0.16; older saved models have none). */
   solids?: FESolid[]; links?: FELink[]; diaphragms?: FEDiaphragm[];
+  /** Connections of solids to nodes with rotations (faces.ts). */
+  couplings?: FECoupling[];
   /** `shift`: accidental torsion, the masses of every rigid floor moved by these fractions of its size in X and Y. */
   massSource?: { factors: number[]; self: boolean; shift?: [number, number] };
   materials: Material[]; sections: Section[];
@@ -303,6 +309,8 @@ export interface FEModel {
   cases: string[];
   combos: { name: string; factors: number[] }[];   // factor per load case
   g: number;                       // gravitational acceleration [m/s2]
+  /** How the equations of a mesh of 10-node tetrahedra are solved (missing = chosen by size; see solid-solver.ts). */
+  solver?: { method: 'direct' | 'iterative'; tol?: number };
   warnings: string[];
   summary: string;
 }
@@ -316,9 +324,9 @@ export class NodeMerger {
   private cells = new Map<string, number[]>();
   constructor(readonly tol: number) {}
   /** The node closest to p within the tolerance; with `create`, a new one if there is none. */
-  find(p: V3, create: boolean): number {
+  find(p: V3, create: boolean, tol = this.tol): number {
     // Cells much larger than the tolerance: nearly always the point and everything within reach of it share one cell.
-    const h = 16 * Math.max(this.tol, 1e-9), t = this.tol, at = (x: number) => Math.floor(x / h);
+    const h = 16 * Math.max(this.tol, 1e-9), t = tol, at = (x: number) => Math.floor(x / h);
     let best = -1, bd = Infinity;
     for (let i = at(p.x - t); i <= at(p.x + t); i++) for (let j = at(p.y - t); j <= at(p.y + t); j++) for (let k = at(p.z - t); k <= at(p.z + t); k++) {
       const cell = this.cells.get(`${i},${j},${k}`); if (!cell) continue;
@@ -341,7 +349,7 @@ function nearestHint(coords: number[], p: V3): string {
 }
 
 /** Assemble geometry-level parts into a node/element model, merging coincident nodes within `tol`. */
-export function buildModel(elements: ElementPart[], supports: (SupportPart | DiaphragmPart)[], loads: LoadPart[], tol = 1e-4, g = G_STANDARD): FEModel {
+export function buildModel(elements: ElementPart[], supports: (SupportPart | DiaphragmPart | CouplingPart)[], loads: LoadPart[], tol = 1e-4, g = G_STANDARD): FEModel {
   const merger = new NodeMerger(tol), warnings: string[] = [];
   const materials: Material[] = [], sections: Section[] = [];
   // Members share their material and section objects, so the object itself is looked up first; equal ones are joined by their contents.
@@ -353,7 +361,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
     seen.set(item, i); return i;
   };
   const beams: FEBeam[] = [], shells: FEShell[] = [], springs: FESpring[] = [], masses: FEMass[] = [], solids: FESolid[] = [], links: FELink[] = [];
-  let turned = 0, skewed = 0;
+  let turned = 0, skewed = 0; const met = new Map<V3, number>();
   elements.forEach((e, part) => {
     if (e.kind === 'mass') return;                 // after all elements, so that its node exists
     if (e.kind === 'spring') {
@@ -371,7 +379,8 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
     if (e.kind === 'solid') {
       const o = orientSolid(e.pts.map(toArr), e.id), pts = o.order ? o.order.map(i => e.pts[i]) : e.pts;
       if (o.order) turned++; if (o.corner) skewed++;
-      solids.push({ id: e.id, n: pts.map(p => merger.find(p, true)), mat: indexOf(materials, e.mat), part });
+      // Points of a generated mesh are shared by its elements: each is looked up once.
+      solids.push({ id: e.id, n: pts.map(p => { if (!e.near) return merger.find(p, true); let i = met.get(p); if (i === undefined) met.set(p, i = merger.find(p, true, Math.min(tol, e.near / 3))); return i; }), mat: indexOf(materials, e.mat), part });
       return;
     }
     if (e.kind === 'beam') {
@@ -389,10 +398,11 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
     if (node < 0) { warnings.push(`A point mass at ${p3(e.p)} does not touch any node of the model and was ignored. Move it onto an element end.`); continue; }
     masses.push({ node, m: e.m, I: [...e.I] });
   }
+  const couplings = connect(supports.filter((s): s is CouplingPart => s.kind === 'couple'), merger, { beams, shells, springs, links, solids, masses }, warnings), own = (n: number) => couplings.split.get(n) ?? n;
   const fsup: FESupport[] = [], supportAt = new Map<number, FESupport>();
   for (const s of supports) {
-    if (s.kind === 'diaphragm') continue;          // after the supports
-    const node = merger.find(s.p, false);
+    if (s.kind) continue;                          // rigid diaphragms after the supports, connections before them
+    const node = own(merger.find(s.p, false));
     if (node < 0) { warnings.push(`A support at ${p3(s.p)} does not touch any node of the model and was ignored. Move it onto an element end or increase the merge tolerance.${nearestHint(merger.coords, s.p)}`); continue; }
     const existing = supportAt.get(node);
     const axes = s.axes ? [s.axes.x.x, s.axes.x.y, s.axes.x.z, s.axes.y.x, s.axes.y.y, s.axes.y.z, s.axes.z.x, s.axes.z.y, s.axes.z.z] : null;
@@ -437,7 +447,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
     const lc = caseIndex(l.lc || 'LC1'), before = fl.length;
     switch (l.kind) {
       case 'point': {
-        let node = merger.find(l.p, false);
+        let node = own(merger.find(l.p, false));
         if (node < 0 && l.snap) {
           // Loads that come from a load mesh go to the nearest node.
           let bd = Infinity;
@@ -457,9 +467,15 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
       case 'gravity': fl.push({ lc, t: 'gravity', dir: toArr(l.dir) }); break;
       case 'temp': beams.forEach((b, el) => { if (match(l.ids, b.id)) fl.push({ lc, t: 'temp', el, dT: l.dT, gy: l.gy, gz: l.gz }); }); if (l.dT) solids.forEach((s, el) => { if (match(l.ids, s.id)) fl.push({ lc, t: 'solidTemp', el, dT: l.dT }); }); break;
       case 'face': {
-        const hit = growFace(merger.coords, (outer ??= outerFaces(solids)), toArr(l.p), l.angle);
+        outer ??= outerFaces(solids); const hit = l.rule ? pickFaces(merger.coords, outer, l.rule) : growFace(merger.coords, outer, toArr(l.p), l.angle);
         for (const f of hit) fl.push({ lc, t: 'face', el: f.el, face: f.face, p: l.q, dir: l.dir ? toArr(l.dir) : null, projected: l.projected });
         if (!hit.length) warnings.push('A solid face load found no solid elements to act on.');
+        break;
+      }
+      case 'resultant': {
+        const hit = pickFaces(merger.coords, (outer ??= outerFaces(solids)), l.rule);
+        if (!hit.length) { warnings.push('A force on faces of a solid found no face to act on.'); break; }
+        for (const q of spread(merger.coords, hit, toArr(l.f), toArr(l.m), l.at ? toArr(l.at) : null)) fl.push({ lc, t: 'node', node: q.node, f: [...q.f, 0, 0, 0] });
         break;
       }
       case 'pressure': {
@@ -487,11 +503,41 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
   if (massSource?.self) for (const c of new Set(fl.filter(l => l.t === 'gravity' && massSource!.factors[l.lc] !== 0).map(l => cases[l.lc]))) warnings.push(`The mass source counts the self-weight twice: once as element mass and once through Self Weight in load case "${c}". Turn off "Include Self" on the Mass Source, or put the self-weight in its own load case.`);
   const nn = merger.coords.length / 3;
   return {
-    k: 'model', nodes: merger.coords, beams, shells, springs, masses, ...(solids.length ? { solids } : {}), ...(links.length ? { links } : {}), ...(diaphragms.length ? { diaphragms } : {}), ...(massSource ? { massSource } : {}), materials, sections, supports: fsup, loads: fl, cases, combos, g, warnings,
+    k: 'model', nodes: merger.coords, beams, shells, springs, masses, ...(solids.length ? { solids } : {}), ...(links.length ? { links } : {}), ...(diaphragms.length ? { diaphragms } : {}), ...(couplings.list.length ? { couplings: couplings.list } : {}), ...(massSource ? { massSource } : {}), materials, sections, supports: fsup, loads: fl, cases, combos, g, warnings,
     summary: `Model: ${nn} nodes, ${beams.length} line elements, ${shells.length} shell elements${springs.length ? `, ${springs.length} spring${springs.length === 1 ? '' : 's'}` : ''}${masses.length ? `, ${masses.length} point mass${masses.length === 1 ? '' : 'es'}` : ''}${solids.length ? `, ${solids.length} solid element${solids.length === 1 ? '' : 's'}` : ''}${links.length ? `, ${links.length} link${links.length === 1 ? '' : 's'}` : ''}${diaphragms.length ? `, ${diaphragms.length} rigid diaphragm${diaphragms.length === 1 ? '' : 's'}` : ''}, ${fsup.length} supports, ${cases.length} load case${cases.length === 1 ? '' : 's'}`,
   };
 }
 const toArr = (p: V3): number[] => [p.x, p.y, p.z];
+/** The connections of solids: the faces they take, and the constraints that follow. A member that ends on a node of the solid gets an end node of its own at the same place. */
+function connect(parts: CouplingPart[], merger: NodeMerger, m: { beams: FEBeam[]; shells: FEShell[]; springs: FESpring[]; links: FELink[]; solids: FESolid[]; masses: FEMass[] }, warnings: string[]): { list: FECoupling[]; split: Map<number, number> } {
+  const list: FECoupling[] = [], split = new Map<number, number>(); if (!parts.length) return { list, split };
+  const outer = outerFaces(m.solids), X = merger.coords, inSolid = new Set(m.solids.flatMap(s => s.n));
+  const separate = (n: number): number => {
+    if (!inSolid.has(n)) return n; const q = split.get(n); if (q !== undefined) return q;
+    const k = X.length / 3; X.push(X[3 * n], X[3 * n + 1], X[3 * n + 2]); split.set(n, k);
+    for (const e of [...m.beams, ...m.springs, ...m.links]) e.n = e.n.map(x => (x === n ? k : x)) as [number, number];
+    for (const e of m.shells) e.n = e.n.map(x => (x === n ? k : x)); for (const e of m.masses) if (e.node === n) e.node = k;
+    return k;
+  };
+  for (const c of parts) {
+    const hit = pickFaces(X, outer, c.rule); if (!hit.length) { warnings.push(`The connection "${c.name}" found no face of a solid, so it joins nothing. Check the rules of its Pick Solid Faces component.`); continue; }
+    if (c.type === 'shell') {
+      // Shell nodes that lie on the picked faces, and the shell edges between them.
+      const area = new Set(hit.flatMap(f => f.n)), tree = hit.map(f => f.n.slice(0, f.n.length === 6 ? 3 : f.n.length).map(n => [X[3 * n], X[3 * n + 1], X[3 * n + 2]])), ids = c.ids?.length ? c.ids : null, sh = m.shells.filter(s => !ids || ids.includes(s.id)), t = Math.max(0, ...sh.map(s => s.t)), band = c.band > 0 ? c.band : t / 2;
+      let size = 0; for (const f of tree) for (const p of f) size = Math.max(size, Math.hypot(p[0] - tree[0][0][0], p[1] - tree[0][0][1], p[2] - tree[0][0][2]));
+      const onFace = (n: number) => tree.some(f => { const [a, b, q] = f, u = [0, 1, 2].map(d => b[d] - a[d]), w = [0, 1, 2].map(d => q[d] - a[d]), k = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], L = Math.hypot(k[0], k[1], k[2]) || 1, p = [0, 1, 2].map(d => X[3 * n + d] - a[d]); if (Math.abs(k[0] * p[0] + k[1] * p[1] + k[2] * p[2]) / L > Math.max(merger.tol, 1e-5 * size)) return false; return f.every((v, i) => { const z = f[(i + 1) % f.length], e = [0, 1, 2].map(d => z[d] - v[d]), r = [0, 1, 2].map(d => X[3 * n + d] - v[d]), g = [e[1] * r[2] - e[2] * r[1], e[2] * r[0] - e[0] * r[2], e[0] * r[1] - e[1] * r[0]]; return (g[0] * k[0] + g[1] * k[1] + g[2] * k[2]) / L > -1e-3 * size * Math.hypot(e[0], e[1], e[2]); }); });
+      const on = new Map<number, boolean>(), test = (n: number) => { let q = on.get(n); if (q === undefined) on.set(n, q = onFace(n)); return q; }, count = new Map<string, [number, number]>();
+      for (const s of sh) s.n.forEach((a, i) => { const b = s.n[(i + 1) % s.n.length]; if (test(a) && test(b)) { const k = a < b ? `${a},${b}` : `${b},${a}`; if (count.has(k)) count.delete(k); else count.set(k, [a, b]); } });
+      const edge = [...count.values()].map(([a, b]) => [separate(a), separate(b)] as [number, number]); if (!edge.length) { warnings.push(`The connection "${c.name}" found no edge of a shell on the picked faces.`); continue; }
+      const q = shellEdgeTerms(X, edge, [...area], band); if (q.nodes.length < 3 || !q.rows) { warnings.push(`The connection "${c.name}" found only ${q.nodes.length} nodes of the solid within ${+(band * 1000).toPrecision(3)} mm of the edge of the shell, too few to pass a moment. Use smaller solid elements there, or a wider band.`); if (!q.nodes.length) continue; }
+      list.push({ name: c.name, type: 'shell', ref: -1, nodes: q.nodes, terms: q.terms }); continue;
+    }
+    const a = areaOf(X, hit), ref = separate(merger.find(c.p ?? v(a.center[0], a.center[1], a.center[2]), true));
+    if (c.type === 'distributing' && a.nodes.length > 1500) warnings.push(`The distributing connection "${c.name}" joins ${a.nodes.length} nodes, which makes the equations much slower to solve. Pick a smaller area, or use the rigid type.`);
+    list.push({ name: c.name, type: c.type, ref, nodes: a.nodes, terms: c.type === 'rigid' ? rigidTerms(X, ref, a.nodes) : distributingTerms(X, ref, a) });
+  }
+  return { list, split };
+}
 /** Point in polygon (plan), counting points on the edge as inside. */
 function inOutline(poly: number[][], x: number, y: number, tol: number): boolean {
   let inside = false;

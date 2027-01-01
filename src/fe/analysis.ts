@@ -79,6 +79,7 @@ export function checkModel(m: FEModel): string[] {
   for (const k of m.links ?? []) union(k.n[0], k.n[1]);
   for (const s of m.solids ?? []) for (let i = 1; i < s.n.length; i++) union(s.n[0], s.n[i]);
   for (const d of m.diaphragms ?? []) for (const s of d.slaves) union(d.master, s);
+  for (const c of m.couplings ?? []) for (const [i, l] of c.terms) for (const [d] of l) union(Math.floor(i / 6), Math.floor(d / 6));
   const supported = new Set(m.supports.map(s => find(s.node)));
   const roots = new Set<number>();
   for (let i = 0; i < nn; i++) roots.add(find(i));
@@ -780,6 +781,7 @@ function dotN(a: Float64Array, b: Float64Array): number { let s = 0; for (let i 
 export const runAnalysis = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(analysisSteps(model, opt, cancelled));
 /** The analysis as steps, some of which may be done on several cores (parallel.ts). */
 export function* analysisSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
+  if (model.couplings?.length && !['static', 'second-order', 'buckling', 'modal', 'spectrum', 'history'].includes(opt.kind)) throw new ModelError('This analysis does not take the connections between solids and members or shells (Connect To Solid). Use Linear Static, Second-Order, Buckling, Modal, Response Spectrum, Time History or Elastic-Plastic Solids.');
   switch (opt.kind) {
     case 'static': return yield* solveStaticSteps(model, cancelled);
     case 'second-order': return yield* solveSecondOrderSteps(model, opt, cancelled);

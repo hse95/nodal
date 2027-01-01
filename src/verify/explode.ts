@@ -198,6 +198,7 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
       k = place('fe.load.area', 6, { consts: { Pressure: l.p / u.pressure.f, Direction: dir, Projected: l.projected, Case: l.lc, ...ids(l.ids) } });
     } else if (l.kind === 'mass') k = place('fe.masssource', 6, { consts: { ...(Object.keys(l.factors).length ? { Cases: Object.keys(l.factors), Factors: Object.values(l.factors) } : {}), 'Include Self': l.self, 'Shift X': l.shift?.[0] ?? 0, 'Shift Y': l.shift?.[1] ?? 0 } });
     else if (l.kind === 'face') k = place('fe.solid.load', 6, { consts: { Point: { x: l.p.x / u.len.f, y: l.p.y / u.len.f, z: l.p.z / u.len.f }, Pressure: l.q / u.pressure.f, ...(l.dir ? { Direction: l.dir } : {}), Projected: l.projected, Angle: l.angle, Case: l.lc } });
+    else if (l.kind === 'resultant') throw new Error('This benchmark has a force spread over faces, which this conversion does not write out.');
     else k = place('fe.load.combo', 6, { consts: { Name: l.lc, Cases: Object.keys(l.factors), Factors: Object.values(l.factors) } });
     loadKeys.push(k); loads.push(k);
   }
