@@ -192,7 +192,7 @@ export interface FiberSection {
   joint?: { depth: number; fibers: number[][]; mats: UniaxialMaterial[]; ends: [boolean, boolean] };
 }
 /** Uniaxial stress–strain laws; stresses in Pa, compression negative. See fe/uniaxial.ts for the equations. */
-export type UniaxialMaterial =
+export type UniaxialMaterial = { /** Strain in the fiber while the section is not deformed: prestress, or stresses locked in during construction. */ pre?: number } & (
   | { t: 'elastic'; E: number }
   /** Bilinear steel with kinematic hardening: strain-hardening ratio b. */
   | { t: 'bilinear'; E: number; fy: number; b: number }
@@ -202,8 +202,8 @@ export type UniaxialMaterial =
   | { t: 'rebar'; E: number; fy: number; fu: number; esh: number; Esh: number; esu: number }
   /** Bar stress against the slip at the face of a footing, alike in tension and compression: an envelope through the points (x, f), unloading with the slope k, reloading straight to the largest slip so far; y is the slip at yield. */
   | { t: 'slip'; x: number[]; f: number[]; k: number; y: number }
-  /** Kent–Scott–Park concrete, no tension: peak stress fc at strain ec0, residual fcu from strain ecu (all given as positive numbers). */
-  | { t: 'concrete'; fc: number; ec0: number; fcu: number; ecu: number };
+  /** Kent–Scott–Park concrete: peak stress fc at strain ec0, residual fcu from strain ecu (all given as positive numbers). No tension, unless ft is given: then straight up to ft with the initial modulus and straight down to zero at the strain et (cracking, with the tension that the concrete between cracks keeps). */
+  | { t: 'concrete'; fc: number; ec0: number; fcu: number; ecu: number; ft?: number; et?: number });
 /**
  * Plastic hinge properties of a frame element: plastic moments about local y and z (0 = Z·fy of the section),
  * the rotational stiffness of the hinge after yield (0 = elastic–perfectly plastic), and the axial force–moment

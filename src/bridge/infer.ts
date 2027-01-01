@@ -10,29 +10,35 @@ import { flexure, lfdImpact, lrfdStrip, rateSlab, type OldLoad, type SlabBridge,
 import type { BridgeRecord } from './record';
 
 export type Source = 'record' | 'rule' | 'measured' | 'plans';
-export interface Fact<T = number> { key: string; label: string; value: T; unit: string; source: Source; why: string }
+export interface Fact<T = number> { key: string; label: string; value: T; unit: string; source: Source; why: string; /** key of the source in refs.ts */ ref?: string }
 export interface Inferred { bridge: SlabBridge; facts: Fact<any>[]; design: string }
 /** Values that replace the rules: from plans or from a measurement, in the units of SlabBridge. */
-export interface Known { spans?: number[]; depth?: number; haunchDepth?: number; haunchLength?: number; fc?: number; fy?: number; bottom?: number[]; top?: number[]; overlay?: number; barrier?: number; cover?: number; coverTop?: number; from?: Record<string, 'measured' | 'plans'> }
+export interface Known { spans?: number[]; depth?: number; haunchDepth?: number; haunchLength?: number; fc?: number; fy?: number; bottom?: number[]; top?: number[]; overlay?: number; barrier?: number; cover?: number; coverTop?: number;
+  /** Girder bridges. */ count?: number; spacing?: number; deckDepth?: number; fcGirder?: number; fpu?: number; fpe?: number; girder?: string; Aps?: number; stirrups?: number[]; Fy?: number; composite?: number; plates?: number[]; web?: number; AsBottom?: number; AsTop?: number;
+  from?: Record<string, 'measured' | 'plans'> }
 
+/** A bridge entered by hand has no item numbers and no public record. */
+export const wording = (r: BridgeRecord, facts: Fact<any>[]): Fact<any>[] => (r.source === 'nbi' ? facts : facts.map(f => ({ ...f, source: f.source === 'record' ? 'plans' : f.source, ref: f.ref === 'nbi' || f.ref === 'code' ? undefined : f.ref, why: f.source === 'record' && f.key === 'spans' ? 'Entered by hand.' : f.why.replace(/ ?\(items? [^)]*\)/g, '').replace('The record has no', 'There is no').replace('in the record', 'given') })));
+export const GIVEN = (from?: string): string => (from === 'measured' ? 'Measured.' : 'Given by you.');
 const half = (x: number) => Math.ceil(x * 2 - 1e-9) / 2;
 /** Where the calculation does not apply, a sentence that says why; null when it does. */
 export function notCovered(r: BridgeRecord): string | null {
-  if (r.type !== '01') return 'Only slab bridges are covered so far.';
-  if (!['1', '2'].includes(r.kind)) return 'Only reinforced concrete slabs are covered so far, not prestressed ones.';
   if (!(r.maxSpan > 0 && r.length > 0 && r.deck > 0)) return 'The record has no span, length or width.';
-  if (r.approachSpans > 0) return 'Bridges with approach spans of another kind are not covered yet.';
+  const concrete = ['1', '2'].includes(r.kind), steel = ['3', '4'].includes(r.kind), ps = ['5', '6'].includes(r.kind);
+  if (!((r.type === '01' && concrete) || (r.type === '02' && (concrete || steel || ps)) || (r.type === '04' && concrete))) return 'This kind of bridge is not in the calculation. It rates concrete slabs, T-beams, and prestressed or steel girders with a concrete deck.';
+  if (r.deck < 12) return 'The deck is too narrow for a truck lane.';
   if (r.spans > 12) return 'The record has more spans than the calculation takes.';
   return null;
 }
 
 export function inferSlab(r: BridgeRecord, known: Known = {}): Inferred {
   const no = notCovered(r); if (no) throw new Error(no);
-  const facts: Fact<any>[] = [], put = <T>(key: string, label: string, unit: string, given: T | undefined, rule: () => T, why: string, source: Source = 'rule'): T => { const value = given ?? rule(); facts.push({ key, label, value, unit, source: given !== undefined ? known.from?.[key] ?? 'plans' : source, why: given !== undefined ? 'Given by you.' : why }); return value; };
+  const facts: Fact<any>[] = [], put = <T>(key: string, label: string, unit: string, given: T | undefined, rule: () => T, why: string, source: Source = 'rule'): T => { const value = given ?? rule(); facts.push({ key, label, value, unit, source: given !== undefined ? known.from?.[key] ?? 'plans' : source, why: given !== undefined ? GIVEN(known.from?.[key]) : why, ref: given !== undefined ? undefined : source === 'record' ? 'nbi' : /8\.9\.2|Standard Spec/.test(why) ? 'std' : /6A\.5\.2/.test(why) ? 'mbe+caltrans' : /Evaluation/.test(why) ? 'mbe' : undefined }); return value; };
   const n = Math.max(1, r.spans), simple = r.kind === '1' || n === 1, L = r.maxSpan, year = r.rebuilt > r.built ? r.rebuilt : r.built, R2 = (x: number) => Math.round(x * 100) / 100;
   const spans = put('spans', 'Spans', 'ft', known.spans, () => {
+    if (r.spanList) return simple ? [L] : r.spanList;
     if (n === 1) return [L]; const end = R2((r.length - (n - 2) * L) / 2);
-    return n === 2 || end >= L || end < 0.5 * L ? Array.from({ length: n }, () => (n === 2 ? R2(Math.min(L, r.length / 2)) : L)) : [end, ...Array.from({ length: n - 2 }, () => L), end];
+    return r.approachSpans > 0 || n === 2 || end >= L || end < 0.5 * L ? Array.from({ length: n }, () => (n === 2 && !(r.approachSpans > 0) ? R2(Math.min(L, r.length / 2)) : L)) : [end, ...Array.from({ length: n - 2 }, () => L), end];
   }, n === 1 ? 'The span of the record (item 48).' : 'The longest span (item 48) for the inner spans; the end spans share what is left of the length (item 49).', 'record');
   const long = Math.max(...spans), haunched = !simple && long >= 30;
   const depth = put('depth', haunched ? 'Slab depth between the haunches' : 'Slab depth', 'in', known.depth, () => half(haunched ? 12 * long / 36 : simple ? Math.max(12 * 1.2 * (long + 10) / 30, 6.5) : Math.max(12 * (long + 10) / 30, 6.5)),
@@ -45,7 +51,7 @@ export function inferSlab(r: BridgeRecord, known: Known = {}): Inferred {
   const barrier = put('barrier', 'Barriers, each', 'lb/ft', known.barrier, () => (year < 1965 ? 200 : 390), year < 1965 ? 'A light curb and rail. An assumption.' : 'A concrete barrier. An assumption.');
   const cb = put('cover', 'Bottom bars: face to center', 'in', known.cover, () => 2, '1.5 in of cover and half of a #8 bar.'), ct = put('coverTop', 'Top bars: face to center', 'in', known.coverTop, () => 3, '2.5 in of cover and half of a #8 bar.');
   const c = r.condition.superstructure, condition = c === null || c >= 6 ? 1 : c === 5 ? 0.95 : 0.85;
-  facts.push({ key: 'condition', label: 'Condition factor φc', value: condition, unit: '', source: 'record', why: c === null ? 'No condition in the record: 1.' : `Superstructure condition ${c} (item 59): ${c >= 6 ? 'good' : c === 5 ? 'fair' : 'poor'} (Manual for Bridge Evaluation, table 6A.4.2.3-1). Used by LRFR only.` });
+  facts.push({ key: 'condition', label: 'Condition factor φc', value: condition, unit: '', source: 'record', why: c === null ? 'No condition in the record: 1.' : `Superstructure condition ${c} (item 59): ${c >= 6 ? 'good' : c === 5 ? 'fair' : 'poor'} (Manual for Bridge Evaluation, table 6A.4.2.3-1). Used by LRFR only.`, ref: 'mbe' });
   const shell: SlabBridge = { spans: simple ? [long] : spans, depth, haunch, width: r.deck, roadway: r.roadway || r.deck, skew: r.skew, fc, fy, wc: 150, dc: R2(2 * barrier / r.deck), dw: overlay, condition, bottom: [], top: [] };
   const ns = shell.spans.length, D = haunch?.depth ?? depth, db = depth - cb, dt = D - ct; shell.bottom = Array.from({ length: ns }, () => ({ As: 1, d: db })); shell.top = Array.from({ length: ns - 1 }, () => ({ As: 1, d: dt }));
   // ---- design again
@@ -64,6 +70,7 @@ export function inferSlab(r: BridgeRecord, known: Known = {}): Inferred {
   const pad = (given: number[] | undefined, k: number) => (given ? Array.from({ length: k }, (_, i) => given[Math.min(i, given.length - 1)]) : undefined);
   const bottom = put('bottom', 'Bottom bars of the spans', 'in²/ft', pad(known.bottom, ns), () => bottomNeed, how), top = ns > 1 ? put('top', 'Top bars over the piers', 'in²/ft', pad(known.top, ns - 1), () => topNeed, how) : [];
   shell.bottom = bottom.map(As => ({ As, d: db })); shell.top = top.map(As => ({ As, d: dt }));
-  return { bridge: shell, facts, design };
+  if (!known.bottom) facts.push({ key: 'caution', label: 'How sure this is', value: 'fair', unit: '', source: 'rule', why: 'Rated from their record alone, 19 bridges in two states got 0.42 to 1.04 times their official inventory rating, in the middle 0.8.' });
+  return { bridge: shell, facts: wording(r, facts), design };
 }
 export { lfdImpact, lrfdStrip };

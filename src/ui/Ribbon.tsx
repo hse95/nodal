@@ -19,21 +19,21 @@ const TOOLS = new Set(['Form-Finding', 'Optimization', 'Script', 'Environment'])
 const DATA = new Set(['Lists', 'Trees']);
 /** Structural components are spread over five tabs in the order of the work: the model, its loads, the analysis, the results, and the design checks. */
 const STRUCTURE_TABS: [RegExp, string][] = [
-  [/^fe\.(load|masssource|addloads|vehicle|tendon$)/, 'Loads'],
+  [/^bridge\./, 'Bridges'], [/^fe\.(load|masssource|addloads|vehicle|tendon$)/, 'Loads'],
   [/^fe\.(check|design|rebar)/, 'Design'], [/^fe\.(view|res|capacity|story|nlplot|benchmark|tendon\.)/, 'Results'],
   [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|spectrum|history|influence|sizing|nlstatic|nlhistory|nlmotion|moving|stage|staged|direct|modifiers)/, 'Analysis'],
 ];
 export const tabOf = (d: ComponentDef): string => (TOOLS.has(d.category) ? 'Tools' : DATA.has(d.category) ? 'Data' : d.category === 'Structure' ? STRUCTURE_TABS.find(([re]) => re.test(d.id))?.[1] ?? 'Structure' : d.category);
-export const COMPONENT_TABS = ['Params', 'Math', 'Data', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Loads', 'Analysis', 'Results', 'Design', 'Tools'];
+export const COMPONENT_TABS = ['Params', 'Math', 'Data', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Loads', 'Analysis', 'Results', 'Design', 'Bridges', 'Tools'];
 /** The color of a tab: the five structural tabs share the color of the structural components. */
-const tabColor = (t: string): string => CATEGORY_COLORS[t] ?? (t === 'Data' ? CATEGORY_COLORS.Lists : ['Loads', 'Analysis', 'Results', 'Design'].includes(t) ? CATEGORY_COLORS.Structure : CATEGORY_COLORS.Script);
+const tabColor = (t: string): string => CATEGORY_COLORS[t] ?? (t === 'Data' ? CATEGORY_COLORS.Lists : ['Loads', 'Analysis', 'Results', 'Design', 'Bridges'].includes(t) ? CATEGORY_COLORS.Structure : CATEGORY_COLORS.Script);
 /** Tabs that start a new family; a line is drawn before them. */
 const FAMILY = new Set(['Structure', 'Tools']);
 const EXTRA_TABS = ['Templates', 'Examples', 'Verification'];
 
 /** Which group of its tab a component is shown in (first match wins). */
 const GROUP_RULES: [RegExp, string][] = [
-  [/^param\.(slider|toggle|valuelist|panel|graph|color|note|file)$/, 'Input'], [/^param\./, 'Data'],
+  [/^bridge\./, 'Load rating'], [/^param\.(slider|toggle|valuelist|panel|graph|color|note|file)$/, 'Input'], [/^param\./, 'Data'],
   [/^math\.(add|sub|mul|div|neg|abs|sqrt|pow|mod|exp|ln|log10|round|clamp)$/, 'Arithmetic'], [/^math\.(sin|cos|tan|asin|acos|atan|atan2|deg|rad|pi)$/, 'Trigonometry'],
   [/^math\.(min|max|sum|avg|bounds|range|series|random|domain|dedomain|remap)$/, 'Numbers and ranges'], [/^math\.expr$/, 'Formula'], [/^math\./, 'Logic'],
   [/^list\.(split|cullnth|dedupe|repeat|jitter|insert|replace|set)$/, 'More list tools'], [/^list\./, 'Lists'], [/^tree\.(entwine|clean|item|split|relative)$/, 'Select and combine'], [/^tree\./, 'Data trees'],

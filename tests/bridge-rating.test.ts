@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { flexure, lfdImpact, lfdWheelWidth, lrfdStrip, rateSlab, type SlabBridge } from '../src/bridge/slab';
 import { readRecord, recordQuery } from '../src/bridge/record';
 import { inferSlab, notCovered } from '../src/bridge/infer';
-import { kansasEstimate } from '../src/bridge/kansas';
+import { rateBridge, official } from '../src/bridge/rating';
 
 const near = (a: number, b: number, tol: number) => expect(Math.abs(a / b - 1), `${a} vs ${b}`).toBeLessThan(tol);
 /**
@@ -40,34 +40,55 @@ describe('the same bridge always gets the same rating', () => {
     const first = all(); KS.slice().reverse().forEach(r => rateSlab(inferSlab(readRecord(JSON.parse(JSON.stringify(r.raw)))).bridge, 'LFR')); expect(all()).toEqual(first);
   });
   it('no clock, no chance and no network anywhere in the calculation', async () => {
-    const fs = await import('node:fs'); for (const f of ['slab', 'infer', 'kansas', 'record']) expect(fs.readFileSync(`src/bridge/${f}.ts`, 'utf8'), f).not.toMatch(/Math\.random|Date\b|performance\.now|fetch\(|crypto/);
+    const fs = await import('node:fs'); for (const f of ['slab', 'girder', 'infer', 'infer-girder', 'record', 'rating', 'steps', 'push', 'response']) expect(fs.readFileSync(`src/bridge/${f}.ts`, 'utf8'), f).not.toMatch(/Math\.random|Date\b|performance\.now|fetch\(|crypto/);
   });
 });
 
-describe('Kansas bridges from their public record', () => {
+describe('real slab bridges from their public record', () => {
   it('calculated ratings are on the safe side of the official ones and within a third of them', () => {
     for (const r of KS) { const f = rateSlab(inferSlab(r).bridge, 'LFR').tons!, k = 0.90718474, inv = f.inventory * k, op = f.operating * k; expect(inv / r.rating.inventory!, r.id).toBeLessThan(1.001); expect(inv / r.rating.inventory!, r.id).toBeGreaterThan(0.66); expect(op / r.rating.operating!, r.id).toBeGreaterThan(0.66); expect(op / r.rating.operating!, r.id).toBeLessThan(1.001); }
-  });
-  it('the official ratings lie in the 95 % range of the University of Kansas study', () => {
-    for (const r of KS) { const e = kansasEstimate(r); if ('reason' in e) throw new Error(e.reason); expect(r.rating.inventory!).toBeGreaterThan(e.inventory.low); expect(r.rating.inventory!).toBeLessThan(e.inventory.high); expect(r.rating.operating!).toBeLessThan(e.operating.high); }
-    const e = kansasEstimate(KS[0]); if ('reason' in e) throw new Error(e.reason); near(e.inventory.value, 0.79 * (-591.345 + 0.313 * 2003 + 1.437 * 5 - 1.08 * 2 + 0.413 * 9.2 - 0.907), 1e-3);
   });
   it('values from plans replace the rules and say so; what is not covered is refused with a reason', () => {
     const a = inferSlab(KS[0]), b = inferSlab(KS[0], { depth: 16, bottom: [1.6], fy: 60, from: { depth: 'measured' } }); expect(a.facts.find(f => f.key === 'depth')!.source).toBe('rule'); expect(b.facts.find(f => f.key === 'depth')!.source).toBe('measured'); expect(b.facts.find(f => f.key === 'bottom')!.source).toBe('plans'); expect(b.bridge.bottom.map(x => x.As)).toEqual([1.6, 1.6, 1.6]);
     expect(rateSlab({ ...b.bridge, bottom: b.bridge.bottom.map(x => ({ ...x, As: 2 * x.As })) }, 'LFR', [0.4]).points[0].inventory).toBeGreaterThan(rateSlab(b.bridge, 'LFR', [0.4]).points[0].inventory);
     for (const f of a.facts) expect(f.why.length, f.key).toBeGreaterThan(10);
-    expect(notCovered({ ...KS[0], type: '02' })).toMatch(/slab/); expect(() => inferSlab({ ...KS[0], kind: '5' })).toThrow(/prestressed/); expect(kansasEstimate({ ...KS[0], state: '19' })).toHaveProperty('reason'); expect(() => rateSlab({ ...WIS, top: [] }, 'LFR')).toThrow(/pier/);
+    expect(notCovered({ ...KS[0], type: '10' })).toMatch(/not in the calculation/); expect(() => inferSlab({ ...KS[0], kind: '5' })).toThrow(/not in the calculation/); expect(() => rateSlab({ ...WIS, top: [] }, 'LFR')).toThrow(/pier/);
   });
   it('asks the public service for bridges around a point or by number', () => { expect(recordQuery({ lat: 39.1, lon: -96.6, radius: 500 })).toMatch(/geometry=-96\.6%2C39\.1.*distance=500/); expect(recordQuery({ state: '20', id: "81'0270" })).toMatch(/LIKE\+%27%25810270%25%27/); });
 });
 
 describe('the page behind the rating', () => {
-  it('the truck of the animation gives the moment of the rating, and the report states every input with its source', async () => {
-    const { slabResponse } = await import('../src/bridge/response'), { rateBridge } = await import('../src/bridge/rating'), { reportHtml } = await import('../src/bridge/report'), { SAMPLES } = await import('../src/bridge/samples');
-    const q = rateBridge(SAMPLES[0]), s = slabResponse(q.inferred.bridge), g = q.lfr.points.find(p => p.where === 'Span 2, 0.5 L')!, i = s.x.findIndex(x => Math.abs(x - g.x) < 1e-6); let m = 0;
-    for (let p = 0; p < s.length + 30; p += 0.25) m = Math.max(m, s.at([{ s: p, P: 8 }, { s: p - 14, P: 32 }, { s: p - 28, P: 32 }]).M[i]); near(m, g.MLL, 0.003); near(s.dead[i], g.MDC + g.MDW, 1e-6);
-    const again = rateBridge(SAMPLES[0]), rust = rateBridge(SAMPLES[0], {}, [{ kind: 'loss', face: 'bottom', span: 1, at: 0.5, percent: 20, note: '' }]), crack = rateBridge(SAMPLES[0], {}, [{ kind: 'crack', face: 'bottom', span: 1, at: 0.5, percent: 0, note: '' }]);
-    expect(again.fingerprint).toBe(q.fingerprint); expect(rust.fingerprint).not.toBe(q.fingerprint); expect(rust.lfr.inventory).toBeLessThan(q.lfr.inventory); expect(crack.lfr.inventory).toBe(q.lfr.inventory);
-    const html = reportHtml(q, [], null, null); for (const f of q.inferred.facts) expect(html).toContain(f.label); expect(html).toContain(q.fingerprint); expect(html).toMatch(/not.*official|official rating needs/i); expect(reportHtml(again, [], null, null)).toBe(html);
+  it('the truck of the animation gives the moment of the rating, for slabs and girders', async () => {
+    const { girderResponse, slabResponse } = await import('../src/bridge/response'), { SAMPLES } = await import('../src/bridge/samples'), { rateGirder } = await import('../src/bridge/girder');
+    const sweep = (s: ReturnType<typeof slabResponse>, i: number) => { let m = 0; for (let p = 0; p < s.length + 30; p += 0.25) m = Math.max(m, s.at([{ s: p, P: 8 }, { s: p - 14, P: 32 }, { s: p - 28, P: 32 }]).M[i]); return m; };
+    const b = rateBridge(SAMPLES[0]).inferred.bridge as SlabBridge, s = slabResponse(b), g = rateSlab(b, 'LFR').points.find(p => p.where === 'Span 2, 0.5 L')!, i = s.x.findIndex(x => Math.abs(x - g.x) < 1e-6); near(sweep(s, i), g.MLL, 0.003); near(s.dead[i], g.MDC + g.MDW, 1e-6);
+    for (const k of [1, 3]) { const d = rateBridge(SAMPLES[k]).inferred.bridge as Parameters<typeof rateGirder>[0], r = girderResponse(d, 40), p = rateGirder(d, 'LFR', [0.5]).points[0], j = r.x.findIndex(x => Math.abs(x - p.x) < 1e-6); near(sweep(r, j), p.LL, 0.003); near(r.dead[j], p.D1 + p.D2 + p.DW, 1e-6); }
   });
+  it('the report states every input with its source, every formula, and numbered references that are all used', async () => {
+    const { reportHtml } = await import('../src/bridge/report'), { SAMPLES } = await import('../src/bridge/samples'), part = { seen: [], picture: null, photo: null, push: null, tex: (t: string) => `<i>${t}</i>`, style: '', date: 'today' };
+    for (const r of SAMPLES) {
+      const q = rateBridge(r), html = reportHtml(q, part); for (const f of q.inferred.facts) expect(html).toContain(f.label); expect(html).toContain(q.fingerprint); expect(html).toMatch(/official rating needs/); expect(html).not.toMatch(/NaN|undefined|\d\.\d{7}/); expect(reportHtml(rateBridge(r), part)).toBe(html);
+      const list = html.slice(html.indexOf('<h2>References')), body = html.slice(0, html.indexOf('<h2>References')), n = (list.match(/<li>/g) ?? []).length; expect(n).toBeGreaterThan(5); for (let i = 1; i <= n; i++) expect(body, `[${i}]`).toMatch(new RegExp(`\\[(\\d+, )*${i}(, \\d+)*\\]`)); expect(body).not.toContain(`[${n + 1}]`);
+      for (const l of [...q.lfr.lines, ...q.lrfr.lines]) { expect(l.steps.length).toBeGreaterThan(3); expect(l.steps.map(s => s.tex + (s.numbers ?? '')).join()).not.toMatch(/NaN|undefined/); }
+    }
+  });
+  it('lost steel lowers the rating, a crack alone does not', async () => {
+    const { SAMPLES } = await import('../src/bridge/samples'); for (const r of SAMPLES) { const q = rateBridge(r), rust = rateBridge(r, {}, [{ kind: 'loss', face: 'bottom', span: 1, at: 0.5, percent: 30, note: '' }]), crack = rateBridge(r, {}, [{ kind: 'crack', face: 'bottom', span: 0, at: 0.5, percent: 0, note: '' }]), low = (t: typeof q.lfr) => Math.min(...t.lines.filter(l => l.dead >= 0 && l.check === 'bending').map(l => l.inventory)); expect(rust.fingerprint).not.toBe(q.fingerprint); expect(low(rust.lfr)).toBeLessThan(low(q.lfr)); expect(crack.lfr.inventory).toBe(q.lfr.inventory); }
+  });
+  it('never looks at the official rating: whatever the record says there, the result is the same to the last digit', async () => {
+    const { SAMPLES } = await import('../src/bridge/samples'); for (const r of SAMPLES) { const q = rateBridge(r); for (const [inventory, operating, method] of [[1, 2, '1'], [500, 900, '8'], [null, null, '5']] as const) { const p = rateBridge({ ...r, posted: 'P', postingEval: '0', rating: { method, inventory, operating, tons: true } }); expect(p.fingerprint).toBe(q.fingerprint); expect(JSON.stringify([p.lfr, p.lrfr, p.inferred])).toBe(JSON.stringify([q.lfr, q.lrfr, q.inferred])); } }
+    const fs = await import('node:fs'); for (const f of ['slab', 'girder', 'infer', 'infer-girder', 'steps', 'push', 'response', 'model']) expect(fs.readFileSync(`src/bridge/${f}.ts`, 'utf8'), f).not.toMatch(/\.rating\b|official\(/);
+  });
+});
+
+describe('64 bridges in four states, from their public record alone', () => {
+  it('stay within the ranges that the page and the report state', async () => {
+    const fs = await import('node:fs'), rows = fs.readFileSync('tests/fixtures/nbi-ratings.csv', 'utf8').trim().split('\n').slice(1).map(l => l.split(',')), R: Record<string, number[]> = {}; expect(rows.length).toBe(64);
+    for (const a of rows) {
+      const n = (i: number) => Number(a[i]), q = rateBridge(readRecord({ STATE_CODE_001: a[0], STRUCTURE_NUMBER_008: a[1], YEAR_BUILT_027: n(2), YEAR_RECONSTRUCTED_106: n(3), DESIGN_LOAD_031: a[4], STRUCTURE_KIND_043A: a[5], STRUCTURE_TYPE_043B: a[6], MAIN_UNIT_SPANS_045: n(7), APPR_SPANS_046: n(8), MAX_SPAN_LEN_MT_048: n(9), STRUCTURE_LEN_MT_049: n(10), ROADWAY_WIDTH_MT_051: n(11), DECK_WIDTH_MT_052: n(12), DEGREES_SKEW_034: n(13), SURFACE_TYPE_108A: a[14], SUPERSTRUCTURE_COND_059: a[15], INV_RATING_METH_065: a[16], INVENTORY_RATING_066: n(17), OPR_RATING_METH_063: a[18], OPERATING_RATING_064: n(19) })), o = official(q)!;
+      (R['kind' in q.inferred.bridge ? q.inferred.bridge.kind : 'slab'] ??= []).push(36 * o.calc.inventory / o.inventory);
+    }
+    const range = (k: string, lo: number, hi: number, count: number, mid: number) => { const l = R[k].sort((a, b) => a - b); expect(l.length, k).toBe(count); expect(l[0], k).toBeGreaterThan(lo - 0.006); expect(l[count - 1], k).toBeLessThan(hi + 0.006); expect(l[count >> 1], k).toBeGreaterThan(mid - 0.06); expect(l[count >> 1], k).toBeLessThan(mid + 0.06); };
+    range('slab', 0.42, 1.04, 19, 0.8); range('prestressed', 0.56, 1.19, 20, 0.88); range('steel', 0.79, 2.91, 14, 1.17); range('tbeam', 0.49, 2.04, 11, 1.29);
+  }, 300_000);
 });

@@ -8,6 +8,7 @@ import './seismic';
 import './nonlinear';
 import './members';
 import './bridge';
+import './bridges';
 import './solids';
 import '../verify/component';
 export { registry } from '../core/graph';

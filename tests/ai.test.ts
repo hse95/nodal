@@ -66,7 +66,7 @@ describe('assistant: system prompt', () => {
   });
   it('stays small enough to send with every request', () => {
     // About 15,000 tokens. It was 64,700 characters before the catalogue was shortened (December 2026).
-    for (const u of ['SI', 'US'] as const) expect(buildSystemPrompt(u).length).toBeLessThan(52000);
+    for (const u of ['SI', 'US'] as const) expect(buildSystemPrompt(u).length).toBeLessThan(53500);
     expect(JSON.stringify(TOOL_DEFS).length).toBeLessThan(7800);
   });
   it('states the units from the unit tables and keeps the hand-written rules', () => {

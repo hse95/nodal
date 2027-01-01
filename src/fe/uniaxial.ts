@@ -25,6 +25,9 @@
  *   Unloading and reloading follow one straight line between the envelope point (εm, σm) of the largest compression and
  *   the plastic strain εp of Karsan and Jirsa (1969): εp/εc0 = 0.145 η² + 0.13 η for η = εm/εc0 < 2, continued by the
  *   straight line 0.707 (η − 2) + 0.834. The slope of that line is not larger than the initial modulus 2 fc/εc0.
+ *   With a tensile strength ft: σ = E0 ε up to ft (E0 = 2 fc/εc0), then a straight line to zero at εt. Unloading goes straight
+ *   to the point of zero stress, where the cracks close; a cracked fiber reloads on the same line.
+ * Every law may have a strain `pre` that is there before the section deforms (prestress, construction stages).
  */
 import type { UniaxialMaterial } from './model';
 import { REBAR_STATE, rebarOf } from './rebar';
@@ -81,7 +84,16 @@ export function kentPark(m: Mat<'concrete'>, e: number): [number, number] {
   if (e < m.ecu) { const s = (m.fcu - m.fc) / (m.ecu - m.ec0); return [m.fc + s * (e - m.ec0), s]; }
   return [m.fcu, 0];
 }
+/** Tension of concrete; the largest tensile strain so far is kept in RR. Returns false where the fiber is in compression. */
+function tension(m: Mat<'concrete'>, e: number, c: Float64Array, t: Float64Array, o: number): boolean {
+  const big = c[o + RR], ep = c[o + EMAX] > 0 ? c[o + E0] : 0, x = e + ep; t[o + RR] = big; if (!(x > 0) || !(m.ft! > 0)) return false;
+  const E = 2 * m.fc / m.ec0, ey = m.ft! / E, far = Math.max(big, ey), env = (q: number) => (q <= ey ? E * q : q < m.et! ? m.ft! * (m.et! - q) / (m.et! - ey) : 0);
+  t[o + EPS] = e; for (const i of [EMAX, S0, E0]) t[o + i] = c[o + i];
+  if (x >= far && x > ey) { t[o + SIG] = env(x); t[o + TAN] = x < m.et! ? -m.ft! / (m.et! - ey) : 0; t[o + RR] = x; } else { const k = env(far) / far; t[o + SIG] = k * x; t[o + TAN] = k; }
+  return true;
+}
 const concrete: Trial<Mat<'concrete'>> = (m, e, c, t, o) => {
+  if (m.ft && tension(m, e, c, t, o)) return;
   const x = -e, em = c[o + EMAX];                    // largest compression so far, its stress and plastic strain
   t[o + EPS] = e;
   if (x > em || em === 0) {
@@ -132,6 +144,7 @@ export function checkUniaxial(m: UniaxialMaterial): void {
     if (!(m.fc > 0) || !(m.ec0 > 0)) bad('the peak stress and its strain must be positive (compression is entered as a positive number)');
     if (!(m.ecu > m.ec0)) bad('the strain at the residual stress must be larger than the strain at the peak');
     if (!(m.fcu >= 0) || m.fcu > m.fc) bad('the residual stress must lie between 0 and the peak stress');
+    if (m.ft !== undefined && (!(m.ft >= 0) || (m.ft > 0 && !(m.et! > m.ft * m.ec0 / (2 * m.fc))))) bad('the strain where the tension ends must be larger than the strain at cracking');
     return;
   }
   if (m.t === 'slip') {
@@ -166,6 +179,7 @@ export const referenceStress = (m: UniaxialMaterial): number => (m.t === 'concre
  * longer histories of these fibers, counted from it.
  */
 export function sweep(m: UniaxialMaterial, geo: Float64Array, n0: number, n1: number, e0: number, ky: number, kz: number, c: Float64Array, t: Float64Array, base: number, acc: Float64Array, more = 0): void {
+  e0 += m.pre ?? 0;
   let N = 0, My = 0, Mz = 0, a = 0, b = 0, d = 0, f = 0, g = 0, h = 0;
   const bar = m.t === 'rebar' ? rebarOf(m) : null, run = m.t === 'elastic' ? elastic : m.t === 'bilinear' ? bilinear : m.t === 'menegotto' ? menegotto : m.t === 'slip' ? slip : concrete;
   for (let i = n0; i < n1; i++) {
@@ -182,6 +196,7 @@ export function recoverable(m: UniaxialMaterial, t: Float64Array, o: number): nu
   if (s === 0) return 0;
   if (m.t === 'slip') return s * s / (2 * m.k);
   if (m.t !== 'concrete') return s * s / (2 * m.E);
+  if (s > 0) return s * (t[o + EPS] + (t[o + EMAX] > 0 ? t[o + E0] : 0)) / 2;
   const em = t[o + EMAX], ep = t[o + E0], k = t[o + S0] / (em - ep);
   return em > ep ? s * s / (2 * k) : 0;
 }
