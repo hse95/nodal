@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('the first visit: the tour builds a frame, animates it, and explains the key', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('nodal.noUnloadPrompt', '1'));
-  await page.goto('/');
+  await page.goto('/'); await expect(page.locator('.st')).toContainText('What do you want to work out?'); await page.locator('.st').getByText('Take the tour').click();
   const tour = page.locator('.tour'), next = tour.locator('.row button').last(), nodes = page.locator('.node');
   await expect(tour).toContainText('Welcome to Nodal'); await next.click();
   await expect(tour).toContainText('Geometry from sliders'); await expect(nodes).toHaveCount(3); await expect(page.locator('.tour-spot')).toBeVisible();
@@ -28,7 +28,7 @@ test('the first visit: the tour builds a frame, animates it, and explains the ke
 
 test('Back and Skip work, and the engine the user chose is not changed by the tour', async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem('nodal.noUnloadPrompt', '1'); });
-  await page.goto('/'); const tour = page.locator('.tour'), row = tour.locator('.row button');
+  await page.goto('/'); await page.locator('.st').getByText('Take the tour').click(); const tour = page.locator('.tour'), row = tour.locator('.row button');
   for (let i = 0; i < 6; i++) await row.last().click();
   await expect(tour).toContainText('Let an AI build for you'); await tour.locator('button', { hasText: 'Back' }).click();
   await expect(tour).toContainText('Watch it move'); await expect(page.locator('.node')).toHaveCount(23);

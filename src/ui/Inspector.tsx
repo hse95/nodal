@@ -25,6 +25,8 @@ import { phone, setWiring } from './phoneMode';
 import { deleteWire } from './store';
 import { Tex } from './Tex';
 import { portLabel } from './portLabels';
+import { resultControls } from './Viewport';
+import { CaseNumbers } from './phone/values';
 import { SectionPicture, sectionOfNode } from './SectionPic';
 
 export function Inspector(): JSX.Element {
@@ -38,9 +40,19 @@ export function Inspector(): JSX.Element {
   </aside>;
 }
 
+/** The largest values and the reactions of the result in the 3D view, with the diagram to show, while nothing is selected. */
+function ResultsNow(): JSX.Element {
+  const { active, res, set } = resultControls(), ci = () => Math.min(active()?.state.caseIndex ?? 0, Math.max(0, (res()?.cases.length ?? 1) - 1)), shows = (k: string) => (k === 'deformed' ? active()?.state.diagram === 'none' && !!active()?.state.deformed : active()?.state.diagram === k);
+  const pick = (k: string) => { if (k === 'deformed') { set('diagram', 'none'); set('deformed', true); } else { set('diagram', k); set('deformed', false); } };
+  return <Show when={active() && res()?.cases.length && !res()!.modes.length && ['static', 'second-order', 'nonlinear'].includes(res()!.kind) ? res() : null}>{r => <div class="now">
+    <Show when={r().model.beams.length}><div class="seg" role="group" aria-label="Shown in the 3D view"><For each={[['My', 'Moment'], ['Vz', 'Shear'], ['N', 'Axial'], ['deformed', 'Deflection']]}>{([k, name]) => <button aria-pressed={shows(k)} classList={{ on: shows(k) }} onClick={() => pick(k)}>{name}</button>}</For></div></Show>
+    <CaseNumbers r={r()} ci={ci()} /></div>}</Show>;
+}
+
 function ProjectPanel(): JSX.Element {
   const stats = createMemo(() => { runTick(); let err = 0, warn = 0, ms = 0; for (const n of project.graph.nodes) { const s = engine.status(n.id); if (s.state === 'error') err++; if (s.state === 'warning') warn++; ms += s.ms; } return { err, warn, ms }; });
   return <div class="ins-sec">
+    <ResultsNow />
     <h3>Project</h3>
     <label class="field"><span>Name</span><input type="text" value={project.name} onChange={e => mutate(p => { p.name = e.currentTarget.value; }, { run: false })} /></label>
     <label class="field"><span>Notes</span><textarea rows="4" value={project.description ?? ''} onChange={e => mutate(p => { p.description = e.currentTarget.value; }, { run: false })} /></label>

@@ -18,6 +18,8 @@ import { fmtNum, formatValue, typesCompatible } from '../core/graph';
 import { exprToTex } from '../core/expr';
 import { Tex, RichText, hasMath } from './Tex';
 import { TEMPLATES, Template } from '../templates';
+import { fuzzy, searchComponents } from '../core/search';
+import { templateGraph } from '../templates/units';
 import { thumbFor } from './icons';
 import { Icon, IconImg, Thumb } from './Icon';
 import { portLabel, portTitle } from './portLabels';
@@ -53,21 +55,7 @@ const portY = (i: number) => HEADER + ROW * i + ROW / 2;
 export const layouts = createMemo(() => new Map(project.graph.nodes.map(n => [n.id, layoutOf(n)])));
 export const toWorld = (cx: number, cy: number, el: HTMLElement) => { const r = el.getBoundingClientRect(); return { x: (cx - r.left - ui.panX) / ui.zoom, y: (cy - r.top - ui.panY) / ui.zoom }; };
 
-/** Fuzzy match: all characters of the query must appear in order; earlier and contiguous matches score higher. */
-export function fuzzy(query: string, text: string): number {
-  const q = query.toLowerCase(), t = text.toLowerCase();
-  if (!q) return 1;
-  if (t.startsWith(q)) return 1000 - t.length;
-  const at = t.indexOf(q);
-  if (at >= 0) return 600 - at - t.length * 0.1;
-  let ti = 0, score = 0, run = 0;
-  for (const ch of q) { const f = t.indexOf(ch, ti); if (f < 0) return 0; run = f === ti ? run + 1 : 0; score += 10 + run * 5 - (f - ti); ti = f + 1; }
-  return Math.max(1, score);
-}
-export function searchComponents(q: string, limit = 12): ComponentDef[] {
-  // A name familiar from Grasshopper finds the Nodal component too, ranked a little below a match on its own name.
-  return registry.all().filter(d => d.id !== 'cluster').map(d => ({ d, s: Math.max(fuzzy(q, d.name), fuzzy(q, d.nick) * 0.9, fuzzy(q, d.category + ' ' + d.name) * 0.5, ...(q.length > 1 ? (ALIASES[d.name] ?? []).map(a => fuzzy(q, a) * 0.85) : [])) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, limit).map(x => x.d);
-}
+export { fuzzy, searchComponents };
 
 /** A wire end that is waiting for a component: the search then lists only components that can take it. */
 export interface Link { node: string; port: number; out: boolean; type: DType }
@@ -112,7 +100,7 @@ export function searchAll(q: string, link: Link | undefined, limit = 10): Found[
 /** Insert a template and, when no place is given, put it below the existing graph and scroll there. */
 export function insertTemplate(t: Template, at?: { x: number; y: number }): void {
   const spot = at ?? freeSpot(), wasEmpty = !project.graph.nodes.length;
-  insertFragment(t.build().project.graph, spot.x, spot.y);
+  insertFragment(templateGraph(t, project.units), spot.x, spot.y);
   // On an empty canvas the view is fitted to the new components; otherwise it scrolls to where they were added.
   if (wasEmpty) requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('nodal:fit')));
   else if (!at) setUi({ panX: 40 - spot.x * ui.zoom, panY: 70 - spot.y * ui.zoom });
@@ -357,7 +345,7 @@ export function Canvas(): JSX.Element {
         <For each={project.graph.nodes}>{n => <NodeView n={n} onDown={onNodeDown} onPort={onPortDown} />}</For>
         <Show when={band()}>{b => <div class="band" style={{ left: b().x0 + 'px', top: b().y0 + 'px', width: b().x1 - b().x0 + 'px', height: b().y1 - b().y0 + 'px' }} />}</Show>
       </div>
-      <Show when={!project.graph.nodes.length && ui.tour < 0 && !phone()}><div class="empty-state start"><h3>Start a model</h3>
+      <Show when={!project.graph.nodes.length && ui.tour < 0 && ui.dialog !== 'start' && !phone()}><div class="empty-state start"><h3>Start a model</h3>
         <div class="start-grid">
           <button onClick={() => insertTemplate(TEMPLATES[0], { x: 60, y: 60 })}><Thumb id={TEMPLATES[0].id} color="#d4504c" /><b>Insert a simply supported beam</b><small>The quickest way to see results</small></button>
           <button onClick={() => setSide('assistant')}><Sparkle size={26} /><b>Describe it or attach a sketch</b><small>The AI Assistant builds the model</small></button>
@@ -555,7 +543,7 @@ export function PanelBody(props: { n: NodeData }): JSX.Element {
   const table = createMemo<TableValue | null>(() => { runTick(); const it = engine.inputs(n.id)[0]?.first() as any; return hasInput() && it?.k === 'table' ? it : null; });
   return <Show when={!table()} fallback={<div class="panel-text panel-table">
     <Show when={table()!.title}><b>{table()!.title}</b></Show>
-    <table class="grid"><thead><tr><For each={table()!.head}>{h => <th>{h}</th>}</For></tr></thead>
+    <table class="grid" classList={{ sheet: !!table()!.calc }}><thead><tr><For each={table()!.head}>{h => <th>{h}</th>}</For></tr></thead>
       <tbody><For each={table()!.rows}>{row => <tr classList={{ failrow: row[row.length - 1] === '✗' }}><For each={row}>{c => <td><RichText text={c} big /></td>}</For></tr>}</For></tbody></table>
     <Show when={table()!.foot}><p class="muted">{table()!.foot}</p></Show></div>}><Show when={hasInput()} fallback={<textarea class="panel-text" placeholder="Type values, one per line…" value={n.state.text} spellcheck={false} aria-label="Panel text"
     onChange={e => mutate(p => { const x = p.graph.nodes.find(q => q.id === n.id); if (x) x.state.text = e.currentTarget.value; })} />}><pre class="panel-text">{text()}</pre></Show></Show>;

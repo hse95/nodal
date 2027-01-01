@@ -53,7 +53,7 @@ export const [ui, setUi] = createStore({
   shapes: (localStorage.getItem('nodal.shapes') ?? 'auto') as 'auto' | '1' | '0',
   /** Soft contact shading where surfaces meet (ambient occlusion). 'auto' = on unless the graphics are drawn in software. */
   ao: (localStorage.getItem('nodal.ao') ?? 'auto') as 'auto' | '1' | '0',
-  dialog: null as null | 'examples' | 'verification' | 'about' | 'shortcuts' | 'help' | 'share' | 'report' | 'grasshopper' | 'experiments' | 'bridge',
+  dialog: null as null | 'examples' | 'verification' | 'about' | 'shortcuts' | 'help' | 'share' | 'report' | 'grasshopper' | 'experiments' | 'bridge' | 'start',
   toast: '', tour: -1,
   pick: null as Pick | null,
   /** How the 3D view draws: realistic solids with shadows, simple lines, wireframe, or see-through. */
@@ -367,6 +367,10 @@ function save(name: string, data: BlobPart, type: string): void {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+/** The units chosen last, in this browser: new projects start with them. */
+export const preferredUnits = (): 'SI' | 'US' => { try { return localStorage.getItem('nodal.units') === 'US' ? 'US' : 'SI'; } catch { return 'SI'; } };
+export const rememberUnits = (u: 'SI' | 'US'): void => { try { localStorage.setItem('nodal.units', u); } catch { /* storage unavailable */ } };
+export const newProject = (name?: string): ProjectFile => ({ ...emptyProject(name), units: preferredUnits() });
 export function saveProjectFile(): void {
   const p = JSON.parse(snapshot()) as ProjectFile;
   p.view = { panX: ui.panX, panY: ui.panY, zoom: ui.zoom };

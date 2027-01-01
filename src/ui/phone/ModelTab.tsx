@@ -10,7 +10,7 @@ import { UiIcon, UiName } from '../UiIcon';
 import { setTab } from '../phoneMode';
 import { Detent, Popup, restHeights, Sheet } from './Sheet';
 import { CaseNumbers, InputRow, isInput } from './values';
-import { canRevise, revise } from './quick';
+import { canRevise, revise } from '../quick';
 import type { FEResult } from '../../fe/system';
 
 export function ModelTab(p: { turned: boolean }): JSX.Element {

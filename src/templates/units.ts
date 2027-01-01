@@ -16,29 +16,43 @@ const digits = (x: number, n: number): number => (x === 0 ? 0 : parseFloat(x.toP
 const niceStep = (x: number): number => { const p = 10 ** Math.floor(Math.log10(x)); return digits((x / p >= 5 ? 5 : x / p >= 2 ? 2 : 1) * p, 2); };
 const factor = (unit: string): number => SI[unit].f / US[unit].f;
 
-export function graphInUS(graph: GraphDoc): GraphDoc {
-  const g = JSON.parse(JSON.stringify(graph)) as GraphDoc, project = { graph: g, units: 'US', clusters: [] } as unknown as ProjectFile;
+/** Values that have a usual US counterpart, in MPa and ksi: concrete, bars, strands, structural steel, moduli. */
+const STRESS: [number, number][] = [[20, 3], [25, 3.5], [28, 4], [30, 4.5], [35, 5], [40, 6], [250, 36], [345, 50], [355, 50], [420, 60], [500, 75], [1725, 250], [1860, 270], [200000, 29000], [210000, 29000]];
+/** A size of a section in round inches: whole even inches from 20 in, whole inches from 8 in, halves from 3 in, quarters from 1.2 in. */
+const inches = (x: number): number => { const a = Math.abs(x), s = a >= 20 ? 2 : a >= 8 ? 1 : a >= 3 ? 0.5 : a >= 1.2 ? 0.25 : 0; return s ? Math.sign(x) * Math.round(a / s) * s : digits(x, 2); };
+const inUS = (x: number, unit: string, n: number): number => { const f = factor(unit); return unit === 'dim' ? inches(x * f) : unit === 'stress' ? STRESS.find(q => q[0] === x)?.[1] ?? digits(x * f, n) : digits(x * f, n); };
+/** "50 mm" in a text, such as a row of bars, in quarter inches. */
+const text = (s: string): string => s.replace(/(\d+(?:\.\d+)?)\s*mm\b/g, (_, v) => `${Math.max(0.25, Math.round(Number(v) / 25.4 * 4) / 4)} in`);
+
+/** `form`: the graph was built from a form whose numbers are already feet and kips. `given` are the sliders with such a number; lengths and loads on components are left alone too. */
+export function graphInUS(graph: GraphDoc, form?: { given: Set<string> }): GraphDoc {
+  const g = JSON.parse(JSON.stringify(graph)) as GraphDoc, project = { graph: g, units: 'US', clusters: [] } as unknown as ProjectFile, mine = (unit: string) => !!form && ['len', 'force', 'lineLoad', 'moment'].includes(unit);
   const relabel = (n: NodeData): string | null => {
     const m = /^(.*)\[([^\]]+)\]\s*$/.exec(n.label ?? ''), hit = m && LABELS.find(l => l[0] === m[2].trim());
-    if (!m || !hit) return null;
+    if (!m || !hit) { if (form && n.label) n.label = n.label.replace(/\bkN\/m\b/g, 'kip/ft').replace(/\bkN\b/g, 'kip').replace(/(\d) m\b/g, '$1 ft'); return null; }
     n.label = `${m[1]}[${US[hit[1]].label}]`; return hit[1];
   };
   for (const n of g.nodes) {
     const unit = relabel(n);
     if (n.type === 'param.slider') {
-      if (!unit) continue;
+      if (!unit || form?.given.has(n.id)) continue;
       const f = factor(unit), s = n.state as Record<string, number>;
-      s.step = niceStep(s.step * f); const to = (x: number) => digits(Math.round(digits(x * f, 2) / s.step) * s.step, 6);
-      s.value = to(s.value); s.min = Math.min(to(s.min), s.value); s.max = Math.max(to(s.max), s.value);
+      s.step = niceStep(s.step * f); const to = (x: number) => (unit === 'dim' ? inUS(x, unit, 2) : digits(Math.round(digits(x * f, 2) / s.step) * s.step, 6));
+      s.value = to(s.value); if (unit === 'dim' && s.value >= 3) s.step = 0.5; s.min = Math.min(to(s.min), s.value); s.max = Math.max(to(s.max), s.value);
       continue;
     }
+    if (n.type === 'param.panel' && typeof n.state.text === 'string') n.state.text = text(n.state.text);
     for (const [i, p] of portsOf(n, project).inputs.entries()) {
-      if (!p.unit || !SI[p.unit] || SI[p.unit].f === US[p.unit].f || p.name === 'Tolerance' || g.wires.some(w => w.to === n.id && w.inp === i)) continue;
+      if (!p.unit || mine(p.unit) || !SI[p.unit] || SI[p.unit].f === US[p.unit].f || p.name === 'Tolerance' || g.wires.some(w => w.to === n.id && w.inp === i)) continue;
       const x = n.consts[p.name] ?? p.default, f = factor(p.unit);
-      if (typeof x === 'number' && x !== 0) n.consts[p.name] = digits(x * f, 3);
+      if (typeof x === 'number' && x !== 0) n.consts[p.name] = inUS(x, p.unit, 3);
       else if (isV3(x) && (x.x || x.y || x.z)) n.consts[p.name] = [x.x, x.y, x.z].map(q => digits(q * f, 3)).join(', ');
       else if (typeof x === 'string' && (p.type === 'vector' || p.type === 'point')) { const l = x.split(/[,\s]+/).filter(Boolean).map(Number); if (l.length === 3 && l.every(Number.isFinite) && l.some(q => q !== 0)) n.consts[p.name] = l.map(q => digits(q * f, 3)).join(', '); }
     }
   }
   return g;
 }
+/** A project built from a form in feet and kips, as a US project. */
+export const formInUS = (p: ProjectFile, given: Set<string>): ProjectFile => ({ ...p, units: 'US', name: p.name.replace(/(\d) m\b/g, '$1 ft'), graph: graphInUS(p.graph, { given }) });
+/** A template for a project with these units. */
+export const templateGraph = (t: { build: () => { project: ProjectFile } }, units: 'SI' | 'US'): GraphDoc => (units === 'US' ? graphInUS(t.build().project.graph) : t.build().project.graph);

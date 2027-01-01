@@ -152,8 +152,8 @@ function fingerprint(ids: string[], sliders: boolean): string {
 /** Values the user changed with the sliders of a template on the canvas, put back into the form. */
 export function fromSliders(f: StructureForm, ids: string[]): StructureForm {
   const out = copy(f), set = new Set(ids);
-  const val = (label: string) => { const n = project.graph.nodes.find(q => set.has(q.id) && q.type === 'param.slider' && q.label === label); return n && typeof n.state.value === 'number' ? n.state.value as number : undefined; };
-  const span = val('Span [m]'), load = val('Load [kN/m]'), len = val('Length [m]'), tip = val('Tip load [kN]'), spans = val('Spans'), depth = val('Depth [m]'), panels = val('Panels');
+  const val = (label: string) => { const n = project.graph.nodes.find(q => set.has(q.id) && q.type === 'param.slider' && (q.label ?? '').replace(/\s*\[[^\]]*\]$/, '') === label); return n && typeof n.state.value === 'number' ? n.state.value as number : undefined; };
+  const span = val('Span'), load = val('Load'), len = val('Length'), tip = val('Tip load'), spans = val('Spans'), depth = val('Depth'), panels = val('Panels');
   if (span !== undefined) { if (out.kind === 'continuous_beam') out.span_m = span; else out.length_m = span; }
   if (load !== undefined) out.uniform_load_kN_per_m = load;
   if (spans !== undefined) out.spans = Math.round(spans);

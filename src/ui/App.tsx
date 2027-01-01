@@ -7,9 +7,8 @@ import { AI_TOOLTIP } from './AiIcon';
 import { forgetOpenRouter } from '../ai/key';
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, JSX, lazy, Suspense } from 'solid-js';
 import { phone } from './phoneMode';
-import { project, mutate, ui, setUi, setSide, openProject, saveProjectFile, pickFile, migrate, toast, download, engine, runTick, dirty, solvingNode, selection, setSelection, undo, redo, unwrap, registry, portsOf, loadAutosave, scheduleAutosave, restoreAutosavedLayout, clearAutosave, saveState, toastAction, startFreshChat, addNode, TEXT_SCALES, setTextScale, stepTextScale, COMP_LABELS, setCompLabels, spreadOut, setKernel, setCores } from './store';
+import { project, mutate, ui, setUi, setSide, openProject, saveProjectFile, pickFile, migrate, toast, download, engine, runTick, dirty, solvingNode, selection, setSelection, undo, redo, unwrap, registry, portsOf, loadAutosave, scheduleAutosave, restoreAutosavedLayout, clearAutosave, saveState, toastAction, startFreshChat, newProject, preferredUnits, rememberUnits, setProject, addNode, TEXT_SCALES, setTextScale, stepTextScale, COMP_LABELS, setCompLabels, spreadOut, setKernel, setCores } from './store';
 import { KERNEL_NAMES, Kernel } from '../fe/factor';
-import { emptyProject } from '../core/graph';
 import type { ProjectFile } from '../core/types';
 import { Canvas, layouts, CATEGORY_COLORS } from './Canvas';
 import { SidePanel } from './SidePanel';
@@ -19,6 +18,9 @@ import { ReportDialog, ShareDialog, GrasshopperDialog } from './Dialogs';
 import { sharedCode, decodeProject } from './share';
 import { Ribbon } from './Ribbon';
 import { Tour, startTour } from './Tour';
+import { StartScreen } from './Start';
+import { InputRow, isInput } from './phone/values';
+import { version } from '../../package.json';
 import { UiIcon } from './UiIcon';
 import { portLabel } from './portLabels';
 import { TipLayer } from './Tip';
@@ -35,7 +37,7 @@ import { cancelSolver, autoCores } from './workers';
 import { TYPE_COLORS } from '../core/types';
 import { formatValue } from '../core/graph';
 
-export const VERSION = '0.22.1';
+export const VERSION: string = version;
 
 /** Geometry currently shown in the 3D view, for the export commands. */
 function visibleGeometry(): GeometrySet {
@@ -137,8 +139,17 @@ export function openBenchmark(id: string, asComponents: boolean): void {
   try { openProject(benchmarkAsComponents(def)); setUi('dialog', null); setSelection([]); } catch (e) { toast((e as Error).message); }
 }
 
-/** What a visitor sees when there is no saved work: the tour the first time, then the quick-start building. */
-function startState(): void { if (phone()) { openExample('quick-frame'); return; } if (!localStorage.getItem('nodal.tourDone')) startTour(); else openExample('quick-frame'); }
+const embedded = (): boolean => new URLSearchParams(location.search).has('embed');
+/** The sliders of an embedded model under the view, in the order in which they stand on the canvas: at most six. */
+function EmbedInputs(): JSX.Element {
+  const rows = createMemo(() => project.graph.nodes.filter(isInput).slice().sort((a, b) => (Math.abs(a.x - b.x) < 40 ? a.y - b.y : a.x - b.x)).slice(0, 6));
+  return <Show when={rows().length}><div class="embed-inputs"><For each={rows()}>{n => <InputRow n={n} />}</For></div></Show>;
+}
+/** A GitHub issue with what is known here. The model is never included: the visitor can attach the saved file. */
+export const problemLink = (): string => 'https://github.com/hse95/nodal/issues/new?' + new URLSearchParams({ title: '', body: `What did you do, and what happened?\n\n\nWhat did you expect?\n\n\n---\nNodal ${VERSION}, units ${project.units}, ${navigator.userAgent}\nIf you can, attach the project file (File → Save).` }).toString();
+
+/** What a visitor sees when there is no saved work: the start screen, on a phone the quick-start building. */
+function startState(): void { if (phone()) { openExample('quick-frame'); return; } openProject(newProject()); setUi('dialog', 'start'); }
 
 const PhoneApp = lazy(() => import('./phone/PhoneApp'));
 const BridgeApp = lazy(() => import('../bridge/BridgeApp').then(m => ({ default: m.BridgeApp })));
@@ -158,7 +169,7 @@ export function App(): JSX.Element {
     else if (mod && k === 'k') { e.preventDefault(); window.dispatchEvent(new CustomEvent('nodal:palette')); }
     else if (mod && k === 's') { e.preventDefault(); saveProjectFile(); }
     else if (mod && k === 'o') { e.preventDefault(); void openFile(); }
-    else if (e.key === 'Escape') { setMenu(null); if (ui.dialog) setUi('dialog', null); }
+    else if (e.key === 'Escape') { setMenu(null); if (ui.dialog) { if (ui.dialog === 'start') try { localStorage.setItem('nodal.tourDone', '1'); } catch { /* storage unavailable */ } setUi('dialog', null); } }
   };
   onMount(async () => {
     document.documentElement.dataset.theme = ui.theme;
@@ -177,12 +188,13 @@ export function App(): JSX.Element {
       try { openProject(migrate(await decodeProject(shared))); if (!embedded) history.replaceState(null, '', location.pathname + location.search); return; }
       catch { toast('The model in this link could not be read. The link may have been cut short.', 8000); }
     }
-    if (blank) startFreshChat();     /* ?new=1 starts with an empty canvas and a new conversation */
+    if (blank) { startFreshChat(); setProject('units', preferredUnits()); }     /* ?new=1 starts with an empty canvas and a new conversation */
     else if (example && EXAMPLES.some(e => e.id === example)) openExample(example);
     else if (saved && saved.graph.nodes.length) {
       openProject(saved, false, true); void restoreAutosavedLayout();
       toast('Restored your last session', 9000, { label: 'Undo', run: () => { toast(''); startState(); } });
     }
+    else if (query.has('bridge') || query.has('experiments')) openProject(newProject());
     else startState();
     if (query.has('bridge')) setUi('dialog', 'bridge');
     if (query.has('experiments')) setUi('dialog', 'experiments');     /* a link that opens the comparison with laboratory tests */
@@ -209,6 +221,7 @@ export function App(): JSX.Element {
   const first = () => (ui.swap ? 'view' : 'canvas');
   const paneStyle = (which: 'canvas' | 'view') => { if (ui.layout === 'canvas') return { display: which === 'canvas' ? '' : 'none', flex: '1' }; if (ui.layout === 'view') return { display: which === 'view' ? '' : 'none', flex: '1' }; const isFirst = first() === which; return { flex: `${isFirst ? ui.split : 1 - ui.split} 1 0`, order: isFirst ? 0 : 2 }; };
   const Dialogs = () => <>
+      <Show when={ui.dialog === 'start'}><StartScreen example={openExample} openFile={() => void openFile()} /></Show>
       <Show when={ui.dialog === 'report'}><ReportDialog /></Show>
       <Show when={ui.dialog === 'share'}><ShareDialog /></Show>
       <Show when={ui.dialog === 'grasshopper'}><GrasshopperDialog /></Show>
@@ -229,15 +242,15 @@ export function App(): JSX.Element {
   return (<Show when={!phone()} fallback={<Suspense><PhoneApp dialogs={<Dialogs />} a={{ openFile: () => void openFile(), importGeometry: () => void importGeometry(), exportAs: k => void exportAs(k), setTheme, version: VERSION }} /></Suspense>}>
     <div class="app" classList={{ stack: ui.layout === 'stack' }}>
       <header class="topbar">
-        <div class="brand" title={`Nodal ${VERSION}`}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 18 L12 5 L20 18 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><circle cx="4" cy="18" r="2.4" fill="var(--accent)" /><circle cx="12" cy="5" r="2.4" fill="var(--accent)" /><circle cx="20" cy="18" r="2.4" fill="var(--accent)" /></svg><b>Nodal</b></div>
+        <button class="brand" title={`Nodal ${VERSION}: start screen`} aria-label="Start screen" onClick={() => setUi('dialog', 'start')}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 18 L12 5 L20 18 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><circle cx="4" cy="18" r="2.4" fill="var(--accent)" /><circle cx="12" cy="5" r="2.4" fill="var(--accent)" /><circle cx="20" cy="18" r="2.4" fill="var(--accent)" /></svg><b>Nodal</b></button>
         <nav class="menubar" aria-label="Main menu">
           <Menu name="file" label="File">
-            <Item label="New project" onClick={() => { if (!project.graph.nodes.length || confirm('Start a new project? Unsaved changes to the current one will be lost.')) openProject(emptyProject()); }} />
+            <Item label="Start screen…" title="A beam, frame, truss or section from a few numbers" onClick={() => setUi('dialog', 'start')} /><Item label="New project" onClick={() => { const had = project.graph.nodes.length > 0; openProject(newProject(), had); if (had) toast('New project.', 8000, { label: 'Undo', run: () => { toast(''); undo(); } }); }} />
             <Item label="Open…" key="Ctrl O" onClick={() => void openFile()} /><Item label="Save" key="Ctrl S" onClick={saveProjectFile} /><Item label="Calculation report (PDF)…" title="The model, loads, results and code checks as a document" onClick={() => setUi('dialog', 'report')} /><Item label="Share or embed…" onClick={() => setUi('dialog', 'share')} /><Item label="Clear autosave" title="Delete the copy of your work and of the assistant conversation kept in this browser" onClick={() => void clearAutosave().then(() => toast('Autosave cleared. The open work stays; it is saved again after your next change.', 6000))} /><hr />
             <Item label="Import geometry…" onClick={() => void importGeometry()} title="STL, OBJ, DXF, 3DM, CSV" /><hr />
             <div class="menu-title">Export geometry in view</div>
             <Item label="STL (meshes)" onClick={() => void exportAs('stl')} /><Item label="OBJ" onClick={() => void exportAs('obj')} /><Item label="glTF" onClick={() => void exportAs('gltf')} /><Item label="3DM" onClick={() => void exportAs('3dm')} /><Item label="DXF" onClick={() => void exportAs('dxf')} />
-            <Item label="STEP / IGES (not available yet)" onClick={() => void exportAs('step')} /><hr />
+            <hr />
             <div class="menu-title">Export structural model</div>
             <Item label="OpenSees script (.py)" title="The model of the selected or only Assemble Model component, with its load cases and a modal analysis, for OpenSeesPy" onClick={() => void exportAs('opensees')} /><hr />
             <div class="menu-title">Export data and images</div>
@@ -253,8 +266,8 @@ export function App(): JSX.Element {
             <div class="menu-note">Analyses that do not depend on each other run at the same time, and large ones are shared between cores. The results are exactly the same.</div>
           </Menu>
           <Menu name="units" label={`Units: ${project.units}`}>
-            <Choice on={project.units === 'SI'} label={'SI: kN, m, MPa (sections in mm)'} onClick={() => mutate(p => { p.units = 'SI'; })} />
-            <Choice on={project.units === 'US'} label={'US: kip, ft, ksi (sections in inches)'} onClick={() => mutate(p => { p.units = 'US'; })} />
+            <Choice on={project.units === 'SI'} label={'SI: kN, m, MPa (sections in mm)'} onClick={() => { rememberUnits('SI'); mutate(p => { p.units = 'SI'; }); }} />
+            <Choice on={project.units === 'US'} label={'US: kip, ft, ksi (sections in inches)'} onClick={() => { rememberUnits('US'); mutate(p => { p.units = 'US'; }); }} />
             <div class="menu-note">Switching units changes how the numbers on the canvas are read; it does not convert them.</div>
           </Menu>
           <Menu name="view" label="View">
@@ -266,7 +279,7 @@ export function App(): JSX.Element {
             <div class="menu-title">Text size</div>
             <For each={TEXT_SCALES}>{([val, name]) => <Choice on={ui.textScale === val} label={name} onClick={() => setTextScale(val)} />}</For>
           </Menu>
-          <Menu name="help" label="Help"><Item label="Take the tour" onClick={startTour} /><Item label="Coming from Grasshopper…" onClick={() => setUi('dialog', 'grasshopper')} /><Item label="Examples…" onClick={() => setUi('dialog', 'examples')} /><Item label="Verification…" onClick={() => setUi('dialog', 'verification')} /><Item label="Compared with experiments…" title="Laboratory tests, Nodal and OpenSees on the same plots" onClick={() => setUi('dialog', 'experiments')} /><Item label="Keyboard shortcuts" onClick={() => setUi('dialog', 'shortcuts')} /><Item label="User guide" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/user-guide.md', '_blank', 'noopener')} /><Item label="Theory manual" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/theory-manual.md', '_blank', 'noopener')} /><Item label="About Nodal" onClick={() => setUi('dialog', 'about')} /></Menu>
+          <Menu name="help" label="Help"><Item label="Take the tour" onClick={startTour} /><Item label="Coming from Grasshopper…" onClick={() => setUi('dialog', 'grasshopper')} /><Item label="Examples…" onClick={() => setUi('dialog', 'examples')} /><Item label="Verification…" onClick={() => setUi('dialog', 'verification')} /><Item label="Compared with experiments…" title="Laboratory tests, Nodal and OpenSees on the same plots" onClick={() => setUi('dialog', 'experiments')} /><Item label="Keyboard shortcuts" onClick={() => setUi('dialog', 'shortcuts')} /><Item label="User guide" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/user-guide.md', '_blank', 'noopener')} /><Item label="Theory manual" onClick={() => window.open('https://github.com/hse95/nodal/blob/main/docs/theory-manual.md', '_blank', 'noopener')} /><Item label="Report a problem…" title="Opens a form on GitHub with the version and your browser filled in. Your model is not sent." onClick={() => window.open(problemLink(), '_blank', 'noopener')} /><Item label="About Nodal" onClick={() => setUi('dialog', 'about')} /></Menu>
         </nav>
         <div class="spacer" />
         <a class="embed-open" href={location.href.replace(/[?&]embed=1(&layout=[a-z]+)?/, '').replace(/\?#/, '#')} target="_blank" rel="noopener">Open in Nodal ↗</a>
@@ -297,6 +310,7 @@ export function App(): JSX.Element {
           <Show when={ui.layout === 'split' || ui.layout === 'stack'}><div class="divider" style={{ order: 1 }} role="separator" aria-label="Resize panes" onPointerDown={startSplit} /></Show>
           <div class="pane" style={paneStyle('view')}><Viewport /></div>
         </main>
+        <Show when={embedded() && ui.layout !== 'canvas'}><EmbedInputs /></Show>
         <SidePanel />
       </div>
       <TipLayer />

@@ -17,7 +17,7 @@ import { NewTab } from './NewTab';
 import { MoreTab, shareModel } from './MoreTab';
 import { InstallCard, installed } from './install';
 import { markSeen, seen } from './values';
-import { setForm } from './quick';
+import { setForm } from '../quick';
 
 const Assistant = lazy(() => import('../Assistant'));
 export interface Actions { openFile: () => void; importGeometry: () => void; exportAs: (kind: string) => void; setTheme: (t: 'light' | 'dark') => void; version: string }

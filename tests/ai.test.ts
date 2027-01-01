@@ -307,7 +307,7 @@ describe('assistant: labels, lists and units', () => {
     const r = await call(t.host, 'load_template', { name: 'beam-simple' });
     expect(r.components.filter((c: any) => c.type === 'param.slider').map((c: any) => [c.label, c.value])).toEqual([['Span [ft]', 20], ['Load [kip/ft]', 0.7]]);
     await call(t.host, 'run_analysis', {});
-    const c = (await call(t.host, 'get_results', {})).results[0].result.cases[0], EI = 210e9 * iSection(300, 150, 7.1, 10.7);
+    const c = (await call(t.host, 'get_results', {})).results[0].result.cases[0], EI = 210e9 * iSection(12 * 25.4, 6 * 25.4, 0.28 * 25.4, 0.42 * 25.4);
     expect(c.member_forces.My.max).toBeCloseTo(0.7 * 20 ** 2 / 8, 3);
     const w = 0.7 * 14593.9029, L = 20 * 0.3048; expect(Math.abs(c.max_displacement.value / (5 * w * L ** 4 / (384 * EI) / 0.0254) - 1)).toBeLessThan(0.01);
     for (const x of TEMPLATES) {

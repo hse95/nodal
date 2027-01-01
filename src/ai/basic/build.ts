@@ -12,13 +12,15 @@ import { makeNode, registry, newId } from '../../core/graph';
 import { tidy } from '../../ui/untangle';
 import type { StructureForm, PointLoad } from './form';
 
-export type Built = { project: ProjectFile; template: string; notBuilt: string[] } | { error: string };
+export type Built = { project: ProjectFile; template: string; notBuilt: string[]; /** ids of the sliders whose value comes from the form */ given: string[] } | { error: string };
+/** The sliders that carry a number of the form, for each project built here. */
+const GIVEN = new WeakMap<ProjectFile, string[]>();
 
 function template(id: string): ProjectFile { return TEMPLATES.find(t => t.id === id)!.build().project; }
 function set(p: ProjectFile, label: string, value: number): void {
   const n = p.graph.nodes.find(q => q.type === 'param.slider' && q.label === label);
   if (!n) throw new Error(`The template has no slider "${label}".`);
-  n.state.value = value; n.state.min = Math.min(n.state.min, value); n.state.max = Math.max(n.state.max, value);
+  GIVEN.set(p, [...(GIVEN.get(p) ?? []), n.id]); n.state.value = value; n.state.min = Math.min(n.state.min, value); n.state.max = Math.max(n.state.max, value);
 }
 const pos = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0;
 const r = (x: number) => Math.round(x * 1e6) / 1e6;
@@ -134,7 +136,7 @@ function useMaterial(p: ProjectFile, material: StructureForm['material']): void 
 
 export function buildFromForm(f: StructureForm): Built {
   const notBuilt: string[] = [], loads = Array.isArray(f.point_loads) ? f.point_loads : [];
-  const done = (project: ProjectFile, template: string): Built => { useMaterial(project, f.material); tidy(project); return { project, template, notBuilt }; };
+  const done = (project: ProjectFile, template: string): Built => { useMaterial(project, f.material); tidy(project); return { project, template, notBuilt, given: GIVEN.get(project) ?? [] }; };
   switch (f.kind) {
     case 'simple_beam': case 'cantilever': {
       if (!pos(f.length_m)) return { error: `The ${f.kind === 'cantilever' ? 'cantilever' : 'beam'} has no length.` };
