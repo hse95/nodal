@@ -16,6 +16,8 @@ export interface Bar { y: number; z: number; A: number }
 export type Ring = number[][] | { y: number; z: number; r: number };
 /** A bonded strand: `e0` is its strain while the concrete beside it has none, `stress` its stress–strain curve, `fse` its stress with the prestress alone. */
 export interface Strand extends Bar { fse: number; e0: number; Ep: number; stress: (strain: number) => number }
+/** Unbonded tendons: all strands of the section. They slip in their ducts, so their stress is the same along the tendon and does not follow the strain of one section. `long`: span over depth above 35. */
+export interface Unbonded { fse: number; fpu: number; long: boolean }
 /** Yield strain of all prestressed reinforcement in Table 21.2.2 (21.2.2.2). */
 const EPTY = 0.002;
 export interface ColumnSection {
@@ -24,7 +26,7 @@ export interface ColumnSection {
   /** Transverse reinforcement of Table 21.2.2 and Section 22.4.2.1: spirals by 25.7.3, or ties. */
   spiral?: boolean;
   /** Shape 'any': the outline and then its holes, about the centroid; b and h are then the overall width and depth. */
-  rings?: Ring[]; strands?: Strand[];
+  rings?: Ring[]; strands?: Strand[]; /** The strands are unbonded tendons. */ unbonded?: Unbonded;
 }
 const ES = 29e6, ECU = 0.003;
 export const beta1Of = (fc: number) => (fc <= 4000 ? 0.85 : Math.max(0.65, 0.85 - 0.05 * (fc - 4000) / 1000));
@@ -65,6 +67,20 @@ export function blockArea(s: ColumnSection, theta: number, t: number): [number, 
   return out;
 }
 export interface Point { c: number; theta: number; Pn: number; My: number; Mz: number; /** Largest net tensile strain of the bars and strands, without that of the prestress, and the yield strain that goes with it in Table 21.2.2. */ epsT: number; epsTy: number; phi: number }
+/** Yield strength of low-relaxation strand as a share of fpu (ASTM A416). */
+const FPY = 0.9;
+export interface UnbondedStress { /** Stress at nominal flexural strength [psi]. */ fps: number; /** Tendons in the tension half: area, depth of their centroid, width of the compressed concrete, ρp. */ Aps: number; dp: number; b: number; rho: number; /** The three values of Table 20.3.2.4.1. */ rows: [number, number, number] }
+/**
+ * Stress of unbonded tendons at nominal flexural strength, Table 20.3.2.4.1: the least of fse + 10,000 + f′c/(100 ρp), fse + 60,000
+ * and fpy for a span over depth of at most 35, and of fse + 10,000 + f′c/(300 ρp), fse + 30,000 and fpy above it [psi]. The
+ * width b in ρp = Aps/(b dp) is the mean width of the stress block: that of the compression face as long as the block lies in the
+ * flange, and less after that. Tendons in the half of the depth next to the compression face keep fse. Null without tendons in tension.
+ */
+export function unbondedStress(s: ColumnSection, theta: number, c: number): UnbondedStress | null {
+  const u = s.unbonded!, cy = Math.cos(theta), cz = Math.sin(theta), top = reach(s, theta), H = top + reach(s, theta + Math.PI), t = s.strands!.filter(b => top - b.y * cy - b.z * cz > H / 2), Aps = t.reduce((q, b) => q + b.A, 0); if (!(Aps > 0)) return null;
+  const dp = top - t.reduce((q, b) => q + b.A * (b.y * cy + b.z * cz), 0) / Aps, a = Math.min(H, beta1Of(s.fc) * c), b = blockArea(s, theta, top - a)[0] / a, rho = Aps / (b * dp), rows: [number, number, number] = [u.fse + 10000 + s.fc / ((u.long ? 300 : 100) * rho), u.fse + (u.long ? 30000 : 60000), FPY * u.fpu];
+  return { fps: Math.min(...rows), Aps, dp, b, rho, rows };
+}
 /** Nominal strength for a neutral axis at depth c from the most compressed point, with the compression side in direction θ (from +y toward +z). */
 export function strengthAt(s: ColumnSection, theta: number, c: number): Point {
   const cy = Math.cos(theta), cz = Math.sin(theta), top = reach(s, theta), a = beta1Of(s.fc) * c;
@@ -73,14 +89,16 @@ export function strengthAt(s: ColumnSection, theta: number, c: number): Point {
     const d = top - (b.y * cy + b.z * cz), eps = c === Infinity ? ECU : ECU * (c - d) / c, fs = Math.max(-s.fy, Math.min(s.fy, ES * eps)), F = b.A * (fs - (d <= a ? f : 0));
     P += F; My += F * b.z; Mz += F * b.y; epsT = Math.max(epsT, -eps);
   }
-  for (const b of s.strands ?? []) {
+  if (s.unbonded && s.strands?.length) {
+    // The tendons are forces that do not depend on the strain here. φ follows the bonded bars in the tension half; without any, the strain at the depth of the tendons.
+    const H = top + reach(s, theta + Math.PI), q = unbondedStress(s, theta, c), deep = (b: Bar) => top - (b.y * cy + b.z * cz), free = !s.bars.some(b => deep(b) > H / 2); if (free) epsT = -Infinity;
+    for (const b of s.strands) { const d = deep(b), F = -b.A * ((q && d > H / 2 ? q.fps : s.unbonded.fse) + (d <= a ? f : 0)), e = c === Infinity ? -ECU : ECU * (d - c) / c; P += F; My += F * b.z; Mz += F * b.y; if (free && e > epsT) { epsT = e; epsTy = EPTY; } }
+  } else for (const b of s.strands ?? []) {
     const d = top - (b.y * cy + b.z * cz), eps = c === Infinity ? ECU : ECU * (c - d) / c, F = -b.A * (b.stress(b.e0 - eps) + (d <= a ? f : 0));
     P += F; My += F * b.z; Mz += F * b.y; if (-eps > epsT + 1e-12) { epsT = -eps; epsTy = EPTY; } else if (-eps > epsT - 1e-12) epsTy = Math.max(epsTy, EPTY);
   }
   return { c, theta, Pn: P, My, Mz, epsT, epsTy, phi: phiOf(epsT, epsTy, !!s.spiral) };
 }
-/** Yield strength of low-relaxation strand as a share of fpu (ASTM A416). */
-const FPY = 0.9;
 /** Po of Equation 22.4.2.2 (fy at most 80,000 psi), with strands 22.4.2.3, the largest design axial strength φPn,max (Table 22.4.2.1), and pure tension, in which a strand counts with fpy at most (22.4.3.1). */
 export function axialLimits(s: ColumnSection): { Po: number; phiPmax: number; phiPt: number; Ast: number } {
   const Ast = s.bars.reduce((t, b) => t + b.A, 0), St = s.strands ?? [], Apt = St.reduce((t, b) => t + b.A, 0), Po = 0.85 * s.fc * (grossArea(s) - Ast - Apt) + Math.min(s.fy, 80000) * Ast - St.reduce((t, b) => t + b.A * (b.fse - ECU * b.Ep), 0);

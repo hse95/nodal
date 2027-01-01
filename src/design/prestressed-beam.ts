@@ -11,7 +11,7 @@
  *   camber      elastic, with the multipliers of L. D. Martin (PCI Journal 22(1), 1977) for members without composite topping
  */
 import { EcOf } from './column';
-import { EP, RCSection, ruptureOf, withStress } from './section';
+import { bondedOnly, EP, RCSection, ruptureOf, withStress } from './section';
 import { crackedInertia, effectiveInertia } from './cracked';
 
 /** C for low-relaxation strand by fpi/fpu from 0.60 to 0.80 (Zia et al., Table 2). */
@@ -33,7 +33,7 @@ export interface PrestressResult {
 }
 const perimeter = (s: RCSection): number => { const o = s.col.rings![0]; return Array.isArray(o) ? o.reduce((t, a, i) => { const b = o[(i + 1) % o.length]; return t + Math.hypot(b[0] - a[0], b[1] - a[1]); }, 0) : 2 * Math.PI * o.r; };
 export function prestressedBeam(s: RCSection, o: PrestressInput): PrestressResult {
-  if (!s.strands.length) throw new Error('The section has no strands. Give them in Reinforced Section.'); const need = (ok: boolean, why: string) => { if (!ok) throw new Error(why); };
+  bondedOnly(s, 'the losses, the transfer length and the camber are those of pretensioned strands.'); if (!s.strands.length) throw new Error('The section has no strands. Give them in Reinforced Section.'); const need = (ok: boolean, why: string) => { if (!ok) throw new Error(why); };
   const fpu = s.fpu, { A, Iy: I, Iyz, top: yt, bottom: yb } = s.g, Aps = s.strands.reduce((t, b) => t + b.A, 0), yc = s.strands.reduce((t, b) => t + b.A * b.y, 0) / Aps, zc = s.strands.reduce((t, b) => t + b.A * b.z, 0) / Aps, e = -zc, L = o.L, db = Math.max(...s.strands.map(b => b.d));
   need(Math.abs(yc) < 1e-4 * s.col.b && Math.abs(Iyz) < 1e-6 * (I + s.g.Iz), 'The outline and the strands must be symmetric about the vertical axis; otherwise the beam also bends sideways.');
   need(L > 0, 'The span must be positive'); need(o.w0 >= 0 && o.wd >= 0 && o.wl >= 0, 'The loads are downward and cannot be negative'); need(o.fpj > 0, 'Give the jacking stress'); need(o.fpj <= 0.8 * fpu * 1.0001, `The jacking stress is ${(o.fpj / fpu).toFixed(2)} fpu. ACI 318-19 allows at most 0.80 fpu and 0.94 fpy (Table 20.3.2.5.1).`); need(o.fpj >= 0.3 * fpu, `The jacking stress is only ${(o.fpj / fpu).toFixed(2)} fpu. Check the units.`);
