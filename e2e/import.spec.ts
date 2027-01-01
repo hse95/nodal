@@ -32,7 +32,7 @@ test('a drawing dropped on the page asks for its unit before it can be added', a
 });
 
 test('from the start screen: the example tables become a solved model', async ({ page }) => {
-  const w = watch(page); await page.addInitScript(() => localStorage.setItem('nodal.noUnloadPrompt', '1')); await page.goto('/'); await page.locator('.st-links button', { hasText: 'Import a model' }).click(); const win = page.locator('.dialog.imp');
+  const w = watch(page); await page.addInitScript(() => localStorage.setItem('nodal.noUnloadPrompt', '1')); await page.goto('/'); await page.locator('.st-links button', { hasText: 'Import' }).click(); const win = page.locator('.dialog.imp');
   const [dl] = await Promise.all([page.waitForEvent('download'), win.locator('button', { hasText: 'Download an example' }).click()]), path = await dl.path(); expect(dl.suggestedFilename()).toBe('nodal-tables.csv');
   await drop(page, '.dialog.imp', 'tables.csv', readFileSync(path, 'utf8')); await expect(win.locator('.imp-counts')).toContainText('3 members'); await win.locator('.imp-foot .primary').click(); await ready(page);
   await expect(nodes(page).filter({ hasText: 'Linear Static' })).toHaveCount(1); await expect(page.locator('.node.error, .node.warning')).toHaveCount(0); expect(w.errors).toEqual([]);

@@ -193,11 +193,11 @@ export default function Assistant(): JSX.Element {
     <Show when={pendingFiles().length + reading().length}><div class="as-files">
       <For each={pendingFiles()}>{(f, i) => <div><span class="as-kind">{f.kind}</span><span><b>{f.name}</b><small>{[fileSize(f.size), f.note].filter(Boolean).join(' · ')}</small></span><button aria-label={`Remove ${f.name}`} onClick={() => dropFile(i())}>×</button></div>}</For>
       <For each={reading()}>{n => <div role="status"><span class="as-kind">…</span><span><b>{n}</b><small>Reading the file</small></span></div>}</For>
-      <Show when={pendingFiles().some(f => f.document)}><p>PDFs are sent to Anthropic with this message, and again with every later step and message of this chat (from its cache at a lower rate, while that lasts). Anthropic bills them to your account.</p></Show>
-      <Show when={pendingFiles().some(f => f.text)}><details><summary>Model files stay in your browser. Anthropic gets this text:</summary><pre>{pendingFiles().map(f => f.text ?? '').filter(Boolean).join('\n\n')}</pre></details></Show>
+      <Show when={pendingFiles().some(f => f.document)}><p>PDFs are sent to Anthropic, and again with each later step of this chat, mostly at the lower cached rate. Anthropic bills you for them.</p></Show>
+      <Show when={pendingFiles().some(f => f.text)}><details onToggle={e => { if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: 'start' }); }}><summary>Model files stay in your browser. Anthropic gets this text:</summary><pre>{pendingFiles().map(f => f.text ?? '').filter(Boolean).join('\n\n')}</pre></details></Show>
     </div></Show>
     <div class="as-input">
-      <textarea ref={input} rows={2} placeholder={engine() === 'reader' ? (currentBasic() >= 0 ? 'Type a change, or a new structure…' : '6 m beam, 20 kN/m…') : key() ? 'Describe a model, or paste an image…' : 'Enter an API key in Settings to start'} value={draft()} aria-label="Message to the AI Assistant"
+      <textarea ref={input} rows={2} placeholder={engine() === 'reader' ? (currentBasic() >= 0 ? 'Type a change, or a new structure…' : '6 m beam, 20 kN/m…') : key() ? 'Describe a model, or attach a file…' : 'Enter an API key in Settings to start'} value={draft()} aria-label="Message to the AI Assistant"
         onInput={e => setDraft(e.currentTarget.value)}
         onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(); } }}
         onPaste={e => { const files = [...(e.clipboardData?.files ?? [])].filter(f => f.type.startsWith('image/') || isPdf(f) || !!formatOf(f.name)); if (files.length) { e.preventDefault(); void attach(files); } }} />
