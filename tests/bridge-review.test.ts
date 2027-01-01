@@ -23,10 +23,16 @@ describe('warnings on record', () => {
 });
 describe('a girder that is given does not make the rest known', () => {
   it('names what is still assumed, and what the girder carries if the deck does not help', () => {
-    const q = rateBridge(H(), { girder: 'W36X150' }), e = estimate(q)!; expect(e.trust).toBe('part'); expect(e.text).toMatch(/Still assumed: .*Until they are known/); expect(e.low).toBeCloseTo(36 * rateBridge(H(), { girder: 'W36X150', composite: 0 }).lfr.inventory, 6); expect(e.low).toBeLessThan(0.6 * e.high);
+    const q = rateBridge(H(), { girder: 'W36X150' }), e = estimate(q)!; expect(e.trust).toBe('part'); expect(e.text).toMatch(/Still assumed or missing: .*Until they are known/); expect(e.low).toBeCloseTo(36 * rateBridge(H(), { girder: 'W36X150', composite: 0 }).lfr.inventory, 6); expect(e.low).toBeLessThan(0.6 * e.high);
     expect(estimate(rateBridge(H(), { girder: 'W36X150', composite: 1 }))!.low).toBeCloseTo(e.high, 6); expect(estimate(rateBridge(S(), { bottom: [1.6] }))!.text).toContain('slab depth');
   });
-  it('nothing is left to say when every input is given', () => { let k: Known = { bottom: [1.6] }, r = S(); for (const f of rateBridge(r, k).inferred.facts) if (f.source === 'rule' && f.key !== 'reserve') k = { ...k, [f.key]: f.value }; expect(estimate(rateBridge(r, k))).toBeNull(); });
+  it('nothing is left to say when every input is given', () => { for (const [r, k0] of [[S(), { bottom: [1.6] }], [H({ form: 'prestressed girder', spans: [75] }), { girder: 'AASHTO III', Aps: 4.59, stirrups: [0.4, 12] }], [H(), { girder: 'W36X150' }], [H({ form: 'concrete T-beam', spans: [40] }), { AsBottom: 10, stirrups: [0.4, 12] }]] as [ReturnType<typeof H>, Known][]) { let k = k0; for (const f of rateBridge(r, k).inferred.facts) if (f.source === 'rule' && f.key !== 'reserve') k = { ...k, [f.key]: f.value }; expect(estimate(rateBridge(r, k)), r.type).toBeNull(); } });
+  it('what used to be assumed without a word can be seen and changed: strands, bars, cross-frames, stirrups', () => {
+    const ps = H({ form: 'prestressed girder', spans: [75] }), a = rateBridge(ps, { girder: 'AASHTO III', Aps: 4.59 }), y = a.inferred.facts.find(f => f.key === 'strandY')!; expect(y.source).toBe('rule'); const same = rateBridge(ps, { girder: 'AASHTO III', Aps: 4.59, strandY: y.value }), up = rateBridge(ps, { girder: 'AASHTO III', Aps: 4.59, strandY: y.value + 4 }); expect(same.lfr.inventory / a.lfr.inventory).toBeCloseTo(1, 1); expect(up.lfr.inventory).toBeLessThan(0.75 * a.lfr.inventory); expect(estimate(a)!.text).toMatch(/strands at midspan.*stirrups/i);
+    const tee = H({ form: 'concrete T-beam', spans: [40], built: 1950 }); expect(rateBridge(tee, { AsBottom: 10, cover: 6 }).lfr.inventory).toBeLessThan(rateBridge(tee, { AsBottom: 10 }).lfr.inventory); expect(rateBridge(H(), {}).inferred.facts.map(f => f.key)).toContain('brace');
+    expect(rateBridge(tee, { stirrups: [0.4, 12] }).lfr.lines.some(l => l.check === 'shear')).toBe(true); expect(() => rateBridge(ps, { strandY: 40 })).toThrow(/below the center/);
+  });
+  it('strands cannot hold more than their own strength allows, also when that is assumed', () => expect(() => rateBridge(H({ form: 'prestressed girder', spans: [60], built: 1960 }), { fpe: 210, Aps: 3 })).toThrow(/232 ksi here/));
   it('weak bridges: the estimate says that it is often too high', () => expect(estimate(rateBridge(H()))!.text).toContain(WEAK));
 });
 describe('impossible inputs', () => {

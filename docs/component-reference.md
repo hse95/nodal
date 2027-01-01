@@ -5467,7 +5467,7 @@ Everything the rating needs. What the record does not say comes from fixed rules
 | Girder (G) | text |  | A standard girder, for example AASHTO III, BT-72 or W36X150 Optional. |
 | Spacing (S) | number |  | Between girders [ft] Optional. |
 | Girders (G) | integer |  | Number of girders Optional. |
-| Other (Other) | text, list |  | More values, one per line, as name = value. Names: spans, depth, haunchDepth, haunchLength, fc, fy, bottom, top, overlay, barrier, cover, coverTop, count, spacing, deckDepth, fcGirder, fpu, fpe, girder, Aps, stirrups, Fy, composite, plates, web, AsBottom, AsTop, reserve Optional. |
+| Other (Other) | text, list |  | More values, one per line, as name = value. Names: spans, depth, haunchDepth, haunchLength, fc, fy, bottom, top, overlay, barrier, cover, coverTop, count, spacing, deckDepth, fcGirder, fpu, fpe, girder, Aps, stirrups, Fy, composite, plates, web, AsBottom, AsTop, reserve, strandY, strandEnd, brace Optional. |
 | Steel Lost (SL) | number |  | Percent of the main steel lost to rust |
 | Reserve (R) | number |  | ρ from Design Reserve; empty: the same rule Optional. |
 | Range (Range) | number, list |  | From Similar Bridges; empty: the usual range for this kind of bridge Optional. |

@@ -11,6 +11,7 @@
 
 - A bridge that is closed, has a load limit, or has a deck, superstructure or substructure in poor condition is named as such above every result, and its estimate says not to rely on it. Before, this was not shown.
 - Giving the girder no longer makes the result look complete: *Partly assumed* names what is still missing and, for steel girders, what they carry if the deck does not help.
+- The place of the strands, the cover of T-beam bars, the distance of cross-frames and missing stirrups were assumed without a word; now they are listed and can be changed.
 - Impossible values (a strength in MPa, a negative skew, more prestress than a strand can take) and results that are negative or not finite are refused.
 - The estimate goes by the method of the official rating, LFR or LRFR, as it was tested.
 - The range is the largest number on the page. The Rating ID also stands for the range and the method.

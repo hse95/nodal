@@ -7,7 +7,7 @@ import type { Known } from '../src/bridge/infer';
 const at = (form: string, spans: number[], continuous = false) => handRecord({ name: 'Test', form, spans, continuous, width: 36, roadway: 33, skew: 0, built: 1985, load: 'HS20', condition: 7, lat: 0, lon: 0 } as any);
 const KINDS = { slab: at('concrete slab', [28, 36, 28], true), tbeam: at('concrete T-beam', [40, 50, 40], true), prestressed: at('prestressed girder', [90, 90], true), rolled: at('steel girder', [60]), welded: at('steel girder', [130, 130, 130], true) };
 const MORE = { ...KINDS, two: at('steel girder', [70, 70], true) };
-const VALUES: Known = { spans: [44, 52, 44], depth: 50, haunchDepth: 30, haunchLength: 8, fc: 5.5, fy: 50, bottom: [2.2, 2.2, 2.2], top: [3, 3], overlay: 60, barrier: 700, cover: 3.5, coverTop: 4.5, count: 6, spacing: 5.5, deckDepth: 9.5, fcGirder: 9, fpu: 260, fpe: 140, girder: 'W36X194', Aps: 7.1, stirrups: [0.4, 9], Fy: 42, composite: 0, plates: [20, 1.5, 60, 0.5, 20, 1.5], web: 21, AsBottom: 11, AsTop: 9, reserve: 1.4 };
+const VALUES: Known = { spans: [44, 52, 44], depth: 50, haunchDepth: 30, haunchLength: 8, fc: 5.5, fy: 50, bottom: [2.2, 2.2, 2.2], top: [3, 3], overlay: 60, barrier: 700, cover: 3.5, coverTop: 4.5, count: 6, spacing: 5.5, deckDepth: 9.5, fcGirder: 9, fpu: 260, fpe: 140, girder: 'W36X194', Aps: 7.1, stirrups: [0.4, 9], Fy: 42, composite: 0, plates: [20, 1.5, 60, 0.5, 20, 1.5], web: 21, AsBottom: 11, AsTop: 9, reserve: 1.4, strandY: 7, strandEnd: 12, brace: 15 };
 
 describe('a given value is never ignored in silence', () => {
   for (const [name, r] of Object.entries(KINDS)) it(name, () => {
