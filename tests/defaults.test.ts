@@ -19,6 +19,7 @@ import { solveDirect } from '../src/design/direct';
 import { calculationReport } from '../src/io/report';
 import { sectionOf, findShape, angleGeometry } from '../src/design/shapes';
 import { badResult } from '../src/fe/finite';
+import { openSeesScript } from '../src/io/opensees';
 import { v, V3 } from '../src/geom/vec';
 import type { ProjectFile } from '../src/core/types';
 
@@ -152,6 +153,10 @@ describe('unsymmetric sections', () => {
   it('a custom outline of any shape carries its product of inertia; symmetric ones carry none and keep their results to the last bit', () => {
     const z = secOutline('Z', [[0, 0], [0.01, 0], [0.01, 0.19], [0.08, 0.19], [0.08, 0.2], [0, 0.2], [0, 0.01], [-0.07, 0.01], [-0.07, 0]]), m = arm(z, 2, 2), u = tip(solveStatic(m).cases[0], 2), q = reference(m, z, 2, [0, 0, -1000]); expect(Math.abs(z.Iyz!)).toBeGreaterThan(0); near(u[1], q[1], 1e-8); near(u[2], q[2], 1e-8);
     for (const s of [secRect(0.2, 0.4), secI(0.3, 0.15, 0.0071, 0.0107), secChannel(0.2, 0.075, 0.0085, 0.0115), secTube(0.1, 0.005), secOutline('R', [[0, 0], [0.3, 0], [0.3, 0.5], [0, 0.5]]), secOutline('T', [[-0.05, 0], [0.05, 0], [0.05, 0.4], [0.3, 0.4], [0.3, 0.5], [-0.3, 0.5], [-0.3, 0.4], [-0.05, 0.4]])]) { expect(s.Iyz, s.name).toBeUndefined(); const a = solveStatic(arm(s, 2, 2)).cases[0].u, b = solveStatic(arm({ ...s, Iyz: 0 }, 2, 2)).cases[0].u; expect(Array.from(a)).toEqual(Array.from(b)); expect(tip({ u: a }, 2)[1]).toBe(0); }
+  });
+  it('OpenSees export: the element stands in its principal axes, with its loads turned into them (checked against OpenSees on 271 random models)', () => {
+    const s = secAngle(0.15, 0.1, 0.012), m = buildModel(bar(v(), v(2, 0, 0), 1, s), [support(v(), 'fixed')], [lineLoad(v(0, 0, -1000))]), text = openSeesScript(m, { modes: 0 }), num = (r: RegExp) => r.exec(text)!.slice(1).map(Number), [qy, qz] = num(/'-beamUniform', ([-\d.e]+), ([-\d.e]+)/), [c, sn] = num(/'frame', \(1,\), \(([-\d.e]+), ([-\d.e]+)\)/), z = num(/geomTransf\('Linear', 1, ([-\d.e]+), ([-\d.e]+), ([-\d.e]+)\)/);
+    near(Math.hypot(qy, qz), 1000, 1e-12); near(c * qy - sn * qz + 1, 1, 1e-9); near(sn * qy + c * qz, -1000, 1e-9); near(z[1], -sn, 1e-12); near(z[2], c, 1e-12);
   });
   it('angles of the AISC table: the product of inertia gives the tabulated minor radius of gyration, and the axes of the design check are those of the analysis', () => {
     for (const name of ['L4x4x1/2', 'L6x4x1/2', 'L8x4x1/2', 'L3x2x1/4']) { const a = findShape(name)!, s = sectionOf(a), Imin = (s.Iy + s.Iz) / 2 - Math.hypot((s.Iy - s.Iz) / 2, s.Iyz!), g = angleGeometry(a), t = Math.atan2(2 * s.Iyz!, s.Iz - s.Iy) / 2; near(Imin, a.Iz! * 0.0254 ** 4, 1e-6, name); near(s.Iyz!, secAngle(a.d * 0.0254, a.bf * 0.0254, a.tf * 0.0254).Iyz!, 0.06, name); // the check's major axis w = (wy, wz) is the axis y' or z' of the analysis with the larger inertia

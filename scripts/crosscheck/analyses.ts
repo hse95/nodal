@@ -53,7 +53,7 @@ for (let i = 0, seed = 5001; i < count; seed++) {
   const lowest = Math.min(...[...factors.values()].map(f => f[0] ?? Infinity)), m2 = structuredClone(m);
   if (Number.isFinite(lowest)) scaleLoads(m2, lowest * (0.2 + 0.5 * rng(seed + 7)()));
   const second = (name: string) => likeLinearFloors(() => solveSecondOrder(m2, { kind: 'second-order', asDrawn: true, loadSet: name, tol: 1e-12, maxIter: 200 }));
-  const settles = (name: string) => { if (second(name).messages.some(x => /did not converge/.test(x))) throw new Error('the iteration does not settle'); };
+  const settles = (name: string) => { if (second(name).errors?.length) throw new Error('the iteration does not settle'); };
   // The axial forces change with the deflections, so a structure can lose its stability below the linear buckling load.
   for (let k = 0; k < 4; k++) try { sets.forEach(settles); break; } catch (e) { if (process.env.SHOW) console.log(seed, k, (e as Error).message.slice(0, 60)); skip('second-order', 'loads halved'); scaleLoads(m2, 0.5); }
   const res = sets.map(name => second(name).cases[0]);

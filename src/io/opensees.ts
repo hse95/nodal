@@ -187,7 +187,7 @@ export function openSeesScript(m: FEModel, o: OpenSeesOptions = {}): string {
     } else if (l.t === 'temp') {
       const b = m.beams[l.el], s = m.sections[b.sec], mt = m.materials[b.mat], c = cases[l.lc];
       if (b.type !== 'beam') { c.strain.set(l.el, (c.strain.get(l.el) ?? 0) - mt.alpha * l.dT); continue; }
-      const N = mt.E * s.A * mt.alpha * l.dT, My = mt.E * s.Iy * mt.alpha * l.gz, Mz = mt.E * s.Iz * mt.alpha * l.gy, f = c.thermal.get(l.el) ?? new Array<number>(12).fill(0);
+      const N = mt.E * s.A * mt.alpha * l.dT, p = s.Iyz ?? 0, My = mt.E * (s.Iy * l.gz + p * l.gy) * mt.alpha, Mz = mt.E * (s.Iz * l.gy + p * l.gz) * mt.alpha, f = c.thermal.get(l.el) ?? new Array<number>(12).fill(0);
       f[0] -= N; f[6] += N; f[4] -= My; f[10] += My; f[5] += Mz; f[11] -= Mz;
       c.thermal.set(l.el, f);
     } else if (l.t === 'pressure') {
@@ -325,7 +325,9 @@ export function openSeesScript(m: FEModel, o: OpenSeesOptions = {}): string {
   // ---- loads ----
   cases.forEach((c, lc) => {
     const eleLoads: string[] = [];
-    uniform[lc].forEach((w, e) => {
+    uniform[lc].forEach((w0, e) => {
+      // Loads on a member are given in the axes of its element: the principal axes of an unsymmetric section.
+      const pr = m.beams[e].type === 'beam' ? principalSection(m.sections[m.beams[e].sec]) : null, to = (q: number[]) => (pr ? [q[0], pr.c * q[1] + pr.s * q[2], -pr.s * q[1] + pr.c * q[2]] : q), w = { w1: to(w0.w1), w2: to(w0.w2) };
       const b = m.beams[e], len = axes[e].L, same = w.w1.every((x, i) => x === w.w2[i]), tag = e + 1;
       if (b.type !== 'beam') {                             // bars: consistent nodal forces, taken off the end forces again
         const f = c.ends.get(e) ?? new Array<number>(12).fill(0);
