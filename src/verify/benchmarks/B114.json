@@ -1,0 +1,62 @@
+{
+  "id": "B114",
+  "number": 114,
+  "group": "Defaults and invalid inputs",
+  "title": "Numbers that are not finite are refused",
+  "description": "A cantilever column with one input that is not a number or infinite: a load, a section, a material or a coordinate. Each of five analyses (linear static, second-order, buckling, modal, nonlinear) must stop with a message that names it. Before 0.25.1 a load of 0/0 gave a result with a largest displacement of zero. The benchmarks of the earlier versions did not catch this.",
+  "source": "No reference value: a count of the five analyses that refuse the input.",
+  "builder": "notFinite",
+  "params": {
+    "E": 210000000000.0,
+    "d": 0.1143,
+    "t": 0.0063,
+    "L": 3
+  },
+  "checks": [
+    {
+      "label": "Analyses that solve the valid model",
+      "quantity": "accepted",
+      "expected": {
+        "value": 5
+      },
+      "tolerance": 1e-09,
+      "unit": ""
+    },
+    {
+      "label": "Refused: load NaN",
+      "quantity": "load",
+      "expected": {
+        "value": 5
+      },
+      "tolerance": 1e-09,
+      "unit": ""
+    },
+    {
+      "label": "Refused: moment of inertia NaN",
+      "quantity": "section",
+      "expected": {
+        "value": 5
+      },
+      "tolerance": 1e-09,
+      "unit": ""
+    },
+    {
+      "label": "Refused: infinite Young's modulus",
+      "quantity": "material",
+      "expected": {
+        "value": 5
+      },
+      "tolerance": 1e-09,
+      "unit": ""
+    },
+    {
+      "label": "Refused: coordinate NaN",
+      "quantity": "point",
+      "expected": {
+        "value": 5
+      },
+      "tolerance": 1e-09,
+      "unit": ""
+    }
+  ]
+}

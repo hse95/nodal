@@ -15,10 +15,10 @@
  *
  * One factorization serves all responses; each response costs one or two solutions.
  */
-import { FEModel, FEBeam, FELoad, nodeXYZ, beamEnds } from './model';
+import { FEModel, FEBeam, FELoad, nodeXYZ, beamEnds, principalSection } from './model';
 import { FESystem, ModelError } from './system';
 import { checkModel } from './analysis';
-import { BeamKin } from './beam';
+import { BeamKin, turn12 } from './beam';
 import { chain, parseResponse, Response, SECTION_FORCES } from './influence';
 import type { Factor } from './sparse';
 import { V3, v, add, sub, mul, dot, cross, dist, unit, len } from '../geom/vec';
@@ -268,8 +268,10 @@ export class InfluenceSet {
   private loadPoly(e: number): number[][] {
     let f = this.feq.get(e);
     if (!f) {
-      const k = this.sys.kin[e], w = this.dl[e], Ny = shapes(k.L, k.phiY), Nz = shapes(k.L, k.phiZ), s = (a: number[], c: number) => a.map(x => x * c);
+      const k = this.sys.kin[e], pr = k.pr, w = pr ? [this.dl[e][0], pr.c * this.dl[e][1] + pr.s * this.dl[e][2], -pr.s * this.dl[e][1] + pr.c * this.dl[e][2]] : this.dl[e], Ny = shapes(k.L, k.phiY), Nz = shapes(k.L, k.phiZ), s = (a: number[], c: number) => a.map(x => x * c);
       f = [s(lin(1, 0), w[0]), s(Ny[0], w[1]), s(Nz[0], w[2]), [0, 0, 0, 0], s(Nz[1], -w[2]), s(Ny[1], w[1]), s(lin(0, 1), w[0]), s(Ny[2], w[1]), s(Nz[2], w[2]), [0, 0, 0, 0], s(Nz[3], -w[2]), s(Ny[3], w[1])];
+      // Unsymmetric section: formed in the principal axes, turned back into y and z.
+      if (pr) { const g = f; f = g.slice(); for (const i of [1, 4, 7, 10]) { f[i] = plus(s(g[i], pr.c), g[i + 1], -pr.s); f[i + 1] = plus(s(g[i], pr.s), g[i + 1], pr.c); } }
       this.feq.set(e, f);
     }
     return f;
@@ -322,15 +324,15 @@ export class InfluenceSet {
   }
   /** Influence line of the displacement along a global direction g at distance x along element e. */
   displacement(e: number, x: number, g: V3): Pieces {
-    const kin = this.sys.kin[e], L = kin.L, xi = x / L, G = [g.x, g.y, g.z], gl = [0, 1, 2].map(i => kin.R[3 * i] * G[0] + kin.R[3 * i + 1] * G[1] + kin.R[3 * i + 2] * G[2]);
-    const row = new Array<number>(12).fill(0), Ny = shapes(L, kin.phiY).map(c => poly(c, xi)), Nz = shapes(L, kin.phiZ).map(c => poly(c, xi));
+    const kin = this.sys.kin[e], pr = kin.pr, L = kin.L, xi = x / L, G = [g.x, g.y, g.z], inP = (q: number[]) => (pr ? [q[0], pr.c * q[1] + pr.s * q[2], -pr.s * q[1] + pr.c * q[2]] : q), gl = inP([0, 1, 2].map(i => kin.R[3 * i] * G[0] + kin.R[3 * i + 1] * G[1] + kin.R[3 * i + 2] * G[2]));
+    let row = new Array<number>(12).fill(0), Ny = shapes(L, kin.phiY).map(c => poly(c, xi)), Nz = shapes(L, kin.phiZ).map(c => poly(c, xi));
     row[0] = gl[0] * (1 - xi); row[6] = gl[0] * xi;
     if (kin.axialOnly) for (const i of [1, 2]) { row[i] = gl[i] * (1 - xi); row[i + 6] = gl[i] * xi; }
-    else { row[1] = gl[1] * Ny[0]; row[5] = gl[1] * Ny[1]; row[7] = gl[1] * Ny[2]; row[11] = gl[1] * Ny[3]; row[2] = gl[2] * Nz[0]; row[4] = -gl[2] * Nz[1]; row[8] = gl[2] * Nz[2]; row[10] = -gl[2] * Nz[3]; }
+    else { row[1] = gl[1] * Ny[0]; row[5] = gl[1] * Ny[1]; row[7] = gl[1] * Ny[2]; row[11] = gl[1] * Ny[3]; row[2] = gl[2] * Nz[0]; row[4] = -gl[2] * Nz[1]; row[8] = gl[2] * Nz[2]; row[10] = -gl[2] * Nz[3]; if (pr) row = turn12(row, pr.c, -pr.s); }
     const y = this.solve(`u${e}_${x}_${G}`, () => { const a = new Float64Array(6 * this.sys.nn), dofs = this.sys.elementDofs(e), B = this.sys.B[e]; for (let r = 0; r < 12; r++) if (row[r] !== 0) for (let i = 0; i < 12; i++) a[dofs[i]] += row[r] * B[r][i]; return a; });
     if (kin.axialOnly) return this.pieces([{ y, c: 1 }]);
     // Load inside the element: released end movements, and the deflection of the element with both ends held.
-    let both = [0, 0, 0, 0]; const f = this.loadPoly(e), b = this.model.beams[e], m = this.model.materials[b.mat], s = this.model.sections[b.sec], w = this.dl[e];
+    let both = [0, 0, 0, 0]; const f = this.loadPoly(e), b = this.model.beams[e], m = this.model.materials[b.mat], s0 = this.model.sections[b.sec], s = principalSection(s0)?.sec ?? s0, w = inP(this.dl[e]);
     if (kin.kccInv) kin.released.forEach((ci, a) => kin.released.forEach((cj, q) => { const c = row[ci] * kin.kccInv![a][q]; if (c !== 0) both = plus(both, f[cj], c); }));
     let before = both, after = both; const ax = gl[0] * w[0] * L / (m.E * s.A);
     before = plus(before, [0, 1 - xi, 0, 0], ax); after = plus(after, [xi, -xi, 0, 0], ax);

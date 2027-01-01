@@ -53,7 +53,7 @@ const hasMass = (M: SymCSC) => { for (let i = 0; i < M.val.length; i++) if (M.va
 // ---- response spectrum -------------------------------------------------------------------
 export const solveSpectrum = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveSpectrumSteps(model, opt, cancelled));
 export function* solveSpectrumSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
-  const t0 = now(), warn = checkModel(model), sys = new FESystem(model, cancelled);
+  const t0 = now(), warn = checkModel(model, opt), sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
   const { d, sg } = parseDirection(opt.direction ?? 'x');
   const comb = (opt.combination ?? 'CQC').toUpperCase() === 'SRSS' ? 'SRSS' : 'CQC', zeta = opt.damping ?? 0.05, scale = opt.scale ?? 1, g = model.g;
@@ -122,7 +122,7 @@ const AX = ['x', 'y', 'z'];
 // ---- time history -------------------------------------------------------------------------
 export const solveHistory = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveHistorySteps(model, opt, cancelled));
 export function* solveHistorySteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
-  const t0 = now(), warn = checkModel(model), sys = new FESystem(model, cancelled);
+  const t0 = now(), warn = checkModel(model, opt), sys = new FESystem(model, cancelled);
   sys.messages.push(...warn);
   const rec = (opt.record ?? []).filter(x => x.length >= 2 && Number.isFinite(x[0]) && Number.isFinite(x[1])).sort((a, b) => a[0] - b[0]);
   if (rec.length < 2) throw new ModelError('The record needs at least two rows of time and value.');

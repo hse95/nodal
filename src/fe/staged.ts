@@ -18,7 +18,7 @@
  *   Δs_n = [k Δd_n − Σ_{i<n} (J̄_{n,i} − J̄_{n−1,i}) Δs_i − k Δd_free] / J̄_{n,n},   J̄_{n,i} = E [J(t_n, t_i) + J(t_n, t_{i−1})]/2.
  * A load put on in an instant is a step of zero length and enters exactly. Shrinkage and temperature are free strains.
  */
-import { FEModel, FESupport, FELoad, nodeCount } from './model';
+import { FEModel, FESupport, FELoad, nodeCount, largestStress } from './model';
 import { FESystem, FEResult, CaseResult, CaseLoads, ModelError, now } from './system';
 import { heldReactions } from './constraints';
 import { checkModel, refuseTendons } from './analysis';
@@ -79,7 +79,7 @@ function schedule(ids: string[], stages: StageDef[], messages: string[]): { on: 
 export function solveStaged(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult {
   const t0 = now(), stages = opt.stages ?? [], messages: string[] = [], notes: string[] = [];
   if (!stages.length) throw new ModelError('Give at least one construction stage (connect Construction Stage components).');
-  messages.push(...checkModel(model));
+  messages.push(...checkModel(model, opt));
   if (opt.pDelta) refuseTendons(model, [...model.cases, ...model.combos.map(c => c.name)].filter(name => stages.some(st => st.loads.some(l => l.name === name))));
   const nn = nodeCount(model), nb = model.beams.length, springs = model.springs ?? [], links = model.links ?? [], solids = model.solids ?? [], ns = model.shells.length;
   const withCreep = opt.creep !== false, withShrink = opt.shrinkage !== false, perDecade = Math.min(200, Math.max(2, opt.stepsPerDecade ?? 12));
@@ -292,7 +292,7 @@ export function solveStaged(model: FEModel, opt: AnalysisOptions, cancelled?: ()
         if (kin.kccInv) kin.released.forEach((ci, a) => { let q = 0; kin.released.forEach((cj, bb) => { q += kin.kccInv![a][bb] * feqNow[12 * e + cj]; }); d[ci] += q; });
         beamD.set(d, 12 * e); w.set(beamW.subarray(6 * e, 6 * e + 6), 6 * e);
         const gr = groupOf[e];
-        if (gr && mat.fy > 0 && sec.Iy > 0 && sec.Iz > 0) for (const o of [0, 6]) { const ratio = (Math.max(0, (o ? -1 : 1) * beamQ[12 * e + o]) / sec.A + Math.abs(beamQ[12 * e + o + 4]) * sec.cz / sec.Iy + Math.abs(beamQ[12 * e + o + 5]) * sec.cy / sec.Iz) / mat.fy; if (ratio > gr.fn.limit && ratio > (high?.ratio ?? 0)) high = { id: b.id, ratio, name: gr.fn.name, limit: gr.fn.limit }; }
+        if (gr && mat.fy > 0 && sec.Iy > 0 && sec.Iz > 0) for (const o of [0, 6]) { const ratio = (Math.max(0, (o ? -1 : 1) * beamQ[12 * e + o]) / sec.A + (sec.Iyz ? largestStress(sec, 0, beamQ[12 * e + o + 4] * (o ? -1 : 1), beamQ[12 * e + o + 5] * (o ? 1 : -1)) : Math.abs(beamQ[12 * e + o + 4]) * sec.cz / sec.Iy + Math.abs(beamQ[12 * e + o + 5]) * sec.cy / sec.Iz)) / mat.fy; if (ratio > gr.fn.limit && ratio > (high?.ratio ?? 0)) high = { id: b.id, ratio, name: gr.fn.name, limit: gr.fn.limit }; }
       });
       list.shells.forEach((e, i) => { const j = sys.nb + i, sh = model.shells[e], st = shellStress(sys.sgeom[i], model.materials[sh.mat], sh.t, matVec(sys.B[j], since(oS + e))); shellS.set([...st.N, ...st.M, ...st.Q], 8 * e); });
       [...list.springs.map(e => [e, oK + e]), ...list.links.map(e => [springs.length + e, oL + e])].forEach(([to, e], i) => { const j = sys.nb + sys.ns + i, q = matVec(sys.kl[j], matVec(sys.B[j], since(e))); for (let d = 0; d < 6; d++) springF[6 * to + d] = q[6 + d]; });
