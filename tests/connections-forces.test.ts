@@ -11,7 +11,7 @@ describe('concentrated forces', () => {
     for (const [method, k] of [['LRFD', 0], ['ASD', 1]] as ['LRFD' | 'ASD', 0 | 1][]) { const o = { ...base, method, V: 100 }; near(get(o, 'Flange local bending'), [171, 114][k]); near(get(o, 'Web local yielding'), [186, 124][k]); near(get(o, 'Web local crippling'), [233, 155][k]); near(get(o, 'Shear of the panel zone'), [185.9, 123.7][k]); }
     expect(concentrated(base).stiffener).toBeNull();
   });
-  it('tests of Kowalkowski and Alvarez (Engineering Journal 2020): theoretical strengths of W12x26 and W16x31 for Fy = 55 ksi', () => {
+  it('theoretical strengths in a test report (ej.aisc.org/index.php/engj/article/download/1176/1175) of W12x26 and W16x31 for Fy = 55 ksi', () => {
     // Nominal values of the paper, lb = 1/2 in.: crippling 74.7 kip and buckling 34 kip (W12x26); buckling 44.3 kip (W16x31).
     const o = { ...base, Fy: 55, lb: 0.5, opposite: true, T: 0, C: 10 }, s = findShape('W12x26')!; expect(get({ ...o, shape: s }, 'Web compression') / 0.9).toBeGreaterThan(30); near(get({ ...o, shape: s }, 'Web local crippling') / 0.75, 74.7, 0.06); near(get({ ...o, shape: findShape('W16x31')! }, 'Web compression') / 0.9, 44.3, 0.06);
   });
