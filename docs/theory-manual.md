@@ -86,7 +86,7 @@ with the corresponding sign changes in the $x$–$z$ plane. Truss members use th
 
 $$N = \frac{A}{I_y+I_z}\left(GJ + \frac{\pi^2EC_w}{L^2}\right),$$
 
-and an element without a warping degree of freedom has only the first part. For a W16x36 that gives 89 MPa at every length. The term, which versions before 0.16.0 included, is therefore left out in second-order, buckling and pushover analysis; no benchmark depended on it. In OpenSees 3.8, with elastic and force-based beam elements and the linear, P-Delta and corotational transformations, the twist stiffness of a column does not change with its axial force either. Torsional, flexural-torsional and lateral-torsional buckling of members are found by the Buckling Analysis with its option "Warping and Twist" and by the member components (Section 6.4), not by the other frame analyses. The results say so, and the member checks of Section 11.2 cover them (AISC 360, E4 and F2 to F10). This also holds for cruciform sections and angles, whose real torsional buckling the term did describe.
+and an element without a warping degree of freedom has only the first part. For a W16x36 that gives 89 MPa at every length. The term, which versions before 0.16.0 included, is therefore left out in second-order, buckling and pushover analysis; no benchmark depended on it. In OpenSees 3.8, with elastic and force-based beam elements and the linear, P-Delta and corotational transformations, the twist stiffness of a column does not change with its axial force either. Torsional, flexural-torsional and lateral-torsional buckling of members are found by the Buckling Analysis with its option "Warping and Twist" and by the member components (Section 6.5), not by the other frame analyses. The results say so, and the member checks of Section 11.2 cover them (AISC 360, E4 and F2 to F10). This also holds for cruciform sections and angles, whose real torsional buckling the term did describe.
 
 *Approximation.* Shear deformation is not included in $\mathbf{k}_g$, so with Timoshenko members it is slightly inconsistent with $\mathbf{k}$; the effect vanishes with mesh refinement.
 
@@ -368,7 +368,7 @@ The smallest positive $\lambda$ are found by subspace iteration (Bathe 1996, sec
 
 **Members in tension** give negative eigenvalues, which slow the iteration down and can hide a positive one. The result is checked by Sylvester's law of inertia: the number of negative pivots of $\mathbf{K}+s\mathbf{K}_g$ is the number of factors in $0<\lambda<s$. If the check fails, the shifted problem $(\mathbf{K}+s\mathbf{K}_g)\boldsymbol\phi = \mu\,\mathbf{K}\boldsymbol\phi$ with $\mu = 1-s/\lambda$ and $0<s<\lambda_1$ is solved, whose eigenvalues are all positive and whose smallest ones belong to the smallest buckling factors (Grimes, Lewis and Simon 1994).
 
-### 6.4 Buckling with twist and warping
+### 6.5 Buckling with twist and warping
 
 Source: `src/stability/`. Used by the option "Warping and Twist" of Buckling Analysis (`frame.ts`) and by the components Member Buckling and Member Buckling From Result (`member.ts`). All results are elastic critical loads of a perfect structure, not design strengths.
 
@@ -400,7 +400,7 @@ In a straight line of elements these terms cancel. At a corner they keep the joi
 
 Verification: B130 to B133; `tests/stability-member.test.ts` integrates the differential equations of the theory with a Runge–Kutta method for uniform, single, off-center, gradient and cantilever loads at three heights (agreement to $5\times10^{-5}$), and compares with published approximations for cantilevers (within 3 to 5 %); `tests/stability-frame.test.ts` compares a beam with unequal flanges with a model of shells (within 3 %).
 
-### 6.5 Buckling of thin-walled sections by finite strips
+### 6.6 Buckling of thin-walled sections by finite strips
 
 Source: `src/stability/strip.ts`, component Section Buckling. The member is cut into strips along its length (Cheung 1976; Bradford & Hancock 1984). Across a strip the in-plane displacements $U$ and $V$ are linear and the deflection $W$ is cubic; along the half-wavelength $a$, $U$ and $W$ follow $\sin(\pi x/a)$ and $V$ follows $\cos(\pi x/a)$: the ends are simply supported and free to warp. With $k=\pi/a$, $D=Et^3/[12(1-\nu^2)]$ and the compression $\sigma$, linear across the strip, the energies per $a/2$ are
 
@@ -410,7 +410,7 @@ The lowest $\lambda$ over $a$ is the signature curve. A minimum is *local* if th
 
 Verification (`tests/stability-strip.test.ts`): plates with supported, clamped and free edges ($k$ = 4.00, 6.97, 5.41, 1.28, 0.425, 23.9 in bending, 39.6 clamped in bending), a square tube ($k$ = 4), and the thin-walled beam at long half-wavelengths for six sections in compression and bending (within 3 %).
 
-### 6.6 Buckling of plates and shells
+### 6.7 Buckling of plates and shells
 
 The Buckling Analysis of Section 6.3 covers plates and shells. With 16 elements across the width, $k$ of a simply supported plate is 0.5 % high in compression, 1.7 % in bending and 3.1 % in shear (benchmark B134); with 24 it is 0.2, 0.6 and 1.2 %. The membrane force is constant in each element, so gradients need the finer mesh. An axially loaded cylinder ($R/t$ = 50, $L/R$ = 1) reaches 1.007 of $0.605Et/R$ with 48 × 20 elements. The component Plate Buckling Factor turns a result into the critical stress and $k$ of $\sigma_{cr} = k\,\pi^2E/[12(1-\nu^2)]\,(t/b)^2$. Its reference for shear, $k = 5.34+4(b/a)^2$, is an approximation that is up to 4 % low near $a/b$ = 2.
 
@@ -1064,7 +1064,7 @@ This section lists what the program does not do or does only approximately, by t
 
 - No warping torsion (uniform torsion only) and no shear-center offset for channels, tees and angles: twist and torsion caused by that offset are not computed. The buckling analysis with "Warping and Twist" has both, but starts from forces without them.
 - Angles bend about axes parallel to their legs, without the product of inertia. The steel checks use the principal axes, the analysis does not.
-- **Torsional, flexural-torsional and lateral-torsional buckling are not found** by second-order, direct, nonlinear or pushover analysis, nor by the buckling analysis while "Warping and Twist" is off. With it, and in the member components of Section 6.4, they are found as elastic critical loads; strengths come from the member checks (Section 11.2). Cruciform and other sections without a check have no strength check at all.
+- **Torsional, flexural-torsional and lateral-torsional buckling are not found** by second-order, direct, nonlinear or pushover analysis, nor by the buckling analysis while "Warping and Twist" is off. With it, and in the member components of Section 6.5, they are found as elastic critical loads; strengths come from the member checks (Section 11.2). Cruciform and other sections without a check have no strength check at all.
 - The geometric stiffness leaves out shear deformation, and it is a Guyan reduction at released ends (Sections 2.2 and 2.3). Use four or more elements per member in second-order analysis.
 - The drawn deflected shape between nodes is approximate for Timoshenko members.
 - Two-node springs are linear, have no mass and no geometric stiffness.
@@ -1096,11 +1096,11 @@ Solids:
 
 - Second-order analysis is for small rotations; loads keep their direction, and the geometry is not updated.
 - Buckling analysis treats tension-only, compression-only and cable members as ordinary bars, with a message.
-- Buckling with warping and twist (Section 6.4): elastic and perfect; no yielding, residual stress or initial crookedness, and no change of the section's shape (local and distortional buckling belong to Section Buckling or to shells). Deflections, torsion from eccentric loads and bimoments before buckling have no effect on the factors. There is no second-order analysis with warping: without an initial twist it would only repeat the buckling load, and an analysis with imperfections is not available.
+- Buckling with warping and twist (Section 6.5): elastic and perfect; no yielding, residual stress or initial crookedness, and no change of the section's shape (local and distortional buckling belong to Section Buckling or to shells). Deflections, torsion from eccentric loads and bimoments before buckling have no effect on the factors. There is no second-order analysis with warping: without an initial twist it would only repeat the buckling load, and an analysis with imperfections is not available.
 - Sections whose warping constant is not known (custom outlines, generic sections, tapered tees, double angles) twist against uniform torsion about their centroid in the whole model, with a message, and are refused by the member components.
 - At joints that are not in line, warping is either free or fully held; no stiffness of the joint and no transfer of warping from a beam into a column. Where a line changes its section the rate of twist is continuous, which is approximate when the depth changes.
 - Member Buckling From Result takes one member with the supports the user names. Sidesway and the help of neighboring members are not included, and end releases or offsets inside the member are ignored with a message.
-- Section Buckling: one half-wave between simply supported ends, constant stress along the member, one cell at most, no holes, no rounded corners. Names of modes are a judgment (Section 6.5).
+- Section Buckling: one half-wave between simply supported ends, constant stress along the member, one cell at most, no holes, no rounded corners. Names of modes are a judgment (Section 6.6).
 - Response spectrum, modal and linear time history analysis, influence lines, moving loads, pushover and staged construction also treat them as ordinary bars. Static, second-order, direct and the nonlinear analyses follow them.
 
 ### 16.5 Buildings, seismic and wind loads

@@ -3,7 +3,7 @@
   "number": 133,
   "group": "Buckling with twist, and plates",
   "title": "Right-angled frame under end moments",
-  "description": "Two thin strips joined at a right angle, with equal and opposite moments at the supported ends, which can turn only about the axis of the moments. The frame buckles sideways at the same moment for both signs. The joint stays in equilibrium in its turned position only with the terms for the moments at the ends of the elements (theory manual, Section 6.4).",
+  "description": "Two thin strips joined at a right angle, with equal and opposite moments at the supported ends, which can turn only about the axis of the moments. The frame buckles sideways at the same moment for both signs. The joint stays in equilibrium in its turned position only with the terms for the moments at the ends of the elements (theory manual, Section 6.5).",
   "source": "Argyris, Hilpert, Malejannakis and Scharpf, On the geometrical stiffness of a beam in space, Comput. Meth. Appl. Mech. Eng. 20 (1979); Yang and Kuo, Theory and Analysis of Nonlinear Framed Structures (1994): Mcr = ±(π/L)√(EI GJ).",
   "builder": "rightAngle",
   "params": {
