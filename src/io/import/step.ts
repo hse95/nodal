@@ -79,9 +79,9 @@ export class StepFile {
         if (c === '"') { const e = s.indexOf('"', i + 1); out.push(s.slice(i + 1, e)); i = e < 0 ? to : e + 1; continue; }
         if (c === '/' && s[i + 1] === '*') { const e = s.indexOf('*/', i); i = e < 0 ? to : e + 2; continue; }
         if (c === '.' && /[A-Za-z_]/.test(s[i + 1] ?? '')) { const e = s.indexOf('.', i + 1); out.push({ e: s.slice(i + 1, e).toUpperCase() }); i = e + 1; continue; }
-        if (/[A-Za-z_]/.test(c)) { let e = i; while (e < to && s[e] !== '(') e++; const t = s.slice(i, e).trim().toUpperCase(); i = e + 1; out.push({ t, v: list() }); continue; }
+        if (/[A-Za-z_]/.test(c)) { let e = i; while (e < to && /[\w]/.test(s[e])) e++; const t = s.slice(i, e).toUpperCase(); while (e < to && s.charCodeAt(e) <= 32) e++; if (s[e] === '(') { i = e + 1; out.push({ t, v: list() }); } else { i = e; out.push(NaN); } continue; }      // a bare word is what some programs write for a number that failed (nan, inf)
         let e = i; while (e < to && !/[,()\s]/.test(s[e])) e++;
-        const x = Number(s.slice(i, e)); out.push(Number.isFinite(x) ? x : null); i = Math.max(e, i + 1);
+        const x = Number(s.slice(i, e)); out.push(Number.isFinite(x) ? x : NaN); i = Math.max(e, i + 1);
       }
     };
     return list();

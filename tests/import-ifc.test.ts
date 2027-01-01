@@ -6,7 +6,8 @@ import { memberOfBody, plateMeshSized, prism, recognize, slice, triangulate2, ar
 import { meshArea } from '../src/geom/mesh';
 import { v } from '../src/geom/vec';
 import { materialSpec } from '../src/io/import/materials';
-import { memberAxes } from '../src/fe/model';
+import { memberAxes, Section } from '../src/fe/model';
+import type { V3 } from '../src/geom/vec';
 
 describe('import: STEP files', () => {
   it('reads instances, nested lists, typed values, strings with separators, and comments', () => {
@@ -33,6 +34,66 @@ describe('import: polygons and bodies', () => {
     expect(b.up.z).toBeCloseTo(1, 9); expect(b.constant).toBe(true); expect(recognize(b.outer, b.holes)).toEqual({ kind: 'i', h: 0.3, b: 0.15, tw: 0.0071, tf: 0.0107 });
     const tube = prism([[0, 0], [.2, 0], [.2, .1], [0, .1]], [[[.01, .01], [.19, .01], [.19, .09], [.01, .09]]], (x, y, top) => v(x, y, top ? 3 : 0)), t = memberOfBody(tube)!; expect(recognize(t.outer, t.holes)).toMatchObject({ kind: 'rhs', t: 0.01 }); expect(slice(tube, v(0, 0, 1), v(0, 0, 1), v(1), v(0, 1), 1e-7).length).toBe(2);
     expect(memberOfBody(prism([[0, 0], [2, 0], [2, 2], [0, 2]], [], (x, y, top) => v(x, y, top ? 0.2 : 0)))?.b.x ?? null).not.toBe(0.2);
+  });
+});
+
+/** One beam with a profile, extruded 3 m along `dir`, its body perhaps mirrored by a mapped item, in a placement turned about all axes. */
+const oneBeam = (profile: string, dir: string, mirror: boolean) => `ISO-10303-21;
+HEADER;
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);
+#2=IFCUNITASSIGNMENT((#1));
+#3=IFCPROJECT('a',$,$,$,$,$,$,$,#2);
+#4=IFCCARTESIANPOINT((0.,0.,0.));
+#5=IFCAXIS2PLACEMENT3D(#4,$,$);
+#6=IFCDIRECTION((0.36,0.48,0.8));
+#7=IFCDIRECTION((0.8,-0.6,0.));
+#8=IFCCARTESIANPOINT((1000.,2000.,3000.));
+#9=IFCAXIS2PLACEMENT3D(#8,#6,#7);
+#10=IFCLOCALPLACEMENT($,#9);
+#11=${profile};
+#12=IFCDIRECTION(${dir});
+#13=IFCEXTRUDEDAREASOLID(#11,#5,#12,3000.);
+#14=IFCSHAPEREPRESENTATION($,'Body','SweptSolid',(#13));
+#15=IFCREPRESENTATIONMAP(#5,#14);
+#16=IFCDIRECTION((1.,0.,0.));
+#17=IFCDIRECTION((0.,-1.,0.));
+#18=IFCCARTESIANTRANSFORMATIONOPERATOR3D(#16,#17,#4,1.,$);
+#19=IFCMAPPEDITEM(#15,#18);
+#20=IFCSHAPEREPRESENTATION($,'Body','MappedRepresentation',(#19));
+#21=IFCPRODUCTDEFINITIONSHAPE($,$,(${mirror ? '#20' : '#14'}));
+#22=IFCBEAM('b',$,'B',$,$,#10,#21,$,$);
+ENDSEC;
+END-ISO-10303-21;
+`;
+describe('import: unsymmetric profiles lie as in the file', () => {
+  // The second moments of the profile about the two directions of the placement (X' along #7, Y' = Z' × X'), from its rectangles, in mm.
+  const rects = (r: number[][]) => { const A = r.reduce((s, q) => s + q[2] * q[3], 0), x = r.reduce((s, q) => s + q[2] * q[3] * q[0], 0) / A, y = r.reduce((s, q) => s + q[2] * q[3] * q[1], 0) / A, I = (f: (q: number[]) => number) => r.reduce((s, q) => s + f(q), 0); return { A, xx: I(q => q[3] * q[2] ** 3 / 12 + q[2] * q[3] * (q[0] - x) ** 2), yy: I(q => q[2] * q[3] ** 3 / 12 + q[2] * q[3] * (q[1] - y) ** 2), xy: I(q => q[2] * q[3] * (q[0] - x) * (q[1] - y)), x, y }; };
+  const CASES: [string, string, number[][]][] = [        // rectangles as center x, center y, width, height
+    ['angle', "IFCLSHAPEPROFILEDEF(.AREA.,$,$,150.,90.,12.,$,$,$)", [[-39, 0, 12, 150], [6, -69, 78, 12]]],
+    ['AISC angle', "IFCLSHAPEPROFILEDEF(.AREA.,'L6X4X1/2',$,152.4,101.6,12.7,$,$,$)", [[-44.45, 0, 12.7, 152.4], [6.35, -69.85, 88.9, 12.7]]],
+    ['channel', "IFCUSHAPEPROFILEDEF(.AREA.,$,$,200.,75.,8.5,11.5,$,$,$)", [[-33.25, 0, 8.5, 200], [4.25, -94.25, 66.5, 11.5], [4.25, 94.25, 66.5, 11.5]]],
+    ['AISC channel', "IFCUSHAPEPROFILEDEF(.AREA.,'C10X20',$,254.,69.5,9.6,11.1,$,$,$)", [[-29.95, 0, 9.6, 254], [4.8, -121.45, 59.9, 11.1], [4.8, 121.45, 59.9, 11.1]]],
+    ['Z', "IFCZSHAPEPROFILEDEF(.AREA.,$,$,200.,75.,8.,10.,$,$)", [[0, 0, 8, 200], [37.5, -95, 67, 10], [-37.5, 95, 67, 10]]],
+  ];
+  const Z = v(0.36, 0.48, 0.8), X = v(0.8, -0.6, 0), Y = v(0.48, 0.64, -0.6), dot = (a: V3, b: V3) => a.x * b.x + a.y * b.y + a.z * b.z;
+  for (const [name, profile, r] of CASES) for (const dir of ['(0.,0.,1.)', '(0.,0.,-1.)']) for (const mirror of [false, true]) it(`${name}, extruded ${dir}${mirror ? ', mirrored' : ''}`, async () => {
+    const c = take(await read('b.ifc', oneBeam(profile, dir, mirror))), g = await run(c), part = g.out('fe.beam')[0], s = part.sec as Section, R = memberAxes(part.a, part.b, null, part.angle), y = v(R[3], R[4], R[5]), z = v(R[6], R[7], R[8]), e = rects(r), m = mirror ? -1 : 1;
+    // The member's own Iy, Iz and Iyz, turned to the two directions of the file. The tables round the AISC shapes, and count their fillets.
+    const about = (p: V3, q: V3) => (dot(p, y) * dot(q, y) * s.Iz + dot(p, z) * dot(q, z) * s.Iy + (dot(p, y) * dot(q, z) + dot(p, z) * dot(q, y)) * (s.Iyz ?? 0)) * 1e12, tol = name.startsWith('AISC') ? 0.06 : 1e-4, near = (a: number, b: number) => expect(Math.abs(a - b) / Math.max(e.xx, e.yy)).toBeLessThan(tol);
+    near(about(X, X), e.xx); near(about(Y, Y), e.yy); near(about(X, Y), m * e.xy); if (name === 'angle' || name === 'Z' || name === 'AISC angle') expect(Math.abs(e.xy) / Math.max(e.xx, e.yy)).toBeGreaterThan(0.2); else expect(s.Iyz ?? 0).toBe(0);
+    // The axis runs through the centroid, and the web or the heel is on the side where the file has it.
+    const d = v(part.a.x - 1, part.a.y - 2, part.a.z - 3); expect(dot(d, X) * 1000).toBeCloseTo(e.x, 1); expect(dot(d, Y) * 1000).toBeCloseTo(m * e.y, 1); expect(Math.abs(dot(d, Z))).toBeLessThan(1e-6);
+    const q = s.shape!.outer.map(p => [(p[0] * dot(y, X) + p[1] * dot(z, X)) * 1000, (p[0] * dot(y, Y) + p[1] * dot(z, Y)) * 1000]), W = [Math.max(...q.map(p => p[0])), -Math.min(...q.map(p => p[0]))], w = Math.max(...r.map(t => t[0] + t[2] / 2)) - e.x; expect(Math.abs(W[0] - w)).toBeLessThan(name.startsWith('AISC') ? 3 : 0.1);
+  });
+  it('the same for a body given only as faces', async () => {
+    const L = [[0, 0], [90, 0], [90, 12], [12, 12], [12, 150], [0, 150]].map(p => p.map(x => x / 1000)), at = (x: number, y: number, top: boolean) => v(5 + X.x * x + Y.x * y + Z.x * (top ? 3 : 0), X.y * x + Y.y * y + Z.y * (top ? 3 : 0), X.z * x + Y.z * y + Z.z * (top ? 3 : 0)), b = memberOfBody(prism(L, [], at))!, dx = v(b.b.x - b.a.x, b.b.y - b.a.y, b.b.z - b.a.z), up = b.up, y = v((up.y * dx.z - up.z * dx.y) / 3, (up.z * dx.x - up.x * dx.z) / 3, (up.x * dx.y - up.y * dx.x) / 3);
+    const pts = b.outer.map(p => v(b.a.x + y.x * p[0] + up.x * p[1], b.a.y + y.y * p[0] + up.y * p[1], b.a.z + y.z * p[0] + up.z * p[1])), near0 = L.map(p => at(p[0], p[1], dx.z < 0)); for (const p of near0) expect(Math.min(...pts.map(q => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z)))).toBeLessThan(1e-6);
+  });
+  it('numbers that failed in the program that wrote the file are reported', async () => {
+    const f = oneBeam(CASES[0][1], '(0.,0.,1.)', false); for (const bad of [f.replace('#12,3000.)', '#12,nan)'), f.replace('(1000.,2000.,3000.)', '(1000.,-1.#IND,3000.)'), f.replace('150.,90.,12.', '150.,inf,12.')]) await expect(read('b.ifc', bad)).rejects.toThrow(/1 beam \(a number of it cannot be read\)/);
   });
 });
 

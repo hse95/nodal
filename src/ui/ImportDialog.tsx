@@ -75,7 +75,7 @@ export function ImportDialog(): JSX.Element {
           </div>
           <div class="imp-right">
             <Show when={model()}>{m => <>
-              <Show when={asks()}><div class="imp-ask" role="group" aria-label="Unit of the file"><b>The file does not say its unit. Which is it?</b><div><For each={UNITS}>{u => <button onClick={() => setO('unit', u.key)}><b>{u.label}</b><span>{size(m(), u.f)}</span></button>}</For></div></div></Show>
+              <Show when={asks()}><div class="imp-ask" role="group" aria-label="Unit of the file"><b>The file does not say its unit. Which is it?</b><div><For each={UNITS}>{u => <button onClick={() => setO('unit', u.key)}><b>{u.label}</b>{' '}<span>{size(m(), u.f)}</span></button>}</For></div></div></Show>
               <div class="imp-counts"><For each={counts(m())}>{([n, w]) => <span><b>{n}</b> {w}</span>}</For></div>
               <div class="imp-form">
                 <Show when={raw()?.other}><label>Use<select value={o.other ? '1' : ''} onChange={e => setO({ other: !!e.currentTarget.value, as: reconcile({}) as any })}><option value="">{raw()!.label}</option><option value="1">{raw()!.other}</option></select></label></Show>

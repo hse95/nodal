@@ -12,8 +12,8 @@ const INSUNITS: Record<number, [number, string]> = { 1: [0.0254, 'in'], 2: [0.30
 interface Ent { type: string; layer: string; c: number[]; s: string[]; verts?: Ent[] }
 interface Block { base: V3; ents: Ent[] }
 
-/** First value of a group code as a number. */
-const num = (e: Ent, code: number, def = 0): number => { const i = e.c.indexOf(code); if (i < 0) return def; const x = Number(e.s[i]); return Number.isFinite(x) ? x : def; };
+/** First value of a group code as a number: the default when the code is missing, NaN when its text is not a number. What is built from a NaN is left out and reported (read.ts). */
+const num = (e: Ent, code: number, def = 0): number => { const i = e.c.indexOf(code); return i < 0 ? def : e.s[i] === '' ? NaN : Number(e.s[i]); };
 const has = (e: Ent, code: number): boolean => e.c.includes(code);
 const pt = (e: Ent, k: number): V3 => v(num(e, 10 + k), num(e, 20 + k), num(e, 30 + k));
 const many = (e: Ent, code: number): number[] => { const o: number[] = []; for (let i = 0; i < e.c.length; i++) if (e.c[i] === code) o.push(Number(e.s[i])); return o; };
@@ -99,13 +99,13 @@ export function readDXF(name: string, buf: ArrayBuffer): RawModel {
   /** An arc in the plane of x and y about c, from angle a0 on. */
   const arc = (m: Xform, c: V3, x: V3, y: V3, a0: number, sweep: number, layer: string, ends?: [V3, V3]) => {
     grow(); const C = xPoint(m, c), X0 = xVector(m, x), Y0 = xVector(m, y), X = add(mul(X0, Math.cos(a0)), mul(Y0, Math.sin(a0))), Y = add(mul(X0, -Math.sin(a0)), mul(Y0, Math.cos(a0)));
-    if (!(len(X) > 0) || !(sweep > 0)) { skip.add('arc', 'it has no size'); return; }
+    if (!(len(X) > 0) || !(sweep > 0)) { skip.add('arc', Number.isNaN(len(X)) || Number.isNaN(sweep) ? 'a number of it cannot be read' : 'it has no size'); return; }
     raw.arcs.push({ c: C, x: X, y: Y, sweep, p0: ends ? xPoint(m, ends[0]) : add(C, X), p1: ends ? xPoint(m, ends[1]) : Math.abs(sweep - 2 * Math.PI) < 1e-9 ? add(C, X) : add(C, add(mul(X, Math.cos(sweep)), mul(Y, Math.sin(sweep)))), g: group(layer, 'beam') });
   };
   /** The vertices of a flat polyline with their bulges (the tangent of a quarter of the angle of the arc that follows). */
   const bulged = (m: Xform, p: V3[], bulge: number[], closed: boolean, layer: string) => {
     for (let i = 0; i + (closed ? 0 : 1) < p.length; i++) {
-      const a = p[i], b = p[(i + 1) % p.length], k = bulge[i] || 0, d = sub(b, a), L = len(d); if (L === 0) continue;
+      const a = p[i], b = p[(i + 1) % p.length], k = bulge[i] ?? 0, d = sub(b, a), L = len(d); if (L === 0) continue; if (!Number.isFinite(k) && Number.isFinite(L)) { skip.add('arc', 'a number of it cannot be read'); continue; }
       if (Math.abs(k) < 1e-9) { seg(xPoint(m, a), xPoint(m, b), layer); continue; }
       const th = 4 * Math.atan(k), left = v(-d.y / L, d.x / L, 0), c = add(mul(add(a, b), 0.5), mul(left, (L / 2) / Math.tan(th / 2))), x = sub(a, c), y = mul(v(-x.y, x.x, 0), Math.sign(k));
       arc(m, c, x, y, 0, Math.abs(th), layer, [a, b]);
@@ -155,14 +155,14 @@ export function readDXF(name: string, buf: ArrayBuffer): RawModel {
           let last = p[0], turn = 0; for (let i = 1; i < p.length; i++) { const d0 = sub(p[i], p[i - 1]), d1 = i + 1 < p.length ? sub(p[i + 1], p[i]) : null; if (d1) turn += Math.acos(Math.max(-1, Math.min(1, dot(unit(d0), unit(d1))))); if (!d1 || turn > 15 * Math.PI / 180) { if (len(sub(p[i], last)) > 0) seg(xPoint(M, last), xPoint(M, p[i]), layer); last = p[i]; turn = 0; } }
           used.set('spline', (used.get('spline') ?? 0) + 1); break;
         }
-        case '3DFACE': { const p = [0, 1, 2, 3].map(k => xPoint(M, has(e, 10 + k) ? pt(e, k) : pt(e, 2))), q = p.filter((a, i) => p.findIndex(b => len(sub(a, b)) === 0) === i); if (q.length >= 3) face(q, layer); else skip.add('3D face', 'it has no area'); break; }
+        case '3DFACE': { const p = [0, 1, 2, 3].map(k => xPoint(M, has(e, 10 + k) ? pt(e, k) : pt(e, 2))), q = p.filter((a, i) => p.findIndex(b => len(sub(a, b)) === 0) === i); if (q.length >= 3) face(q, layer); else skip.add('3D face', p.some(a => Number.isNaN(len(a))) ? 'a number of it cannot be read' : 'it has no area'); break; }
         case 'POINT': grow(); raw.points.push(xPoint(M, pt(e, 0))); break;
         case 'INSERT': {
           const i = e.c.indexOf(2), nm = i >= 0 ? e.s[i].toUpperCase() : '', b = blocks.get(nm);
           if (!b) { skip.add('block', 'its definition is not in the file'); break; }
           if (depth >= 16 || path.includes(nm)) { skip.add('block', 'it contains itself'); break; }
           const sx = num(e, 41, 1), sy = num(e, 42, 1), sz = num(e, 43, 1), r = num(e, 50) * Math.PI / 180, co = Math.cos(r), si = Math.sin(r), cols = Math.max(1, num(e, 70, 1)), rows = Math.max(1, num(e, 71, 1)), dx = num(e, 44), dy = num(e, 45);
-          if (!sx || !sy || !sz) { skip.add('block', 'it is inserted with a scale of zero'); break; }
+          if (!sx || !sy || !sz) { skip.add('block', 'its scale is zero or cannot be read'); break; }
           const own: string = layer, place = xMul(O(), xTranslate(pt(e, 0))), rot: Xform = [co, -si, 0, 0, si, co, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], S: Xform = [sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, 0, 0, 0, 1], base = xTranslate(mul(b.base, -1));
           for (let c = 0; c < cols; c++) for (let w = 0; w < rows; w++) draw(b.ents, xMul(place, xMul(rot, xMul(xTranslate(v(c * dx, w * dy)), xMul(S, base)))), own, depth + 1, [...path, nm]);
           used.set('block', (used.get('block') ?? 0) + 1); break;

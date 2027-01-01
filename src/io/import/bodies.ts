@@ -14,7 +14,7 @@ export async function readBodies(name: string, buf: ArrayBuffer, format: 'STL' |
   else items = format === 'STL' ? [parseSTL(buf)] : parseOBJ(new TextDecoder().decode(buf));
   let lines = 0; const g = () => { if (!raw.groups.length) { raw.groups.push({ label: 'Lines', role: 'member', as: 'beam' }); raw.assumed.push('Lines have no sections: an I-section and steel S355 stand in for them. Change them on the canvas.'); } return 0; };
   for (const o of items) {
-    if (isMesh(o)) { if (!o.v.every(Number.isFinite)) throw new ImportError('This file has points that are not numbers: it is damaged.'); raw.bodies.push(o); }
+    if (isMesh(o)) { if (o.f.some(f => f.some(i => !(i >= 0 && i < o.v.length / 3)))) throw new ImportError('This file has faces that name points which are not there: it is damaged.'); if (!o.v.every(Number.isFinite)) throw new ImportError('This file has points that are not numbers: it is damaged.'); raw.bodies.push(o); }
     else if (isV3(o)) raw.points.push(o);
     else if (cv.isCurve(o)) { lines++; for (const s of cv.explodeCurve(o)) { if (s.k === 'line') raw.members.push({ a: s.a, b: s.b, g: g() }); else { const n = 12, p = Array.from({ length: n + 1 }, (_, i) => cv.curvePoint(s, i / n)); for (let i = 0; i < n; i++) raw.members.push({ a: p[i], b: p[i + 1], g: g() }); } } }
   }

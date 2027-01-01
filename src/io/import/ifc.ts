@@ -208,10 +208,10 @@ export function readIFC(name: string, buf: ArrayBuffer): RawModel {
       const p = profile(ref(a[0])); if (p) {
         const M = xMul(l.M, frame(a[1])), d = xVector(M, mul(unit(P(a[2])), N(a[3]))), L = len(d), w = (k: 0 | 1) => Math.max(...p.outer.map(q => q[k])) - Math.min(...p.outer.map(q => q[k])), s = len(xVector(M, v(1))), big = Math.max(w(0), w(1)) * s;
         if (L > 0 && (big <= L || (p.param && p.spec?.kind !== 'rect'))) {
-          const A0 = xPoint(M, v(p.cx, p.cy)), up = xVector(M, v(p.ux, p.uy)), side = xVector(M, v(p.uy, -p.ux)), flip = dot(cross(side, up), d) < 0; let spec = p.spec!;
+          const A0 = xPoint(M, v(p.cx, p.cy)), up = xVector(M, v(p.ux, p.uy)), side = xVector(M, v(p.uy, -p.ux)), flip = dot(cross(side, up), d) < 0; let spec = p.spec!; const turn = flip && (spec.kind === 'channel' || (spec.kind === 'aisc' && /^M?C\d/.test(spec.name)));
           if (Math.abs(s - 1) > 1e-6) spec = scaled(spec, s); if (l.type.endsWith('TAPERED')) tapered++;
           // A mirrored placement or an extrusion against the normal of the profile turns left and right of the section around.
-          return { a: A0, b: add(A0, d), up: unit(flip && spec.kind === 'channel' ? mul(up, -1) : up), spec: flip ? mirrored(spec) : spec, name: p.name, length: L };
+          return { a: A0, b: add(A0, d), up: unit(turn ? mul(up, -1) : up), spec: flip ? mirrored(spec) : spec, name: p.name, length: L };
         }
       }
     }
@@ -220,12 +220,15 @@ export function readIFC(name: string, buf: ArrayBuffer): RawModel {
     if (role !== 'member' || l.type !== 'IFCEXTRUDEDAREASOLID') { if (l.type.startsWith('IFCEXTRUDED')) sideways++; else fromBody++; } if (!b.constant) tapered++;
     return { a: b.a, b: b.b, up: b.up, spec: recognize(b.outer.map(q => [q[0] * F, q[1] * F]), b.holes.map(h => h.map(q => [q[0] * F, q[1] * F]))), name: '', length: dist(b.a, b.b) };
   };
+  /** A number in the placement or the shape of an element is not one (nan, inf, text). */
+  const spoiled = (ls: Leaf[], M: Xform): boolean => !M.every(Number.isFinite) || ls.some(l => !l.M.every(Number.isFinite) || (l.type.startsWith('IFCEXTRUDED') && (Number.isNaN(N(A(l.id)[3])) || A(ref(A(l.id)[0])).some(x => Number.isNaN(x as number)))) || !!meshOf(l)?.v.some(x => !Number.isFinite(x)));
   for (const [cls, role] of CLASSES) for (const sub1 of SUB) for (const el of S.all(cls + sub1)) {
     const a = A(el), word = ROLE[role].toLowerCase().replace(/s$/, ''), M = placement(a[5]), nm = clean(str(a[2])) || clean(str(a[7])) || str(a[0]); seen.set(role, (seen.get(role) ?? 0) + 1);
     if (!M) { skip.add(word, 'it is placed on a grid or along an alignment, which Nodal does not read'); continue; }
     const ls = bodyOf(el, M), mt = material(el), mk = (as: As, x: Partial<RawGroup>): RawGroup => ({ label: '', role, as, material: materialSpec(mt.name, role), ...x }); if (!mt.name) noMat++;
     if (role === 'slab' || role === 'wall' || role === 'plate' || role === 'footing') {
       if (!ls.length) { if (!shapeReps(el).length && S.all('IFCRELAGGREGATES').some(r => ref(A(r)[4]) === el)) { seen.set(role, seen.get(role)! - 1); continue; } skip.add(word, 'it has no body in the file'); continue; }
+      if (spoiled(ls, M)) { skip.add(word, 'a number of it cannot be read'); continue; }
       let ok = 0, why = '';
       for (const l of ls) {
         const m = meshOf(l); if (!m) { why ||= `its shape (${l.type.replace('IFC', '').toLowerCase()}) is not one that Nodal reads`; continue; }
@@ -237,6 +240,7 @@ export function readIFC(name: string, buf: ArrayBuffer): RawModel {
       if (!ok) skip.add(word, why || 'it has no body in the file'); else { if (mt.layers > 1) layered++; if (!ls.every(l => !l.type.startsWith('IFCEXTRUDED'))) holes += open.get(el) ?? 0; }
       continue;
     }
+    if (spoiled(ls, M)) { skip.add(word, 'a number of it cannot be read'); continue; }
     // Members. A swept disk gives one straight piece for each part of its center line.
     const disks = ls.filter(l => l.type === 'IFCSWEPTDISKSOLID'), revolved = ls.find(l => l.type === 'IFCREVOLVEDAREASOLID'), add1 = (b: Bar, n: string) => { const g = put(mk('beam', { section: b.spec, sectionName: b.name || sizeName(b.spec) })); if (!building.groups[g].label) building.groups[g].label = titled(role, b.name || sizeName(b.spec)); building.members.push({ a: b.a, b: b.b, g, ...(b.up ? { up: b.up } : {}), name: n }); };
     if (disks.length) { for (const l of disks) { const q = A(l.id), r = N(q[1]), ri = N(q[2]), p = curve(ref(q[0])).map(w => xPoint(l.M, w)), spec: SectionSpec = ri > 0 ? { kind: 'tube', d: 2 * r * F, t: (r - ri) * F } : { kind: 'circle', d: 2 * r * F }; for (let i = 0; i + 1 < p.length; i++) add1({ a: p[i], b: p[i + 1], spec, name: '', length: 0 }, nm); if (p.length < 2) skip.add(word, 'its center line is a curve that Nodal does not read'); } continue; }
@@ -323,6 +327,7 @@ function scaled(s: SectionSpec, k: number): SectionSpec { if (s.kind === 'aisc')
 function mirrored(s: SectionSpec): SectionSpec {
   const flip = (r: number[][]) => r.map(p => [-p[0], p[1]]).reverse();
   if (s.kind === 'outline') return { kind: 'outline', outer: flip(s.outer), holes: s.holes.map(flip) };
+  const shape = s.kind === 'aisc' && /^L\d/.test(s.name) ? findShape(s.name) : undefined; if (shape) return mirrored({ kind: 'angle', h: shape.d * 0.0254, b: shape.bf * 0.0254, t: shape.tf * 0.0254 });
   if (s.kind === 'angle') { const o = [[0, 0], [s.b, 0], [s.b, s.t], [s.t, s.t], [s.t, s.h], [0, s.h]], c = centroid2(o); return { kind: 'outline', outer: flip(o.map(p => [p[0] - c.x, p[1] - c.y])), holes: [] }; }
   return s;
 }

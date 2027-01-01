@@ -62,6 +62,12 @@ describe('import: DXF', () => {
     await expect(readModel('a.dxf', bytes('hello\nworld\n'))).rejects.toThrow(/not a readable DXF/); await expect(readModel('a.dxf', new ArrayBuffer(0))).rejects.toThrow(/empty/); await expect(readModel('a.dwg', bytes('x'))).rejects.toThrow(/closed format/);
     await expect(readModel('a.dxf', bytes(dxf(0, 'TEXT', 8, '0', 1, 'hi')))).rejects.toThrow(/no lines, polylines, arcs or 3D faces.*1 text/);
   });
+  it('numbers that cannot be read are reported, never taken as zero', async () => {
+    const t = fixture('frame.dxf').replace('\n11\n6000\n21\n0\n31\n4000\n', '\n11\nnan\n21\n0\n31\n4000\n').replace('10\n3000\n20\n0\n30\n4000\n11\n6000', '10\n1.#QNAN\n20\n0\n30\n4000\n11\n6000').replace('42\n0.414213562373095', '42\nx'), r = await read('n.dxf', t), c = take(r);
+    expect(r.skipped).toEqual(expect.arrayContaining([{ what: 'member', count: 1, why: 'a coordinate or value of it is not a number' }, { what: '3D face', count: 1, why: 'a number of it cannot be read' }, { what: 'arc', count: 1, why: 'a number of it cannot be read' }]));
+    expect(Object.values(c.stats.max).every(Number.isFinite)).toBe(true); expect((await run(c)).errors).toEqual([]);
+    await expect(read('n.dxf', dxf(0, 'LINE', 8, 'A', 10, 'inf', 20, 0, 11, 1, 21, 0))).rejects.toThrow(/Nothing in this file can be used: 1 member \(a coordinate/);
+  });
   it('a block that contains itself ends with a message, not with a hang', async () => {
     const t = ['0', 'SECTION', '2', 'BLOCKS', '0', 'BLOCK', '2', 'A', '10', '0', '20', '0', '30', '0', '0', 'LINE', '8', '0', '10', '0', '20', '0', '11', '1', '21', '0', '0', 'INSERT', '8', '0', '2', 'A', '10', '5', '20', '0', '0', 'ENDBLK', '0', 'ENDSEC'].join('\n') + '\n' + dxf(0, 'INSERT', 8, 'L', 2, 'A', 10, 0, 20, 0);
     const r = await read('s.dxf', t); expect(r.members.length).toBe(1); expect(r.skipped[0]).toMatchObject({ what: 'block', why: 'it contains itself' });

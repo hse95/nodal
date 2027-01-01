@@ -63,7 +63,7 @@ export function toGraph(c: Converted, units: 'SI' | 'US'): ImportGraph {
   /** Angle that turns the section from its usual position to where the file has it, in degrees. */
   const angle = (m: OutMember, s: SectionSpec | undefined): number => {
     if (!m.up || s?.kind === 'circle' || s?.kind === 'tube') return 0; const r = (p: V3) => v(Number(n6(p.x * k)), Number(n6(p.y * k)), Number(n6(p.z * k))), R = memberAxes(r(m.a), r(m.b), null, 0), yy = v(R[3], R[4], R[5]), z = v(R[6], R[7], R[8]); let a = Math.atan2(-dot(m.up, yy), dot(m.up, z)) * 180 / Math.PI;
-    if (!s || s.kind === 'i' || s.kind === 'rect' || s.kind === 'rhs' || (s.kind === 'aisc' && /^(W|S|M|HP|HSS)/i.test(s.name))) { if (a > 90 - 1e-6) a -= 180; if (a <= -90 - 1e-6) a += 180; if (a <= -90 + 1e-6) a = 90; } a = Math.round(a * 100) / 100; return a <= -179.99 ? 180 : a === 0 ? 0 : a;
+    if (!s || s.kind === 'i' || s.kind === 'rect' || s.kind === 'rhs' || (s.kind === 'aisc' && /^(W|S|M|HP|HSS)\d/i.test(s.name))) { if (a > 90 - 1e-6) a -= 180; if (a <= -90 - 1e-6) a += 180; if (a <= -90 + 1e-6) a = 90; } a = Math.round(a * 100) / 100; return a <= -179.99 ? 180 : a === 0 ? 0 : a;
   };
   const usedIds = new Set<string>(), lineLoads = c.loads.filter(l => l.kind === 'line'), wanted = new Set(lineLoads.flatMap(l => (l.kind === 'line' ? l.members : []))), idFor = new Map<string, string>();
   const id1 = (label: string): string => { const b = idOf(label); let i = b, q = 2; while (usedIds.has(i)) i = `${b} ${q++}`; usedIds.add(i); return i; };
