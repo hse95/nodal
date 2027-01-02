@@ -2,6 +2,7 @@
  * Core type definitions shared by the graph engine, the component library and the UI.
  */
 import type { DataTree, Matching } from './tree';
+import type { Figure } from '../design/figure';
 
 /** Data types carried by wires. Wire colors are keyed on these. */
 export type DType =
@@ -21,6 +22,8 @@ export interface PortSpec {
   /** Default used when nothing is wired and no constant is set. `undefined` = required. */
   default?: unknown;
   optional?: boolean;    // may be left empty without raising a warning
+  /** An emptied field stays empty instead of going back to the default: for texts where empty means "none" or must be refused. */
+  blank?: boolean;
   /** Physical unit of a numeric port; the label shown depends on the project unit system. */
   unit?: string;
 }
@@ -125,6 +128,6 @@ export const TYPE_COLORS: Record<DType, string> = {
  * A small table as a data item. A Panel shows it as a real table; elsewhere it reads as its summary.
  * Cell text between dollar signs is typeset as mathematics.
  */
-export interface TableValue { k: 'table'; title?: string; head: string[]; rows: string[][]; foot?: string; summary: string; /** The calculation behind a code check, for the calculation report. */ calc?: CalcSheet; /** A table of all members from a design component (printed in the calculation report), with the relative widths of its columns. */ design?: boolean; widths?: number[] }
+export interface TableValue { k: 'table'; title?: string; head: string[]; rows: string[][]; foot?: string; summary: string; /** The calculation behind a code check, for the calculation report. */ calc?: CalcSheet; /** A table of all members from a design component (printed in the calculation report), with the relative widths of its columns. */ design?: boolean; widths?: number[]; /** A drawing of the connection or foundation that the table is about. */ figure?: Figure }
 /** A calculation written out so that it can be followed by hand. Text between dollar signs is a formula. */
 export interface CalcSheet { code: string; given: [string, string][]; steps: { ref: string; title: string; lines: string[] }[]; ok: boolean; ratio: number; note: string; /** The result in words, for a calculation of loads: it has no ratio and is not a check. */ result?: string }

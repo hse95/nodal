@@ -13,6 +13,7 @@ import './builders-members';
 import './builders-bridge';
 import './builders-solids';
 import './builders-stability';
+import './builders-connections';
 import './builders-defaults';
 import './builders-solids-mesh';
 import { runAnalysis } from '../fe/analysis';

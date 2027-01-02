@@ -21,7 +21,8 @@ import { isMesh } from '../geom/mesh';
 
 // ---- registry ------------------------------------------------------------
 /** Components that calculate structures. They refuse incomplete data and invalid numbers. */
-const structural = (def: ComponentDef): boolean => def.category === 'Structure';
+const STRUCTURAL = new Set(['Structure', 'Stability', 'Connections', 'Foundations']);
+const structural = (def: ComponentDef): boolean => STRUCTURAL.has(def.category);
 /** The first component before `ids` (them included) that is in the error state, as "name: message"; null if there is none. What it puts out, if anything, is partial. */
 export function errorBefore(g: GraphDoc, ids: string[], e: Engine, reg: Registry = registry): string | null {
   const seen = new Set<string>(), stack = [...ids], by = new Map(g.nodes.map(n => [n.id, n]));
@@ -54,10 +55,10 @@ export class Registry {
 export const registry = new Registry();
 
 /** Port specification helper: P('A', 'number', 'First value', { d: 0 }). */
-export function P(name: string, type: DType, desc: string, o: { d?: unknown; list?: boolean; tree?: boolean; opt?: boolean; nick?: string; u?: string } = {}): PortSpec {
+export function P(name: string, type: DType, desc: string, o: { d?: unknown; list?: boolean; tree?: boolean; opt?: boolean; nick?: string; u?: string; blank?: boolean } = {}): PortSpec {
   return {
     name, nick: o.nick ?? (name.length <= 5 ? name : name.replace(/[^A-Z0-9]/g, '').slice(0, 3) || name.slice(0, 3)),
-    type, desc, access: o.tree ? 'tree' : o.list ? 'list' : 'item', default: o.d, optional: o.opt, unit: o.u,
+    type, desc, access: o.tree ? 'tree' : o.list ? 'list' : 'item', default: o.d, optional: o.opt, unit: o.u, ...(o.blank ? { blank: true } : {}),
   };
 }
 export function portsOf(node: NodeData, project: ProjectFile, reg: Registry = registry): { inputs: PortSpec[]; outputs: PortSpec[] } {
@@ -309,7 +310,7 @@ export class Engine {
           const merged = parts.length === 1 ? parts[0] : DataTree.merge(parts);
           tree = port.type === 'any' || port.type === 'geometry' ? merged : merged.map_(item => coerce(item, port.type));
         } else {
-          const c = node.consts[port.name] !== undefined && node.consts[port.name] !== '' ? node.consts[port.name] : port.default;
+          const c = node.consts[port.name] !== undefined && (node.consts[port.name] !== '' || port.blank) ? node.consts[port.name] : port.default;
           if (c !== undefined && c !== null) {
             tree = Array.isArray(c) && port.access !== 'item' && port.type !== 'transform'
               ? DataTree.fromList(c.map(x => coerce(x, port.type))) : DataTree.of(coerce(c, port.type));

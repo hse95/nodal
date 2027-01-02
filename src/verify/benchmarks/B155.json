@@ -1,0 +1,85 @@
+{
+  "id": "B155",
+  "number": 155,
+  "group": "Connections",
+  "title": "Base plates with axial force and moment",
+  "description": "Column W12x96: 700 kip alone; 376 kip with 940 kip·in (small moment); 376 kip with 3600 kip·in (large moment).",
+  "source": "AISC Design Guide 1, 2nd edition, Examples 4.1, 4.6 and 4.7. In the last one the copy that could be read gives a pressed length and a rod force that do not balance the moment, so equilibrium is checked instead.",
+  "builder": "connBase",
+  "params": {},
+  "checks": [
+    {
+      "label": "4.1: bearing of the concrete",
+      "quantity": "bearing",
+      "expected": {
+        "value": 729
+      },
+      "tolerance": 0.002,
+      "unit": "kip"
+    },
+    {
+      "label": "4.1: needed thickness",
+      "quantity": "t1",
+      "expected": {
+        "value": 1.6
+      },
+      "tolerance": 0.005,
+      "unit": "in"
+    },
+    {
+      "label": "4.6: pressed length Y",
+      "quantity": "Y",
+      "expected": {
+        "value": 14
+      },
+      "tolerance": 0.001,
+      "unit": "in"
+    },
+    {
+      "label": "4.6: critical eccentricity",
+      "quantity": "ecrit",
+      "expected": {
+        "value": 5.02
+      },
+      "tolerance": 0.003,
+      "unit": "in"
+    },
+    {
+      "label": "4.6: needed thickness",
+      "quantity": "t2",
+      "expected": {
+        "value": 1.39
+      },
+      "tolerance": 0.02,
+      "unit": "in",
+      "note": "The guide rounds the coefficients 1.49 and 1.5."
+    },
+    {
+      "label": "4.7: needed thickness",
+      "quantity": "t3",
+      "expected": {
+        "value": 1.9
+      },
+      "tolerance": 0.01,
+      "unit": "in"
+    },
+    {
+      "label": "4.7: vertical equilibrium",
+      "quantity": "V",
+      "expected": {
+        "value": 376
+      },
+      "tolerance": 1e-09,
+      "unit": "kip"
+    },
+    {
+      "label": "4.7: moment equilibrium",
+      "quantity": "M",
+      "expected": {
+        "value": 3600
+      },
+      "tolerance": 1e-09,
+      "unit": "kip·in"
+    }
+  ]
+}

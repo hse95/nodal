@@ -24,7 +24,7 @@ const STRUCTURE_TABS: [RegExp, string][] = [
   [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|spectrum|history|influence|sizing|nlstatic|nlhistory|nlmotion|moving|stage|staged|direct|modifiers|stab\.)/, 'Analysis'],
 ];
 export const tabOf = (d: ComponentDef): string => (TOOLS.has(d.category) ? 'Tools' : DATA.has(d.category) ? 'Data' : d.category === 'Structure' || d.category === 'Stability' ? STRUCTURE_TABS.find(([re]) => re.test(d.id))?.[1] ?? 'Structure' : d.category);
-export const COMPONENT_TABS = ['Params', 'Math', 'Data', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Loads', 'Analysis', 'Results', 'Design', 'Bridges', 'Tools'];
+export const COMPONENT_TABS = ['Params', 'Math', 'Data', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Loads', 'Analysis', 'Results', 'Design', 'Connections', 'Foundations', 'Bridges', 'Tools'];
 /** The color of a tab: the five structural tabs share the color of the structural components. */
 const tabColor = (t: string): string => CATEGORY_COLORS[t] ?? (t === 'Data' ? CATEGORY_COLORS.Lists : ['Loads', 'Analysis', 'Results', 'Design', 'Bridges'].includes(t) ? CATEGORY_COLORS.Structure : CATEGORY_COLORS.Script);
 /** Tabs that start a new family; a line is drawn before them. */
@@ -45,6 +45,7 @@ const GROUP_RULES: [RegExp, string][] = [
   [/^fe\.(material|sec(?!ond))/, 'Materials and sections'], [/^fe\.fiber/, 'Fiber sections'], [/^fe\.link/, 'Links and devices'], [/^fe\.gen/, 'Generators'], [/^fe\.design/, 'Whole structure'], [/^fe\.rebar/, 'Reinforcement'], [/^fe\.(check|composite)/, 'Code checks'], [/^fe\.rc\./, 'Any concrete section'], [/^fe\.(beam|truss|cable|release|offset|shell|spring|mass|hinge)$/, 'Elements'], [/^fe\.creep/, 'Materials and sections'], [/^fe\.solid\.plastic$/, 'Nonlinear'], [/^fe\.solid/, 'Solid elements'], [/^fe\.(support|diaphragm)/, 'Supports'],
   [/^fe\.(load\.(seismic|wind|site|specscale|asce7|notional))/, 'Loads by code'], [/^fe\.(vehicle|tendon)$/, 'Bridge loads'], [/^fe\.(load|masssource|addloads)/, 'Loads'], [/^fe\.(creep|stage)/, 'Construction stages'],
   [/^fe\.stab\./, 'Buckling'], [/^fe\.(moving|influence)/, 'Moving loads'], [/^fe\.(spectrum|history|nlhistory|nlmotion|modal)$/, 'Dynamics'], [/^fe\.(nonlinear|nlstatic|pushover)$/, 'Nonlinear'], [/^fe\.(assemble|static|second|buckling|sizing|direct|modifiers)$/, 'Analysis'], [/^fe\.(view|res|capacity|story|nlplot|tendon)/, 'Results'], [/^fe\.benchmark/, 'Verification'],
+  [/^conn\.(bolts|welds)/, 'Groups'], [/^conn\.(base|anchors)/, 'Column base'], [/^conn\./, 'Joints'], [/^found\.(footing|supports)/, 'Footings'], [/^found\.(springs|capacity)/, 'Soil'], [/^found\./, 'Slabs and walls'],
   [/^ff\./, 'Form-finding'], [/^env\./, 'Sun'], [/^opt\./, 'Optimization'], [/^(script|cluster)/, 'Script and clusters'],
 ];
 export const groupOf = (id: string): string => GROUP_RULES.find(([re]) => re.test(id))?.[1] ?? 'Other';

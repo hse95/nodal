@@ -1,0 +1,66 @@
+{
+  "id": "B151",
+  "number": 151,
+  "group": "Connections",
+  "title": "Bolts and fillet welds: single strengths",
+  "description": "A bolt of 3/4 in. A325-N in shear, in tension with shear and against slip, a long weld and a weld loaded at an angle.",
+  "source": "AISC First Semester Design Examples v16.0, Examples J.1 to J.4.",
+  "builder": "connBolts",
+  "params": {},
+  "checks": [
+    {
+      "label": "One bolt in shear, φrn",
+      "quantity": "shear",
+      "expected": {
+        "value": 17.9
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Tension with 8 kip of shear, LRFD",
+      "quantity": "combined",
+      "expected": {
+        "value": 25.5
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Tension with 5.33 kip of shear, ASD",
+      "quantity": "combinedASD",
+      "expected": {
+        "value": 17.0
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Slip, two planes, Class A",
+      "quantity": "slip",
+      "expected": {
+        "value": 19.0
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Two welds 3/16 × 27 in., end-loaded, φRn",
+      "quantity": "long",
+      "expected": {
+        "value": 206
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Weld 5/16 in. at 60°, per inch",
+      "quantity": "angle",
+      "expected": {
+        "value": 13.0
+      },
+      "tolerance": 0.005,
+      "unit": "kip/in"
+    }
+  ]
+}

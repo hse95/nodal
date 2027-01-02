@@ -9,6 +9,8 @@ import './nonlinear';
 import './members';
 import './sections';
 import './section-checks';
+import './connections';
+import './foundations';
 import './bridge';
 import './bridges';
 import './solids';

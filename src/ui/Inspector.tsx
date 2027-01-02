@@ -28,6 +28,7 @@ import { portLabel } from './portLabels';
 import { resultControls } from './Viewport';
 import { CaseNumbers } from './phone/values';
 import { SectionPicture, sectionOfNode } from './SectionPic';
+import { FigureView, figureOfNode } from './Figure';
 
 export function Inspector(): JSX.Element {
   const node = createMemo(() => (selection().length === 1 ? project.graph.nodes.find(n => n.id === selection()[0]) : undefined));
@@ -121,7 +122,7 @@ function NodePanel(props: { n: NodeData }): JSX.Element {
   const setState = (k: string, val: any) => edit(x => { x.state[k] = val; });
   const unitLabel = (p: PortSpec) => (p.unit ? (u() as any)[p.unit]?.label ?? '' : '');
   const constText = (p: PortSpec) => { const c = n().consts[p.name] ?? p.default; if (c === undefined || c === null) return ''; return typeof c === 'object' ? (Array.isArray(c) ? c.map(formatValue).join('; ') : formatValue(c).replace(/[{}]/g, '')) : String(c); };
-  const setConst = (p: PortSpec, text: string) => edit(x => { if (text.trim() === '') { delete x.consts[p.name]; return; } x.consts[p.name] = p.access === 'list' && text.includes(';') ? text.split(';').map(s => { const t = s.trim(); return Number.isFinite(Number(t)) && t !== '' ? Number(t) : t; }) : p.type === 'number' || p.type === 'integer' ? (Number.isFinite(Number(text)) ? Number(text) : text) : text; });
+  const setConst = (p: PortSpec, text: string) => edit(x => { if (text.trim() === '') { if (p.blank) x.consts[p.name] = ''; else delete x.consts[p.name]; return; } x.consts[p.name] = p.access === 'list' && text.includes(';') ? text.split(';').map(s => { const t = s.trim(); return Number.isFinite(Number(t)) && t !== '' ? Number(t) : t; }) : p.type === 'number' || p.type === 'integer' ? (Number.isFinite(Number(text)) ? Number(text) : text) : text; });
   const toggleMod = (p: PortSpec, k: keyof PortMods) => edit(x => { x.mods ??= {}; x.mods[p.name] = { ...(x.mods[p.name] ?? {}), [k]: !(x.mods[p.name] as any)?.[k] }; });
   const outSummary = (i: number) => { runTick(); const t = engine.outputs(n().id)[i]; if (!t || !t.branchCount) return 'no data'; const items = t.allItems(); return `${t.dataCount} item${t.dataCount === 1 ? '' : 's'}${t.branchCount > 1 ? ` in ${t.branchCount} branches` : ''}: ${items.slice(0, 3).map(formatValue).join(' | ')}${items.length > 3 ? ' …' : ''}`; };
   const editable = (p: PortSpec) => ['number', 'integer', 'text', 'boolean', 'point', 'vector', 'domain', 'color'].includes(p.type);
@@ -132,6 +133,7 @@ function NodePanel(props: { n: NodeData }): JSX.Element {
       <Show when={status().messages.length}><div class="msg" classList={{ [status().state]: true }}><For each={status().messages}>{m => <p>{m}</p>}</For></div></Show>
       <Show when={optRunning() === null && (status().state === 'pending')}><button onClick={() => cancelSolver()}>Cancel analysis</button></Show>
       <Show when={sectionOfNode(n().id, n().type)}>{s => <SectionPicture section={s()} />}</Show>
+      <Show when={figureOfNode(n().id, def()?.category)}>{g => <FigureView figure={g()} />}</Show>
       <label class="field"><span>Label</span><input type="text" value={n().label ?? ''} placeholder={def()?.name} onChange={e => edit(x => { x.label = e.currentTarget.value || undefined; }, false)} /></label>
       <div class="row">
         <label class="check"><input type="checkbox" checked={previewOn(n()) && !hiddenBy()} onChange={e => edit(x => { x.preview = e.currentTarget.checked; }, false)} />Preview in 3D</label>

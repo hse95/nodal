@@ -24,6 +24,8 @@ import { thumbFor } from './icons';
 import { Icon, IconImg, Thumb } from './Icon';
 import { portLabel, portTitle } from './portLabels';
 import { SectionIcon, sectionOfNode } from './SectionPic';
+import { FigureView } from './Figure';
+import type { Figure } from '../design/figure';
 import { ALIASES } from '../core/aliases';
 import { pathText } from '../core/tree';
 import { graphMap } from '../components/basic';
@@ -45,7 +47,7 @@ import { nodeLayout, inputRoom, textWidth, Layout, HEADER, ROW, EXPR_TEX, setTex
     });
   }
 }
-export const CATEGORY_COLORS: Record<string, string> = { Params: '#7a8699', Math: '#4f8ef7', Lists: '#9b7fd1', Trees: '#8a6fc0', Vector: '#d19a2a', Curve: '#3fae6b', Surface: '#2f9e8f', Mesh: '#58a65c', Transform: '#a06cd5', Display: '#d1589b', Structure: '#d4504c', Stability: '#d4504c', 'Form-Finding': '#e0703a', Optimization: '#c2569b', Script: '#5f6b7a', Environment: '#d99a1e' };
+export const CATEGORY_COLORS: Record<string, string> = { Params: '#7a8699', Math: '#4f8ef7', Lists: '#9b7fd1', Trees: '#8a6fc0', Vector: '#d19a2a', Curve: '#3fae6b', Surface: '#2f9e8f', Mesh: '#58a65c', Transform: '#a06cd5', Display: '#d1589b', Structure: '#d4504c', Stability: '#d4504c', Connections: '#b8622f', Foundations: '#7d6a4f', 'Form-Finding': '#e0703a', Optimization: '#c2569b', Script: '#5f6b7a', Environment: '#d99a1e' };
 
 export type { Layout, MidIcon } from './nodeSize';
 export function layoutOf(n: NodeData): Layout {
@@ -545,12 +547,14 @@ export function PanelBody(props: { n: NodeData }): JSX.Element {
   const hasInput = createMemo(() => project.graph.wires.some(w => w.to === n.id));
   const text = createMemo(() => { runTick(); return panelText(n.id); });
   const table = createMemo<TableValue | null>(() => { runTick(); const it = engine.inputs(n.id)[0]?.first() as any; return hasInput() && it?.k === 'table' ? it : null; });
-  return <Show when={!table()} fallback={<div class="panel-text panel-table">
+  const figure = createMemo<Figure | null>(() => { runTick(); const it = engine.inputs(n.id)[0]?.first() as any; return hasInput() && it?.k === 'figure' ? it : null; });
+  return <Show when={!figure()} fallback={<div class="panel-text panel-table"><FigureView figure={figure()!} /></div>}><Show when={!table()} fallback={<div class="panel-text panel-table">
     <Show when={table()!.title}><b>{table()!.title}</b></Show>
     <table class="grid" classList={{ sheet: !!table()!.calc }}><thead><tr><For each={table()!.head}>{h => <th>{h}</th>}</For></tr></thead>
       <tbody><For each={table()!.rows}>{row => <tr classList={{ failrow: row[row.length - 1] === '✗' }}><For each={row}>{c => <td><RichText text={c} big /></td>}</For></tr>}</For></tbody></table>
+    <Show when={table()!.figure}>{g => <><FigureView figure={g()} /><For each={table()!.calc?.steps ?? []}>{q => <div class="fig-step"><b>{q.title} <small>{q.ref}</small></b><For each={q.lines}>{t => <div><RichText text={t} big /></div>}</For></div>}</For></>}</Show>
     <Show when={table()!.foot}><p class="muted">{table()!.foot}</p></Show></div>}><Show when={hasInput()} fallback={<textarea class="panel-text" placeholder="Type values, one per line…" value={n.state.text} spellcheck={false} aria-label="Panel text"
-    onChange={e => mutate(p => { const x = p.graph.nodes.find(q => q.id === n.id); if (x) x.state.text = e.currentTarget.value; })} />}><pre class="panel-text">{text()}</pre></Show></Show>;
+    onChange={e => mutate(p => { const x = p.graph.nodes.find(q => q.id === n.id); if (x) x.state.text = e.currentTarget.value; })} />}><pre class="panel-text">{text()}</pre></Show></Show></Show>;
 }
 
 function Minimap(props: { getRoot: () => HTMLDivElement }): JSX.Element {

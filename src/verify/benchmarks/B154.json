@@ -1,0 +1,84 @@
+{
+  "id": "B154",
+  "number": 154,
+  "group": "Connections",
+  "title": "Flange plates of a W18x50 and the column W14x99 (J10)",
+  "description": "Moment 252 kip·ft, plates 3/4 × 7 in. with eight bolts 7/8 in. A325-N; the forces of the flanges on the column. LRFD.",
+  "source": "AISC design example II.B-1, v16.0, with the values as listed at techsupport.sds2.com/main/Engineering/AISC16/AISC-II.B-1.htm.",
+  "builder": "connMoment",
+  "params": {},
+  "checks": [
+    {
+      "label": "Beam at the bolt holes",
+      "quantity": "beam",
+      "expected": {
+        "value": 318
+      },
+      "tolerance": 0.006,
+      "unit": "kip·ft"
+    },
+    {
+      "label": "Bolts of a flange",
+      "quantity": "bolts",
+      "expected": {
+        "value": 194.8
+      },
+      "tolerance": 0.006,
+      "unit": "kip"
+    },
+    {
+      "label": "Rupture of the plate",
+      "quantity": "tension",
+      "expected": {
+        "value": 183
+      },
+      "tolerance": 0.006,
+      "unit": "kip"
+    },
+    {
+      "label": "Block shear of the plate",
+      "quantity": "block",
+      "expected": {
+        "value": 300
+      },
+      "tolerance": 0.006,
+      "unit": "kip"
+    },
+    {
+      "label": "Flange local bending",
+      "quantity": "bending",
+      "expected": {
+        "value": 171
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Web local yielding",
+      "quantity": "yielding",
+      "expected": {
+        "value": 186
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Web local crippling",
+      "quantity": "crippling",
+      "expected": {
+        "value": 233
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    },
+    {
+      "label": "Panel zone",
+      "quantity": "panel",
+      "expected": {
+        "value": 185.9
+      },
+      "tolerance": 0.005,
+      "unit": "kip"
+    }
+  ]
+}
