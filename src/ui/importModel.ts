@@ -31,7 +31,7 @@ export class FileReading {
 
 /** The file that the import window opens with; null shows the window with its drop area. */
 export const [importing, setImporting] = createSignal<File | null>(null);
-export function startImport(file: File | null = null): void { setImporting(() => file); setUi('dialog', 'import'); }
+export function startImport(file: File | null = null): void { toast(''); /* an older message would cover the counts beside the button */ setImporting(() => file); setUi('dialog', 'import'); }
 
 /** A file dropped anywhere on the page, or chosen: a Nodal project opens, anything else goes to the import window. */
 export async function takeFile(file: File): Promise<void> {
