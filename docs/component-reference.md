@@ -3699,7 +3699,7 @@ A distributed load on line elements. Give an end value for a linearly varying lo
 | Input | Type | Unit | Description |
 |---|---|---|---|
 | Load (w) | vector | kN/m / kip/ft | Load per unit length (at the member start) |
-| End Load (w2) | vector | kN/m / kip/ft | Optional load at the member end for a linear variation Optional. |
+| End Load (w2) | vector | kN/m / kip/ft | Optional load at the member end: the load varies evenly from the start to the end of each member, however many elements it has Optional. |
 | IDs (Id) | text, list |  | Element IDs the load applies to (leave empty for all) Optional. |
 | System (Sys) | integer |  | 0 global, 1 local, 2 projected |
 | Case (LC) | text |  | Name of the load case |
@@ -4311,7 +4311,7 @@ _Example:_ Frame Grid -> Beam: a three-story frame from seven numbers
 
 ### AISC Shape
 
-A steel section from the AISC shapes tables, by name: W12x26 (or the metric name W310x38.7), S12x35, M8x6.5, HP12x53, C10x20, MC10x22, WT7x34, MT5x4.5, ST6x25, L4x4x1/4, 2L4x3-1/2x3/8x3/4LLBB (double angle: gap, then long or short legs back to back), HSS8x4x1/4, HSS6.625x0.280, Pipe6STD (also XS and XXS). The tabulated area, moments of inertia and torsion constant are used. For tees and double angles the flange is on top; the analysis bends single angles about the axes of their legs and ignores the shear center offset of unsymmetric shapes.
+A steel section from the AISC shapes tables, by name: W12x26 (or the metric name W310x38.7), S12x35, M8x6.5, HP12x53, C10x20, MC10x22, WT7x34, MT5x4.5, ST6x25, L4x4x1/4, 2L4x3-1/2x3/8x3/4LLBB (double angle: gap, then long or short legs back to back), HSS8x4x1/4, HSS6.625x0.280, Pipe6STD (also XS and XXS). The tabulated area, moments of inertia and torsion constant are used. For tees and double angles the flange is on top; the analysis bends single angles about their principal axes and ignores the shear center offset of unsymmetric shapes.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -4970,7 +4970,7 @@ _Example:_ Line loads + ASCE 7 Combinations -> Notional Loads -> Assemble Model 
 
 ### Direct Analysis
 
-The direct analysis method of AISC 360, Chapter C, for steel frames: a second-order analysis of every combination with 0.8 of the stiffness and the factor τb on the bending stiffness of members with a high axial force, which depends on the combination. With ASD the analysis runs under 1.6 times the combinations and the results are divided by 1.6. Members are then designed with K = 1 (Steel Design). Add Notional Loads for the initial imperfections. Use several elements per member. Displacements belong to the reduced stiffness: check drift and deflections with an ordinary analysis.
+The direct analysis method of AISC 360, Chapter C, for steel frames: a second-order analysis of every combination with 0.8 of the stiffness and the factor τb on the bending stiffness of members with a high axial force, which depends on the combination. With ASD the analysis runs under 1.6 times the combinations and the results are divided by 1.6. Members are then designed with K = 1 (Steel Design). Add Notional Loads for the initial imperfections. Members with a large axial force are divided inside the analysis. Displacements belong to the reduced stiffness: check drift and deflections with an ordinary analysis.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
