@@ -192,3 +192,8 @@ test('the assistant says that Claude can be connected on a computer, and does no
   await expect(page.locator('.as-oncomputer')).toHaveText('On a computer, you can also connect your Claude account for free.'); await expect(page.locator('.as-oncomputer')).toHaveCount(1);
   await page.getByRole('button', { name: 'Settings' }).tap(); await expect(page.locator('.as-ways [data-engine]')).toHaveCount(2); await expect(page.locator('[data-engine="connect"]')).toHaveCount(0); await expect(page.locator('.as-oncomputer')).toHaveCount(1);
 });
+
+test('a connection template opens on its drawing, which fits the screen', async ({ page }) => {
+  await open(page, '?example=quick-truss'); await tab(page, 'New'); await page.locator('.ph-item', { hasText: 'Retaining wall' }).tap(); const fig = page.locator('.fig-view svg').first(); await expect(fig).toBeVisible({ timeout: 30_000 }); await expect(fig).toContainText('q = 10 kPa');
+  if (process.env.SHOTS) { await page.waitForTimeout(800); await page.screenshot({ path: `${process.env.SHOTS}/phone-wall.png` }); await page.locator('.node', { hasText: 'Retaining Wall' }).first().tap(); await page.waitForTimeout(800); await page.screenshot({ path: `${process.env.SHOTS}/phone-wall-selected.png` }); }
+});

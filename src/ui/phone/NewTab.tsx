@@ -22,8 +22,8 @@ export function NewTab(): JSX.Element {
   const examples = createMemo(() => EXAMPLES.filter(e => !e.id.startsWith('bench-')));
   const open = (id: string) => { const e = EXAMPLES.find(x => x.id === id)!; openInstead(e.build().project, 'Opened.'); };
   const add = (id: string) => {
-    const t = TEMPLATES.find(x => x.id === id)!, at = freeSpot(); insertFragment(templateGraph(t, project.units), at.x, at.y); setSelection([]);
-    setTab(t.group === 'Complete models' ? 'model' : 'graph'); window.dispatchEvent(new CustomEvent('nodal:fit', { detail: { all: true } }));
+    const t = TEMPLATES.find(x => x.id === id)!, at = freeSpot(), g = templateGraph(t, project.units); insertFragment(g, at.x, at.y); setSelection([]);
+    setTab(g.nodes.some(n => n.type === 'fe.assemble') ? 'model' : 'graph'); /* a connection or a section alone has nothing in 3D */ window.dispatchEvent(new CustomEvent('nodal:fit', { detail: { all: true } }));
     toast('Added to the model.', 5000, { label: 'Undo', run: () => { toast(''); undo(); } });
   };
   return <Show when={!form()} fallback={<QuickForm />}>
