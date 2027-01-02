@@ -764,7 +764,7 @@ export class SceneBuilder {
     const U = mode ? mode.shape : cr ? cr.u : new Float64Array(6 * nn);
     let umax = 0; for (let i = 0; i < nn; i++) umax = Math.max(umax, Math.hypot(U[6 * i], U[6 * i + 1], U[6 * i + 2]));
     // Members divided for the analysis also move between their nodes.
-    const inner = mode?.fine?.shape ?? cr?.fine?.c.u; if (inner) for (let i = nn; i < inner.length / 6; i++) umax = Math.max(umax, Math.hypot(inner[6 * i], inner[6 * i + 1], inner[6 * i + 2]));
+    const atNodes = umax, inner = mode?.fine?.shape ?? cr?.fine?.c.u; if (inner) for (let i = nn; i < inner.length / 6; i++) umax = Math.max(umax, Math.hypot(inner[6 * i], inner[6 * i + 1], inner[6 * i + 2]));
     // Automatic scale: the largest displacement is drawn as 5 % of the model size. A large-displacement result is
     // drawn at true scale, since its deformed shape is the equilibrium geometry itself.
     const nl = r.kind === 'nonlinear', envelope = r.kind === 'spectrum' && o.caseIndex === 0;
@@ -772,7 +772,7 @@ export class SceneBuilder {
     const frames = r.kind === 'history' && o.animate ? r.cases.slice(1) : null;
     if (frames) for (const c of frames) for (let i = 0; i < nn; i++) umax = Math.max(umax, Math.hypot(c.u[6 * i], c.u[6 * i + 1], c.u[6 * i + 2]));
     const scale = !o.deformed || envelope ? 0 : o.scale > 0 ? o.scale : nl ? 1 : umax > 0 ? (0.05 * size * this.u.len.f) / umax : 0;
-    this.info.push((mode ? mode.label : cr ? `Case ${cr.name}` : '') + (scale > 0 ? ` · deformation ${nl && scale === 1 ? 'at true scale' : `×${fmtNum(scale, 3)}`}${mode ? '' : `, largest ${fmtNum(umax / this.u.dim.f, 4)} ${this.u.dim.label}`}` : ''));
+    this.info.push((mode ? mode.label : cr ? `Case ${cr.name}` : '') + (scale > 0 ? ` · deformation ${nl && scale === 1 ? 'at true scale' : `×${fmtNum(scale, 3)}`}${mode ? '' : `, largest ${inner && umax > 1.001 * atNodes ? `at the nodes ${fmtNum(atNodes / this.u.dim.f, 4)}, inside members ${fmtNum(umax / this.u.dim.f, 4)}` : fmtNum(umax / this.u.dim.f, 4)} ${this.u.dim.label}`}` : ''));
     this.animated = !!o.animate && scale > 0;
     this.ramp = r.kind === 'pushover';
     if (envelope) this.info.push('Combined values are envelopes of absolute values, so no deformed shape is drawn; pick a mode in the case list to see its shape.');

@@ -4,9 +4,10 @@
  */
 import { v } from '../geom/vec';
 import { material, secAngle, secTube, FEModel } from '../fe/model';
-import { beamChain, support, pointLoad } from '../fe/parts';
+import { beamChain, support, pointLoad, lineLoad } from '../fe/parts';
 import { analysisSteps, AnalysisOptions } from '../fe/analysis';
 import { runSerial } from '../fe/parallel';
+import { memberForces, memberDeflected } from '../fe/post';
 import type { Built, Builder } from './builders';
 import { mk, uAt, BUILDERS } from './builders';
 
@@ -33,6 +34,17 @@ const angleCantilever: Builder = (p): Built => {
   const I = sec.Iyz ?? 0, D = sec.Iy * sec.Iz - I * I, k = p.P * p.L ** 3 / (3 * p.E);
   return { model, options: { kind: 'static' }, quantities: { down: r => -uAt(r, tip, 2), side: r => Math.abs(uAt(r, tip, 1)) }, reference: () => ({ down: k * sec.Iz / D, side: k * Math.abs(I) / D }) };
 };
+/** Simple span of one element under a uniform load w and an axial force of `share` times its Euler load, tension positive. Exact beam-column formulas. */
+const axialSpan: Builder = (p): Built => {
+  const sec = secTube(p.d, p.t), EI = p.E * sec.Iy, N = p.share * Math.PI ** 2 * EI / p.L ** 2, model = mk(beamChain(v(), v(p.L, 0, 0), 1, steel(p.E), sec), [support(v(), 'ux uy uz rx'), support(v(p.L, 0, 0), 'uy uz')], [pointLoad(v(p.L, 0, 0), v(N, 0, 0)), lineLoad(v(0, 0, -p.w))]);
+  const k = Math.sqrt(Math.abs(N) / EI), c = N > 0 ? 1 - 1 / Math.cosh(k * p.L / 2) : 1 / Math.cos(k * p.L / 2) - 1, M = p.w / k ** 2 * c, first = p.w * p.L ** 2 / 8;
+  return { model, options: p.nonlinear ? { kind: 'nonlinear', steps: 5 } : { kind: 'second-order' }, quantities: { moment: r => memberForces(model, r.cases[0], 0, p.L / 2)[4], deflection: r => -memberDeflected(model, r.cases[0], 0, 0.5).z }, reference: () => ({ moment: M, deflection: N > 0 ? (first - M) / N : (M - first) / -N }) };
+};
+/** Cantilever of n elements under a load that grows from zero at the support to w at the tip. */
+const growingLoad: Builder = (p): Built => {
+  const sec = secTube(p.d, p.t), tip = v(p.L, 0, 0), model = mk(beamChain(v(), tip, Math.round(p.n), steel(p.E), sec), [support(v(), 'fixed')], [lineLoad(v(), v(0, 0, -p.w))]);
+  return { model, options: { kind: 'static' }, quantities: { moment: r => Math.abs(r.cases[0].reactions[4]), deflection: r => -uAt(r, tip, 2) }, reference: () => ({ moment: p.w * p.L ** 2 / 3, deflection: 11 * p.w * p.L ** 4 / (120 * p.E * sec.Iy) }) };
+};
 /** Counts the analyses that refuse a model with one number that is not finite. */
 const notFinite: Builder = (p): Built => {
   const top = v(0, 0, p.L), model = mk(beamChain(v(), top, 2, steel(p.E), secTube(p.d, p.t)), [support(v(), 'fixed')], [pointLoad(top, v(1000, 0, -5000))]);
@@ -40,4 +52,4 @@ const notFinite: Builder = (p): Built => {
   const refused = (spoil: (m: FEModel) => void) => () => kinds.filter(o => { const m = structuredClone(model); spoil(m); try { runSerial(analysisSteps(m, o)); return false; } catch (e) { return /not a number|infinite/.test((e as Error).message); } }).length;
   return { model, options: { kind: 'static' }, quantities: { accepted: () => kinds.filter(o => { try { runSerial(analysisSteps(structuredClone(model), o)); return true; } catch { return false; } }).length, load: refused(m => { const l = m.loads[0]; if (l.t === 'node') l.f[2] = NaN; }), section: refused(m => { m.sections[0].Iy = NaN; }), material: refused(m => { m.materials[0].E = Infinity; }), point: refused(m => { m.nodes[3] = NaN; }) } };
 };
-Object.assign(BUILDERS, { defaultColumn, loadedColumn, angleCantilever, notFinite });
+Object.assign(BUILDERS, { defaultColumn, loadedColumn, angleCantilever, notFinite, axialSpan, growingLoad });

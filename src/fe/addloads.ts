@@ -3,7 +3,7 @@
  * they can only be made after it. The nodes, elements and supports stay as they are; load cases, combinations and mass
  * sources are appended in the same way as in buildModel.
  */
-import { FEModel, FELoad, LoadPart, nodeCount } from './model';
+import { FEModel, FELoad, LoadPart, lineOn, nodeCount } from './model';
 import { ModelError } from './system';
 import { growFace, outerFacesOf } from './solid';
 
@@ -45,7 +45,7 @@ export function addLoads(m: FEModel, parts: LoadPart[], tol = 1e-3): FEModel {
       let n = 0;
       if (l.kind === 'temp' && l.dT) (m.solids ?? []).forEach((s, el) => { if (match(l.ids, s.id)) { n++; loads.push({ lc, t: 'solidTemp', el, dT: l.dT }); } });
       if (l.kind === 'pressure') m.shells.forEach((s, el) => { if (match(l.ids, s.id)) { n++; loads.push({ lc, t: 'pressure', el, p: l.p, dir: l.dir ? arr(l.dir) : null, projected: l.projected }); } });
-      else m.beams.forEach((b, el) => { if (match(l.ids, b.id)) { n++; loads.push(l.kind === 'line' ? { lc, t: 'line', el, w1: arr(l.w1), w2: arr(l.w2), sys: l.sys } : { lc, t: 'temp', el, dT: l.dT, gy: l.gy, gz: l.gz }); } });
+      else m.beams.forEach((b, el) => { if (match(l.ids, b.id)) { n++; loads.push(l.kind === 'line' ? { lc, t: 'line', el, ...lineOn(b, l.w1, l.w2), sys: l.sys } : { lc, t: 'temp', el, dT: l.dT, gy: l.gy, gz: l.gz }); } });
       if (!n) warnings.push(l.kind === 'pressure' ? 'An area load found no shell elements to act on.' : `A ${l.kind === 'line' ? 'line' : 'temperature'} load found no elements to act on${l.ids?.length ? ` (IDs ${l.ids.join(', ')})` : ''}.`);
     }
   }

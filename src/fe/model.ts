@@ -202,6 +202,8 @@ export interface BeamPart {
   pre: number;                    // pretension for cables [N]
   l0: number;                     // unstressed length as a multiple of the drawn length (1 = as drawn; >1 = slack cable)
   ci: number; cn: number;         // position in a subdivided member: element ci of cn
+  /** The stretch of its member that the element covers, as shares of the length, where ci and cn do not say it (members cut by a tendon). */
+  span?: [number, number];
   /** Plastic hinge properties for pushover analysis (from the Plastic Hinges component). */
   hinge?: HingeProps;
   /** Fiber section for material nonlinear analysis (used by the nonlinear analyses only; linear analyses use `mat` and `sec`). */
@@ -294,10 +296,14 @@ export interface FEBeam {
   /** Index of the geometry-level part this element came from (several elements share one when a member is subdivided). */
   part: number;
   /** Position in a subdivided member: piece ci of cn (missing for a member that is one element). */
-  ci?: number; cn?: number;
+  ci?: number; cn?: number; span?: [number, number];
   hinge?: HingeProps;
   fiber?: FiberSection;
 }
+/** The stretch of its member that an element covers: a load that varies from the start to the end of the member is read there. */
+export const spanOf = (b: FEBeam): [number, number] => b.span ?? (b.cn ? [b.ci! / b.cn, (b.ci! + 1) / b.cn] : [0, 1]);
+/** A line load from w1 at the start of a member to w2 at its end, on one element of it. */
+export function lineOn(b: FEBeam, w1: V3, w2: V3): { w1: number[]; w2: number[] } { const [s, t] = spanOf(b), at = (q: number) => (q <= 0 ? toArr(w1) : q >= 1 ? toArr(w2) : toArr(add(w1, mul(sub(w2, w1), q)))); return { w1: at(s), w2: at(t) }; }
 export interface FEShell { id: string; n: number[]; mat: number; t: number; part: number }
 /** Two-node spring; `axes` holds the spring axes as rows (identity for global axes). */
 export interface FESpring { id: string; n: [number, number]; k: number[]; axes: number[]; part: number }
@@ -405,7 +411,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
     }
     if (e.kind === 'beam') {
       const off = e.offA || e.offB ? [toArr(e.offA ?? v()), toArr(e.offB ?? v())] as [number[], number[]] : null;
-      beams.push({ id: e.id, n: [merger.find(e.a, true), merger.find(e.b, true)], type: e.type, mat: indexOf(materials, e.mat), sec: indexOf(sections, e.sec), shear: e.shear, ref: e.ref ? toArr(e.ref) : null, angle: e.angle, rel: [...e.rel], off, pre: e.pre, l0: e.l0 || 1, part, ...(e.cn > 1 ? { ci: e.ci, cn: e.cn } : {}), ...(e.hinge ? { hinge: { ...e.hinge } } : {}), ...(e.fiber ? { fiber: e.fiber } : {}) });
+      beams.push({ id: e.id, n: [merger.find(e.a, true), merger.find(e.b, true)], type: e.type, mat: indexOf(materials, e.mat), sec: indexOf(sections, e.sec), shear: e.shear, ref: e.ref ? toArr(e.ref) : null, angle: e.angle, rel: [...e.rel], off, pre: e.pre, l0: e.l0 || 1, part, ...(e.cn > 1 ? { ci: e.ci, cn: e.cn } : {}), ...(e.span ? { span: [...e.span] as [number, number] } : {}), ...(e.hinge ? { hinge: { ...e.hinge } } : {}), ...(e.fiber ? { fiber: e.fiber } : {}) });
     } else {
       shells.push({ id: e.id, n: e.pts.map(p => merger.find(p, true)), mat: indexOf(materials, e.mat), t: e.t, part });
     }
@@ -479,7 +485,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
       case 'line': {
         let n = 0;
         if (l.at) { if (!lineBetween(l.at, l.ids, l.w1, l.w2, lc, l.sys)) lost++; break; }
-        beams.forEach((b, el) => { if (match(l.ids, b.id)) { n++; fl.push({ lc, t: 'line', el, w1: toArr(l.w1), w2: toArr(l.w2), sys: l.sys }); } });
+        beams.forEach((b, el) => { if (match(l.ids, b.id)) { n++; fl.push({ lc, t: 'line', el, ...lineOn(b, l.w1, l.w2), sys: l.sys }); } });
         if (!n) warnings.push(`A line load refers to element IDs (${l.ids?.join(', ')}) that are not in the model.`);
         break;
       }

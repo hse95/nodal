@@ -55,7 +55,7 @@ describe('numbers that are not finite', () => {
   it('parts are checked before they are assembled, so a load at an invalid place is an error and not a load that misses the model', () => {
     const b = bar(v(), v(3, 0, 0), 1, TUBE), s = [support(v(), 'fixed')];
     expect(() => buildModel(b, s, [pointLoad(v(NaN, 0, 0), v(0, 0, -1))])).toThrow(/Point load in load case "LC1": the position \(x\) is not a number/); expect(() => buildModel(b, [support(v(0, Infinity, 0), 'fixed')], [])).toThrow(/Support: the position \(y\) is infinite/);
-    expect(() => buildModel(bar(v(), v(NaN, 0, 0), 1, TUBE), s, [])).toThrow(/Member "M": the (start|end) point \(x\) is not a number/); expect(() => buildModel(b, s, [], NaN)).toThrow(/merge tolerance/);
+    expect(() => buildModel(bar(v(), v(NaN, 0, 0), 1, TUBE), s, [])).toThrow(/Member "M": the x coordinate of one of its end points is not a number/); expect(() => buildModel(b, s, [], NaN)).toThrow(/merge tolerance/);
   });
   it('a result that overflows is an error, and no summary turns NaN into zero', () => {
     expect(() => solveStatic(buildModel(bar(v(), v(30, 0, 0), 1, TUBE), [support(v(), 'fixed')], [lineLoad(v(0, 0, 1e308))]))).toThrow(/not finite/);
@@ -161,5 +161,58 @@ describe('unsymmetric sections', () => {
   it('angles of the AISC table: the product of inertia gives the tabulated minor radius of gyration, and the axes of the design check are those of the analysis', () => {
     for (const name of ['L4x4x1/2', 'L6x4x1/2', 'L8x4x1/2', 'L3x2x1/4']) { const a = findShape(name)!, s = sectionOf(a), Imin = (s.Iy + s.Iz) / 2 - Math.hypot((s.Iy - s.Iz) / 2, s.Iyz!), g = angleGeometry(a), t = Math.atan2(2 * s.Iyz!, s.Iz - s.Iy) / 2; near(Imin, a.Iz! * 0.0254 ** 4, 1e-6, name); near(s.Iyz!, secAngle(a.d * 0.0254, a.bf * 0.0254, a.tf * 0.0254).Iyz!, 0.06, name); // the check's major axis w = (wy, wz) is the axis y' or z' of the analysis with the larger inertia
       const major = s.Iy > 0 ? [Math.cos(t), Math.sin(t)] : [0, 0], alt = [-Math.sin(t), Math.cos(t)], along = Math.max(Math.abs(major[0] * g.wy + major[1] * g.wz), Math.abs(alt[0] * g.wy + alt[1] * g.wz)); near(along, 1, 2e-3, name); }
+  });
+});
+
+describe('axial force and division of members, after the second review', () => {
+  const L = 8, W = sectionOf(findShape('W8x31')!), span = (N: number, n = 1, sec: Section = W) => buildModel(bar(v(), v(L, 0, 0), n, sec), [support(v(), 'ux uy uz rx rz'), support(v(L, 0, 0), 'uy uz rz')], [pointLoad(v(L, 0, 0), v(N, 0, 0)), lineLoad(v(0, 0, -5e3))]);
+  const mid = (m: FEModel, c: any) => (m.beams.length === 1 ? memberForces(m, c, 0, L / 2)[4] : memberForces(m, c, m.beams.length / 2, 0)[4]);
+  it('a tie: the moment falls as in the exact formula, in second-order, direct and nonlinear analysis', () => {
+    for (const q of [0.05, 0.3, 1, 2, 5]) {
+      const N = q * Math.PI ** 2 * E * W.Iy / L ** 2, k = Math.sqrt(N / (E * W.Iy)), ref = 5e3 / k ** 2 * (1 - 1 / Math.cosh(k * L / 2)), m = span(N);
+      for (const o of [{ kind: 'second-order' }, { kind: 'nonlinear', steps: 5 }] as AnalysisOptions[]) near(mid(m, runAnalysis(m, o).cases[0]), ref, 0.005, `${o.kind} at ${q}`);
+    }
+    const m = span(2e6), a = solveDirect(m, { method: 'LRFD', tau: true }), f = span(2e6, 16), b = solveDirect(f, { method: 'LRFD', tau: true }); near(mid(a.model, a.cases[0]), mid(b.model, b.cases[0]), 0.005);
+  });
+  it('the pieces follow the error: whole elements while it is negligible, and no more than needed', () => {
+    const pieces = (q: number, n = 1) => { const m = span(-q * Math.PI ** 2 * E * W.Iz / L ** 2, n), r = solveSecondOrder(m, { kind: 'second-order' }); return r.cases[0].fine?.n[0] ?? 1; };
+    expect([0.001, 0.01, 0.1, 0.5].map(q => pieces(q))).toEqual([1, 2, 3, 4]); expect(pieces(0.5, 4)).toBe(1);
+  });
+  it('a cantilever that buckles under a load along its axis: 7.837 EI/L³, and the same with the load on top added', () => {
+    const q = (n: number) => buildModel(bar(v(), v(0, 0, 5), n, TUBE), [support(v(), 'fixed')], [lineLoad(v(0, 0, -100))]);
+    for (const n of [1, 2, 4, 16]) { const r = solveBuckling(q(n), { kind: 'buckling', modes: 2 }); near(r.modes[0].value, 7.837347 * E * TUBE.Iy / 125 / 100, 0.004, `${n} elements`); }
+  });
+  it('a straight column above its buckling load is an unstable equilibrium: an error, and no design check; with a small lateral load it is not', () => {
+    const P = 1.3 * Math.PI ** 2 * E * TUBE.Iy / 100, col = (h: number) => buildModel(bar(v(), v(0, 0, 5), 4, TUBE), [support(v(), 'fixed')], [pointLoad(v(0, 0, 5), v(h, 0, -P))]), r = solveNonlinear(col(0), { kind: 'nonlinear', steps: 5 });
+    expect(r.errors?.join()).toMatch(/unstable equilibrium/); expect(r.cases[0].name).toMatch(/partial/); expect(() => steelDesign(r, {} as any)).toThrow(/partial/);
+    const q = solveNonlinear(col(P * 0.01), { kind: 'nonlinear', steps: 10 }); expect(q.errors ?? []).toEqual([]); expect(Math.abs(tip(q.cases[0], 4)[0])).toBeGreaterThan(1);
+  });
+  it('Staged Construction with P-Delta does not divide members and says so, in compression and in tension', () => {
+    for (const s of [-0.6, 2]) { const m = span(s * Math.PI ** 2 * E * W.Iz / L ** 2), stages = [{ name: 'A', days: 0, add: ['*'], remove: [], supAdd: [], supRemove: [], loads: [{ name: 'LC1', factor: 1 }], unload: [], age: 28 }] as any, go = (pDelta: boolean) => runAnalysis(m, { kind: 'staged', stages, pDelta } as any).messages.join(); expect(go(true)).toMatch(/does not divide members/); expect(go(false)).not.toMatch(/does not divide/); }
+  });
+});
+
+describe('a line load that varies along a member of several elements', () => {
+  const w2 = v(0, 0, -10e3), base = (c: any) => Math.abs(c.reactions[4]);
+  it('the moment does not depend on the division', () => { for (const n of [1, 3, 8]) { const m = buildModel(bar(v(), v(4, 0, 0), n, TUBE), [support(v(), 'fixed')], [lineLoad(v(), w2)]); near(base(solveStatic(m).cases[0]), 10e3 * 16 / 3, 1e-9, `${n} elements`); } });
+  it('from the canvas: a divided line, and the chords of a curve with an end load', async () => {
+    for (const [curve, size] of [['line', 0], ['line', 0.5], ['arc', 0.25]] as const) {
+      const g = new GB('t', ''); g.n('a', 'vec.point', 0, 0); g.n('b', 'vec.point', 0, 1, { consts: { X: 4 } });
+      if (curve === 'line') { g.n('l', 'crv.line', 1, 0); g.w('a', 'l', 'A').w('b', 'l', 'B'); } else { g.n('c', 'vec.point', 0, 2, { consts: { X: 2, Y: 1e-3 } }); g.n('l', 'crv.arc3', 1, 0); g.w('a', 'l', 'A').w('c', 'l', 'B').w('b', 'l', 'C'); }
+      g.n('s', 'fe.sec.tube', 1, 1); g.n('m', 'fe.beam', 2, 0, { consts: { Size: size } }); g.w('l', 'm', 'Curve').w('s', 'm', 'Section'); g.n('sup', 'fe.support', 2, 1); g.w('a', 'sup', 'Point');
+      g.n('p', 'fe.load.line', 2, 2, { consts: { Load: { x: 0, y: 0, z: 0 }, 'End Load': { x: 0, y: 0, z: -10 } } }); g.n('as', 'fe.assemble', 3, 0); g.w('m', 'as', 'Elements').w('sup', 'as', 'Supports').w('p', 'as', 'Loads'); g.n('st', 'fe.static', 4, 0); g.w('as', 'st', 'Model');
+      const r = await run(g.p), res = r.out('st', 0)[0]; expect(r.st('st').state, `${curve} ${r.st('l').messages} ${r.st('st').messages}`).toBe('ok'); near(base(res.cases[0]), 10e3 * 16 / 3, 1e-4, `${curve} ${size}`);
+    }
+  });
+});
+
+describe('nothing is left out without a message', () => {
+  const beamOnCanvas = (edit: (g: any) => void) => { const g = new GB('t', ''); g.n('a', 'vec.point', 0, 0); g.n('b', 'vec.point', 0, 1, { consts: { X: 3 } }); g.n('l', 'crv.line', 1, 0); g.w('a', 'l', 'A').w('b', 'l', 'B'); g.n('s', 'fe.sec.tube', 1, 1); g.n('m', 'fe.beam', 2, 0); g.w('l', 'm', 'Curve').w('s', 'm', 'Section'); g.n('sup', 'fe.support', 2, 1); g.w('a', 'sup', 'Point'); g.n('p', 'fe.load.point', 2, 2); g.w('b', 'p', 'Point'); g.n('as', 'fe.assemble', 3, 0); g.w('m', 'as', 'Elements').w('sup', 'as', 'Supports').w('p', 'as', 'Loads'); g.n('st', 'fe.static', 4, 0); g.w('as', 'st', 'Model'); edit(g); return g.p; };
+  it('0/0 or 1/0 at an input of a structural component is an error that names the input', async () => {
+    for (const [a, says] of [[0, /Size" is not a number/], [1, /Size" is infinite/]] as const) { const r = await run(beamOnCanvas(g => { g.n('d', 'math.div', 1, 3, { consts: { A: a, B: 0 } }); g.w('d', 'm', 'Size'); })); expect(r.st('m').state).toBe('error'); expect(r.st('m').messages.join()).toMatch(says); expect(r.out('st', 0)).toEqual([]); }
+    const r = await run(beamOnCanvas(g => { g.n('d', 'math.div', 1, 3, { consts: { A: 1, B: 0 } }); g.n('f', 'fe.res.forces', 5, 0); g.w('st', 'f', 'Result').w('d', 'f', 'Stations'); })); expect(r.st('f').messages.join()).toMatch(/Stations" is infinite/);
+  });
+  it('a model is not solved without a load whose component has an error, also through a merge', async () => {
+    for (const via of [false, true]) { const r = await run(beamOnCanvas(g => { g.n('bad', 'fe.load.line', 2, 3); g.n('d', 'math.div', 1, 3, { consts: { A: 0, B: 0 } }); g.n('q', 'vec.vector', 1, 4); g.w('d', 'q', 'Z').w('q', 'bad', 'Load'); if (via) { g.n('mg', 'list.merge', 2, 4); g.w('bad', 'mg', 'A'); g.w('mg', 'as', 'Loads'); } else g.w('bad', 'as', 'Loads'); })); expect(r.st('as').state).toBe('error'); expect(r.st('as').messages.join()).toMatch(/Loads" is incomplete because "Line Load" has an error/); expect(r.out('st', 0)).toEqual([]); }
   });
 });

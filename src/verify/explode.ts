@@ -70,14 +70,16 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
   const matIds = new Map<object, number>(), idOf = (o: object) => { if (!matIds.has(o)) matIds.set(o, matIds.size); return matIds.get(o)!; };
   const runs = <T,>(list: T[], keyOf: (x: T) => string): T[][] => { const out: T[][] = []; let last = ''; for (const x of list) { const k = keyOf(x); if (out.length && k === last) out[out.length - 1].push(x); else out.push([x]); last = k; } return out; };
   const beamGroups = runs(beams, b => JSON.stringify([b.type, idOf(b.mat), idOf(b.sec), b.shear, b.angle, b.ref, b.rel, b.offA, b.offB, b.pre, b.l0, b.id, b.hinge ?? null, b.fiber ?? null]));
+  // A load that varies along a member needs the member as one line; otherwise every element is a line of its own.
+  const graded = parts.loads.some(l => l.kind === 'line' && !l.at && len(sub(l.w2, l.w1)) > 0);
   beamGroups.forEach((list, gi) => {
-    const b = list[0], many = beamGroups.length > 1, tag = many ? ` ${gi + 1}` : '';
+    const b = list[0], n = b.cn, members = graded && b.type === 'beam' && n > 1 && list.length % n === 0 && list.every((e, i) => e.ci === i % n && e.cn === n) ? list.filter((_, i) => i % n === 0).map((e, k) => ({ a: e.a, b: list[(k + 1) * n - 1].b })) : null, axes = members ?? list, many = beamGroups.length > 1, tag = many ? ` ${gi + 1}` : '';
     level(0, 1, 3);
     const line = place('crv.line', 1, { label: `Member axes${tag}` });
-    geometryKeys.push(points(line, 'A', list.map(e => e.a), `Start points${tag}`, 0), points(line, 'B', list.map(e => e.b), `End points${tag}`, 0), line);
+    geometryKeys.push(points(line, 'A', axes.map(e => e.a), `Start points${tag}`, 0), points(line, 'B', axes.map(e => e.b), `End points${tag}`, 0), line);
     let el: string;
     if (b.type === 'cable') el = place('fe.cable', 3, { consts: { Segments: 1, Pretension: b.pre / u.force.f, Slack: b.l0, ID: b.id } });
-    else if (b.type === 'beam') el = place('fe.beam', 3, { consts: { Size: 0, ID: b.id, Shear: b.shear, Angle: b.angle * 180 / Math.PI, ...(b.ref ? { Up: b.ref } : {}) } });
+    else if (b.type === 'beam') el = place('fe.beam', 3, { consts: { Size: members ? len(sub(b.b, b.a)) * (1 + 1e-9) / u.len.f : 0, ID: b.id, Shear: b.shear, Angle: b.angle * 180 / Math.PI, ...(b.ref ? { Up: b.ref } : {}) } });
     else el = place('fe.truss', 3, { consts: { ID: b.id, Mode: b.type === 'tension' ? 1 : b.type === 'compression' ? 2 : 0 } });
     g.w(line, el, 'Curve').w(secKey(b.sec), el, 'Section').w(matKey(b.mat), el, 'Material');
     elementKeys.push(el);

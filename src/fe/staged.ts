@@ -18,6 +18,7 @@
  *   Δs_n = [k Δd_n − Σ_{i<n} (J̄_{n,i} − J̄_{n−1,i}) Δs_i − k Δd_free] / J̄_{n,n},   J̄_{n,i} = E [J(t_n, t_i) + J(t_n, t_{i−1})]/2.
  * A load put on in an instant is a step of zero length and enters exactly. Shrinkage and temperature are free strains.
  */
+import { coarseWarning } from './refine';
 import { FEModel, FESupport, FELoad, nodeCount, largestStress } from './model';
 import { FESystem, FEResult, CaseResult, CaseLoads, ModelError, now } from './system';
 import { heldReactions } from './constraints';
@@ -339,6 +340,7 @@ export function solveStaged(model: FEModel, opt: AnalysisOptions, cancelled?: ()
   else if (withCreep && !model.materials.some(m => m.creep)) notes.push('No material has creep properties, so nothing changes with time within a stage.');
   if (model.shells.some(x => model.materials[x.mat].creep) || solids.some(x => model.materials[x.mat].creep)) messages.push('Creep and shrinkage act in line elements only: shells and solids of a creeping material stay elastic.');
   notes.push(opt.tangent ? 'New nodes start on the tangent of the deformed structure.' : 'New nodes start at their drawn position; displacements count from the moment a node is placed.');
+  if (opt.pDelta) { const coarse = coarseWarning(model, cases); if (coarse) messages.push(coarse); }
   const worst = cases.reduce((mx, c) => Math.max(mx, c.equilibrium.relError), 0);
   return {
     k: 'result', kind: 'staged', model, cases, modes: [], stats: { ...stats!, nodes: nn, lineElements: nb, shellElements: ns, tFactor, tTotal: now() - t0 }, messages: [...new Set([...model.warnings, ...messages])], notes, staged: info,

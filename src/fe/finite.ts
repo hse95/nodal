@@ -56,7 +56,7 @@ export function badPart(elements: ElementPart[], supports: (SupportPart | Diaphr
   for (const e of elements) {
     if (e.kind === 'beam' || e.kind === 'shell' || e.kind === 'solid') { const m = findBad(e.mat, seen); if (m) return say(`Material "${e.mat.name}"`, m); }
     if (e.kind === 'beam') { const s = findBad(e.sec, seen); if (s) return say(`Section "${e.sec.name}"`, s); }
-    const b = findBad(e, seen); if (b) return say(e.kind === 'mass' ? `Point mass${where(e.p)}` : `${{ beam: 'Member', shell: 'Shell', solid: 'Solid', spring: 'Spring', link: 'Link' }[e.kind]} "${e.id}"`, b);
+    const b = findBad(e, seen); if (b && e.kind === 'beam' && (b.path[0] === 'a' || b.path[0] === 'b')) return `Member "${e.id}": the ${String(b.path[1])} coordinate of one of its end points is ${wrong(b.value)}.${ADVICE}`; if (b) return say(e.kind === 'mass' ? `Point mass${where(e.p)}` : `${{ beam: 'Member', shell: 'Shell', solid: 'Solid', spring: 'Spring', link: 'Link' }[e.kind]} "${e.id}"`, b);
   }
   for (const s of supports) { const b = findBad(s, seen); if (b) return say(s.kind === 'diaphragm' ? `Rigid diaphragm "${s.name}"` : `Support${where(s.p)}`, b); }
   for (const l of loads) { const b = findBad(l, seen); if (b) return say(`${LOADS[l.kind]}${l.kind === 'point' ? where(l.p) : ''}${l.lc ? ` in load case "${l.lc}"` : ''}`, l.kind === 'point' && b.path[0] === 'm' ? { ...b, path: ['moment', ...b.path.slice(1)] } : b); }

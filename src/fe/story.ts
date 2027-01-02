@@ -200,7 +200,7 @@ export function storyResults(r: FEResult, opt: StoryOptions): StoryResult {
   };
   const name = String(opt.set ?? '').trim();
   let q: number[][], set: string, absolute = false;
-  if (name) { const c = r.cases.find(x => x.name === name); if (!c) throw new ModelError(`"${name}" is not in the results. Available: ${r.cases.slice(0, 12).map(x => x.name).join(', ')}${r.cases.length > 12 ? ', …' : ''}.`); if (r.kind === 'spectrum' && c === r.cases[0]) return storyResults(r, { ...opt, set: '' }); q = raw(c); set = c.name; }
+  if (name) { const c = r.cases.find(x => x.name === name || x.of === name); if (!c) throw new ModelError(`"${name}" is not in the results. Available: ${r.cases.slice(0, 12).map(x => x.name).join(', ')}${r.cases.length > 12 ? ', …' : ''}.`); if (r.kind === 'spectrum' && c === r.cases[0]) return storyResults(r, { ...opt, set: '' }); q = raw(c); set = c.name; }
   else if (r.kind === 'spectrum') {
     const modal = r.cases.slice(1).map(raw), sp = r.spectrum!, w = sp.modes.map(x => 2 * Math.PI / x.T), n = modal.length, rho = w.map((a, i) => w.map((b, j) => (sp.combination === 'SRSS' ? (i === j ? 1 : 0) : cqcRho(a, b, sp.damping))));
     q = modal[0].map((row, i) => row.map((_, k) => { let s = 0; for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) s += rho[a][b] * modal[a][i][k] * modal[b][i][k]; return Math.sqrt(Math.max(0, s)); }));

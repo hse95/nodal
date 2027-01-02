@@ -1,0 +1,91 @@
+{
+  "id": "B119",
+  "number": 119,
+  "group": "Defaults and invalid inputs",
+  "title": "A load that grows along a member of several elements",
+  "description": "A 4 m cantilever with a line load from zero at the support to 10 kN/m at the tip, as one element and divided into 4 and 8. The result must not depend on the division. Until 0.25.0 the load started anew on every element, and the moment at the support was 18.7 % and 21.9 % too small. The benchmarks of the earlier versions did not catch this.",
+  "source": "Statics: M = wL²/3; deflection 11wL⁴/(120EI) (Roark, Formulas for Stress and Strain, table 8.1).",
+  "builder": "growingLoad",
+  "params": {
+    "E": 210000000000.0,
+    "d": 0.1143,
+    "t": 0.0063,
+    "L": 4,
+    "w": 10000,
+    "n": 4
+  },
+  "checks": [
+    {
+      "label": "Moment at the support, 1 element",
+      "quantity": "moment",
+      "expected": {
+        "reference": "moment"
+      },
+      "tolerance": 1e-08,
+      "unit": "N·m",
+      "params": {
+        "n": 1
+      }
+    },
+    {
+      "label": "Deflection of the tip, 1 element",
+      "quantity": "deflection",
+      "expected": {
+        "reference": "deflection"
+      },
+      "tolerance": 1e-08,
+      "unit": "m",
+      "params": {
+        "n": 1
+      }
+    },
+    {
+      "label": "Moment at the support, 4 elements",
+      "quantity": "moment",
+      "expected": {
+        "reference": "moment"
+      },
+      "tolerance": 1e-08,
+      "unit": "N·m",
+      "params": {
+        "n": 4
+      }
+    },
+    {
+      "label": "Deflection of the tip, 4 elements",
+      "quantity": "deflection",
+      "expected": {
+        "reference": "deflection"
+      },
+      "tolerance": 1e-08,
+      "unit": "m",
+      "params": {
+        "n": 4
+      }
+    },
+    {
+      "label": "Moment at the support, 8 elements",
+      "quantity": "moment",
+      "expected": {
+        "reference": "moment"
+      },
+      "tolerance": 1e-08,
+      "unit": "N·m",
+      "params": {
+        "n": 8
+      }
+    },
+    {
+      "label": "Deflection of the tip, 8 elements",
+      "quantity": "deflection",
+      "expected": {
+        "reference": "deflection"
+      },
+      "tolerance": 1e-08,
+      "unit": "m",
+      "params": {
+        "n": 8
+      }
+    }
+  ]
+}
