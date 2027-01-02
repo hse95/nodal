@@ -3826,7 +3826,7 @@ _Example:_ Assemble Model -> Linear Static -> Result View
 
 ### Second-Order Analysis
 
-Equilibrium on the deformed structure through the geometric stiffness (P-Δ and P-δ), iterated until the displacements settle. Members in compression are divided into shorter elements automatically, so that bending between the nodes is included. Torsional and lateral-torsional buckling of members are not found here; the design checks cover them.
+Equilibrium on the deformed structure through the geometric stiffness (P-Δ and P-δ), iterated until the displacements settle. Members with an axial force are divided into shorter elements automatically, so that bending between the nodes is included. Torsional and lateral-torsional buckling of members are not found here; the design checks cover them.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -3841,7 +3841,7 @@ Equilibrium on the deformed structure through the geometric stiffness (P-Δ and 
 
 ### Buckling Analysis
 
-Linear (eigenvalue) buckling: the factors by which the chosen load set must be multiplied to reach elastic instability, with the buckled shapes. Members in compression are divided into shorter elements automatically. Members buckle in bending and sway only: torsional and lateral-torsional buckling are not found here; the design checks cover them.
+Linear (eigenvalue) buckling: the factors by which the chosen load set must be multiplied to reach elastic instability, with the buckled shapes. Members with an axial force are divided into shorter elements automatically. Members buckle in bending and sway only: torsional and lateral-torsional buckling are not found here; the design checks cover them.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
