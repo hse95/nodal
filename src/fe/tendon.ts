@@ -144,6 +144,7 @@ export function makeTendon(members: BeamPart[], o: TendonOptions): Tendon {
       // Outer ends keep the node, the offset and the releases of the member.
       const first = i === 0, last = i === n - 1, atStart = l.flip ? last : first, atEnd = l.flip ? first : last, sa = l.flip ? t[i + 1] : t[i], sb = l.flip ? t[i] : t[i + 1];
       const el: BeamPart = n === 1 ? part : { ...part, a: atStart ? part.a : at(sa), b: atEnd ? part.b : at(sb), offA: atStart ? part.offA : null, offB: atEnd ? part.offB : null, rel: [...(atStart ? part.rel.slice(0, 6) : no), ...(atEnd ? part.rel.slice(6) : no)], ci: part.ci === 0 && atStart ? 0 : 1, cn: 3 };
+      if (n > 1) { const [p0, p1] = part.span ?? [part.ci / part.cn, (part.ci + 1) / part.cn], on = (s: number) => p0 + (p1 - p0) * (l.flip ? 1 - s / l.L : s / l.L); el.span = [on(sa), on(sb)]; }
       if (n > 1) { if (part.ci === part.cn - 1 && atEnd) el.ci = 2; el.summary = part.summary; }
       made.push({ leg: l, a: l.s0 + t[i], b: l.s0 + t[i + 1], el, mat: part.mat, sec: part.sec });
     }

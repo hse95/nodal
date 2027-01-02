@@ -918,6 +918,7 @@ export function solveNLStatic(model: FEModel, opt: AnalysisOptions, cancelled?: 
   if (core.geometry !== 'linear') { const coarse = coarseWarning(model, cases); if (coarse) sys.messages.push(coarse); }
   const out = sys.finish('nonlinear', cases, [], t0, `, ${count - 1} increments, largest load ${(Math.max(...shear.map(Math.abs)) / 1000).toPrecision(4)} kN`);
   if (!completed && !byDisp) out.errors = [`The analysis stopped at a load factor of ${lambda.toPrecision(3)} before the target of ${targets[targets.length - 1]}: ${stop}. The results end there; they are partial.`];
+  else if (!completed) out.incomplete = stop;
   out.path = path; out.nl = { ...common(core, rec, 'static', stop, completed, t0, o.sections ?? 12), disp: dis, shear };
   return out;
 }
@@ -1098,6 +1099,7 @@ export function solveNLHistory(model: FEModel, opt: AnalysisOptions, cancelled?:
   if (zeta > 0 && dt > Ta / 10) sys.messages.push(`The time step (${dt.toPrecision(3)} s) is more than a tenth of the period ${Ta.toPrecision(3)} s; the response at that period loses accuracy. Use a smaller time step.`);
   if (core.geometry !== 'linear') { const coarse = coarseWarning(model, cases); if (coarse) sys.messages.push(coarse); }
   const out = sys.finish('history', cases, [], t0, `, nonlinear, ${cv.steps} steps of ${dt.toPrecision(3)} s, peak ${pk.value.toPrecision(4)} at ${pk.t.toPrecision(4)} s`);
+  if (!completed) out.incomplete = stop;
   const dirs = ground.map((g, d) => (g ? AX[d] : '')).filter(x => x);
   out.history = { t: ts, monitor: ms, baseShear: base[main], frameTimes: frames.map(f => f.t), peak: { t: pk.t, value: pk.value }, peakShear: pv, dt, damping: { zeta, a0, a1, Ta, Tb }, input: [dirs.length ? 'ground acceleration (g)' : '', load ? o.input! : ''].filter(x => x).join(' and '), direction: dirs.join(', ') || 'load set' };
   out.nl = info;

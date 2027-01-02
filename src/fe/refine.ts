@@ -5,7 +5,8 @@
  * The geometric stiffness of a frame element belongs to a cubic deflection. With one element per member a pin-ended column
  * buckles at 12 EI/L² in place of π² EI/L² (21.6 % too high), and a fixed-fixed one does not buckle at all. The relative error of
  * the buckling load is close to (π² r)²/720, where r = N L²/(π² E I) is the axial force over the Euler load of one element.
- * Members in compression are therefore divided until r is small. The model that the user sees keeps its nodes, elements, IDs and
+ * Members in compression are therefore divided until r is small. In second-order and nonlinear analysis the same holds for members in
+ * tension: the axial force times the deflection inside the element reduces the moment, and one element cannot follow it. The model that the user sees keeps its nodes, elements, IDs and
  * loads; section forces and deflections inside a member are read from the shorter elements (post.ts).
  */
 import { FEBeam, FELoad, FEModel, beamEnds, principalSection } from './model';
@@ -18,11 +19,21 @@ export interface Pieces { model: FEModel; n: Uint8Array; at: Int32Array }
 export interface FineCase extends Pieces { c: CaseResult }
 export interface FineMode extends Pieces { shape: Float64Array }
 
-export const LEAST = 4, MOST = 32;
-/** Ratios N L²/(π² E I) of one element below which the error is negligible, acceptable for the first mode (0.1 %), and for higher modes (1 %). */
-export const SMALL = 0.002, FIRST = 0.085, HIGHER = 0.27;
+export const MOST = 32;
+/** Ratios N L²/(π² E I) of one element that are acceptable for the first mode (error about 0.1 %) and for higher modes (1 %). */
+export const FIRST = 0.085, HIGHER = 0.27;
 /** The same for the co-rotational elements, which are straight beams without geometric stiffness of their own: their error is close to π² r/12, here 0.2 %. */
 export const COROT = 0.002;
+/** Share of the moment from a load inside a member that second-order analysis may miss. */
+export const INSIDE = 0.002;
+/** Pieces of a whole member, ratio r, for a ratio of at most `limit` in each piece. */
+export const byRatio = (limit: number) => (r: number): number => Math.sqrt(r / limit);
+/**
+ * Pieces of a whole member in second-order analysis. The stiffness needs at most FIRST in each piece. Inside a piece the moments
+ * are those of first-order theory, so that a share of about r/k² of the moment in the piece is missing; that moment is itself 1/k²
+ * of the moment in the member. The share of the member is r/k⁴.
+ */
+export const byMoment = (r: number): number => Math.max(Math.sqrt(r / FIRST), (r / INSIDE) ** 0.25);
 /** More added elements than this are not made. */
 const ADDED = 40000;
 
@@ -31,18 +42,25 @@ export function unitRatio(m: FEModel, e: number): number {
   const b = m.beams[e], s = m.sections[b.sec], p = principalSection(s)?.sec ?? s, [x, y] = beamEnds(m, b), L = dist(x, y);
   return L * L / (Math.PI ** 2 * m.materials[b.mat].E * Math.min(p.Iy, p.Iz));
 }
-export const compression = (c: CaseResult, e: number): number => Math.max(0, (c.beamQ[12 * e] - c.beamQ[12 * e + 6]) / 2);
+export const axialForce = (c: CaseResult, e: number): number => (c.beamQ[12 * e + 6] - c.beamQ[12 * e]) / 2;
+export const compression = (c: CaseResult, e: number): number => Math.max(0, -axialForce(c, e));
+
+/** Difference of the axial force between the two ends of an element. */
+export const axialChange = (c: CaseResult, e: number): number => Math.abs(c.beamQ[12 * e + 6] + c.beamQ[12 * e]);
+/** An element carries one axial force, the mean. Where the force changes by d (as a ratio like r) along a member of k pieces, the error is about d/(2 k²); this keeps it at 0.3 %. */
+const byChange = (d: number): number => Math.sqrt(d / 2 / 0.003);
 
 /**
- * Number of pieces for every element. `r` holds the ratio of each element (1 for the element at its Euler load); elements above
- * `small` get at least four pieces per drawn member and at most `limit` for the ratio of one piece. `old` is the division so far.
+ * Number of pieces for every element. `r` holds the ratio of each element (1 for an element at its Euler load); `pieces` gives the
+ * number for a whole member of a ratio, `d` holds the change of the axial force along each element as the same ratio, and a member drawn as several elements needs that many together. `old` is the division so far.
  */
-export function plan(m: FEModel, r: ArrayLike<number>, small: number, limit: number, old?: Uint8Array): { n: Uint8Array; some: boolean; left: number[] } {
+export function plan(m: FEModel, r: ArrayLike<number>, d: ArrayLike<number>, pieces: (r: number) => number, old?: Uint8Array): { n: Uint8Array; some: boolean; left: number[] } {
   const n = old ? Uint8Array.from(old) : new Uint8Array(m.beams.length).fill(1), left: number[] = []; let some = false, added = 0;
   m.beams.forEach((b, e) => {
-    if (b.type !== 'beam' || !(r[e] > small)) { added += n[e] - 1; return; }
-    const want = Math.min(MOST, Math.max(n[e], Math.ceil(LEAST / (b.cn ?? 1)), Math.ceil(Math.sqrt(r[e] / limit) - 1e-9)));
-    if (want > n[e]) { if (added + want - 1 > ADDED) left.push(e); else { n[e] = want; some = true; } }
+    if (b.type === 'beam' && (r[e] > 0 || d[e] > 0)) {
+      const k = b.cn ?? 1, want = Math.min(MOST, Math.max(n[e], Math.ceil(Math.max(pieces(r[e] * k * k), byChange(d[e] * k ** 3)) / k - 1e-9)));
+      if (want > n[e]) { if (added + want - 1 > ADDED) left.push(e); else { n[e] = want; some = true; } }
+    }
     added += n[e] - 1;
   });
   return { n, some, left };
@@ -87,14 +105,14 @@ export function pieceAt(p: Pieces, e: number, x: number, L: number): { e: number
 }
 
 /** What the user is told about the division. */
-export function divisionNote(m: FEModel, n: Uint8Array): string {
+export function divisionNote(m: FEModel, n: Uint8Array, what = 'in compression'): string {
   const by = new Map<number, number>(); let all = 0; n.forEach(k => { if (k > 1) { by.set(k, (by.get(k) ?? 0) + 1); all++; } });
   const parts = [...by].sort((a, b) => a[0] - b[0]).map(([k, c]) => `${c} into ${k}`);
-  return `${all} frame element${all === 1 ? '' : 's'} in compression ${all === 1 ? 'was' : 'were'} divided into shorter ones for this analysis (${parts.join(', ')}), so that bending between the nodes is included. The model, its IDs and the tables of results keep your elements.`;
+  return `${all} frame element${all === 1 ? '' : 's'} ${what} ${all === 1 ? 'was' : 'were'} divided into shorter ones for this analysis (${parts.join(', ')}), so that bending between the nodes is included. The model, its IDs and the tables of results keep your elements.`;
 }
-export const tooCoarse = (m: FEModel, left: number[]): string => `${left.length} member(s) in compression could not be divided into shorter elements, because the model would become too large (for example "${m.beams[left[0]].id}"). Their buckling load may be too high: use a smaller Size at Beam where buckling matters.`;
+export const tooCoarse = (m: FEModel, left: number[]): string => `${left.length} member(s) with a large axial force could not be divided into shorter elements, because the model would become too large (for example "${m.beams[left[0]].id}"). Their buckling load may be too high and their moments wrong: use a smaller Size at Beam for them.`;
 /** For analyses that keep the elements as drawn (fiber elements, plastic hinges): a warning when a frame element carries more than a tenth of its own Euler load. */
 export function coarseWarning(m: FEModel, cases: CaseResult[]): string | null {
-  let worst = 0, at = -1; m.beams.forEach((b, e) => { if (b.type !== 'beam') return; let N = 0; for (const c of cases) N = Math.max(N, compression(c, e)); const r = N * unitRatio(m, e); if (r > worst) { worst = r; at = e; } });
-  return worst > 0.1 ? `Member "${m.beams[at].id}" has elements that carry ${(100 * worst).toFixed(0)} % of their own Euler load. This analysis does not divide members, so their buckling load may be too high: give Beam a smaller Size.` : null;
+  let worst = 0, at = -1; m.beams.forEach((b, e) => { if (b.type !== 'beam') return; let N = 0; for (const c of cases) N = Math.max(N, Math.abs(axialForce(c, e))); const r = N * unitRatio(m, e); if (r > worst) { worst = r; at = e; } });
+  return worst > 0.1 ? `Member "${m.beams[at].id}" has elements with an axial force of ${(100 * worst).toFixed(0)} % of their own Euler load. This analysis does not divide members, so moments inside them are wrong and their buckling load is too high: give Beam a smaller Size.` : null;
 }

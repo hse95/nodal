@@ -285,7 +285,7 @@ const creepRelax: Builder = p => {
  * The load is linear between the nodes; it is scaled so that its first sine term is q0.
  */
 const creepColumn: Builder = p => {
-  const { L, beta } = p, n = p.n ?? 12, m = concrete(p, rate(p)), s = secRect(0.3, 0.3), z = Math.PI / (2 * n), EI = p.E * s.Iy, P = beta * Math.PI ** 2 * EI / L ** 2, q0 = p.q / (Math.sin(z) / z) ** 2, els = beamChain(v(), v(0, 0, L), n, m, s, { id: 'C' }).map((e, i) => ({ ...e, id: `C${i}` }));
+  const { L, beta } = p, n = p.n ?? 12, m = concrete(p, rate(p)), s = secRect(0.3, 0.3), z = Math.PI / (2 * n), EI = p.E * s.Iy, P = beta * Math.PI ** 2 * EI / L ** 2, q0 = p.q / (Math.sin(z) / z) ** 2, els = beamChain(v(), v(0, 0, L), n, m, s, { id: 'C' }).map((e, i) => ({ ...e, id: `C${i}`, ci: 0, cn: 1 }));
   const q = (i: number) => v(q0 * Math.sin(Math.PI * i / n), 0, 0), age = 28;
   const loads = [pointLoad(v(0, 0, L), v(0, 0, -P), v(), 'P'), ...els.map((_, i) => lineLoad(q(i), q(i + 1), { ids: [`C${i}`], lc: 'P' }))], phi = dPhi(p, age, age + p.days), aq = p.q * L ** 4 / (Math.PI ** 4 * EI), a0 = aq / (1 - beta);
   return {

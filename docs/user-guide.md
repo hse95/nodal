@@ -216,7 +216,7 @@ Each load has a **Case** name. Loads with the same name are solved together; com
 
 Analyses run in a background worker, so the interface stays responsive. The status in the top bar shows what is being solved, with a **Cancel** link.
 
-Second-order, buckling and nonlinear analyses divide members in compression into shorter elements by themselves, at least four per member, and say so in *Info*. Your elements, IDs and result tables stay the same. Set a smaller `Size` yourself for members that bend through large rotations without compression (ten or more elements per member), and for Nonlinear Static and Nonlinear Time History, whose elements are not divided.
+Second-order, buckling and nonlinear analyses divide members with an axial force into shorter elements by themselves, as many as the error asks for, and say so in *Info*. Your elements, IDs and result tables stay the same. Set a smaller `Size` yourself for members that bend through large rotations without compression (ten or more elements per member), and for Nonlinear Static and Nonlinear Time History, whose elements are not divided.
 
 If Nonlinear Analysis cannot reach the full load, it turns red and names the load factor it reached. Its results are then marked *partial* in the 3D view, tables, charts and the report, and the design checks do not accept them.
 
@@ -250,7 +250,7 @@ Loads and combinations → **Notional Loads** → Assemble Model → **Direct An
 
 - Without settings, every member is unbraced over its full length with K = 1. Draw a member that no joint braces as one line, or read the messages about members drawn in pieces. **Steel Member Settings** gives brace points (0.5 is midspan), lengths, Cb, Fu and Ae for rupture, or Section E5 for angles.
 - Connect the *Result* output of Steel Design to a Result View with utilization colors, and *Table* and *Calculations* to Panels. With names in the *Shapes* input, every ID gets the lightest passing shape.
-- Use Direct Analysis for design forces, and Linear Static or Second-Order Analysis for deflections and drift. Members in compression are divided into shorter elements automatically.
+- Use Direct Analysis for design forces, and Linear Static or Second-Order Analysis for deflections and drift. Members with an axial force are divided into shorter elements automatically.
 
 Connections, torsion of open sections and serviceability are not checked. Example: *Steel frame with all members checked*.
 

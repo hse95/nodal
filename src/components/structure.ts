@@ -112,9 +112,9 @@ C('fe.sec.props', 'Section Properties', 'SProp', 'Structure', 'The properties of
 // ======================================================================= Elements
 const toSI = (p: V3, u: UnitSystem): V3 => mul(p, u.len.f);
 const fromSI = (p: V3, u: UnitSystem): V3 => mul(p, 1 / u.len.f);
-/** Straight pieces of a curve as SI point pairs; curved pieces are replaced by chords no longer than `size`. */
-function curvePieces(c: cv.Curve, size: number, u: UnitSystem): { a: V3; b: V3; n: number }[] {
-  const out: { a: V3; b: V3; n: number }[] = [];
+/** Straight members of a curve as SI point pairs; curved parts are replaced by chords no longer than `size`. The chords of one part belong to one member, so that a load that varies, releases and offsets refer to its two ends: `of` holds the chord, their number, and the stretch of the length it covers. */
+function curvePieces(c: cv.Curve, size: number, u: UnitSystem): { a: V3; b: V3; n: number; of?: [number, number, number, number] }[] {
+  const out: { a: V3; b: V3; n: number; of?: [number, number, number, number] }[] = [];
   for (const seg of cv.explodeCurve(c)) {
     const L = cv.curveLength(seg);
     if (L < 1e-12) continue;
@@ -122,7 +122,8 @@ function curvePieces(c: cv.Curve, size: number, u: UnitSystem): { a: V3; b: V3; 
     else {
       const n = size > 0 ? Math.max(2, Math.ceil(L / size - 1e-9)) : 12, pts = cv.divideByCount(seg, n).map(t => cv.curvePoint(seg, t));
       if (cv.curveClosed(seg)) pts.push(pts[0]);
-      for (let i = 0; i + 1 < pts.length; i++) out.push({ a: toSI(pts[i], u), b: toSI(pts[i + 1], u), n: 1 });
+      const s = [0]; for (let i = 0; i + 1 < pts.length; i++) s.push(s[i] + len(sub(pts[i + 1], pts[i])));
+      const all = s[pts.length - 1]; for (let i = 0; i + 1 < pts.length; i++) out.push({ a: toSI(pts[i], u), b: toSI(pts[i + 1], u), n: 1, of: [i, pts.length - 1, s[i] / all, s[i + 1] / all] });
     }
   }
   return out;
@@ -130,7 +131,7 @@ function curvePieces(c: cv.Curve, size: number, u: UnitSystem): { a: V3; b: V3; 
 const elemOut = [P('Elements', 'element', 'Structural elements', { list: true, nick: 'E' })];
 C('fe.beam', 'Beam', 'Beam', 'Structure', 'Turns curves into frame (beam-column) elements with six degrees of freedom per node. Straight lines become one element, or several when a target size is given; curves are replaced by straight chords.',
   [P('Curve', 'curve', 'Member axis', { nick: 'C' }), P('Section', 'section', 'Cross-section', { nick: 'S' }), P('Material', 'material', 'Material', { d: DEFAULT_MAT, nick: 'M' }), num('Size', 'Target element length (0 = one element per straight member)', 0, { u: 'len', nick: 'h' }), txt('ID', 'Element ID, used by loads and results to refer to this member', 'B', { nick: 'Id' }), bool('Shear', 'Include shear deformation (Timoshenko); off = Euler–Bernoulli', false, { nick: 'T' }), num('Angle', 'Rotation of the section about the member axis', 0, { u: 'angle', nick: 'β' }), P('Up', 'vector', 'Optional reference direction for the section depth (default: global Z)', { opt: true, nick: 'Up' })], elemOut,
-  ([c, s, m, h, id, sh, ang, up], ctx) => { const u = U(ctx); return [curvePieces(c, h, u).flatMap(p => beamChain(p.a, p.b, p.n, m, s, { id, shear: sh, angle: ang * Math.PI / 180, ref: up ?? null }))]; }, { example: 'Line + I Section -> Beam -> Assemble Model' });
+  ([c, s, m, h, id, sh, ang, up], ctx) => { const u = U(ctx); return [curvePieces(c, h, u).flatMap(p => beamChain(p.a, p.b, p.n, m, s, { id, shear: sh, angle: ang * Math.PI / 180, ref: up ?? null }).map(e => (p.of ? { ...e, ci: p.of[0], cn: p.of[1], span: [p.of[2], p.of[3]] as [number, number] } : e)))]; }, { example: 'Line + I Section -> Beam -> Assemble Model' });
 C('fe.truss', 'Truss', 'Truss', 'Structure', 'Turns curves into axial-only bar elements (pinned at both ends). Mode 1 makes the bar tension-only, mode 2 compression-only; those are solved by iteration.',
   [P('Curve', 'curve', 'Member axis', { nick: 'C' }), P('Section', 'section', 'Cross-section', { nick: 'S' }), P('Material', 'material', 'Material', { d: DEFAULT_MAT, nick: 'M' }), txt('ID', 'Element ID', 'T', { nick: 'Id' }), int('Mode', '0 = tension and compression, 1 = tension only, 2 = compression only', 0, { nick: 'Md' })], elemOut,
   ([c, s, m, id, mode], ctx) => { const u = U(ctx); return [curvePieces(c, 0, u).map(p => beam(p.a, p.b, m, s, { id, type: mode === 1 ? 'tension' : mode === 2 ? 'compression' : 'truss' }))]; }, { example: 'Lines of a truss -> Truss' });
@@ -186,7 +187,7 @@ const loadOut = [P('Load', 'load', 'The load', { nick: 'L' })];
 C('fe.load.point', 'Point Load', 'PLoad', 'Structure', 'A force and/or moment on a node, in global axes.', [pt('Point', 'Position of the loaded node', null, { nick: 'P' }), vec('Force', 'Force vector', v(0, 0, -10), { u: 'force', nick: 'F' }), vec('Moment', 'Moment vector', v(), { u: 'moment', nick: 'M' }), lc()], loadOut,
   ([p, f, m, c], ctx) => { const u = U(ctx); return [pointLoad(toSI(p, u), scaleV(f, u.force.f), scaleV(m, u.moment.f), c)]; }, { example: 'Point Load (0, 0, -10) at the top chord nodes' });
 C('fe.load.line', 'Line Load', 'LLoad', 'Structure', 'A distributed load on line elements. Give an end value for a linearly varying load. System: 0 = global axes per unit member length, 1 = member local axes, 2 = global per unit projected length (for example snow on plan).',
-  [vec('Load', 'Load per unit length (at the member start)', v(0, 0, -5), { u: 'lineLoad', nick: 'w' }), P('End Load', 'vector', 'Optional load at the member end for a linear variation', { opt: true, u: 'lineLoad', nick: 'w2' }), ids(), int('System', '0 global, 1 local, 2 projected', 0, { nick: 'Sys' }), lc()], loadOut,
+  [vec('Load', 'Load per unit length (at the member start)', v(0, 0, -5), { u: 'lineLoad', nick: 'w' }), P('End Load', 'vector', 'Optional load at the member end: the load varies evenly from the start to the end of each member, however many elements it has', { opt: true, u: 'lineLoad', nick: 'w2' }), ids(), int('System', '0 global, 1 local, 2 projected', 0, { nick: 'Sys' }), lc()], loadOut,
   ([w, w2, id, sys, c], ctx) => { const u = U(ctx); return [lineLoad(scaleV(w, u.lineLoad.f), scaleV(w2 ?? w, u.lineLoad.f), { ids: id?.length ? id.map(String) : null, sys: sys === 1 ? 'local' : sys === 2 ? 'projected' : 'global', lc: c })]; }, { example: 'Line Load (0, 0, -12) on elements with ID "beam"' });
 C('fe.load.gravity', 'Self Weight', 'SW', 'Structure', 'The weight of all elements from their density and section. The vector is in multiples of g (default one g downward).', [vec('Direction', 'Gravity vector in multiples of g', v(0, 0, -1), { nick: 'g' }), lc()], loadOut, ([d, c]) => [gravityLoad(d, c)], { example: 'Self Weight in case "DL"' });
 C('fe.load.temp', 'Temperature Load', 'Temp', 'Structure', 'Uniform temperature change and through-section gradients on line elements. A positive gradient means the +z (or +y) face is warmer.', [num('Change', 'Uniform temperature change', 30, { u: 'temp', nick: 'ΔT' }), num('Gradient Z', 'Temperature gradient across the depth', 0, { u: 'tempGrad', nick: 'gz' }), num('Gradient Y', 'Temperature gradient across the width', 0, { u: 'tempGrad', nick: 'gy' }), ids(), lc()], loadOut,
@@ -215,7 +216,7 @@ C('fe.assemble', 'Assemble Model', 'Model', 'Structure', 'Builds the structural 
 const resOut = (extra: PortSpec[] = []) => [P('Result', 'result', 'Analysis result', { nick: 'R' }), ...extra, txt('Info', 'Solver statistics and messages', undefined, { list: true, nick: 'i' })];
 const statsInfo = (r: FEResult): string[] => {
   const s = r.stats, eq = r.cases.map(c => `${c.name}: applied (${c.equilibrium.applied.map(x => (x / 1000).toFixed(3)).join(', ')}) kN, reactions (${c.equilibrium.reactions.map(x => (x / 1000).toFixed(3)).join(', ')}) kN, error ${c.equilibrium.relError.toExponential(1)}`);
-  return [r.summary, `${s.nodes} nodes, ${s.lineElements} line + ${s.shellElements} shell${s.solidElements ? ` + ${s.solidElements} solid` : ''} elements, ${s.freeDofs} equations of ${s.dofs} DOF`, `Non-zeros: K ${s.nnzK}, factor ${s.nnzL} (${s.ordering}${s.kernel ? `; ${s.kernel} kernel` : ''})`, `Time: setup ${s.tAssemble.toFixed(0)} ms, factorization ${s.tFactor.toFixed(0)} ms, total ${s.tTotal.toFixed(0)} ms${(s.cores ?? 1) > 1 ? ` on ${s.cores} cores` : ''}`, ...eq.map(e => 'Equilibrium ' + e), ...(r.errors ?? []), ...r.notes, ...r.messages];
+  return [r.summary, `${s.nodes} nodes${s.divided ? ` (${s.divided} of them inside members that were divided for this analysis)` : ''}, ${s.lineElements} line + ${s.shellElements} shell${s.solidElements ? ` + ${s.solidElements} solid` : ''} elements, ${s.freeDofs} equations of ${s.dofs} DOF`, `Non-zeros: K ${s.nnzK}, factor ${s.nnzL} (${s.ordering}${s.kernel ? `; ${s.kernel} kernel` : ''})`, `Time: setup ${s.tAssemble.toFixed(0)} ms, factorization ${s.tFactor.toFixed(0)} ms, total ${s.tTotal.toFixed(0)} ms${(s.cores ?? 1) > 1 ? ` on ${s.cores} cores` : ''}`, ...eq.map(e => 'Equilibrium ' + e), ...(r.errors ?? []), ...r.notes, ...r.messages];
 };
 async function analyze(model: fm.FEModel, options: any, ctx: SolveContext): Promise<FEResult> {
   const r = await runJob({ type: 'analysis', model, options }, ctx.cancelled) as FEResult;

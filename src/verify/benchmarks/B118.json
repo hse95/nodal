@@ -1,0 +1,215 @@
+{
+  "id": "B118",
+  "number": 118,
+  "group": "Defaults and invalid inputs",
+  "title": "Beam with an axial force and the default mesh",
+  "description": "A simple span (tube 114.3 × 6.3 mm, 5 m) of one element under a uniform load and an axial force in tension or compression. Tension reduces the moment, compression increases it. The analysis divides the member by itself. Until 0.25.0 one element gave the first-order moment wL²/8 at midspan for every axial force. The benchmarks of the earlier versions did not catch this.",
+  "source": "Beam-column formulas (Timoshenko & Gere, Theory of Elastic Stability, ch. 1): M = (w/k²)(1 − 1/cosh(kL/2)) in tension and (w/k²)(1/cos(kL/2) − 1) in compression, k² = |N|/EI.",
+  "builder": "axialSpan",
+  "params": {
+    "E": 210000000000.0,
+    "d": 0.1143,
+    "t": 0.0063,
+    "L": 5,
+    "w": 100,
+    "share": 2,
+    "nonlinear": 0
+  },
+  "checks": [
+    {
+      "label": "Moment at midspan, tension 0.05 times the Euler load, second-order",
+      "quantity": "moment",
+      "expected": {
+        "reference": "moment"
+      },
+      "tolerance": 0.005,
+      "unit": "N·m",
+      "params": {
+        "share": 0.05,
+        "nonlinear": 0
+      }
+    },
+    {
+      "label": "Deflection at midspan, tension 0.05 times the Euler load, second-order",
+      "quantity": "deflection",
+      "expected": {
+        "reference": "deflection"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "share": 0.05,
+        "nonlinear": 0
+      }
+    },
+    {
+      "label": "Moment at midspan, tension 0.5 times the Euler load, second-order",
+      "quantity": "moment",
+      "expected": {
+        "reference": "moment"
+      },
+      "tolerance": 0.005,
+      "unit": "N·m",
+      "params": {
+        "share": 0.5,
+        "nonlinear": 0
+      }
+    },
+    {
+      "label": "Deflection at midspan, tension 0.5 times the Euler load, second-order",
+      "quantity": "deflection",
+      "expected": {
+        "reference": "deflection"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "share": 0.5,
+        "nonlinear": 0
+      }
+    },
+    {
+      "label": "Moment at midspan, tension 2 times the Euler load, second-order",
+      "quantity": "moment",
+      "expected": {
+        "reference": "moment"
+      },
+      "tolerance": 0.005,
+      "unit": "N·m",
+      "params": {
+        "share": 2,
+        "nonlinear": 0
+      }
+    },
+    {
+      "label": "Deflection at midspan, tension 2 times the Euler load, second-order",
+      "quantity": "deflection",
+      "expected": {
+        "reference": "deflection"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "share": 2,
+        "nonlinear": 0
+      }
+    },
+    {
+      "label": "Moment at midspan, tension 6 times the Euler load, second-order",
+      "quantity": "moment",
+      "expected": {
+        "reference": "moment"
+      },
+      "tolerance": 0.005,
+      "unit": "N·m",
+      "params": {
+        "share": 6,
+        "nonlinear": 0
+      }
+    },
+    {
+      "label": "Deflection at midspan, tension 6 times the Euler load, second-order",
+      "quantity": "deflection",
+      "expected": {
+        "reference": "deflection"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "share": 6,
+        "nonlinear": 0
+      }
+    },
+    {
+      "label": "Moment at midspan, compression 0.05 times the Euler load, second-order",
+      "quantity": "moment",
+      "expected": {
+        "reference": "moment"
+      },
+      "tolerance": 0.005,
+      "unit": "N·m",
+      "params": {
+        "share": -0.05,
+        "nonlinear": 0
+      }
+    },
+    {
+      "label": "Deflection at midspan, compression 0.05 times the Euler load, second-order",
+      "quantity": "deflection",
+      "expected": {
+        "reference": "deflection"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "share": -0.05,
+        "nonlinear": 0
+      }
+    },
+    {
+      "label": "Moment at midspan, compression 0.6 times the Euler load, second-order",
+      "quantity": "moment",
+      "expected": {
+        "reference": "moment"
+      },
+      "tolerance": 0.005,
+      "unit": "N·m",
+      "params": {
+        "share": -0.6,
+        "nonlinear": 0
+      }
+    },
+    {
+      "label": "Deflection at midspan, compression 0.6 times the Euler load, second-order",
+      "quantity": "deflection",
+      "expected": {
+        "reference": "deflection"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "share": -0.6,
+        "nonlinear": 0
+      }
+    },
+    {
+      "label": "Moment at midspan, tension 0.5 times the Euler load, nonlinear",
+      "quantity": "moment",
+      "expected": {
+        "reference": "moment"
+      },
+      "tolerance": 0.005,
+      "unit": "N·m",
+      "params": {
+        "share": 0.5,
+        "nonlinear": 1
+      }
+    },
+    {
+      "label": "Moment at midspan, tension 2 times the Euler load, nonlinear",
+      "quantity": "moment",
+      "expected": {
+        "reference": "moment"
+      },
+      "tolerance": 0.005,
+      "unit": "N·m",
+      "params": {
+        "share": 2,
+        "nonlinear": 1
+      }
+    },
+    {
+      "label": "Moment at midspan, compression 0.6 times the Euler load, nonlinear",
+      "quantity": "moment",
+      "expected": {
+        "reference": "moment"
+      },
+      "tolerance": 0.005,
+      "unit": "N·m",
+      "params": {
+        "share": -0.6,
+        "nonlinear": 1
+      }
+    }
+  ]
+}

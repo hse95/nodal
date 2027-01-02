@@ -20,6 +20,16 @@ import { isSurface, surfaceToMesh } from '../geom/surface';
 import { isMesh } from '../geom/mesh';
 
 // ---- registry ------------------------------------------------------------
+/** The first NaN or infinite value on a numeric input; null when all are finite. */
+function badNumber(tree: DataTree | null, type: string): number | null {
+  if (!tree || !['number', 'integer', 'point', 'vector'].includes(type)) return null;
+  for (const b of tree.branches) for (const x of b.items as any[]) {
+    const bad = typeof x === 'number' ? (Number.isFinite(x) ? null : x) : x && typeof x === 'object' ? [x.x, x.y, x.z].find(q => typeof q === 'number' && !Number.isFinite(q)) ?? null : null;
+    if (bad !== null) return bad;
+  }
+  return null;
+}
+
 export class Registry {
   private defs = new Map<string, ComponentDef>();
   add(def: ComponentDef): void {
@@ -154,7 +164,8 @@ export function formatValue(val: any): string {
 }
 
 // ---- evaluation -------------------------------------------------------------
-interface CacheEntry { sig: string; outputs: DataTree[]; version: number; status: NodeStatus; inputs: (DataTree | null)[] }
+/** `lost` names the component whose error left this data out or incomplete. */
+interface CacheEntry { sig: string; outputs: DataTree[]; version: number; status: NodeStatus; inputs: (DataTree | null)[]; lost?: string }
 
 /** Most items of one component that are solved at the same time. */
 const SIDE_BY_SIDE = 16;
@@ -246,13 +257,14 @@ export class Engine {
       const cached = this.cache.get(id);
       if (cached && cached.sig === sig) return;
       if (!def) {
-        this.cache.set(id, { sig, outputs: [], version: this.versionCounter++, inputs: [], status: { state: 'error', messages: [`Unknown component type "${node.type}". It may come from a newer version of Nodal.`], ms: 0 } });
+        this.cache.set(id, { sig, outputs: [], version: this.versionCounter++, inputs: [], status: { state: 'error', messages: [`Unknown component type "${node.type}". It may come from a newer version of Nodal.`], ms: 0 }, lost: node.type });
         return;
       }
       active.add(id); this.onProgress?.(id);
       const t0 = performance.now();
       const entry = await this.solveNode(node, def, ws, project, token);
       entry.sig = entry.status.state === 'error' ? sig : sigOf(); entry.status.ms = performance.now() - t0;
+      entry.lost = ws.map(w => this.cache.get(w.from)?.lost).find(Boolean) ?? (entry.status.state === 'error' && entry.outputs.every(t => t.isEmpty) ? def.name : undefined);
       active.delete(id);
       if (token !== this.runToken) return;           // result belongs to an abandoned run
       this.cache.set(id, entry);
@@ -306,6 +318,21 @@ export class Engine {
     if (missing.length) {
       messages.push(`Input "${missing[0].name}" has no data. Connect a wire or set a value in the inspector.`);
       return mk('warning', empty(), trees);
+    }
+
+    // Structural components do not work without the part that a failed component should have given: a model without one of its loads would still solve.
+    if (def.id.startsWith('fe.')) for (const w of wires) {
+      const lost = this.cache.get(w.from)?.lost; if (!lost) continue;
+      messages.push(`Input "${inPorts[w.inp]?.name ?? ''}" is incomplete because "${lost}" has an error. Correct that component first.`);
+      return mk('error', empty(), trees);
+    }
+
+    // Nor do they work with a number that is none: a comparison with it is always false, so a check would pass and a size be ignored.
+    if (def.id.startsWith('fe.')) for (let i = 0; i < inPorts.length; i++) {
+      const bad = badNumber(trees[i], inPorts[i].type);
+      if (bad === null) continue;
+      messages.push(`Input "${inPorts[i].name}" is ${Number.isNaN(bad) ? 'not a number (for example from 0/0 or the root of a negative number)' : 'infinite (for example from a division by zero)'}. Check the component that gives it.`);
+      return mk('error', empty(), trees);
     }
 
     const ctx: SolveContext = {

@@ -11,6 +11,9 @@
  *    ordered by minimum degree. On large 3D frames and plates this cuts the work of the factorization a
  *    great deal.
  *  - Reverse Cuthill–McKee: kept as a candidate for long, thin models.
+ *  - Nodes inside members first: a node with at most two neighbors adds no fill when it is eliminated at once. Where a model has
+ *    many of them (members divided into elements), they come first and the rest, now as small as the undivided model, is ordered
+ *    by the methods above.
  *
  * `chooseOrdering` tries the candidates and keeps the one with the least predicted work (the sum of the
  * squared column counts of the factor, which tracks the operation count). Minimum degree is tried only up to
@@ -109,6 +112,21 @@ export function nestedDissection(n: number, adj: number[][]): Int32Array {
   return Int32Array.from(order);
 }
 
+/** Eliminate the nodes with at most two neighbors one after another; `rest` is what remains, with the edges that the elimination adds. */
+function insideFirst(n: number, adj: number[][]): { first: number[]; rest: number[]; adj: number[][] } {
+  const near = adj.map(a => new Set(a)), first: number[] = [], gone = new Uint8Array(n), queue: number[] = [];
+  for (let i = 0; i < n; i++) if (near[i].size <= 2) queue.push(i);
+  for (let q = 0; q < queue.length; q++) {
+    const i = queue[q]; if (gone[i]) continue;
+    gone[i] = 1; first.push(i); const ends = [...near[i]];
+    for (const x of ends) near[x].delete(i);
+    if (ends.length === 2) { near[ends[0]].add(ends[1]); near[ends[1]].add(ends[0]); }
+    for (const x of ends) if (!gone[x] && near[x].size <= 2) queue.push(x);
+  }
+  const rest: number[] = [], at = new Int32Array(n).fill(-1); for (let i = 0; i < n; i++) if (!gone[i]) { at[i] = rest.length; rest.push(i); }
+  return { first, rest, adj: rest.map(i => Array.from(near[i], x => at[x])) };
+}
+
 /** For measurements and tests: use one ordering only ('' = choose). */
 export const orderingOptions = { force: '' as '' | 'md' | 'nd' | 'rcm' };
 
@@ -122,6 +140,10 @@ export function chooseOrdering(n: number, adj: number[][]): { perm: Int32Array; 
   if (n <= MD_LIMIT) cands.push({ perm: minDegreeOrder(n, adj), name: 'minimum degree' });
   cands.push({ perm: rcmOrder(n, adj), name: 'reverse Cuthill-McKee' });
   if (n > 2 * LEAF) cands.push({ perm: nestedDissection(n, adj), name: 'nested dissection' });
+  if (n > 2 * LEAF) {
+    const r = insideFirst(n, adj);
+    if (r.first.length > 0.1 * n && r.rest.length) { const c = chooseOrdering(r.rest.length, r.adj); cands.push({ perm: Int32Array.from([...r.first, ...Array.from(c.perm, k => r.rest[k])]), name: `nodes inside members first, then ${c.name}` }); }
+  }
   let best = cands[0], bestWork = Infinity;
   for (const c of cands) { const w = orderingCost(n, adj, c.perm).work; if (w < bestWork) { bestWork = w; best = c; } }
   return best;

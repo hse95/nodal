@@ -147,7 +147,7 @@ const mvThree: Builder = p => {
 // ---- tendons -------------------------------------------------------------------------------------------------------
 /** The parts of a tendon model with a name of its own for every element, so that the model can also be written out as ordinary components. */
 function named(t: Tendon): { els: ElementPart[]; loads: LoadPart[] } {
-  const els = t.elements.map((e, i) => ({ ...e, id: `g${i + 1}` }));
+  const els = t.elements.map((e, i) => ({ ...e, id: `g${i + 1}`, ci: 0, cn: 1, span: undefined }));
   return { els, loads: t.loads.map(l => { if (l.kind !== 'line' || !l.at) return l; const i = els.findIndex(e => Math.abs(e.a.x - l.at![0].x) < 1e-9); return { ...l, ids: [els[i].id], at: undefined }; }) };
 }
 const spec = (p: Params, o: Partial<TendonOptions>): TendonOptions => ({ force: p.P, area: p.Ap ?? 0.01, E: p.Ep ?? 195e9, mu: 0, K: 0, slip: 0, jack: 'start', smallAngles: true, ...o });

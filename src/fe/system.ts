@@ -35,6 +35,8 @@ export interface SolveStats {
   tAssemble: number; tFactor: number; tSolve: number; tTotal: number;
   /** Processor cores used (1 when the work was not shared). */
   cores?: number;
+  /** Nodes added inside members that were divided for this analysis (refine.ts). */
+  divided?: number;
 }
 export interface Equilibrium { applied: number[]; reactions: number[]; error: number; relError: number; maxResidual: number }
 export interface CaseResult {
@@ -83,6 +85,8 @@ export interface FEResult {
   messages: string[];
   /** Errors that leave only a part of the results, for example a nonlinear analysis that did not reach the full load. */
   errors?: string[];
+  /** Why the analysis ended before its planned end (a record or a push that stops): the results up to there are valid, but not for a design check. */
+  incomplete?: string;
   /** Informational remarks (not warnings). */
   notes: string[];
   /** Load-displacement history for nonlinear runs: [load factor, displacement norm]; for pushover: [load factor, base shear, control displacement]. */
@@ -105,7 +109,7 @@ export interface FEResult {
 }
 export class ModelError extends Error {}
 /** For design checks: a result that did not reach its full load would show a member as safe under loads that were never applied. */
-export function refusePartial(r: FEResult): void { if (r.errors?.length) throw new ModelError(`The design check needs the full loads, but this result is only partial. ${r.errors[0]}`); }
+export function refusePartial(r: FEResult): void { const why = r.errors?.[0] ?? (r.incomplete ? `The analysis ended early: ${r.incomplete}.` : ''); if (why) throw new ModelError(`The design check needs the full loads, but this result is only partial. ${why}`); }
 
 const DOF_NAMES = ['translation in X', 'translation in Y', 'translation in Z', 'rotation about X', 'rotation about Y', 'rotation about Z'];
 /** ux, uy or rz among the six directions of a node. */
