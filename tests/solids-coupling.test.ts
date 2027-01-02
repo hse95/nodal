@@ -33,7 +33,7 @@ describe('a beam that continues into a solid', () => {
     const f = runAnalysis(build([...block, ...beam], sup, []), { kind: 'modal', modes: 8 }).modes.map(m => m.value), ax = Math.sqrt(E / 7850) / 4 / L; expect(Math.min(...f.map(x => Math.abs(x / ax - 1)))).toBeLessThan(3e-3);
   });
   it('a member drawn as one element is divided for buckling and second-order, and the connection stays where it is', () => {
-    const one = beamChain(v(L1, 0, 0), v(L, 0, 0), 1, M, sec, { shear: true, id: 'B' }), P = 1e6; for (const type of ['rigid', 'distributing'] as const) {
+    const L = 2, one = beamChain(v(L1, 0, 0), v(L, 0, 0), 1, M, sec, { shear: true, id: 'B' }), P = 1e6; for (const type of ['rigid', 'distributing'] as const) {
       const sup = [...wall, couple(type, end, v(L1, 0, 0))], m = build([...block, ...one], sup, [pointLoad(v(L, 0, 0), v(-P, 0, -1e3))]), n = nearestNode(m, v(L, 0, 0)), Pe = Math.PI ** 2 * E * I / 4 / L ** 2, Pc = Pe / (1 + Pe / (5 / 6 * G * A)), b = runAnalysis(m, { kind: 'buckling', modes: 1 }); expect(Math.abs(b.modes[0].value * P / Pc - 1)).toBeLessThan(0.006); expect(b.notes.join()).toMatch(/divided into shorter/); expect(b.modes[0].shape.length).toBe(2 * m.nodes.length);
       // Beam-column with a force F at the tip: w = F (tan kL / k − L) / P, k² = P / EI; shear adds F L / (G A κ) before amplification, 0.1 % here.
       const N = 0.4 * Pe, q = build([...block, ...one], sup, [pointLoad(v(L, 0, 0), v(-N, 0, -1e3))]), k = Math.sqrt(N / E / I), r = runAnalysis(q, { kind: 'second-order' }), w = 1e3 * (Math.tan(k * L) / k - L) / N; expect(Math.abs(-r.cases[0].u[6 * n + 2] / w - 1)).toBeLessThan(0.012); expect(r.cases[0].equilibrium.relError).toBeLessThan(1e-6); expect(r.errors).toBeUndefined();
