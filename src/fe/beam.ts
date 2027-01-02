@@ -16,8 +16,9 @@
  * Geometric stiffness and consistent mass use the cubic Hermite shape
  * functions (McGuire, Gallagher & Ziemian, "Matrix Structural Analysis", 2nd
  * ed., chapter 9 and appendix A). Shear deformation is NOT included in those
- * two matrices; with Timoshenko elements this is a small inconsistency that
- * disappears with mesh refinement (stated in the theory manual).
+ * two matrices. For the mass the inconsistency disappears with mesh refinement.
+ * For the geometric stiffness it does not: the limit is Engesser's theory with an
+ * extra N γ²/5 beside N v'² (theory manual, Section 2.3).
  *
  * End releases are applied by static condensation of the released local DOFs,
  * expressed as a transformation Tc so that stiffness, geometric stiffness,

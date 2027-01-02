@@ -203,13 +203,19 @@ function readOutline(o: number[][], hole?: number[][]): Plates | null {
   if (o.length === 6 && Z.length === 3 && Y.length === 3 && eq(Z[1] - Z[0], Y[1] - Y[0]) && !o.some(q => Math.abs(q[0] - Y[2]) < 1e-8 && Math.abs(q[1] - Z[2]) < 1e-8)) return o.some(q => Math.abs(q[0] - Y[0]) < 1e-8 && Math.abs(q[1] - Z[2]) < 1e-8) && o.some(q => Math.abs(q[0] - Y[2]) < 1e-8 && Math.abs(q[1] - Z[0]) < 1e-8) ? platesL(h, b, Y[1] - Y[0]) : null;
   return null;
 }
+/** Torsion constant [m⁴] and warping constant [m⁶] typed by the user, for example from a table. */
+export interface Typed { J?: number; Cw?: number }
+export const typedConstants = (s: Section, J?: number, Cw?: number): Section => { if ((J !== undefined && !(J > 0)) || (Cw !== undefined && !(Cw >= 0))) throw new Error('J must be positive, and Cw zero or positive'); return J === undefined && Cw === undefined ? s : ({ ...s, ...(J !== undefined ? { J } : {}), typed: { ...(J !== undefined ? { J } : {}), ...(Cw !== undefined ? { Cw } : {}) } } as Section); };
+/** A section of which only the analysis properties and a warping constant are known: as for two axes of symmetry, the shear center is at the centroid. */
+export function centered(s: Section, Cw: number, source: string): ThinWalled { const o = s.shape?.outer ?? [[-s.cy, -s.cz], [s.cy, s.cz]], y = o.map(q => q[0]), z = o.map(q => q[1]); return { name: s.name, A: s.A, Iy: s.Iy, Iz: s.Iz, Iyz: s.Iyz ?? 0, J: s.J, Cw, ys: 0, zs: 0, Py: 0, Pz: 0, r02: (s.Iy + s.Iz) / s.A, top: Math.max(...z), bottom: Math.min(...z), right: Math.max(...y), left: Math.min(...y), source }; }
 /**
  * The constants for torsion with warping of an analysis section, or null when they are not known: the values of the table for an AISC
  * shape, the plates of a parametric or thin-walled section, and St. Venant torsion alone for solid rectangles and round bars.
  */
 export function thinWalled(sec: Section): ThinWalled | null {
-  const own = (sec as { plates?: Plates }).plates, aisc = shapeOf(sec);
-  if (own) return { ...plateProperties(own), name: sec.name };
+  const own = (sec as { plates?: Plates }).plates, aisc = shapeOf(sec), typed = (sec as { typed?: Typed }).typed;
+  if (own) { const p = plateProperties(own); return { ...p, name: sec.name, J: typed?.J ?? p.J, Cw: typed?.Cw ?? p.Cw, source: typed ? `${p.source}; ${[typed.J !== undefined ? 'J' : '', typed.Cw !== undefined ? 'Cw' : ''].filter(Boolean).join(' and ')} as typed` : p.source }; }
+  if (typed?.Cw !== undefined) return centered(sec, typed.Cw, 'typed values, with the shear center at the centroid');
   if (aisc) { const t = fromTable(aisc); if (t) return t; }
   if (!sec.shape || sec.shape.standIn || (sec.shape.more?.length ?? 0) > 0) return null;
   const o = sec.shape.outer, plates = readOutline(o, sec.shape.inner), z = o.map(q => q[1]), y = o.map(q => q[0]), ends = { top: Math.max(...z), bottom: Math.min(...z), right: Math.max(...y), left: Math.min(...y) };

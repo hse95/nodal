@@ -242,13 +242,24 @@ A slender beam can buckle sideways and twist long before it yields, and an open 
 
 **Member Buckling From Result** does the same for a member of a solved model. Give the member ID and the load case. The moments about both axes, the axial force and the loads come from the analysis; you say what the ends and the joints with other members hold, and where braces are.
 
-**Warping and Twist** in Buckling Analysis searches the whole model for these modes. Members need not be subdivided. *Load Height* applies to members that are roughly level; *Warping Ends* says whether ends that do not run on in line are free to warp (0, the safe choice), held at fixed supports (1) or held everywhere (2). The view draws the members with their true sections, twisted. The label of each mode says what it is and in which member. Sections need a known warping constant: AISC shapes, I, channel, angle, hollow, round and rectangular sections, and Thin-Walled Section.
+**Warping and Twist** in Buckling Analysis searches the whole model for these modes. Members need not be subdivided. *Load Height* is 1 at the top flange, 0 at the shear center, −1 at the bottom flange; on a standing member 1 is the side that the load pushes on. A load on a joint acts on the member that takes it up; the result names it, and warns where several members share the load. *Warping Ends* says whether ends that do not run on in line are free to warp (0, the safe choice), held at fixed supports (1) or held everywhere (2). The view draws the members with their true sections, twisted. The label of each mode says what it is and in which member. Sections need a known warping constant: AISC shapes, I, channel, angle, hollow, round and rectangular sections, and Thin-Walled Section. For a Generic Section type `Cw`; without it the analysis stops if such a member twists in the first mode.
 
-**Thin-Walled Section** makes sections from plates: lipped channels, Z, unequal I, tees, angles, hats, hollow sections, or your own list of plates as `y1 z1 y2 z2 t`, one per line. It gives the warping constant and the shear center.
+**What the messages mean**
+
+| Message | What to do |
+|---|---|
+| Lateral-torsional buckling does not occur | The member bends about its weaker axis, or is a square or round tube. Check yielding instead |
+| Mcr exceeds the yield moment; Yielding comes first (in *Info*) | The elastic load is not reached. Use the member checks for the strength |
+| The deflections before buckling change the geometry | Shallow arches, domes and trusses snap through earlier. Use Nonlinear Analysis with *Arc Length* |
+| Curved shells in compression govern | Real shells fail far below this load. Take a knockdown factor from a design rule or tests |
+| Loads would also twist the member before it buckles | The load does not pass through the shear center, as in a channel loaded at the web. That torsion is not included |
+| The brace holds the flange in tension | It helps little. Hold the compressed flange or the twist |
+
+**Thin-Walled Section** makes sections from plates: lipped channels, Z, unequal I, tees, angles, hats, hollow sections, or your own list of plates as `y1 z1 y2 z2 t`, one per line. It gives the warping constant and the shear center. Corners are sharp; for a rolled shape with fillets type `J` and `Cw` from a table.
 
 **Section Buckling** finds local, distortional and global buckling of such a section under axial force and bending. The curve shows the load factor for every half-wavelength; its low points are marked and named. Multiply your forces by the factor to get the elastic critical ones, for example for the direct strength method.
 
-**Plate Buckling Factor** turns the buckling result of a flat plate of shells into the critical stress and the coefficient k. Use 16 or more elements across the width.
+**Plate Buckling Factor** turns the buckling result of a flat plate of shells into the critical stress and the coefficient k. Use 16 or more elements across the width. Curved shells are refused.
 
 Templates: *Beam with a brace*, *Cantilever that twists*, *Tee column*, *Plate buckling* and *Cold-formed section*.
 

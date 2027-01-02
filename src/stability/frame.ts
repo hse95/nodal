@@ -18,15 +18,16 @@ import { Mat, zeros, localStiffness, congruence, BeamKin, matVec } from '../fe/b
 import { kinOf, forceReader } from '../fe/post';
 import { checkModel, refuseTendons } from '../fe/analysis';
 import { divide, plan, joinMode, compression, unitRatio, tooCoarse, FIRST, HIGHER, SMALL } from '../fe/refine';
-import { ThinWalled, thinWalled } from './thinwall';
+import { ThinWalled, thinWalled, centered } from './thinwall';
 import { elasticK, torsionK, geometricK, toCentroid, addEnds, Resultants } from './element';
 import { positiveModes, Modes, NotHeld } from './eigen';
+import { afterBuckling, bendsWeakly, weakText, WEAK_KIND } from './checks';
 
 export interface TwistOptions {
   loadSet?: string; modes?: number;
   /** Member ends that are not in line with another member: 0 free to warp, 1 held where the support fixes all three rotations, 2 held everywhere. */
   warpEnds?: 0 | 1 | 2;
-  /** Height of the loads on members: 1 at the top of the section, 0 at the shear center, −1 at the bottom, or between. Self-weight acts at the centroid. */
+  /** Height of the loads on members: 1 at the top of the section (on a standing member the side that the load pushes on), 0 at the shear center, −1 at the other side, or between. Self-weight acts at the centroid. */
   loadHeight?: number;
   /** Smallest number of pieces per member (default 8). */
   pieces?: number;
@@ -43,8 +44,22 @@ export interface TwistInfo {
   kinds: { text: string; member: string; twist: number }[];
   warpEnds: 0 | 1 | 2; loadHeight: number;
 }
-const UNKNOWN = (s: Section): ThinWalled => { const o = s.shape?.outer ?? [[-s.cy, -s.cz], [s.cy, s.cz]], y = o.map(q => q[0]), z = o.map(q => q[1]); return { name: s.name, A: s.A, Iy: s.Iy, Iz: s.Iz, Iyz: (s as { Iyz?: number }).Iyz ?? 0, J: s.J, Cw: 0, ys: 0, zs: 0, Py: 0, Pz: 0, r02: (s.Iy + s.Iz) / s.A, top: Math.max(...z), bottom: Math.min(...z), right: Math.max(...y), left: Math.min(...y), source: 'unknown' }; };
 export const heightOf = (s: ThinWalled, h: number): number => s.zs + (h >= 0 ? h * (s.top - s.zs) : -h * (s.bottom - s.zs));
+/** The same along y: 1 at the right edge of the section, 0 at the shear center, −1 at the left edge. */
+export const sideOf = (s: ThinWalled, h: number): number => s.ys + (h >= 0 ? h * (s.right - s.ys) : -h * (s.left - s.ys));
+/**
+ * Where a transverse load (fy, fz, local axes) acts, from the shear center. `uy` and `uz` are the vertical parts of the local y and z axes.
+ * A member that is not steeper than 60° has a top: the height is measured along the local axis that is closer to the vertical. A steep or standing
+ * member has none: there 1 is the side that the load pushes on and −1 the side away from it.
+ */
+export function loadArm(s: ThinWalled, uy: number, uz: number, lift: number, fy: number, fz: number): [number, number] {
+  if (!lift) return [0, 0];
+  if (Math.hypot(uy, uz) > 0.5) return Math.abs(uz) >= Math.abs(uy) ? [0, heightOf(s, uz > 0 ? lift : -lift) - s.zs] : [sideOf(s, uy > 0 ? lift : -lift) - s.ys, 0];
+  return [fy ? sideOf(s, fy > 0 ? -lift : lift) - s.ys : 0, fz ? heightOf(s, fz > 0 ? -lift : lift) - s.zs : 0];
+}
+/** True where a load at this place turns the section about its shear center before it buckles, or would do so if it acted through the centroid. */
+export const twistsBefore = (s: ThinWalled, arm: [number, number], fy: number, fz: number): boolean => { const f = Math.hypot(fy, fz), d = s.top - s.bottom; return Math.abs(s.ys * fz - s.zs * fy) > 1e-3 * f * d || Math.abs(arm[0] * fz - arm[1] * fy) > 0.02 * f * d; };
+export const TWIST_BEFORE = 'The loads are taken in the plane through the shear center. Loads through the web or the centroid, or sideways loads at a flange, would also twist the member before it buckles; that is not included.';
 
 interface Piece { e: number; x0: number; L: number; nodes: [number, number]; rel: boolean[]; chi: [number, number]; extra: number[] }
 /** Buckling with warping and twist. Every frame member has at least eight pieces, and more where its axial force asks for them (refine.ts); `asDrawn` keeps the elements of the model. */
@@ -69,12 +84,13 @@ function solveDivided(model: FEModel, opt: TwistOptions, division: Uint8Array, c
   const factors = at < model.cases.length ? model.cases.map((_, i) => (i === at ? 1 : 0)) : model.combos[at - model.cases.length].factors, set: CaseLoads = at < model.cases.length ? loads[at] : sys.combine(loads, factors), name = names[at];
   if (sys.unilateral.length) sys.messages.push('Tension-only, compression-only and cable members act as ordinary two-way bars in the buckling analysis.');
   refuseTendons(model, [name]);
-  const f0 = sys.factor(sys.assembleK()), uRef = sys.expand(f0.solve(sys.rhs(set.F))), ref = sys.recover(name, uRef, set); f0.dispose?.();
+  const f0 = sys.factor(sys.assembleK()), uRef = sys.expand(f0.solve(sys.rhs(set.F))), ref = sys.recover(name, uRef, set);
 
   // ---- sections
   const props = new Map<number, ThinWalled>(), unknown = new Set<string>();
-  for (const e of frames) { const i = model.beams[e].sec; if (props.has(i)) continue; const s = model.sections[i], t = thinWalled(s); if (!t) unknown.add(s.name); props.set(i, t ?? UNKNOWN(s)); }
-  if (unknown.size) sys.messages.push(`The warping constant and the shear center of ${[...unknown].map(n => `"${n}"`).join(', ')} are not known. These members twist against uniform torsion only, about their centroid. Use AISC Shape, Thin-Walled Section, or an I, channel, angle or hollow section where twist matters.`);
+  for (const e of frames) { const i = model.beams[e].sec; if (props.has(i)) continue; const s = model.sections[i], t = thinWalled(s); if (!t) unknown.add(s.name); props.set(i, t ?? centered(s, 0, 'unknown')); }
+  const unnamed = `The warping constant and the shear center of ${[...unknown].map(n => `"${n}"`).join(', ')} are not known.`, askFor = 'Type Cw in Generic Section (0 is the safe value for a section with two axes of symmetry), or use AISC Shape, Thin-Walled Section, or an I, channel, angle or hollow section.';
+  if (unknown.size) sys.messages.push(`${unnamed} Modes in which these members twist are not reliable. ${askFor}`);
 
   // ---- pieces: refine.ts divides the members; releases are taken off, because a released end gets a freedom of its own here instead of being condensed
   const cut = divide({ ...model, loads: [] }, division), pieces: Piece[] = [], of = new Map<number, number[]>(), pieceBeam: number[] = [];
@@ -136,14 +152,16 @@ function solveDivided(model: FEModel, opt: TwistOptions, division: Uint8Array, c
     return k;
   };
   const gravity = [0, 0, 0]; model.loads.forEach((l: FELoad) => { if (l.t === 'gravity') l.dir.forEach((d, i) => { gravity[i] += factors[l.lc] * d; }); });
-  const readers = new Map(frames.map(e => [e, forceReader(model, ref, e)])), low = new Set<string>();
+  const readers = new Map(frames.map(e => [e, forceReader(model, ref, e)])), before = new Set<string>();
   /** The resultants along a piece, the factor of φ²/2 from its distributed load, and the forces on its ends. */
   const state = (q: Piece) => {
-    const b = model.beams[q.e], s = props.get(b.sec)!, sec = model.sections[b.sec], kin = kinOf(model, q.e), R = kin.R, L0 = kin.L, read = readers.get(q.e)!, up = R[8], w = ref.beamW.subarray(6 * q.e, 6 * q.e + 6), rhoAg = model.materials[b.mat].rho * sec.A * model.g;
-    const own = [1, 2].map(i => rhoAg * (R[3 * i] * gravity[0] + R[3 * i + 1] * gravity[1] + R[3 * i + 2] * gravity[2])), h = Math.abs(up) > 0.5 ? heightOf(s, up > 0 ? lift : -lift) : s.zs, tiny = 1e-9 * Math.max(...Array.from(w, Math.abs), 1e-300);
-    if (lift && Math.abs(up) <= 0.5 && [1, 2, 4, 5].some(i => Math.abs(w[i] - own[(i % 3) - 1]) > tiny)) low.add(b.id);
+    const b = model.beams[q.e], s = props.get(b.sec)!, sec = model.sections[b.sec], kin = kinOf(model, q.e), R = kin.R, L0 = kin.L, read = readers.get(q.e)!, w = ref.beamW.subarray(6 * q.e, 6 * q.e + 6), rhoAg = model.materials[b.mat].rho * sec.A * model.g;
+    const own = [1, 2].map(i => rhoAg * (R[3 * i] * gravity[0] + R[3 * i + 1] * gravity[1] + R[3 * i + 2] * gravity[2])), tiny = 1e-9 * Math.max(...Array.from(w, Math.abs), 1e-300), net = (x: number) => (Math.abs(x) > tiny ? x : 0);
     const res = (x: number): Resultants => { const f = read(q.x0 + x); return { N: f[0], My: f[4], Mz: f[5], T: f[3] }; };
-    const loaded = Array.from(w).some(x => x !== 0), liftAt = (x: number) => { const t = (q.x0 + x) / L0, qz = w[2] + (w[5] - w[2]) * t; return (qz - own[1]) * (h - s.zs) - own[0] * s.ys - own[1] * s.zs; };      // self-weight at the centroid
+    // Self-weight acts at the centroid, every other load at the chosen height over the shear center.
+    const loaded = Array.from(w).some(x => x !== 0), force = (x: number) => { const t = (q.x0 + x) / L0; return [net(w[1] + (w[4] - w[1]) * t - own[0]), net(w[2] + (w[5] - w[2]) * t - own[1])]; };
+    const liftAt = (x: number) => { const [fy, fz] = force(x), [ay, az] = loadArm(s, R[5], R[8], lift, fy, fz); return fy * ay + fz * az - own[0] * s.ys - own[1] * s.zs; };
+    for (const x of loaded ? [0, q.L] : []) { const [fy, fz] = force(x); if (twistsBefore(s, loadArm(s, R[5], R[8], lift, fy, fz), fy, fz) || twistsBefore(s, [0, 0], own[0], own[1])) before.add(b.id); }
     const a = read(q.x0), c = read(q.x0 + q.L), ends = [-a[0], -a[1], -a[2], -a[3], a[4], -a[5], c[0], c[1], c[2], c[3], -c[4], c[5]];
     return { s, res, lift: loaded ? liftAt : undefined, ends };
   };
@@ -163,20 +181,37 @@ function solveDivided(model: FEModel, opt: TwistOptions, division: Uint8Array, c
   }
   for (let i = 0; i < S.spring.length; i++) if (S.spring[i] > 0) put(K, reduce([i]), [[S.spring[i]]]);
   ref.floorK?.forEach((k, i) => { if (k !== 0) put(Kg, reduce([6 * S.diaphragms[i].def.master + 5]), [[k]]); });
-  // Loads on a node inside one straight member act at the chosen height too; at a joint with other members they act on the joint itself.
+  /*
+   * Loads on nodes. The ends of a member are at the centroid, and the joint turns with the member. A force F on the node that acts at the point
+   * a = (ya, za) of the section moves by −a φ²/2 when the member twists by φ, so it adds (Fy ya + Fz za) φ²/2 to the energy. With the terms of addEnds,
+   * −(Qy ys + Qz zs) φ²/2, where the forces Q on the ends add up to F, the sum is F times the distance from the shear center, as for a distributed load.
+   * At a joint the load acts on the member that takes it up: the one that passes 90 % or more of it on, by the end forces of the state before buckling.
+   * A member that takes it along its axis (a column under a vertical load) feels no term. Where several members share the load, each gets the term about
+   * its own axis if that lowers the critical load. No choice of a single member can then give a lower one.
+   */
   const Fn = new Map<number, number[]>(); model.loads.forEach(l => { if (l.t === 'node' && factors[l.lc] !== 0) { const f = Fn.get(l.node) ?? [0, 0, 0]; for (let d = 0; d < 3; d++) f[d] += factors[l.lc] * l.f[d]; Fn.set(l.node, f); } });
   const busy = new Set<number>(); for (const l of [model.shells, model.springs ?? [], model.links ?? [], model.solids ?? []]) for (const x of l) for (const n of x.n) busy.add(n); model.beams.forEach(b => { if (b.type !== 'beam') b.n.forEach(n => busy.add(n)); });
-  let onJoint = 0;
+  const where = (n: number) => { const p = nodeXYZ(model, n); return `(${+p.x.toFixed(3)}, ${+p.y.toFixed(3)}, ${+p.z.toFixed(3)})`; }, carried: string[] = [], shared: string[] = [], onJoint: string[] = [];
   for (const [n, F] of Fn) {
-    const l = meet.get(n); if (!l || F.every(x => x === 0)) continue;
-    const R = axes(l[0].p), s = props.get(model.beams[pieces[l[0].p].e].sec)!, inLine = l.length <= 2 && !busy.has(n) && l.every(q => { const B = axes(q.p); return Math.abs(R[0] * B[0] + R[1] * B[1] + R[2] * B[2]) > 0.9998 && Math.abs(R[6] * B[6] + R[7] * B[7] + R[8] * B[8]) > 0.9998; });
-    if (!inLine || Math.abs(R[8]) <= 0.5) { if (lift || s.zs) onJoint++; continue; }
-    const Fz = F[0] * R[6] + F[1] * R[7] + F[2] * R[8], c = Fz * heightOf(s, R[8] > 0 ? lift : -lift); if (c === 0) continue;
-    const Q = S.nodeAxes.get(n) ?? [1, 0, 0, 0, 1, 0, 0, 0, 1], ex = [0, 1, 2].map(i => Q[3 * i] * R[0] + Q[3 * i + 1] * R[1] + Q[3 * i + 2] * R[2]), M = ex.map(a => ex.map(b => c * a * b));
-    put(Kg, reduce([6 * n + 3, 6 * n + 4, 6 * n + 5]), M);
+    const l = meet.get(n), F2 = F[0] ** 2 + F[1] ** 2 + F[2] ** 2; if (!l || !F2) continue;
+    const Q = S.nodeAxes.get(n) ?? [1, 0, 0, 0, 1, 0, 0, 0, 1], free = [0, 1, 2].map(i => reduce([6 * n + 3 + i]).eqs.length > 0), lines = new Map<number, { ex: number[]; c: number; share: number; id: string }>(); let rest = [0, 1, 2].map(d => F[d] + ref.reactions[6 * n + d]);
+    for (const { p, end } of l) {
+      const q = pieces[p], R = kinOf(model, q.e).R, b = model.beams[q.e], s = props.get(b.sec)!, fy = F[0] * R[3] + F[1] * R[4] + F[2] * R[5], fz = F[0] * R[6] + F[1] * R[7] + F[2] * R[8], across = Math.hypot(fy, fz) > 1e-6 * Math.sqrt(F2), arm = loadArm(s, R[5], R[8], lift, fy, fz);
+      const ex = [0, 1, 2].map(i => Q[3 * i] * R[0] + Q[3 * i + 1] * R[1] + Q[3 * i + 2] * R[2]), turns = ex.some((x, i) => free[i] && Math.abs(x) > 1e-6), c = across && turns ? fy * (s.ys + arm[0]) + fz * (s.zs + arm[1]) : 0, on = [0, 1, 2].map(i => ref.beamQ[12 * q.e + 6 * end + i]), G = [0, 1, 2].map(d => on[0] * R[d] + on[1] * R[3 + d] + on[2] * R[6 + d]);
+      rest = rest.map((x, d) => x - G[d]); const share = (G[0] * F[0] + G[1] * F[1] + G[2] * F[2]) / F2, o = lines.get(q.chi[end]); if (o) { o.share += share; o.c = Math.min(o.c, c); } else lines.set(q.chi[end], { ex, c, share, id: b.id });
+      if (across && turns && twistsBefore(s, arm, fy, fz)) before.add(b.id);
+    }
+    const all = [...lines.values()], others = busy.has(n) ? Math.max(0, (rest[0] * F[0] + rest[1] * F[1] + rest[2] * F[2]) / F2) : 0, sum = all.reduce((t, q) => t + Math.max(0, q.share), others), most = Math.sqrt(F2) * 1e-9;
+    if (all.every(q => Math.abs(q.c) < most)) continue;      // the place of the load makes no difference here
+    const main = all.length === 1 && !busy.has(n) ? all[0] : all.find(q => q.share >= 0.9 * sum && sum > 1e-6), some = main ? [main] : others >= 0.9 * sum && sum > 1e-6 ? [] : all.filter(q => sum <= 1e-6 || q.share > 0.1 * sum);
+    for (const q of some) { const c = main ? q.c : Math.min(0, q.c); if (Math.abs(c) >= most) put(Kg, reduce([6 * n + 3, 6 * n + 4, 6 * n + 5]), q.ex.map(a => q.ex.map(b => c * a * b))); }
+    if (!some.length) onJoint.push(where(n)); else if (!main && some.some(q => Math.abs(q.c) >= most)) shared.push(`${where(n)}: ${[...new Set(some.map(q => `"${q.id}"`))].join(' and ')}${others > 0.1 * sum ? ' with other parts' : ''}`); else if (main && all.length > 1 && Math.abs(main.c) >= most) carried.push(`"${main.id}" at ${where(n)}`);
   }
-  if (lift && onJoint) sys.notes.push(`${onJoint} loaded node${onJoint > 1 ? 's' : ''} at joints with other members: these loads act on the joint itself, not at the chosen height.`);
-  if (low.size) sys.notes.push(`The height of the loads was not used for members that are not roughly level or are turned on their side (${[...low].slice(0, 4).join(', ')}${low.size > 4 ? ', …' : ''}): their loads act at the shear center.`);
+  const few = (a: string[]) => `${a.slice(0, 4).join('; ')}${a.length > 4 ? `; and ${a.length - 4} more` : ''}`;
+  if (carried.length) sys.notes.push(`Loads on joints act on the member that takes them up, at the chosen height: ${few(carried)}.`);
+  if (shared.length) sys.messages.push(`Several members share the load on a joint (${few(shared)}). The load is taken at the chosen height of each of them where that lowers the factor, and at the axis of the joint elsewhere. This is on the safe side.`);
+  if (onJoint.length) sys.messages.push(`Load Height is not applied to the loads at ${few(onJoint)}: other parts of the model take them up, so they act on the axis of the joint.`);
+  if (before.size) sys.messages.push(`${[...before].slice(0, 4).map(q => `"${q}"`).join(', ')}${before.size > 4 ? ', …' : ''}: ${TWIST_BEFORE}`);
 
   const loose = (q: number): never => { const d = keys[q]?.d ?? 0, n = d < base ? Math.floor(d / 6) : extraNode[d - base], p = nodeXYZ(fine, n); throw new ModelError(`The structure is not stable with its members free to twist. Unrestrained motion at (${+p.x.toFixed(3)}, ${+p.y.toFixed(3)}, ${+p.z.toFixed(3)}): ${d < base ? ['translation in X', 'translation in Y', 'translation in Z', 'rotation about X', 'rotation about Y', 'rotation about Z'][d % 6] : 'a released member end'}. Check the supports and the end releases.`); };
   const E = model.materials.reduce((m, x) => Math.max(m, x.E), 0), strained = pieces.some(q => { const b = model.beams[q.e], A = model.sections[b.sec].A, c = E * 1e-15, r = state(q).res(q.L / 2), W = Math.sqrt(model.sections[b.sec].Iy * A); return Math.abs(r.N) / A > c || Math.abs(r.My) / W > c || Math.abs(r.Mz) / W > c; }) || axial.some((x, e) => !isPiece(e) && Math.abs(x) > 0) || ref.shellS.some(x => x !== 0);
@@ -185,8 +220,14 @@ function solveDivided(model: FEModel, opt: TwistOptions, division: Uint8Array, c
   if (!m.values.length) throw new ModelError(`Load set "${name}" only puts the structure in tension: no positive buckling load factor exists.`);
   if (!m.complete) sys.messages.push('The higher buckling modes did not settle completely; the first one is reliable, but some of the others may be inaccurate or missing.');
 
+  const more = afterBuckling(sys, f0, uRef, axial, ref, m.values.map((value, i) => {
+    const x = m.vectors[i], y = K.mul(Float64Array.from(x)), u = new Float64Array(6 * nodeCount(model)); let D = 0; for (let j = 0; j < y.length; j++) D += y[j] * x[j];
+    for (let j = 0; j < u.length; j++) { const t = S.terms.get(j) ?? [{ d: j, c: 1 }]; for (const q of t) if (eq[q.d] >= 0) u[j] += q.c * x[eq[q.d]]; } return { value, u, D };
+  })); f0.dispose?.(); sys.messages.push(...more.messages); sys.notes.push(...more.notes);
   // ---- shapes and names of the modes
   const steps = frames.map(e => of.get(e)!.length), shapes: Float64Array[] = [], kinds: TwistInfo['kinds'] = [], modes: ModeResult[] = [], many = new Set(frames.map(e => model.beams[e].id)).size > 1;
+  /** True if the elements of a member bend about its weaker axis, by their largest moments. */
+  const weakly = (id: string): boolean => { let My = 0, Mz = 0, s: ThinWalled | null = null; for (const e of frames) if (model.beams[e].id === id) { const L = kinOf(model, e).L, read = readers.get(e)!; s ??= props.get(model.beams[e].sec)!; for (const t of [0, 0.25, 0.5, 0.75, 1]) { const f = read(t * L); My = Math.max(My, Math.abs(f[4])); Mz = Math.max(Mz, Math.abs(f[5])); } } return !!s && bendsWeakly(s, My, Mz); };
   m.vectors.forEach((x, mi) => {
     const all = new Float64Array(base + extraNode.length); for (let i = 0; i < all.length; i++) all[i] = eq[i] >= 0 ? x[eq[i]] : 0; for (const [i, t] of S.terms) { let s = 0; for (const q of t) if (eq[q.d] >= 0) s += q.c * x[eq[q.d]]; all[i] = s; }
     const out = new Float64Array(6 * steps.reduce((s, n) => s + n + 1, 0)), energy = new Map<string, number[]>(); let o = 0, big = 0;
@@ -205,7 +246,9 @@ function solveDivided(model: FEModel, opt: TwistOptions, division: Uint8Array, c
     const sign = (() => { let g = 1, mx = 0; for (let i = 0; i < out.length; i += 6) for (let d = 0; d < 3; d++) if (Math.abs(out[i + d]) > mx) { mx = Math.abs(out[i + d]); g = Math.sign(out[i + d]); } return g; })(), c = sign / (big || 1); for (let i = 0; i < out.length; i++) out[i] *= c; shapes.push(out);
     const u = all.slice(0, base); S.toGlobalAxes(u); for (let i = 0; i < u.length; i++) u[i] *= c;
     const tot = [0, 0, 0, 0, 0]; let member = '', most = -1; for (const [id, s] of energy) { s.forEach((q, i) => { tot[i] += q; }); if (s[0] + s[1] + s[2] > most) { most = s[0] + s[1] + s[2]; member = id; } }
-    const twist = tot[2] / (tot[0] + tot[1] + tot[2] || 1), text = kindOf(tot[0], tot[1], tot[2], tot[3], tot[4]); kinds.push({ text, member, twist });
+    const twist = tot[2] / (tot[0] + tot[1] + tot[2] || 1), kind = kindOf(tot[0], tot[1], tot[2], tot[3], tot[4]), weak = kind === 'lateral-torsional buckling' && weakly(member), text = weak ? WEAK_KIND : kind; kinds.push({ text, member, twist });
+    if (!mi && twist > 0.005 && frames.some(e => model.beams[e].id === member && unknown.has(model.sections[model.beams[e].sec].name))) throw new ModelError(`The members of the first mode twist, and it cannot be calculated: ${unnamed[0].toLowerCase()}${unnamed.slice(1)} ${askFor}`);
+    if (!mi && weak) sys.messages.push(weakText(`"${member}"`, m.values[0]));
     modes.push(joinMode(model, cut, { value: m.values[mi], shape: u, label: `Mode ${mi + 1}: load factor ${m.values[mi].toPrecision(6)}, ${text}${many ? `, mostly in "${member}"` : ''}` }));
   });
   S.stats.tSolve = now() - ts;

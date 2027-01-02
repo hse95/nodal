@@ -22,6 +22,7 @@ import { solveStaged, StageDef } from './staged';
 import { solveNLStatic, solveNLHistory } from './nonlinear';
 import type { NLOptions } from './nonlinear';
 import { solveTwistBuckling } from '../stability/frame';
+import { afterBuckling, modesOf } from '../stability/checks';
 
 export interface AnalysisOptions {
   kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history' | 'staged' | 'nl-static' | 'nl-history';
@@ -527,6 +528,7 @@ function* bucklingOf(model: FEModel, opt: AnalysisOptions, cancelled?: () => boo
   if (!eig.values.length) throw new ModelError(`Load set "${set.name}" only puts the structure in tension: no positive buckling load factor exists.`);
   const modes: ModeResult[] = eig.values.map((val, i) => ({ value: val, shape: modeShape(sys, eig.vectors[i]), label: `Mode ${i + 1}: load factor ${val.toPrecision(6)}` }));
   if (modes[0].value < 1) sys.messages.push(`The first buckling load factor is ${modes[0].value.toPrecision(4)} (< 1): load set "${set.name}" exceeds the elastic critical load.`);
+  const more = afterBuckling(sys, f, uRef, axialOf(ref, sys.nb), ref, modesOf(sys, K, eig.values, eig.vectors)); sys.messages.push(...more.messages); sys.notes.push(...more.notes);
   noteTorsion(sys);
   if (model.beams.some(b => b.type === 'beam')) sys.notes.push(TWIST_IS_OFF);
   return sys.finish('buckling', [ref], modes, t0, `, reference load set "${set.name}"`);

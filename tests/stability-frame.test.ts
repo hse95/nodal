@@ -75,7 +75,7 @@ describe('refusals and messages', () => {
   const e = [bar(v(), v(5, 0, 0))];
   it('says what is wrong', () => {
     expect(() => run(e, [support(v(), 'ux uy uz'), support(v(5, 0, 0), 'uy uz')], [lineLoad(v(0, 0, -1))])).toThrow(); expect(() => run(e, fork(5), [lineLoad(v(0, 0, -1))], { loadHeight: 2 })).toThrow(/height/); expect(() => run(e, fork(5), [pointLoad(v(5, 0, 0), v(1, 0, 0))])).toThrow(/only puts the structure in tension/); expect(() => run(e, fork(5), [lineLoad(v(0, 0, -1))], { loadSet: 'no' })).toThrow(/not in the model/);
-    const g = run([bar(v(), v(5, 0, 0), fm.secGeneric('mine', 0.01, 1e-4, 1e-5, 1e-6))], fork(5), [lineLoad(v(0, 0, -1e3))]); expect(g.messages.join()).toMatch(/"mine" are not known/); const C = sectionFromPlates('C', platesC(0.2, 0.07, 0.006, 0.01)); expect(first([bar(v(), v(5, 0, 0), C)], fork(5), [lineLoad(v(0, 0, -1e3))])).toBeGreaterThan(0);
+    const mine = fm.secGeneric('mine', 0.01, 1e-4, 1e-5, 1e-6); expect(() => run([bar(v(), v(5, 0, 0), mine)], fork(5), [lineLoad(v(0, 0, -1e3))])).toThrow(/"mine" are not known.*Type Cw in Generic Section/); const g = run([bar(v(), v(5, 0, 0), mine)], fork(5), [pointLoad(v(5, 0, 0), v(-1e3, 0, 0))]); expect(g.messages.join()).toMatch(/"mine" are not known/); expect(g.twist!.kinds[0].text).toMatch(/^bending/); const C = sectionFromPlates('C', platesC(0.2, 0.07, 0.006, 0.01)); expect(first([bar(v(), v(5, 0, 0), C)], fork(5), [lineLoad(v(0, 0, -1e3))])).toBeGreaterThan(0);
   });
 });
 describe('members as single elements', () => {
