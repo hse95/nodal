@@ -18,7 +18,7 @@ C('fe.benchmark', 'Verification Model', 'Verify', 'Structure', 'One of the built
     const id = (ctx.node.state.items ?? [])[ctx.node.state.index ?? 0]?.value, def = BENCHMARKS.find(b => b.id === id);
     if (!def) throw new Error('Unknown benchmark');
     const built = BUILDERS[def.builder](def.params);
-    const result = await runJob({ type: 'analysis', model: built.model, options: built.options }, ctx.cancelled) as FEResult;
+    const result = await runJob(built.plastic ? { type: 'solid-plastic', model: built.model, options: built.plastic } : { type: 'analysis', model: built.model, options: built.options }, ctx.cancelled) as FEResult;
     const r = runBenchmark(def);
     const table = benchmarkTable(r);
     return [built.model, result, table, r.pass];

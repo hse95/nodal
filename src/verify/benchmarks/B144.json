@@ -1,0 +1,39 @@
+{
+  "id": "B144",
+  "number": 144,
+  "group": "Meshed solids",
+  "title": "Twist of a square bar, free mesh",
+  "description": "A square bar held at one end and twisted at the other by a moment spread over its end face. Angle and stress are read in the middle part, away from the ends.",
+  "source": "Saint-Venant 1855; Timoshenko & Goodier, article 109.",
+  "builder": "meshedTwist",
+  "params": {
+    "E": 210000000000.0,
+    "nu": 0.3,
+    "a": 0.1,
+    "L": 0.6,
+    "T": 10000.0,
+    "h": 0.03
+  },
+  "checks": [
+    {
+      "label": "Twist per length",
+      "tex": "\\frac{T}{0.1406\\,G a^4}",
+      "quantity": "twist",
+      "expected": {
+        "reference": "twist"
+      },
+      "tolerance": 0.008,
+      "unit": "rad/m"
+    },
+    {
+      "label": "Largest shear stress, in the middle of a side",
+      "tex": "\\frac{T}{0.208\\,a^3}",
+      "quantity": "shear",
+      "expected": {
+        "reference": "shear"
+      },
+      "tolerance": 0.03,
+      "unit": "Pa"
+    }
+  ]
+}

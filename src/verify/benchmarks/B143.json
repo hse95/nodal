@@ -1,0 +1,41 @@
+{
+  "id": "B143",
+  "number": 143,
+  "group": "Meshed solids",
+  "title": "Round hollow in a bar in tension, free mesh",
+  "description": "A small ball-shaped hollow in the middle of a round bar: a truly three-dimensional stress concentration. The equations are solved by iteration.",
+  "source": "J. N. Goodier, Concentration of stress around spherical and cylindrical inclusions and flaws, J. Appl. Mech. 55, 1933.",
+  "builder": "meshedHollow",
+  "params": {
+    "E": 210000000000.0,
+    "nu": 0.3,
+    "a": 0.01,
+    "R": 0.06,
+    "H": 0.06,
+    "s": 1000000.0,
+    "h": 0.03,
+    "around": 28
+  },
+  "checks": [
+    {
+      "label": "Stress at the equator of the hollow over the applied stress",
+      "tex": "\\frac{27-15\\nu}{2(7-5\\nu)}",
+      "quantity": "equator",
+      "expected": {
+        "reference": "equator"
+      },
+      "tolerance": 0.04,
+      "unit": ""
+    },
+    {
+      "label": "Ring stress at its poles over the applied stress",
+      "tex": "-\\frac{3+15\\nu}{2(7-5\\nu)}",
+      "quantity": "pole",
+      "expected": {
+        "reference": "pole"
+      },
+      "tolerance": 0.08,
+      "unit": ""
+    }
+  ]
+}

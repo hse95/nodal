@@ -1,0 +1,41 @@
+{
+  "id": "B146",
+  "number": 146,
+  "group": "Meshed solids",
+  "title": "Limit pressure of a thick pipe",
+  "description": "Elastic-plastic solids without hardening. The pressure asked for is 1.2 times the limit, so the analysis has to stop and report the limit load.",
+  "source": "R. Hill, The Mathematical Theory of Plasticity, 1950, chapter V, for the yield condition of von Mises in plane strain.",
+  "builder": "plasticPipe",
+  "params": {
+    "E": 210000000000.0,
+    "nu": 0.3,
+    "fy": 240000000.0,
+    "a": 0.1,
+    "b": 0.2,
+    "p": 230000000.0,
+    "h": 0.033
+  },
+  "checks": [
+    {
+      "label": "Limit pressure",
+      "tex": "\\frac{2}{\\sqrt3}\\sigma_y\\ln\\frac{b}{a}",
+      "quantity": "limit",
+      "expected": {
+        "reference": "limit"
+      },
+      "tolerance": 0.015,
+      "unit": "Pa"
+    },
+    {
+      "label": "Pressure at first yield",
+      "tex": "\\frac{\\sigma_y}{\\sqrt3}\\left(1-\\frac{a^2}{b^2}\\right)",
+      "quantity": "first",
+      "expected": {
+        "reference": "first"
+      },
+      "tolerance": 0.06,
+      "unit": "Pa",
+      "note": "Yield is checked at the integration points, which lie a little inside the surface."
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "id": "B147",
+  "number": 147,
+  "group": "Meshed solids",
+  "title": "Limit pressure of a hollow ball",
+  "description": "As before for an eighth of a hollow ball: plastic flow in all three directions.",
+  "source": "R. Hill, The Mathematical Theory of Plasticity, 1950, chapter V.",
+  "builder": "plasticBall",
+  "params": {
+    "E": 210000000000.0,
+    "nu": 0.3,
+    "fy": 240000000.0,
+    "a": 0.05,
+    "b": 0.1,
+    "p": 380000000.0,
+    "h": 0.02
+  },
+  "checks": [
+    {
+      "label": "Limit pressure",
+      "tex": "2\\sigma_y\\ln\\frac{b}{a}",
+      "quantity": "limit",
+      "expected": {
+        "reference": "limit"
+      },
+      "tolerance": 0.03,
+      "unit": "Pa"
+    }
+  ]
+}

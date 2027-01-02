@@ -1,0 +1,85 @@
+{
+  "id": "B145",
+  "number": 145,
+  "group": "Meshed solids",
+  "title": "A beam that continues into a solid",
+  "description": "A cantilever of square section. The part at the wall is a solid, the rest a beam, joined by Connect To Solid. It must act as one beam.",
+  "source": "Beam theory with shear (Timoshenko, κ = 5/6); Saint-Venant for the twist.",
+  "builder": "beamIntoSolid",
+  "params": {
+    "E": 210000000000.0,
+    "a": 0.1,
+    "L": 1.2,
+    "L1": 0.4,
+    "P": 1000,
+    "T": 500,
+    "h": 0.045,
+    "rigid": 0
+  },
+  "checks": [
+    {
+      "label": "Deflection of the tip, distributing",
+      "tex": "\\frac{PL^3}{3EI}+\\frac{PL}{\\kappa GA}",
+      "quantity": "down",
+      "expected": {
+        "reference": "down"
+      },
+      "tolerance": 0.005,
+      "unit": "m"
+    },
+    {
+      "label": "Rotation of the tip, distributing",
+      "tex": "\\frac{PL^2}{2EI}",
+      "quantity": "turn",
+      "expected": {
+        "reference": "turn"
+      },
+      "tolerance": 0.005,
+      "unit": "rad"
+    },
+    {
+      "label": "Twist of the tip, distributing",
+      "tex": "\\frac{TL}{GJ}",
+      "quantity": "twist",
+      "expected": {
+        "reference": "twist"
+      },
+      "tolerance": 0.01,
+      "unit": "rad"
+    },
+    {
+      "label": "Bending stress in the middle of the solid, distributing",
+      "tex": "\\frac{Mc}{I}",
+      "quantity": "stress",
+      "expected": {
+        "reference": "stress"
+      },
+      "tolerance": 0.02,
+      "unit": "Pa"
+    },
+    {
+      "label": "Deflection of the tip, rigid",
+      "quantity": "down",
+      "expected": {
+        "reference": "down"
+      },
+      "tolerance": 0.005,
+      "unit": "m",
+      "params": {
+        "rigid": 1
+      }
+    },
+    {
+      "label": "Twist of the tip, rigid",
+      "quantity": "twist",
+      "expected": {
+        "reference": "twist"
+      },
+      "tolerance": 0.02,
+      "unit": "rad",
+      "params": {
+        "rigid": 1
+      }
+    }
+  ]
+}

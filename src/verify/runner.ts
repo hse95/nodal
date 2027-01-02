@@ -13,7 +13,10 @@ import './builders-members';
 import './builders-bridge';
 import './builders-solids';
 import './builders-defaults';
+import './builders-solids-mesh';
 import { runAnalysis } from '../fe/analysis';
+import { runSerial } from '../fe/parallel';
+import { solveSolidPlasticSteps } from '../fe/solid-plastic';
 import { evalExpr } from '../core/expr';
 import type { FEResult } from '../fe/system';
 
@@ -53,7 +56,7 @@ function evaluate(def: BenchmarkDef, check: CheckDef, params: Params, cache: Map
     const builder = BUILDERS[name];
     if (!builder) throw new Error(`Unknown benchmark builder "${name}"`);
     const built = builder(params);
-    hit = { built, result: runAnalysis(built.model, built.options) };
+    hit = { built, result: built.plastic ? runSerial(solveSolidPlasticSteps(built.model, built.plastic)) : runAnalysis(built.model, built.options) };
     cache.set(key, hit);
   }
   const q = hit.built.quantities[check.quantity];
