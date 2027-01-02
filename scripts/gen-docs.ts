@@ -16,6 +16,7 @@ import '../src/components/bridge';
 import '../src/components/bridges';
 import '../src/components/solids';
 import '../src/components/stability';
+import '../src/components/solids-mesh';
 import { ALIASES } from '../src/core/aliases';
 import { registry } from '../src/core/graph';
 import { runBenchmark, fmtSci, BenchmarkDef, BenchmarkResult } from '../src/verify/runner';

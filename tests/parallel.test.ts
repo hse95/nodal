@@ -151,7 +151,7 @@ describe('every benchmark through the parallel path', () => {
     let shared = 0, count = 0; const seen = new Set<string>();
     for (const def of BENCHMARKS) {
       const built = BUILDERS[def.builder](def.params);
-      const job: FEJob = { type: 'analysis', model: built.model, options: built.options };
+      const job: FEJob = built.plastic ? { type: 'solid-plastic', model: built.model, options: built.plastic } : { type: 'analysis', model: built.model, options: built.options };
       const one = executeJob(job) as any, many = await team.run(jobSteps(job)) as any;
       seen.add(built.options.kind); count++; if (many.stats.cores > 1) shared++;
       expect(difference(one, many), def.id).toBe('');

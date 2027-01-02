@@ -204,6 +204,26 @@ where $\mathbf{J}_0$ is the Jacobian at the center of the element (Taylor, Beres
 
 Verification: B97 (patch test on strongly distorted meshes, all four elements), B98 (bar under its own weight), B99 (pure bending), B100 (straight, curved and twisted beams of MacNeal and Harder 1985), B101 (thick cylinder at $\nu = 0.3$ and $0.4999$), B102 (frequencies with consistent and lumped mass), B103 (buckling about both axes, with Engesser's shear correction), B104 (temperature). Unit tests add six zero eigenvalues, independence of the numbering and of the global axes, load and mass resultants, face selection, two materials, a second-order column, and a member embedded in a solid against its closed form. Section 15.3 has the comparison with OpenSees.
 
+### 3.7 Free meshes of tetrahedra
+
+Sources: `src/fe/tet`, `src/fe/solid-mesh.ts`, `src/fe/tet10.ts`. Mesh Solid fills a closed surface with 10-node tetrahedra. The method is put together from published parts; no code of another mesher was used or consulted.
+
+1. **Surface.** Equal vertices are joined, faces without area are taken out, and all faces are turned outward. The surface must then be closed, every edge must belong to two faces, no two faces may cut each other, and there must be one body (closed cavities inside are allowed). If not, it is refused and the places are named. Edges that turn by more than the given angle (30° by default) are sharp. They divide the surface into faces, flat or curved, which meet in curves and corners.
+2. **Size.** The target edge length is the size asked for, reduced on curved faces (20 elements around a full circle, or *Curve Size*), where two sharp edges run close together, where the body is thin (*Through* elements over the thickness), and at places given by the user. It grows away from such places with a slope of 0.35.
+3. **New surface triangles** of that size by splitting, joining and turning edges and moving vertices along the surface (Botsch & Kobbelt 2004). Corners stay, vertices of a sharp edge move only along it, and vertices of a flat face only in its plane. Flat faces and straight edges are therefore exact.
+4. **Delaunay tetrahedra** of these vertices (Bowyer 1981; Watson 1981). The two geometric tests are evaluated in floating-point numbers with an error bound, and in exact integer arithmetic where the bound does not decide. Triangles of the surface that are missing are divided until all are there (Shewchuk 1998). The surface then separates inside from outside.
+5. **Points inside** on a body-centered cubic lattice, in cubes that follow the target size (Labelle & Shewchuk 2007).
+6. **Improvement** of flat elements by exchanging edges and faces and by moving vertices, as long as the worst element concerned gets better (Freitag & Ollivier-Gooch 1997; Klingner & Shewchuk 2007).
+7. **Midside nodes** are put on the surface. An element must keep a positive Jacobian everywhere, not only at its integration points; the Bézier coefficients of the Jacobian decide (Johnen, Remacle & Geuzaine 2013). Where that fails the midside node goes back to the middle of the edge, and the number of such nodes is reported.
+
+The same input gives the same mesh. The report gives the size, the smallest and largest angle between faces of an element, the aspect ratios and the volume against that of the surface. On boxes, cylinders, balls, pipes, plates with holes, brackets and I-beams the smallest angle was 27° to 30° and the volume agreed to $10^{-5}$ or better (ball: $1.5\times10^{-4}$). A wedge with an edge of 11° has no better element than that edge. A curved face given by flat facets is as accurate as these facets; Check Solid Surface and Mesh Solid say when they are coarse.
+
+**Element.** The 10-node tetrahedron of Section 3.6 with four integration points. With straight edges the stiffness is exact. With curved edges it is not, and the patch test is then passed to about $10^{-5}$ of the stress instead of to rounding. In meshes of more than 3,000 elements the matrices are not stored but computed when they are needed.
+
+**How accurate.** Displacements are within about 0.1 to 0.5 % at the default size. Stresses inside the body are within 1 to 3 %. The largest stress at the edge of a hole came out between 1 % below and 8 % above the value of the formula, at 20 to 40 elements around it; in the plate of B142 it converges to 3.04 (formula: 3.03) at 110 and more. A part of this is real, because the formulas are two-dimensional. For a stress that decides, run the mesh again with a smaller *Curve Size*.
+
+Verification: B140 to B145 and B148, and `tests/solids-mesher.test.ts`, `tests/solids-results.test.ts`.
+
 ## 4 Loads
 
 ### 4.1 Load types
@@ -278,6 +298,14 @@ If the zone reaches a dead end, $P' = ce^{\varphi}$ with $c$ from the same condi
 
 Verification: B92 (load balancing, exact anchor components), B93 (friction, slip zones at one end, over the full length and overlapping, elongation), B94 (secondary moment, concordant tendon, linear transformation), B95 (profile with inflection points, harped tendon), B96 (elastic shortening, camber, equilibrium of all loads). Unit tests add tendons in space, on arches and along members drawn backward, and the friction factor (0.907) and slip length (94.37 ft) of an example in Caltrans Bridge Design Practice; the slip length agrees within 3 %, because the example takes friction as a straight line.
 
+### 4.5 Loads on picked faces
+
+Source: `src/fe/faces.ts`. Pick Solid Faces finds faces by a point (with all that continues the face without a sharp edge), a plane, a direction or a box. A pressure or traction $t$ gives the nodal forces $\int N_a\,\mathbf{t}\,\mathrm{d}A$, with six integration points per triangle. A total force $\mathbf F$ and moment $\mathbf M$ about the centroid $c$ of the faces become the traction
+
+$$\mathbf t(\mathbf x) = \frac{\mathbf F}{A} + \boldsymbol\omega\times(\mathbf x-\mathbf c), \qquad \mathbf J\boldsymbol\omega = \mathbf M, \qquad \mathbf J = \int \left( r^2\mathbf I - \mathbf r\mathbf r^{\mathsf T}\right)\mathrm dA .$$
+
+For a bar this is the stress of beam theory in tension and bending. In twist it is that of a round bar; in other sections the stress finds its own pattern within about one depth. A force given at another point brings its moment about $c$ with it.
+
 ## 5 Assembly, supports and solution
 
 Source: `src/fe/system.ts`, `src/fe/sparse.ts`.
@@ -343,6 +371,32 @@ $$u_{x,s} = u_{x,m} + D_x - d_x, \qquad u_{y,s} = u_{y,m} + D_y - d_y,$$
 with the coefficients $-D_y$ and $D_x$, and $k_\psi$ with $\mathbf{D}$ in place of $\mathbf{d}$. This is exact for any $\psi$ (B53 turns a floor by 60°). A floor turns by at most 0.5 rad per iteration.
 
 Verification: B47 to B51 and B56 with rigid floors in static, modal and spectrum analysis; B51 (P-Δ amplification $1/(1-\theta)$ through the floor); B53; B54.
+
+### 5.5 Members and shells that continue into a solid
+
+Source: `src/fe/faces.ts`. Solids have no rotations, so a member that ends on one is hinged there unless it is connected. Connect To Solid joins its end node $r$ to picked faces:
+
+- **Distributing.** The end moves with the mean displacement and the mean rotation of the faces, $\boldsymbol\theta = \mathbf J^{-1}\sum_i \mathbf b_i\times\mathbf u_i$ and $\mathbf u_r = \sum_i w_i\mathbf u_i/A + \boldsymbol\theta\times(\mathbf x_r-\mathbf c)$ with $w_i = \int N_i\,\mathrm dA$ and $\mathbf b_i = \int N_i\,\mathbf r\,\mathrm dA$. These are the movements that do work with the traction of Section 4.5, so that traction is what the solid receives. Nothing is stiffened.
+- **Rigid.** Every node of the faces follows the end as one rigid piece, $\mathbf u_i = \mathbf u_r + \boldsymbol\theta\times(\mathbf x_i-\mathbf x_r)$. The faces cannot widen or warp.
+- **Shell edge** (Connect Shell To Solid). The nodes of the solid within half the thickness of the shell follow the displacement and the rotation of the edge, which is interpolated between its nodes.
+
+All are exact constraints, eliminated as in Section 5.4, not stiff springs. Reactions of a support at a reference point are recovered from the balance of the faces. Linear static, second-order, buckling, modal, response spectrum, time history and elastic-plastic analysis take them; the others refuse. A cantilever that is a solid for a third of its length and a beam for the rest agrees with one beam to 0.01 % in deflection and 0.6 % in twist (B145). A column whose free part is one beam element is divided for buckling (Section 6.4) and then agrees with Engesser's load within 0.6 %. A strip that is half shell and half solid bends like one strip within 0.1 %.
+
+### 5.6 Solution of large solid meshes by iteration
+
+Sources: `src/fe/multigrid.ts`, `src/fe/solid-solver.ts`. Above 60,000 equations, models with 10-node tetrahedra are solved by conjugate gradients instead of by factorization. Solid Solver sets either method. The preconditioner has two levels: a symmetric pair of Gauss–Seidel sweeps over all equations, and between them a correction on the corner nodes alone, whose matrix is factored. The iteration stops when the unbalanced force is $10^{-10}$ of the load and the result states the number of iterations and the residual that was reached. If it is not reached in 800 iterations the analysis stops with an error. Beams, shells and reference nodes belong to both levels. Natural frequencies and buckling loads are found with the block method of Knyazev (2001) and the same preconditioner.
+
+Measured in Node.js on two shared cores, a bracket with a fixed face and pressure, linear static:
+
+| Elements | Free equations | Factorization: time, memory | Iteration: time, memory |
+|---|---|---|---|
+| 8,500 | 39,500 | 3.9 s, 0.5 GB | |
+| 18,600 | 84,000 | 7.9 s, 0.9 GB | 5.2 s, 0.4 GB |
+| 28,000 | 126,000 | 30 s, 1.4 GB | 7.9 s, 0.5 GB |
+| 65,800 | 283,000 | | 19 s, 1.0 GB |
+| 94,300 | 404,000 | | 28 s, 1.2 GB |
+
+Times vary by a factor of two with the load of the machine. Making the mesh took 3 to 12 s for 34,000 to 94,000 elements. The mesher stops at 60,000 elements unless *Limit* is raised, at most to 150,000. Other analyses of the same bracket, with other programs running: six frequencies took 24 s at 39,500 equations and 59 s at 84,000, and an elastic-plastic analysis with 5 load steps and 21 iterations 41 s and 90 s (1.3 GB). None of this was measured in a browser.
 
 ## 6 Second-order analysis and buckling
 
@@ -724,6 +778,22 @@ What this shows:
 
 The data of the frames and beams were taken from later publications that quote them, and the column records from the UW–PEER Structural Performance Database. Each data file lists its sources and assumptions. To add a test, add a data file; the runner, the unit tests and the page in the app pick it up.
 
+### 8.9 Elastic-plastic solids
+
+Source: `src/fe/solid-plastic.ts`. Small strains, the yield condition of von Mises, associated flow and linear isotropic hardening. The yield stress is the *Strength* of the material; *Hardening* is the slope $E_t/E$ of the tension test after yield, so $H = E_t/(1-E_t/E)$.
+
+**Stress.** With the trial deviator $\mathbf s^{tr}$ and $q = \sqrt{3/2}\,|\mathbf s^{tr}|$, plastic flow takes place when $q > \sigma_y + H\bar\varepsilon^p$. Then (radial return, Wilkins 1964)
+
+$$\Delta\bar\varepsilon^p = \frac{q-\sigma_y-H\bar\varepsilon^p}{3\mu+H}, \qquad \mathbf s = \left(1-\frac{3\mu\,\Delta\bar\varepsilon^p}{q}\right)\mathbf s^{tr} .$$
+
+The tangent is the derivative of this formula (Simo & Taylor 1985), so Newton's method converges in a few iterations. The change of volume is taken as one mean value per element (Hughes 1980). Without this, elements lock when they flow, because flow keeps the volume. 4-node tetrahedra lock even so and are refused. Hexahedra and wedges keep their internal modes. A share of $10^{-4}$ of the elastic stiffness stays in the tangent in the direction of flow, so that a bar without hardening that flows all over can be solved. It changes the path of the iteration only, not the balance of forces.
+
+**Load steps.** The load, the temperature and the movement of supports grow together. The first step goes to the first yield, found from an elastic solution. Steps get longer or shorter with the number of iterations. When no step can be made any more, or the structure is a thousand times softer than it was, the last state in balance is the result and its factor is reported as the limit load. Such a result is an error of the component, its case is named with the factor, and the design checks do not accept it.
+
+**Checks.** Limit pressure of a thick pipe in plane strain $\tfrac{2}{\sqrt3}\sigma_y\ln\tfrac ba$: 0.5 % below (B146). Limit pressure of a hollow ball $2\sigma_y\ln\tfrac ba$: 2.2 % below with 530 elements and 1.5 % with 830 (B147). Plastic moment of a square bar: 0.7 % above 1.5 times the moment of first yield. The stress–strain curve with hardening is followed to seven digits by hexahedra, wedges and 10-node tetrahedra.
+
+Before yield the results differ a little from Linear Static (by the mean volume change), by less than the error of the mesh. Yield is judged at the integration points, which lie a little inside the surface, so first yield is found 3 to 5 % late at the mesh sizes of these checks. Displacements of a body that flows freely without hardening are not unique; only the load is.
+
 ## 9 Results and sign conventions
 
 Source: `src/fe/beam.ts` (`sectionForces`), `src/fe/post.ts`.
@@ -794,6 +864,12 @@ Source: `src/fe/story.ts`. Levels are the rigid floors, or the heights given, or
 - **Torsional amplification** $A_x = (\delta_{max}/1.2\delta_{avg})^2$, $1\le A_x\le3$ (Eq. 12.8-14), with $\delta_{avg}$ the mean of the two edges.
 
 Verification: B47, B48 (five-story shear building: SRSS shears, drifts, overturning), B49 (drift combined over the modes, not subtracted), B50, B51 (stability coefficient), and B56 (L-shaped three-story frame against OpenSees). Unit tests add balance of loads and story forces, rotation of the building in plan, a floor pinned at a corner, undamped step motion, an eccentric mass, a pushover of two frames against one, separate towers, trusses held only by the floor, and a cut through a solid wall and a column.
+
+### 9.4 Results inside solids
+
+Sources: `src/fe/solid-post.ts`, `src/ui/scene.ts`. Values between nodes come from the averaged nodal stresses and the shape functions of the element at that point. *Stress Along Line* also gives the mean value and the linear part with the same moment, as the stress classification of pressure vessels uses them. *Section Cut* draws the cut faces with the same contour.
+
+The **error** of a mesh is estimated by comparing the stresses of each element with the averaged ones in the energy norm (Zienkiewicz & Zhu 1987). Solid Summary gives the value for the whole body and the factor on the element size for an error of 5 %, from the rate of convergence of a smooth solution. It is an estimate of the mean error; the error at one peak can be larger. The summary also says when the largest stress sits at a sharp inner corner, a support or a point load. Elastic theory has no limit there and no mesh will settle.
 
 ## 10 Staged construction, creep and shrinkage
 
@@ -1133,16 +1209,21 @@ Shells:
 
 Solids:
 
-- Isotropic, linear elastic, small strains. No plasticity, cracking, contact or incompressible material ($\nu < 0.5$; checked up to 0.4999).
+- Isotropic, small strains. Linear elastic, except in Elastic-Plastic Solids (von Mises, linear isotropic hardening, one load set at a time, no unloading cycles between load sets). No cracking, crushing, contact, large displacements or incompressible material ($\nu < 0.5$; checked up to 0.4999). The yield condition is for metals, not for concrete or soil.
 - Trapezoidal elements in a slender beam lock: with six trapezoids along the beam of MacNeal and Harder the deflection is a small fraction of the exact one, as they report for other 8-node bricks. Rectangular elements do not have this problem. Keep elements near-rectangular where bending matters.
 - Wedges are stiff when they bend in the plane of the triangle; 4-node tetrahedra are stiff in all bending.
 - Hexahedra do not contain the quadratic field under self-weight exactly; the error falls with the square of the element size.
-- No automatic tetrahedral mesher and no mesh from an imported solid. Neighboring blocks must have matching nodes; there is no tie between different meshes.
-- Members and shells share only translations with solids. There is no rigid link or embedding constraint; a member that ends on a solid is hinged there. Continue the member into the solid to pass a moment. A member held by nodes of the solid a distance $a$ apart still turns at its end by $Ma/(3EI)$ with one element inside.
+- Mesh Solid takes one closed body at a time. Bodies that touch must be united first, so that they have one material; there is no tie between different meshes and no contact. Blocks from Solid Box must have matching nodes.
+- The mesher refuses surfaces with open edges, faces that cut each other, and knife edges where two faces nearly touch. Of 80 random combinations of boxes, cylinders and balls with very thin slivers, about one in eight could not be meshed. It follows the facets of the given surface; it does not know the true cylinder behind them.
+- A part thinner than the size asked for gets *Through* elements over its thickness where that is possible. Otherwise a warning says how many it has. Thin sheets are better modeled as shells.
+- There is no adaptive refinement. The summary suggests a size; the user sets it.
+- Members and shells share only translations with solids. A member that ends on a solid is hinged there unless Connect To Solid joins it (Section 5.5). Influence lines, moving loads, staged construction, pushover, the nonlinear frame analyses and the OpenSees export do not take these connections and say so. A node of a connection cannot have a prescribed movement or a second connection. Rotations of the connection are small. A distributing connection follows the mean rotation, so a local load near it is not exact. A member may also be continued into the solid. A member held by nodes of the solid a distance $a$ apart still turns at its end by $Ma/(3EI)$ with one element inside.
 - The stress at a re-entrant corner, a point load or a point support has no limit as the mesh is refined.
 - Not in pushover (refused). Geometrically linear in the nonlinear analyses (a note says so). Solid Results does not give principal and von Mises stresses of a response spectrum combination; the view shows them with a remark.
 - The geometric stiffness ignores the incompatible modes; it converges with refinement.
 - Temperature is uniform in each element; there are no gradients and no heat flow.
+- A total force or moment on faces is a traction that varies linearly over them. Near its full plastic moment an end face loaded in this way yields locally first; load it through a rigid connection for a limit load.
+- Results of the iterative solution have the accuracy given in Solid Solver, $10^{-10}$ of the load by default. It applies to meshes with 10-node tetrahedra only.
 - Material names, sections and code checks do not apply to solids. The simplified utilization covers line elements only.
 
 ### 16.4 Stability and one-way members
@@ -1319,7 +1400,7 @@ Creep and shrinkage:
 
 ## References
 
-The full source of each benchmark is given in the verification report. The curved steel law of Section 8.3 is that of M. Menegotto and P. E. Pinto (1973), and the rate-of-creep law of Section 10.2 that of F. Dischinger (1937). ACI 209.2R-08, MacNeal & Harder (1985) and Freyermuth (1969) were opened while Sections 3.6 and 10.2 were written. The other journal papers of these two sections were not; they are cited for the method, and no number here comes from them.
+The full source of each benchmark is given in the verification report. The curved steel law of Section 8.3 is that of M. Menegotto and P. E. Pinto (1973), and the rate-of-creep law of Section 10.2 that of F. Dischinger (1937). ACI 209.2R-08, MacNeal & Harder (1985) and Freyermuth (1969) were opened while Sections 3.6 and 10.2 were written. The other journal papers of these two sections were not; they are cited for the method, and no number here comes from them. The same holds for the papers of Sections 3.7, 5.6, 8.9 and 9.4.
 
 - ACI Committee 209 (2008). *Guide for Modeling and Calculating Shrinkage and Creep in Hardened Concrete*, ACI 209.2R-08.
 - ACI Committee 318 (2019). *Building Code Requirements for Structural Concrete*, ACI 318-19.
@@ -1340,6 +1421,8 @@ The full source of each benchmark is given in the verification report. The curve
 - Battini, J.-M. & Pacoste, C. (2002). Co-rotational beam elements with warping effects in instability problems. *Computer Methods in Applied Mechanics and Engineering* 191, 1755–1789.
 - Bažant, Z. P. (1972). Numerical determination of long-range stress history from strain history in concrete. *Materials and Structures* 5, 135–141.
 - Belytschko, T., Stolarski, H., Liu, W. K., Carpenter, N. & Ong, J. S. J. (1985). Stress projection for membrane and shear locking in shell finite elements. *Computer Methods in Applied Mechanics and Engineering* 51, 221–258.
+- Botsch, M. & Kobbelt, L. (2004). A remeshing approach to multiresolution modeling. *Symposium on Geometry Processing*, 185–192.
+- Bowyer, A. (1981). Computing Dirichlet tessellations. *The Computer Journal* 24, 162–166.
 - Bradford, M. A. & Hancock, G. J. (1984). Elastic interaction of local and lateral buckling in beams. *Thin-Walled Structures* 2, 1–25.
 - Charney, F. A. (2008). Unintended consequences of modeling damping in structures. *Journal of Structural Engineering* 134(4).
 - Cheung, Y. K. (1976). *Finite Strip Method in Structural Analysis*. Pergamon.
@@ -1354,23 +1437,31 @@ The full source of each benchmark is given in the verification report. The curve
 - Dvorkin, E. N. & Bathe, K. J. (1984). A continuum mechanics based four-node shell element for general nonlinear analysis. *Engineering Computations* 1, 77–88.
 - EN 1992-1-1:2004. *Eurocode 2: Design of concrete structures, Part 1-1*.
 - Filippou, F. C., Popov, E. P. & Bertero, V. V. (1983). Report UCB/EERC-83/19. University of California, Berkeley.
+- Freitag, L. A. & Ollivier-Gooch, C. (1997). Tetrahedral mesh improvement using swapping and smoothing. *International Journal for Numerical Methods in Engineering* 40, 3979–4002.
 - Freyermuth, C. L. (1969). Design of continuous highway bridges with precast, prestressed concrete girders. *Journal of the Prestressed Concrete Institute* 14(2).
 - Friedman, Z. & Kosmatka, J. B. (1993). An improved two-node Timoshenko beam finite element. *Computers & Structures* 47, 473–481.
 - Geist, A., & Ng, E. (1989). Task scheduling for parallel sparse Cholesky factorization. *International Journal of Parallel Programming*, 18(4).
 - George, A. (1973). Nested dissection of a regular finite element mesh. *SIAM Journal on Numerical Analysis*, 10(2), 345–363.
 - George, A., and Liu, J. W. H. (1981). *Computer Solution of Large Sparse Positive Definite Systems*. Prentice-Hall.
+- Goodier, J. N. (1933). Concentration of stress around spherical and cylindrical inclusions and flaws. *Journal of Applied Mechanics* 55, 39–44.
 - Grimes, R. G., Lewis, J. G., & Simon, H. D. (1994). A shifted block Lanczos algorithm for solving sparse symmetric generalized eigenproblems. *SIAM Journal on Matrix Analysis and Applications*, 15(1).
 - Hilber, H. M., Hughes, T. J. R. & Taylor, R. L. (1977). Improved numerical dissipation for time integration algorithms in structural dynamics. *Earthquake Engineering and Structural Dynamics* 5.
+- Hill, R. (1950). *The Mathematical Theory of Plasticity*. Oxford University Press.
 - Hinton, E., Rock, T. & Zienkiewicz, O. C. (1976). A note on mass lumping and related processes in the finite element method. *Earthquake Engineering and Structural Dynamics* 4, 245–249.
 - Hooke, R. & Jeeves, T. A. (1961). "Direct search" solution of numerical and statistical problems. *Journal of the ACM* 8, 212–229.
 - Horne, M. R. (1979). *Plastic Theory of Structures*, 2nd ed. Pergamon.
 - Hughes, T. J. R. & Brezzi, F. (1989). On drilling degrees of freedom. *Computer Methods in Applied Mechanics and Engineering* 72, 105–121.
+- Hughes, T. J. R. (1980). Generalization of selective integration procedures to anisotropic and nonlinear media. *International Journal for Numerical Methods in Engineering* 15, 1413–1418.
 - Irvine, H. M. (1981). *Cable Structures*. MIT Press.
 - Jennings, A. & Majid, K. (1965). An elastic-plastic analysis by computer for framed structures loaded up to collapse. *The Structural Engineer* 43(12).
 - Jirásek, M., La Malfa Ribolla, E. & Horák, M. (2021). Efficient finite difference formulation of a geometrically nonlinear beam element. *International Journal for Numerical Methods in Engineering*; arXiv:2104.09262.
+- Johnen, A., Remacle, J.-F. & Geuzaine, C. (2013). Geometrical validity of curvilinear finite elements. *Journal of Computational Physics* 233, 359–372.
 - Karsan, I. D. & Jirsa, J. O. (1969). Behavior of concrete under compressive loadings. *Journal of the Structural Division (ASCE)* 95.
 - Kent, D. C. & Park, R. (1971). Flexural members with confined concrete. *Journal of the Structural Division (ASCE)* 97.
+- Klingner, B. M. & Shewchuk, J. R. (2007). Aggressive tetrahedral mesh improvement. *16th International Meshing Roundtable*, 3–23.
+- Knyazev, A. V. (2001). Toward the optimal preconditioned eigensolver: locally optimal block preconditioned conjugate gradient method. *SIAM Journal on Scientific Computing* 23, 517–541.
 - Krysl, P. & Chen, J.-S. (2022). Benchmarking computational shell models. *Archives of Computational Methods in Engineering*.
+- Labelle, F. & Shewchuk, J. R. (2007). Isosurface stuffing: fast tetrahedral meshes with good dihedral angles. *ACM Transactions on Graphics* 26(3).
 - Lanczos, C. (1950). An iteration method for the solution of the eigenvalue problem of linear differential and integral operators. *Journal of Research of the National Bureau of Standards* 45.
 - Lee, S.-L., Manuel, F. S. & Rossow, E. C. (1968). Large deflections and stability of elastic frames. *Journal of the Engineering Mechanics Division (ASCE)* 94(2), 521–548.
 - Lin, T. Y. & Burns, N. H. (1981). *Design of Prestressed Concrete Structures*, 3rd ed.
@@ -1393,10 +1484,13 @@ The full source of each benchmark is given in the verification report. The curve
 - Priestley, M. J. N., Calvi, G. M. & Kowalsky, M. J. (2007). *Displacement-Based Seismic Design of Structures*. IUSS Press.
 - Priestley, M. J. N., Seible, F. & Calvi, G. M. (1996). *Seismic Design and Retrofit of Bridges*. Wiley.
 - Przemieniecki, J. S. (1968). *Theory of Matrix Structural Analysis*. McGraw-Hill.
+- Rønquist, E. M. & Patera, A. T. (1987). Spectral element multigrid. I. Formulation and numerical results. *Journal of Scientific Computing* 2, 389–406.
 - Schek, H.-J. (1974). The force density method for form finding and computation of general networks. *Computer Methods in Applied Mechanics and Engineering* 3, 115–134.
 - Scott, B. D., Park, R. & Priestley, M. J. N. (1982). Stress–strain behavior of concrete confined by overlapping hoops at low and high strain rates. *ACI Journal*.
 - Sezen, H. & Setzler, E. J. (2008). Reinforcement slip in reinforced concrete columns. *ACI Structural Journal* 105(3), 280–289.
+- Shewchuk, J. R. (1998). Tetrahedral mesh generation by Delaunay refinement. *14th Annual Symposium on Computational Geometry*, 86–95.
 - Simo, J. C. & Rifai, M. S. (1990). A class of mixed assumed strain methods and the method of incompatible modes. *International Journal for Numerical Methods in Engineering* 29, 1595–1638.
+- Simo, J. C. & Taylor, R. L. (1985). Consistent tangent operators for rate-independent elastoplasticity. *Computer Methods in Applied Mechanics and Engineering* 48, 101–118.
 - Spacone, E., Filippou, F. C. & Taucer, F. F. (1996). Fibre beam-column model for non-linear analysis of R/C frames: Part I. Formulation. *Earthquake Engineering and Structural Dynamics* 25.
 - StructurePoint. Interaction diagram and slenderness examples for ACI 318-19 (structurepoint.org).
 - Taylor, R. L., Beresford, P. J. & Wilson, E. L. (1976). A non-conforming element for stress analysis. *International Journal for Numerical Methods in Engineering* 10, 1211–1219.
@@ -1406,6 +1500,8 @@ The full source of each benchmark is given in the verification report. The curve
 - Martin, L. D. (1977). A rational method for estimating camber and deflection of precast prestressed members. *PCI Journal* 22(1), 100–108.
 - Trahair, N. S. (1993). *Flexural-Torsional Buckling of Structures*. CRC Press.
 - Vlasov, V. Z. (1961). *Thin-Walled Elastic Beams*, 2nd ed. Israel Program for Scientific Translations.
+- Watson, D. F. (1981). Computing the n-dimensional Delaunay tessellation with application to Voronoi polytopes. *The Computer Journal* 24, 167–172.
+- Wilkins, M. L. (1964). Calculation of elastic-plastic flow. In *Methods in Computational Physics* 3, Academic Press, 211–263.
 - Yang, Y. B. & Kuo, S. R. (1994). *Theory and Analysis of Nonlinear Framed Structures*. Prentice Hall.
 - Zia, P., Preston, H. K., Scott, N. L. & Workman, E. B. (1979). Estimating prestress losses. *Concrete International* 1(6), 32–38.
 - Timoshenko, S. P. & Woinowsky-Krieger, S. (1959). *Theory of Plates and Shells*, 2nd ed. McGraw-Hill.
@@ -1413,3 +1509,4 @@ The full source of each benchmark is given in the verification report. The curve
 - Williams, F. W. (1964). An approach to the non-linear behaviour of the members of a rigid jointed plane framework with finite deflections. *Quarterly Journal of Mechanics and Applied Mathematics* 17(4), 451–469.
 - Wilson, E. L., Taylor, R. L., Doherty, W. P. & Ghaboussi, J. (1973). Incompatible displacement models. In *Numerical and Computer Methods in Structural Mechanics*, Academic Press, 43–57.
 - Zhao, J. & Sritharan, S. (2007). Modeling of strain penetration effects in fiber-based analysis of reinforced concrete structures. *ACI Structural Journal* 104(2), 133–141.
+- Zienkiewicz, O. C. & Zhu, J. Z. (1987). A simple error estimator and adaptive procedure for practical engineering analysis. *International Journal for Numerical Methods in Engineering* 24, 337–357.

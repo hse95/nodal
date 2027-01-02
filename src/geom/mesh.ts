@@ -6,6 +6,7 @@
  * kernel in this version; see DECISIONS.md.
  */
 import { V3, Plane, Xform, add, sub, mul, cross, unit, len, dot, v, planePoint, planeCoords, xPoint, WORLD_XY, dist } from './vec';
+import { fillLoop } from './solids';
 import { Curve, line, curveToPoints, curveClosed, newellNormal } from './curve';
 
 export interface Mesh { k: 'mesh'; v: number[]; f: number[][]; solid?: boolean }
@@ -157,6 +158,9 @@ export function capMesh(m: Mesh): Mesh {
     while (cur !== undefined && !visited.has(cur)) { visited.add(cur); loop.push(cur); cur = next.get(cur); }
     if (loop.length < 3) continue;
     if (loop.length === 3 || loop.length === 4) { out.f.push(loop); continue; }
+    // An outline that is not seen whole from its middle (an L or an I) is cut into triangles of its own points.
+    const own = fillLoop(loop.map(i => mv(out, i)), newellNormal(loop.map(i => mv(out, i))));
+    if (own) { out.f.push(...own.map(t => t.map(i => loop[i]))); continue; }
     let c = v();
     for (const i of loop) c = add(c, mv(out, i));
     c = mul(c, 1 / loop.length);

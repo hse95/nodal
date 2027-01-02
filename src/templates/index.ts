@@ -12,12 +12,15 @@ import { GB, Expected, trussBridge, BLUE, GREEN, RED, PURPLE } from '../examples
 import { tidy } from '../ui/untangle';
 import { bridgeTemplate } from '../bridge/canvas';
 import { STABILITY_TEMPLATES } from './stability';
+import { SOLID_TEMPLATES } from './solids';
 import type { ProjectFile } from '../core/types';
 
 export interface Template {
   id: string; title: string; group: 'Complete models' | 'Building blocks';
   /** One line shown in the list. */
   summary: string;
+  /** A warning that belongs to the lesson of the template. */
+  remarks?: RegExp;
   build: () => { project: ProjectFile; expected: Expected[] };
 }
 
@@ -244,6 +247,7 @@ const LIST: Template[] = [
   { id: 'plate', title: 'Rectangular plate', group: 'Complete models', summary: 'Simply supported shell under pressure.', build: plate },
   { id: 'concrete-tee', title: 'Concrete T-section', group: 'Complete models', summary: 'From the bars to bending strength, service stresses and moment–curvature.', build: concreteTee },
   { id: 'concrete-beam', title: 'Concrete beam: bending, shear and deflection', group: 'Complete models', summary: 'Simple span by ACI 318-19 from the loads to strength, stirrups, crack control and deflection.', build: concreteBeam },
+  ...SOLID_TEMPLATES,
   { id: 'block-section', title: 'Material and section', group: 'Building blocks', summary: 'With a readout of the section properties.', build: blockSection },
   { id: 'block-loads', title: 'Load cases and combination', group: 'Building blocks', summary: 'Dead load, live load and a factored combination.', build: blockLoads },
   { id: 'block-results', title: 'Results readout', group: 'Building blocks', summary: 'Result view, reactions and moment envelope.', build: blockResults },

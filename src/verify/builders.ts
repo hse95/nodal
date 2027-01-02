@@ -17,6 +17,8 @@ import type { FEResult } from '../fe/system';
 import { nearestNode, memberForces, kinOf } from '../fe/post';
 import { refSolve, RefModel, RefMember } from '../ref/refsolver';
 
+import type { BodySpec } from './builders-solids-mesh';
+import type { PlasticOptions } from '../fe/solid-plastic';
 export type Params = Record<string, number>;
 export interface Built {
   model: FEModel;
@@ -24,11 +26,16 @@ export interface Built {
   quantities: Record<string, (r: FEResult) => number>;
   /** Reference values that need code (independent solver, series, root finding). */
   reference?: () => Record<string, number>;
+  /** A body meshed by Mesh Solid, with what acts on its faces; the other parts are in lastParts. */
+  body?: BodySpec;
+  /** Elastic-Plastic Solids in place of an analysis of `options`. */
+  plastic?: PlasticOptions;
 }
 export type Builder = (p: Params) => Built;
 
 /** The parts (elements, supports, loads) the most recent builder call assembled, kept so that a benchmark can be rebuilt from components. */
 export let lastParts: { els: ElementPart[]; sups: (SupportPart | DiaphragmPart)[]; loads: LoadPart[]; tol: number } | null = null;
+export const keepParts = (p: NonNullable<typeof lastParts>): void => { lastParts = p; };
 const mk = (els: ElementPart[], sups: (SupportPart | DiaphragmPart)[], loads: LoadPart[], tol = 1e-6) => { lastParts = { els, sups, loads, tol }; return buildModel(els, sups, loads, tol); };
 const uAt = (r: FEResult, p: V3, d: number, c = 0) => r.cases[c].u[6 * nearestNode(r.model, p) + d];
 const rAt = (r: FEResult, p: V3, d: number, c = 0) => r.cases[c].reactions[6 * nearestNode(r.model, p) + d];

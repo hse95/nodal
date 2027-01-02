@@ -1,0 +1,42 @@
+{
+  "id": "B142",
+  "number": 142,
+  "group": "Meshed solids",
+  "title": "Plate with a round hole in tension, free mesh",
+  "description": "A quarter of a wide plate with a hole of a tenth of its width. The mesh gets finer at the hole by itself. With 32 elements around the hole the largest stress is 2 % too high; it converges to 3.04 on finer meshes.",
+  "source": "E. G. Kirsch 1898 for the wide plate; R. B. Heywood 1952 for the finite width: K = 2 + (1 − d/W)³ on the net section.",
+  "builder": "meshedHole",
+  "params": {
+    "E": 210000000000.0,
+    "nu": 0.3,
+    "a": 0.01,
+    "L": 0.2,
+    "W": 0.1,
+    "t": 0.006,
+    "s": 100000000.0,
+    "h": 0.02,
+    "around": 32
+  },
+  "checks": [
+    {
+      "label": "Largest stress at the edge of the hole over the applied stress",
+      "tex": "\\frac{2+(1-d/W)^3}{1-d/W}",
+      "quantity": "edge",
+      "expected": {
+        "reference": "edge"
+      },
+      "tolerance": 0.03,
+      "unit": ""
+    },
+    {
+      "label": "Stress one radius away from the edge",
+      "tex": "1+\\frac{1}{8}+\\frac{3}{32}",
+      "quantity": "away",
+      "expected": {
+        "reference": "away"
+      },
+      "tolerance": 0.03,
+      "unit": ""
+    }
+  ]
+}

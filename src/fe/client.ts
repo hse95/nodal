@@ -17,6 +17,8 @@ import { concreteDesign, ConcreteOptions, ConcreteDesign } from '../design/concr
 import type { FEResult } from './system';
 import { ModelError } from './system';
 import { badSetting, badResult } from './finite';
+import { meshSolid, MeshRequest, SolidMesh } from './tet/mesher';
+import { solveSolidPlasticSteps, PlasticOptions } from './solid-plastic';
 
 export type FEJob =
   | { type: 'analysis'; model: FEModel; options: AnalysisOptions }
@@ -26,11 +28,15 @@ export type FEJob =
   | { type: 'steps'; model: FEModel; options: StepOptions }
   | { type: 'direct'; model: FEModel; options: DirectOptions }
   | { type: 'steel-design'; result: FEResult; options: SteelOptions }
-  | { type: 'concrete-design'; result: FEResult; options: ConcreteOptions };
-export type FEJobResult = FEResult | SizingResult | InfluenceResult | MovingResult | ReturnType<typeof vehicleSteps> | SteelDesign | ConcreteDesign;
+  | { type: 'concrete-design'; result: FEResult; options: ConcreteOptions }
+  | { type: 'solid-mesh'; request: MeshRequest }
+  | { type: 'solid-plastic'; model: FEModel; options: PlasticOptions };
+export type FEJobResult = FEResult | SizingResult | InfluenceResult | MovingResult | ReturnType<typeof vehicleSteps> | SteelDesign | ConcreteDesign | SolidMesh;
 
 /** The model that a job works on. */
-export const jobModel = (job: FEJob): FEModel => ('model' in job ? job.model : job.result.model);
+export const jobModel = (job: FEJob): FEModel => ('model' in job ? job.model : 'result' in job ? job.result.model : NO_MODEL);
+/** Stands for the model of a job that has none yet: the making of a mesh. */
+const NO_MODEL = { k: 'model', nodes: [], beams: [], shells: [] } as unknown as FEModel;
 /** A job as steps, which the solver worker can share with helper workers (parallel.ts). */
 export function* jobSteps(job: FEJob, cancelled?: () => boolean): Steps<FEJobResult> {
   const fail = (bad: string | null): void => { if (bad) throw new ModelError(bad); };
@@ -40,7 +46,10 @@ export function* jobSteps(job: FEJob, cancelled?: () => boolean): Steps<FEJobRes
   return r;
 }
 function* jobOf(job: FEJob, cancelled?: () => boolean): Steps<FEJobResult> {
+  if (['influence', 'moving', 'steps'].includes(job.type) && jobModel(job).couplings?.length) throw new ModelError('Influence lines and moving loads do not take the connections between solids and members or shells (Connect To Solid). Take the solids out of the model for them.');
   if (job.type === 'analysis') return yield* analysisSteps(job.model, job.options, cancelled);
+  if (job.type === 'solid-mesh') return meshSolid(job.request, cancelled);
+  if (job.type === 'solid-plastic') return yield* solveSolidPlasticSteps(job.model, job.options, cancelled);
   if (job.type === 'influence') return yield* influenceSteps(job.model, job.options, cancelled);
   if (job.type === 'moving') return movingLoads(job.model, job.options, cancelled);
   if (job.type === 'steps') return vehicleSteps(job.model, job.options, cancelled);

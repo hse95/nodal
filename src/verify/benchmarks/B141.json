@@ -1,0 +1,48 @@
+{
+  "id": "B141",
+  "number": 141,
+  "group": "Meshed solids",
+  "title": "Hollow ball under pressure, free mesh",
+  "description": "An eighth of a hollow ball, filled by Mesh Solid, held at its three planes of symmetry.",
+  "source": "Timoshenko & Goodier, Theory of Elasticity, article 136.",
+  "builder": "meshedBall",
+  "params": {
+    "E": 210000000000.0,
+    "nu": 0.3,
+    "a": 0.05,
+    "b": 0.1,
+    "p": 20000000.0,
+    "h": 0.018
+  },
+  "checks": [
+    {
+      "label": "Radial movement of the inner face",
+      "tex": "\\frac{p a^3 r}{E(b^3-a^3)}\\left(1-2\\nu+(1+\\nu)\\frac{b^3}{2r^3}\\right)",
+      "quantity": "inner",
+      "expected": {
+        "reference": "inner"
+      },
+      "tolerance": 0.004,
+      "unit": "m"
+    },
+    {
+      "label": "Radial movement of the outer face",
+      "quantity": "outer",
+      "expected": {
+        "reference": "outer"
+      },
+      "tolerance": 0.004,
+      "unit": "m"
+    },
+    {
+      "label": "Ring stress at mid-wall",
+      "tex": "\\frac{p a^3}{b^3-a^3}\\left(1+\\frac{b^3}{2r^3}\\right)",
+      "quantity": "hoop",
+      "expected": {
+        "reference": "hoop"
+      },
+      "tolerance": 0.03,
+      "unit": "Pa"
+    }
+  ]
+}

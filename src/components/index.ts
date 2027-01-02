@@ -13,5 +13,6 @@ import './bridge';
 import './bridges';
 import './solids';
 import './stability';
+import './solids-mesh';
 import '../verify/component';
 export { registry } from '../core/graph';

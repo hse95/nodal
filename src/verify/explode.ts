@@ -23,6 +23,7 @@ import { V3, v, sub, cross, unit, len } from '../geom/vec';
 import { BUILDERS, lastParts } from './builders';
 import type { BenchmarkDef } from './runner';
 import { BENCHMARKS } from './load';
+import { writeBody } from './explode-body';
 import { formatLink, formatUniaxial } from '../components/nonlinear';
 
 const DOF = ['ux', 'uy', 'uz', 'rx', 'ry', 'rz'];
@@ -107,6 +108,10 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
     g.w(mesh, el, 'Geometry').w(matKey(s.mat), el, 'Material');
     elementKeys.push(el); ends.push(el);
   }
+
+  // ---- a body filled by Mesh Solid, with supports, loads and connections on its faces
+  const bodyKeys = built.body ? writeBody(built.body, g, u, { place, panel, level, matKey }) : null;
+  if (bodyKeys) { ends.push(bodyKeys.mesh); sups.push(...bodyKeys.supports); loads.push(...bodyKeys.loads); geometryKeys.push(...bodyKeys.shape); elementKeys.push(bodyKeys.mesh); }
 
   // ---- solids: the corner points of all elements in one list
   const solids = parts.els.filter((e): e is SolidPart => e.kind === 'solid');
@@ -201,6 +206,7 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
       k = place('fe.load.area', 6, { consts: { Pressure: l.p / u.pressure.f, Direction: dir, Projected: l.projected, Case: l.lc, ...ids(l.ids) } });
     } else if (l.kind === 'mass') k = place('fe.masssource', 6, { consts: { ...(Object.keys(l.factors).length ? { Cases: Object.keys(l.factors), Factors: Object.values(l.factors) } : {}), 'Include Self': l.self, 'Shift X': l.shift?.[0] ?? 0, 'Shift Y': l.shift?.[1] ?? 0 } });
     else if (l.kind === 'face') k = place('fe.solid.load', 6, { consts: { Point: { x: l.p.x / u.len.f, y: l.p.y / u.len.f, z: l.p.z / u.len.f }, Pressure: l.q / u.pressure.f, ...(l.dir ? { Direction: l.dir } : {}), Projected: l.projected, Angle: l.angle, Case: l.lc } });
+    else if (l.kind === 'resultant') throw new Error('This benchmark has a force spread over faces, which this conversion does not write out.');
     else k = place('fe.load.combo', 6, { consts: { Name: l.lc, Cases: Object.keys(l.factors), Factors: Object.values(l.factors) } });
     loadKeys.push(k); loads.push(k);
   }
@@ -208,16 +214,18 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
   // ---- model, analysis, results
   const top = 0;
   rows[7] = top; rows[8] = top; rows[9] = top;
-  const model = place('fe.assemble', 7, { consts: { Tolerance: parts.tol / u.len.f } });
+  let model = place('fe.assemble', 7, { consts: { Tolerance: parts.tol / u.len.f } });
   // Each element component puts the elements of every line on a branch of its own. With several components
   // those branches would be merged side by side, which mixes up the element order, so each list is flattened first.
   if (ends.length > 1) { rows[5] = Math.max(rows[5] ?? 0, 0); ends.forEach((e, i) => { const f = place('tree.flatten', 4, { label: 'Flatten' }); g.w(e, f, 0); ends[i] = f; elementKeys.push(f); }); }
   for (const e of ends) g.w(e, model, 'Elements');
   for (const s of sups) g.w(s, model, 'Supports');
   for (const l of loads) g.w(l, model, 'Loads');
+  const assembled = model; if (built.model.solver) { model = place('fe.solid.solver', 7, { consts: { Method: built.model.solver.method, Accuracy: built.model.solver.tol } }); g.w(assembled, model, 'Model'); }
   const o = built.options, set = o.loadSet ?? '';
   const at = (n: number) => (({ x, y, z }) => ({ x: x / u.len.f, y: y / u.len.f, z: z / u.len.f }))(nodeXYZ(built.model, n)), rec = (r: number[][] | null | undefined) => (r ?? []).map(row => row.map(x => String(x)).join(', ')), nl = o.nl ?? {}, geo = ['linear', 'pdelta', 'corot'].indexOf(nl.geometry ?? 'pdelta');
-  const analysis = o.kind === 'nl-static' ? place('fe.nlstatic', 8, { consts: { Gravity: nl.gravity ?? '', Pattern: nl.pattern ?? 'uniform', Direction: nl.direction ?? 'x', Control: at(nl.node ?? 0), Targets: (nl.protocol ?? []).map(x => (nl.control === 'load' ? x : x / u.dim.f)), Step: (nl.step ?? 0) / (nl.control === 'load' ? 1 : u.dim.f), 'Load Control': nl.control === 'load', Geometry: geo, 'Stop At': nl.drop ?? 0 } })
+  const analysis = built.plastic ? place('fe.solid.plastic', 8, { consts: { Steps: built.plastic.steps ?? 10, Hardening: built.plastic.hardening ?? 0 } })
+    : o.kind === 'nl-static' ? place('fe.nlstatic', 8, { consts: { Gravity: nl.gravity ?? '', Pattern: nl.pattern ?? 'uniform', Direction: nl.direction ?? 'x', Control: at(nl.node ?? 0), Targets: (nl.protocol ?? []).map(x => (nl.control === 'load' ? x : x / u.dim.f)), Step: (nl.step ?? 0) / (nl.control === 'load' ? 1 : u.dim.f), 'Load Control': nl.control === 'load', Geometry: geo, 'Stop At': nl.drop ?? 0 } })
     : o.kind === 'nl-history' ? place('fe.nlhistory', 8, { consts: { ...(nl.ground?.[0] ? { 'Ground X': rec(nl.ground[0]) } : {}), ...(nl.ground?.[1] ? { 'Ground Y': rec(nl.ground[1]) } : {}), ...(nl.ground?.[2] ? { 'Ground Z': rec(nl.ground[2]) } : {}), Gravity: nl.gravity ?? '', Damping: nl.damping ?? 0.05, ...(nl.monitors?.length ? { Monitor: nl.monitors.map(at) } : {}), 'Monitor Direction': DOF[nl.dof ?? 0], 'Time Step': nl.dt ?? 0, Duration: nl.duration ?? 0, Geometry: geo, 'Load Set': nl.input ?? '', ...(nl.record ? { 'Load Record': rec(nl.record) } : {}), Alpha: nl.alpha ?? 0, Frames: nl.frames ?? 100 } })
     : o.kind === 'static' ? place('fe.static', 8)
     : o.kind === 'second-order' ? place('fe.second', 8, { consts: { 'Load Set': set } })
@@ -234,7 +242,7 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
     g.w(k, analysis, 'Stages'); return k;
   });
   const hasBeams = beams.length > 0, modes = o.kind === 'buckling' || o.kind === 'modal', frame = beams.some(b => b.type === 'beam');
-  const view = place('fe.view', 9, { state: { diagram: !hasBeams || modes ? 'none' : frame ? 'My' : 'N', contour: shells.length || solids.length ? 'disp' : 'none', reactions: !modes, loads: !modes && !shells.length && !solids.length, values: !shells.length && !solids.length, animate: modes } });
+  const view = place('fe.view', 9, { state: { diagram: !hasBeams || modes ? 'none' : frame ? 'My' : 'N', contour: shells.length || solids.length || built.body ? 'disp' : 'none', reactions: !modes, loads: !modes && !shells.length && !solids.length && !built.body, values: !shells.length && !solids.length && !built.body, animate: modes } });
   g.w(analysis, view, 'Result');
   const index = BENCHMARKS.findIndex(b => b.id === def.id);
   const check = place('fe.benchmark.check', 9, { state: { index } });
@@ -245,8 +253,8 @@ export function benchmarkAsComponents(def: BenchmarkDef): ProjectFile {
   if (geometryKeys.length) g.group('Geometry: coordinates in meters', geometryKeys, GREEN);
   if (propertyKeys.length) g.group('Material and section', propertyKeys, ORANGE);
   if (elementKeys.length) g.group('Elements', elementKeys, BLUE);
-  if (supportKeys.length || loadKeys.length) g.group('Supports and loads', [...supportKeys, ...loadKeys], RED);
-  g.group('Model, analysis and check', [model, ...stageKeys, analysis, view, check, table], PURPLE);
+  if (supportKeys.length || loadKeys.length || bodyKeys) g.group('Supports and loads', [...supportKeys, ...loadKeys, ...(bodyKeys?.on ?? [])], RED);
+  g.group('Model, analysis and check', [...(model !== assembled ? [assembled] : []), model, ...stageKeys, analysis, view, check, table], PURPLE);
   tidy(g.p);
   return g.p;
 }

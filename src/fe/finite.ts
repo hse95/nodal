@@ -4,6 +4,7 @@
  * checks such a value can pass through a solver and come out as a displacement of zero.
  */
 import type { ElementPart, SupportPart, DiaphragmPart, LoadPart, FEModel } from './model';
+import type { CouplingPart } from './faces';
 
 /** Plain names of the fields in the messages. */
 const NAMES: Record<string, string> = {
@@ -46,10 +47,10 @@ function field(b: Bad, point = false): string {
 const ADVICE = ' Check the value that is connected there: a division by zero gives such a result.';
 const say = (what: string, b: Bad, point = false): string => `${what}: the ${field(b, point)} is ${wrong(b.value)}.${ADVICE}`;
 const where = (p: { x: number; y: number; z: number } | undefined): string => (p && [p.x, p.y, p.z].every(Number.isFinite) ? ` at (${[p.x, p.y, p.z].map(x => +x.toFixed(3)).join(', ')})` : '');
-const LOADS: Record<string, string> = { point: 'Point load', node: 'Point load', line: 'Line load', gravity: 'Self weight', temp: 'Temperature load', solidTemp: 'Temperature load', pressure: 'Area load', face: 'Solid face load', mass: 'Mass source', combo: 'Load combination' };
+const LOADS: Record<string, string> = { point: 'Point load', node: 'Point load', line: 'Line load', gravity: 'Self weight', temp: 'Temperature load', solidTemp: 'Temperature load', pressure: 'Area load', face: 'Solid face load', resultant: 'Force on faces', mass: 'Mass source', combo: 'Load combination' };
 
 /** Checks the parts before they are assembled. Returns the message for the first number that is not finite. */
-export function badPart(elements: ElementPart[], supports: (SupportPart | DiaphragmPart)[], loads: LoadPart[], tol: number, g: number): string | null {
+export function badPart(elements: ElementPart[], supports: (SupportPart | DiaphragmPart | CouplingPart)[], loads: LoadPart[], tol: number, g: number): string | null {
   const seen: Seen = new WeakSet();
   if (!Number.isFinite(tol)) return `The merge tolerance is ${wrong(tol)}.${ADVICE}`;
   if (!Number.isFinite(g)) return `The gravitational acceleration is ${wrong(g)}.${ADVICE}`;
@@ -58,7 +59,7 @@ export function badPart(elements: ElementPart[], supports: (SupportPart | Diaphr
     if (e.kind === 'beam') { const s = findBad(e.sec, seen); if (s) return say(`Section "${e.sec.name}"`, s); }
     const b = findBad(e, seen); if (b && e.kind === 'beam' && (b.path[0] === 'a' || b.path[0] === 'b')) return `Member "${e.id}": the ${String(b.path[1])} coordinate of one of its end points is ${wrong(b.value)}.${ADVICE}`; if (b) return say(e.kind === 'mass' ? `Point mass${where(e.p)}` : `${{ beam: 'Member', shell: 'Shell', solid: 'Solid', spring: 'Spring', link: 'Link' }[e.kind]} "${e.id}"`, b);
   }
-  for (const s of supports) { const b = findBad(s, seen); if (b) return say(s.kind === 'diaphragm' ? `Rigid diaphragm "${s.name}"` : `Support${where(s.p)}`, b); }
+  for (const s of supports) { const b = findBad(s, seen); if (b) return say(s.kind === 'diaphragm' ? `Rigid diaphragm "${s.name}"` : s.kind === 'couple' ? `Connection to solid "${s.name}"` : `Support${where(s.p)}`, b); }
   for (const l of loads) { const b = findBad(l, seen); if (b) return say(`${LOADS[l.kind]}${l.kind === 'point' ? where(l.p) : ''}${l.lc ? ` in load case "${l.lc}"` : ''}`, l.kind === 'point' && b.path[0] === 'm' ? { ...b, path: ['moment', ...b.path.slice(1)] } : b); }
   return null;
 }
@@ -69,7 +70,7 @@ export function badModel(m: FEModel, opt?: unknown): string | null {
   for (let i = 0; i < m.nodes.length; i++) if (!Number.isFinite(m.nodes[i])) { const n = Math.floor(i / 3), e = m.beams.find(b => b.n.includes(n)) ?? m.shells.find(b => b.n.includes(n)) ?? m.solids?.find(b => b.n.includes(n)); return `A point${e ? ` of element "${e.id}"` : ''} has an ${'xyz'[i % 3]} coordinate that is ${wrong(m.nodes[i])}.${ADVICE}`; }
   const at = (n: number) => where({ x: m.nodes[3 * n], y: m.nodes[3 * n + 1], z: m.nodes[3 * n + 2] }), lc = (i: number) => (m.cases[i] ? ` in load case "${m.cases[i]}"` : '');
   const bad = list(m.materials, x => `Material "${x.name}"`) ?? list(m.sections, x => `Section "${x.name}"`) ?? list(m.beams, x => `Member "${x.id}"`) ?? list(m.shells, x => `Shell "${x.id}"`) ?? list(m.springs, x => `Spring "${x.id}"`)
-    ?? list(m.solids, x => `Solid "${x.id}"`) ?? list(m.links, x => `Link "${x.id}"`) ?? list(m.masses, x => `Point mass${at(x.node)}`) ?? list(m.supports, x => `Support${at(x.node)}`) ?? list(m.diaphragms, x => `Rigid diaphragm "${x.name}"`)
+    ?? list(m.solids, x => `Solid "${x.id}"`) ?? list(m.links, x => `Link "${x.id}"`) ?? list(m.masses, x => `Point mass${at(x.node)}`) ?? list(m.supports, x => `Support${at(x.node)}`) ?? list(m.diaphragms, x => `Rigid diaphragm "${x.name}"`) ?? list(m.couplings, x => `Connection to solid "${x.name}"`)
     ?? list(m.loads, x => `${LOADS[x.t]}${x.t === 'node' ? at(x.node) : 'el' in x ? ` on "${(x.t === 'line' || x.t === 'temp' ? m.beams : x.t === 'pressure' ? m.shells : m.solids ?? [])[x.el]?.id}"` : ''}${lc(x.lc)}`) ?? list(m.combos, x => `Load combination "${x.name}"`) ?? (m.massSource ? list([m.massSource], () => 'Mass source') : null);
   if (bad) return bad;
   if (!Number.isFinite(m.g)) return `The gravitational acceleration is ${wrong(m.g)}.${ADVICE}`;

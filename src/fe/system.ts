@@ -21,7 +21,10 @@ import { chooseOrdering, orderingOptions } from './ordering';
 import { initialStiffness, linkLength, linkPattern, linkStiffness } from './links';
 import { diaphragmTerms, heldReactions, floorStiffness, ConstraintError, DiaphragmData, Term } from './constraints';
 import { floorMassShift } from './mass';
-import { SolidOp, SolidShapeError, solidOperator, solidGaussStress, solidNodeStress, solidGeometric, solidMass, solidSlots, solidX, solidFaces, faceVectors } from './solid';
+import { SolidOp, SolidShapeError, solidOperator, solidGaussStress, solidNodeStress, solidGeometric, solidMass, solidSlots, solidX, solidFaces, faceVectors, lame } from './solid';
+import { Tet10, LARGE_MESH } from './tet10';
+import { addCouplings, CouplingError } from './faces';
+import { wantsIterative, iterativeFactor } from './solid-solver';
 import { v, len, V3 } from '../geom/vec';
 
 export interface SolveStats {
@@ -196,6 +199,7 @@ export class FESystem {
       }
     }
     try { const c = diaphragmTerms(model); this.terms = c.terms; this.diaphragms = c.data; } catch (e) { if (e instanceof ConstraintError) throw new ModelError(e.message); throw e; }
+    if (model.couplings?.length) try { addCouplings(model.couplings, this.terms, i => this.fixed[i] === 1, i => this.presc[i] !== 0, n => this.nodeAxes.has(n), n => { const p = nodeXYZ(model, n); return `(${+p.x.toFixed(3)}, ${+p.y.toFixed(3)}, ${+p.z.toFixed(3)})`; }); } catch (e) { if (e instanceof CouplingError) throw new ModelError(e.message); throw e; }
     for (const i of this.terms.keys()) this.fixed[i] = 3;
     this.diaphragms.forEach((g, i) => { for (const n of g.nodes) this.floorOf.set(n, i); });
     // Element kinematics and stiffness.
@@ -256,7 +260,7 @@ export class FESystem {
     if (!known) for (const nd of this.elNodes) for (const a of nd) for (const b of nd) if (a !== b) adjSets[a].add(b);
     if (!known && this.terms.size) for (const nd of this.elNodes) {
       const all = new Set(nd);
-      for (const n of nd) for (const d of [0, 1, 5]) for (const t of this.terms.get(6 * n + d) ?? []) all.add(Math.floor(t.d / 6));
+      for (const n of nd) for (const d of model.couplings?.length ? [0, 1, 2, 3, 4, 5] : [0, 1, 5]) for (const t of this.terms.get(6 * n + d) ?? []) all.add(Math.floor(t.d / 6));
       if (all.size > nd.length) for (const a of all) for (const b of all) if (a !== b) adjSets[a].add(b);
     }
     const adj = adjSets.map(s => [...s]);
@@ -288,6 +292,7 @@ export class FESystem {
   /** Element matrices of the solids. Elements of the same shape, size and material (structured meshes) share one set. */
   private addSolids(): void {
     const m = this.model, shared = new Map<string, SolidOp>();
+    if (this.lean = m.solids!.length > LARGE_MESH && m.solids!.every(s => s.n.length === 10)) { this.leanSolids(); return; }
     for (const s of m.solids!) {
       const X = solidX(m, s), rel = X.flatMap(p => p.map((x, i) => x - X[0][i])), size = Math.max(...rel.map(Math.abs)) || 1;
       const key = `${s.mat}|${size.toPrecision(11)}|${rel.map(x => Math.round(x / size * 1e12)).join()}`;
@@ -302,7 +307,16 @@ export class FESystem {
       this.B.push([]); this.kl.push(op.K); this.Ke.push(T ? congruence(op.K, T) : op.K); this.elNodes.push(s.n);
     }
   }
-  solidOp(i: number): SolidOp { const s = this.model.solids![i]; return this.solidOps[i] ?? solidOperator(solidX(this.model, s), this.model.materials[s.mat]); }
+  solidOp(i: number): SolidOp { const s = this.model.solids![i]; return this.solidOps[i] ?? (this.lean ? new Tet10(solidX(this.model, s), this.model.materials[s.mat]) : solidOperator(solidX(this.model, s), this.model.materials[s.mat])); }
+  /** A large mesh of 10-node tetrahedra keeps no element matrices: they are made when they are read. */
+  private lean = false;
+  private leanSolids(): void {
+    const at = (e: number): Mat => { const T = this.solidAxes(this.elNodes[e]), K = this.solidOp(e - this.n3).K; return T ? congruence(K, T) : K; }, Ke = [...this.Ke], total = this.n3 + this.nv;
+    try { lame(this.model.materials[this.model.solids![0].mat]); for (const i of new Set(this.model.solids!.map(s => s.mat))) lame(this.model.materials[i]); } catch (e) { if (e instanceof SolidShapeError) throw new ModelError(e.message); throw e; }
+    for (const s of this.model.solids!) { this.B.push([]); this.elNodes.push(s.n); }
+    const list = (own: Mat[]): Mat[] => new Proxy(own, { get: (a, k) => { if (k === 'length') return total; const e = typeof k === 'string' ? Number(k) : NaN; return Number.isInteger(e) && e >= this.n3 ? at(e) : Reflect.get(a, k); }, has: (a, k) => (typeof k === 'string' && Number(k) >= 0 && Number(k) < total) || Reflect.has(a, k) });
+    (this as { Ke: Mat[] }).Ke = list(Ke); (this as { kl: Mat[] }).kl = list([...this.kl]);
+  }
   /** Turns translations in the axes of rotated supports into global ones (null when no node of the element has them). */
   private solidAxes(nodes: number[]): Mat | null {
     if (!nodes.some(n => this.nodeAxes.has(n))) return null;
@@ -660,7 +674,7 @@ export class FESystem {
   }
   /** `factor` and `factorRaw` for analyses written as steps (parallel.ts): a large matrix may be factored on several cores. Use with yield*. */
   *factorP(K: SymCSC, what = 'The structure'): Steps<Factor> {
-    const t0 = now(), f = yield* this.factorRawP(K, { regularize: true });
+    const t0 = now(), f = wantsIterative(this) ? this.keep(iterativeFactor(this, K, { cancelled: this.cancelled })) : yield* this.factorRawP(K, { regularize: true });
     this.stats.tFactor += now() - t0;
     if (f.zeroPivots.length) throw new ModelError(this.mechanismMessage(f.zeroPivots, what));
     return f;
@@ -768,6 +782,8 @@ export class FESystem {
       const rest = Float64Array.from(r);
       for (let i = 0; i < ndof; i++) if (this.spring[i] > 0) rest[i] += this.spring[i] * uS[i];
       for (const dg of this.diaphragms) for (const h of heldReactions(dg, rest)) { reactions[h.dof] = h.value; rest[h.dof] -= h.value; }
+      // A support on a node that others follow also takes what reaches it from them.
+      for (const c of m.couplings ?? []) for (const [i, l] of c.terms) for (const [d, k] of l) if (this.fixed[d] === 1) reactions[d] += k * rest[i];
       for (const x of this.gather(rest)) maxRes = Math.max(maxRes, Math.abs(x));
       floorK = this.diaphragms.map(dg => floorStiffness(dg, rest));
     }
@@ -786,7 +802,7 @@ export class FESystem {
   }
 
   finish(kind: FEResult['kind'], cases: CaseResult[], modes: ModeResult[], t0: number, extra = ''): FEResult {
-    for (const f of this.live) f.dispose?.();
+    for (const f of this.live) { const note = (f as { note?: () => string }).note?.(); if (note) this.notes.push(note); f.dispose?.(); }
     this.live = [];
     this.stats.tTotal = now() - t0; this.stats.cores = coreUse.most;
     if (coreUse.note && !this.notes.includes(coreUse.note)) this.notes.push(coreUse.note);

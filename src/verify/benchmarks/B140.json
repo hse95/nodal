@@ -1,0 +1,78 @@
+{
+  "id": "B140",
+  "number": 140,
+  "group": "Meshed solids",
+  "title": "Thick pipe under pressure, free mesh",
+  "description": "A quarter of a pipe in plane strain, filled with 10-node tetrahedra by Mesh Solid. Supports and the pressure are put on picked faces.",
+  "source": "G. Lamé 1833; Timoshenko & Goodier, Theory of Elasticity, article 28.",
+  "builder": "meshedPipe",
+  "params": {
+    "E": 210000000000.0,
+    "nu": 0.3,
+    "a": 0.1,
+    "b": 0.2,
+    "p": 50000000.0,
+    "h": 0.025
+  },
+  "checks": [
+    {
+      "label": "Radial movement of the inner face",
+      "tex": "\\frac{(1+\\nu)K}{E}\\left((1-2\\nu)r+\\frac{b^2}{r}\\right),\\;K=\\frac{p a^2}{b^2-a^2}",
+      "quantity": "inner",
+      "expected": {
+        "reference": "inner"
+      },
+      "tolerance": 0.002,
+      "unit": "m"
+    },
+    {
+      "label": "Radial movement of the outer face",
+      "quantity": "outer",
+      "expected": {
+        "reference": "outer"
+      },
+      "tolerance": 0.002,
+      "unit": "m"
+    },
+    {
+      "label": "Ring stress at mid-wall",
+      "tex": "K\\left(1+\\frac{b^2}{r^2}\\right)",
+      "quantity": "hoop",
+      "expected": {
+        "reference": "hoop"
+      },
+      "tolerance": 0.015,
+      "unit": "Pa"
+    },
+    {
+      "label": "Radial stress at mid-wall",
+      "tex": "K\\left(1-\\frac{b^2}{r^2}\\right)",
+      "quantity": "radial",
+      "expected": {
+        "reference": "radial"
+      },
+      "tolerance": 0.03,
+      "unit": "Pa"
+    },
+    {
+      "label": "One plus the largest relative error of the ring stress at four radii",
+      "quantity": "error",
+      "expected": {
+        "value": 1
+      },
+      "tolerance": 0.03,
+      "unit": ""
+    }
+  ],
+  "convergence": {
+    "param": "h",
+    "values": [
+      0.05,
+      0.033,
+      0.025,
+      0.0167
+    ],
+    "check": 4,
+    "label": "Largest relative error of the ring stress"
+  }
+}

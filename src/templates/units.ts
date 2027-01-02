@@ -28,7 +28,7 @@ const BARS: [number, number][] = [[10, 3], [12, 4], [16, 5], [20, 6], [22, 7], [
 const text = (s: string): string => s.replace(/[øØ]\s*(\d+(?:\.\d+)?)\s*mm\b/g, (t, v) => { const b = BARS.find(q => q[0] === Number(v)); return b ? `#${b[1]}` : t; }).replace(/(\d+(?:\.\d+)?)\s*mm\b/g, (_, v) => `${inches(Number(v) / 25.4)} in`);
 /** Formulas of the templates with factors that belong to metric units, and the same for kips, feet, inches and ksi. tests/terms.test.ts finds a formula that is missing here. */
 export const FORMULAS: Record<string, string> = {
-  '25*b*h/10^6': '0.15*b*h/144', 'w*(L/2 - 0.8*h/1000)': 'w*(L/2 - 0.8*h/12)', '5*M*L^2*10^8/(48*4733*sqrt(fc)*I)': '5*M*L^2*12^3/(48*1802.5*sqrt(fc)*I)', '1000*L/360': '12*L/360', '1000*L/240': '12*L/240',
+  '25*b*h/10^6': '0.15*b*h/144', 'w*(L/2 - 0.8*h/1000)': 'w*(L/2 - 0.8*h/12)', '5*M*L^2*10^8/(48*4733*sqrt(fc)*I)': '5*M*L^2*12^3/(48*1802.5*sqrt(fc)*I)', '1000*L/360': '12*L/360', '1/1000': '1/12', '1000*N/(W*t)': 'N/(W*t)', 'p*1000': 'p*144000', '1000*L/240': '12*L/240',
 };
 
 /** `form`: the graph was built from a form whose numbers are already feet and kips. `given` are the sliders with such a number; lengths and loads on components are left alone too. */

@@ -113,12 +113,13 @@ function arrow(pdf: Pdf, a: [number, number], b: [number, number], color: RGB, w
 }
 function loadsOn(pdf: Pdf, m: FEModel, lc: number, V: View): void {
   const A = 24, RED: RGB = [0.82, 0.36, 0.1]; let pMax = 0, wMax = 0;
-  for (const l of m.loads) if (l.lc === lc) { if (l.t === 'node') pMax = Math.max(pMax, Math.hypot(l.f[0], l.f[1], l.f[2])); if (l.t === 'line') wMax = Math.max(wMax, Math.hypot(...l.w1), Math.hypot(...l.w2)); }
+  for (const l of m.loads) if (l.lc === lc) { if (l.t === 'node') { const f = l.spread ? (l.spread === true ? [0, 0, 0] : l.spread.f) : l.f; pMax = Math.max(pMax, Math.hypot(f[0], f[1], f[2])); } if (l.t === 'line') wMax = Math.max(wMax, Math.hypot(...l.w1), Math.hypot(...l.w2)); }
   /** Where an arrow of length L [pt] must start to end at q in direction d. */
   const tail = (q: V3, d: V3, L: number): [number, number] => { const e = V.p(q), f = V.p(add(q, mul(unit(d), 1 / V.k))); return [e[0] - (f[0] - e[0]) * L, e[1] - (f[1] - e[1]) * L]; };
   for (const l of m.loads) {
     if (l.lc !== lc) continue;
-    if (l.t === 'node') { const d = v(l.f[0], l.f[1], l.f[2]), q = nodeXYZ(m, l.node); if (len(d) > 0 && pMax > 0) arrow(pdf, tail(q, d, 10 + (A - 10) * len(d) / pMax), V.p(q), RED, 1.1); else if (l.f.slice(3).some(x => x !== 0)) { const [x, y] = V.p(q); pdf.path(Array.from({ length: 13 }, (_, i) => [x + 7 * Math.cos(i * Math.PI / 8), y + 7 * Math.sin(i * Math.PI / 8)] as [number, number]), { stroke: RED, w: 1 }); } }
+    if (l.t === 'node' && l.spread === true) continue;
+    if (l.t === 'node') { const s0 = l.spread as { f: number[]; at: number[] } | undefined, d = s0 ? v(s0.f[0], s0.f[1], s0.f[2]) : v(l.f[0], l.f[1], l.f[2]), q = s0 ? v(s0.at[0], s0.at[1], s0.at[2]) : nodeXYZ(m, l.node); if (len(d) > 0 && pMax > 0) arrow(pdf, tail(q, d, 10 + (A - 10) * len(d) / pMax), V.p(q), RED, 1.1); else if (l.f.slice(3).some(x => x !== 0)) { const [x, y] = V.p(q); pdf.path(Array.from({ length: 13 }, (_, i) => [x + 7 * Math.cos(i * Math.PI / 8), y + 7 * Math.sin(i * Math.PI / 8)] as [number, number]), { stroke: RED, w: 1 }); } }
     else if (l.t === 'line' && wMax > 0) {
       const b = m.beams[l.el], [a, c] = beamEnds(m, b), R = memberAxes(a, c, b.ref, b.angle), g = (w: number[]) => (l.sys === 'local' ? v(R[0] * w[0] + R[3] * w[1] + R[6] * w[2], R[1] * w[0] + R[4] * w[1] + R[7] * w[2], R[2] * w[0] + R[5] * w[1] + R[8] * w[2]) : v(w[0], w[1], w[2]));
       const w1 = g(l.w1), w2 = g(l.w2), n = Math.max(1, Math.min(8, Math.round(dist(a, c) * V.k / 14))), top: [number, number][] = [];
@@ -275,6 +276,7 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
       if (vis.length < m.supports.length) p(`${plural(m.supports.length - vis.length, 'further restraint')} only hold${m.supports.length - vis.length === 1 ? 's' : ''} the flat model in its plane.`, { size: 8.5, color: MUTED });
     }
     if (m.diaphragms?.length) p(`${plural(m.diaphragms.length, 'rigid diaphragm')}: ${m.diaphragms.slice(0, 30).map(d => `${d.name} at Z = ${Le(d.level)} ${u.len.label} (${plural(d.slaves.length + 1, 'node')})`).join('; ')}. The nodes of each move together in X, Y and in rotation about Z.`, { size: 9 });
+    if (m.couplings?.length) p(`Connections of members and shells to solids: ${m.couplings.slice(0, 30).map(c => `${c.name} (${c.type === 'shell' ? 'shell edge' : c.type}, ${plural(c.nodes.length, 'node')} of the solid)`).join('; ')}.`, { size: 9 });
     if (m.massSource) p(`Mass source: ${[...(m.massSource.self ? ['element masses'] : []), ...((m.masses ?? []).length ? ['point masses'] : []), ...m.massSource.factors.map((f, i) => (f ? `${n4(f)} × the vertical loads of ${m.cases[i]}` : '')).filter(Boolean)].join(' + ')}${m.massSource.shift ? `, floor masses shifted by ${m.massSource.shift.map(x => `${n4(100 * x)} %`).join(' and ')} of the floor size in X and Y` : ''}.`, { size: 9 });
     // Loads.
     const loaded = m.cases.map((name, i) => ({ name, i, list: m.loads.filter(l => l.lc === i) })).filter(c => c.list.length);
@@ -284,7 +286,8 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
       for (const c of loaded) {
         const g = new Map<string, { text: string; n: number; at: string[] }>(), put = (text: string, at: string) => { const x = g.get(text) ?? { text, n: 0, at: [] }; x.n++; if (!x.at.includes(at)) x.at.push(at); g.set(text, x); };
         for (const l of c.list) {
-          if (l.t === 'node') put(`Point load${l.f.slice(0, 3).some(x => x) || !l.f.slice(3).some(x => x) ? ` ${vecOf(l.f.slice(0, 3), u.force.f)} ${u.force.label}` : ''}${l.f.slice(3).some(x => x) ? ` moment ${vecOf(l.f.slice(3), u.moment.f)} ${u.moment.label}` : ''}`, `(${xyz(nodeXYZ(m, l.node))})`);
+          if (l.t === 'node' && l.spread) { if (l.spread !== true) put(`Force ${vecOf(l.spread.f, u.force.f)} ${u.force.label}${l.spread.m.some(x => x) ? ` and moment ${vecOf(l.spread.m, u.moment.f)} ${u.moment.label}` : ''} spread over faces of a solid`, `(${xyz(v(l.spread.at[0], l.spread.at[1], l.spread.at[2]))})`); }
+          else if (l.t === 'node') put(`Point load${l.f.slice(0, 3).some(x => x) || !l.f.slice(3).some(x => x) ? ` ${vecOf(l.f.slice(0, 3), u.force.f)} ${u.force.label}` : ''}${l.f.slice(3).some(x => x) ? ` moment ${vecOf(l.f.slice(3), u.moment.f)} ${u.moment.label}` : ''}`, `(${xyz(nodeXYZ(m, l.node))})`);
           else if (l.t === 'line') { const same = l.w1.every((x, i) => Math.abs(x - l.w2[i]) < 1e-9 * (Math.abs(x) + 1)); put(`Line load ${vecOf(l.w1, u.lineLoad.f)}${same ? '' : ` to ${vecOf(l.w2, u.lineLoad.f)}`} ${u.lineLoad.label}${l.sys === 'local' ? ', member axes' : l.sys === 'projected' ? ', per projected length' : ''}`, m.beams[l.el].id); }
           else if (l.t === 'gravity') put(`Self-weight, ${vecOf(l.dir, 1)} g`, 'all elements');
           else if (l.t === 'temp') put(`Temperature ${n4(l.dT / u.temp.f)} ${u.temp.label}${l.gy || l.gz ? `, gradients ${n4(l.gy / u.tempGrad.f)}, ${n4(l.gz / u.tempGrad.f)} ${u.tempGrad.label}` : ''}`, m.beams[l.el].id);

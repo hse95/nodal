@@ -1,0 +1,50 @@
+{
+  "id": "B148",
+  "number": 148,
+  "group": "Meshed solids",
+  "title": "Vibration of a free block",
+  "description": "The mode of Lamé leaves all faces of a block free of stress, so its frequency is exact in three dimensions and the same for every Poisson's ratio.",
+  "source": "G. Lamé 1852; exact solution of the equations of elastodynamics, derived in the builder.",
+  "builder": "lameBlock",
+  "params": {
+    "E": 210000000000.0,
+    "nu": 0.3,
+    "a": 0.2,
+    "H": 0.08,
+    "h": 0.05
+  },
+  "checks": [
+    {
+      "label": "Frequency",
+      "tex": "\\frac{1}{a}\\sqrt{\\frac{G}{2\\rho}}",
+      "quantity": "frequency",
+      "expected": {
+        "reference": "frequency"
+      },
+      "tolerance": 0.002,
+      "unit": "Hz"
+    },
+    {
+      "label": "Frequency with ν = 0.1",
+      "quantity": "frequency",
+      "expected": {
+        "reference": "frequency"
+      },
+      "tolerance": 0.002,
+      "unit": "Hz",
+      "params": {
+        "nu": 0.1
+      }
+    }
+  ],
+  "convergence": {
+    "param": "h",
+    "values": [
+      0.05,
+      0.033,
+      0.025
+    ],
+    "check": 0,
+    "label": "Frequency"
+  }
+}

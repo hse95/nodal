@@ -18,7 +18,8 @@ import { floorOutlines } from '../fe/mass';
 import { gaussLobatto } from '../fe/fiber';
 import type { FEResult, CaseResult } from '../fe/system';
 import * as post from '../fe/post';
-import { outerFacesOf, facePieces, faceCorners, solidFaces, solidSlots, solidNodalValues, SOLID_QUANTITIES, SolidQuantity } from '../fe/solid';
+import { outerFacesOf, facePieces, faceCorners, solidFaces, solidSlots, solidNodalValues, SOLID_QUANTITIES, EXTRA_QUANTITIES, quantityName, SolidQuantity } from '../fe/solid';
+import { cutSolids, solidError } from '../fe/solid-post';
 import { stageView } from '../fe/staged';
 import { rampColor } from '../components/geometry';
 import { UnitSystem } from '../fe/units';
@@ -648,10 +649,11 @@ export class SceneBuilder {
     if (seg.length) { const list = this.shafts.get(plate) ?? []; if (!list.length) this.shafts.set(plate, list); list.push(...seg); }
     return ext.map(x => Math.max(x, member));
   }
+  private middle(m: FEModel): V3 { const f = 1 / this.u.len.f, c = [0, 0, 0], n = m.nodes.length / 3; for (let i = 0; i < m.nodes.length; i++) c[i % 3] += m.nodes[i] / n; return v(c[0] * f, c[1] * f, c[2] * f); }
   private loads(m: FEModel, lc: number, size: number, values: boolean): void {
     const f = 1 / this.u.len.f, caseIdx = Math.min(lc, m.cases.length - 1), list = m.loads.filter(l => l.lc === caseIdx);
     let maxP = 0, maxW = 0, maxQ = 0;
-    for (const l of list) { if (l.t === 'node') maxP = Math.max(maxP, Math.hypot(l.f[0], l.f[1], l.f[2])); if (l.t === 'line') maxW = Math.max(maxW, Math.hypot(...l.w1), Math.hypot(...l.w2)); if (l.t === 'pressure' || l.t === 'face') maxQ = Math.max(maxQ, Math.abs(l.p)); }
+    for (const l of list) { if (l.t === 'node') { const q = l.spread ? (l.spread === true ? [0, 0, 0] : l.spread.f) : l.f; maxP = Math.max(maxP, Math.hypot(q[0], q[1], q[2])); } if (l.t === 'line') maxW = Math.max(maxW, Math.hypot(...l.w1), Math.hypot(...l.w2)); if (l.t === 'pressure' || l.t === 'face') maxQ = Math.max(maxQ, Math.abs(l.p)); }
     const band: number[] = [];
     const L = size * 0.09, lineLabels = new Map<string, { mid: V3; base: V3 }[]>(), pointLabels = new Map<string, { mid: V3; base: V3 }[]>();
     let faceCount: number | undefined, faceIndex = 0, shown = 0, byNode: Map<number, number[]> | null = null;
@@ -663,6 +665,13 @@ export class SceneBuilder {
     const near = (n: number, d: V3) => (dirs.get(n) ?? []).some(e => dot(e, d) > 0.985);
     const along = (n: number, back: V3) => near(n, back) && !near(n, mul(back, -1)) && !holds(n, back);
     for (const l of list) {
+      if (l.t === 'node' && l.spread) {
+        // A force spread over faces is drawn once, where it acts.
+        if (l.spread === true) continue; const q = l.spread, F = v(q.f[0], q.f[1], q.f[2]), M = v(q.m[0], q.m[1], q.m[2]), p = v(q.at[0] * f, q.at[1] * f, q.at[2] * f);
+        if (len(F) > 0) { const d = mul(F, 1.5 * L * (0.45 + 0.55 * len(F) / maxP) / len(F)), pull = m.solids?.[0] && dot(F, sub(p, this.middle(m))) > 0; const a = pull ? p : sub(p, d), b = pull ? add(p, d) : p; this.arrow(a, b, C.load); if (values) this.label(pull ? b : a, `${fmtNum(len(F) / this.u.force.f, 4)} ${this.u.force.label} on the face`, 'load', undefined, 4, pull ? d : mul(d, -1)); }
+        if (len(M) > 0) { const at = this.momentArc(p, M, C.load, L * 0.6); if (values) this.label(at, `${fmtNum(len(M) / this.u.moment.f, 4)} ${this.u.moment.label}`, 'load', undefined, 4, sub(at, p)); }
+        continue;
+      }
       if (l.t === 'node') {
         const p0 = this.P(m, l.node), p = p0, mag = Math.hypot(l.f[0], l.f[1], l.f[2]);
         if (mag > 0) { const back = mul(v(l.f[0], l.f[1], l.f[2]), -1 / mag); let off = 0; for (const e of atNode().get(l.node) ?? []) off = Math.max(off, this.surface(m, e, back)); const d = mul(v(l.f[0], l.f[1], l.f[2]), L * (0.45 + 0.55 * mag / maxP) / mag); const below = along(l.node, back); if (below) off = -off - len(d) / f; const p = add(p0, mul(back, off * f)), text = `${fmtNum(mag / this.u.force.f, 4)} ${this.u.force.label}`; this.arrow(sub(p, d), p, C.load); if (values) { const l2 = pointLabels.get(text); const at = below ? { mid: p, base: sub(p, d) } : { mid: sub(p, d), base: p }; if (l2) l2.push(at); else pointLabels.set(text, [at]); } }
@@ -706,22 +715,39 @@ export class SceneBuilder {
 
   /** The outer surface of the solids: colored by `vals` (one value per place of solidSlots) between lo and hi, and moved by the displacements U. */
   private solids(m: FEModel, nodeId: string, o: { hi?: boolean; U?: Float64Array; scale?: number; vals?: Float64Array; lo?: number; top?: number }): void {
-    const f = 1 / this.u.len.f, faces = outerFacesOf(m), slots = solidSlots(m), at = new Map<number, number>(), used: number[] = [], owner: number[] = [], polys: number[][] = [], edges = new Set<string>(), seg: number[] = [];
-    const vert = (q: number) => { let i = at.get(q); if (i === undefined) { i = used.length; at.set(q, i); used.push(q); } return i; };
-    for (const fc of faces) {
-      const n = m.solids![fc.el].n, v2 = new Map(fc.n.map(k => [k, vert(slots.el[fc.el][n.indexOf(k)])]));
+    const f = 1 / this.u.len.f, faces = outerFacesOf(m), slots = solidSlots(m), side = smoothSides(m), at = new Map<number, number>(), used: number[] = [], owner: number[] = [], polys: number[][] = [], edges = new Map<string, number>(), seg: number[] = [], sharp: number[] = [];
+    // A vertex on a sharp edge is drawn once for every side of the body, so that each side has its own shading.
+    const vert = (q: number, g: number) => { const key = q * side.count + g; let i = at.get(key); if (i === undefined) { i = used.length; at.set(key, i); used.push(q); } return i; };
+    faces.forEach((fc, j) => {
+      const n = m.solids![fc.el].n, g = side.of[j], v2 = new Map(fc.n.map(k => [k, vert(slots.el[fc.el][n.indexOf(k)], g)]));
       for (const p of facePieces(fc.n)) { polys.push(p.map(k => v2.get(k)!)); for (let k = 0; k < p.length - 2; k++) owner.push(fc.el); }
-      const c = faceCorners(fc.n); c.forEach((a, k) => { const b = c[(k + 1) % c.length]; edges.add(a < b ? `${v2.get(a)},${v2.get(b)}` : `${v2.get(b)},${v2.get(a)}`); });
-    }
+      const c = faceCorners(fc.n); c.forEach((a, k) => { const b = c[(k + 1) % c.length], key = a < b ? `${a},${b}` : `${b},${a}`, was = edges.get(key); if (was === undefined) edges.set(key, g); else if (was !== g) edges.set(key, -1); });
+    });
     const base = new Float32Array(3 * used.length), delta = new Float32Array(3 * used.length);
     used.forEach((q, i) => { const n = slots.node[q]; for (let d = 0; d < 3; d++) { base[3 * i + d] = m.nodes[3 * n + d] * f; if (o.U) delta[3 * i + d] = o.U[6 * n + d] * (o.scale ?? 0) * f; } });
-    const pos = Array.from(base, (x, i) => x + delta[i]);
+    const pos = Array.from(base, (x, i) => x + delta[i]), all = new Float32Array(m.nodes.length); for (let i = 0; i < all.length; i++) all[i] = (m.nodes[i] + (o.U ? o.U[6 * Math.floor(i / 3) + i % 3] * (o.scale ?? 0) : 0)) * f;
     let colors: Float32Array | undefined;
     if (o.vals) { colors = new Float32Array(3 * used.length); const col = new THREE.Color(), lo = o.lo!, hi = o.top!; used.forEach((q, i) => { col.set(rampColor(hi > lo ? (o.vals![q] - lo) / (hi - lo) : 0.5)); colors!.set([col.r, col.g, col.b], 3 * i); }); }
-    const o3 = this.mesh({ k: 'mesh', v: pos, f: polys }, o.hi ? C.hi : C.solid, { colors, edges: false, flat: !colors });
+    const o3 = this.mesh({ k: 'mesh', v: pos, f: polys }, o.hi ? C.hi : C.solid, { colors, edges: false });
     o3.userData.solid = true; if (nodeId) { o3.userData.pick = { kind: 'solid', tri: owner, nodeId }; this.pickables.push(o3); }
-    if (faces.length < 20000) { for (const e of edges) { const [a, b] = e.split(',').map(Number); seg.push(pos[3 * a], pos[3 * a + 1], pos[3 * a + 2], pos[3 * b], pos[3 * b + 1], pos[3 * b + 2]); } const e3 = this.lines(seg, this.dark ? 0x10141a : 0x3a4350, 0.35); e3.userData.edgeOf = o3; }
+    for (const [e, g] of edges) { const [a, b] = e.split(',').map(Number), l = g === -1 ? sharp : faces.length < 30000 ? seg : null; l?.push(all[3 * a], all[3 * a + 1], all[3 * a + 2], all[3 * b], all[3 * b + 1], all[3 * b + 2]); }
+    const ink = this.dark ? 0x10141a : 0x3a4350; if (seg.length) this.lines(seg, ink, faces.length > 1500 ? 0.16 : 0.35).userData.edgeOf = o3; if (sharp.length) this.lines(sharp, ink, 0.65).userData.edgeOf = o3;
     if (o.U) { const attr = o3.geometry.getAttribute('position') as THREE.BufferAttribute; this.morphs.push({ array: attr.array as Float32Array, touch: () => { attr.needsUpdate = true; }, base, delta }); }
+    this.cuts.push({ m, pos: all, vals: o.vals, lo: o.lo ?? 0, hi: o.top ?? 1, owner: nodeId });
+  }
+  /** Solids that a section plane can cut, and the faces of the cut that are shown. */
+  private cuts: { m: FEModel; pos: Float32Array; vals?: Float64Array; lo: number; hi: number; owner: string }[] = []; private caps: THREE.Mesh[] = [];
+  /** Close the solids where the section plane cuts them, colored by the result inside. `null` takes the cut away. The side with n · x > d is the one that is cut off. */
+  setCut(n: [number, number, number] | null, d = 0): void {
+    for (const c of this.caps) { this.group.remove(c); c.geometry.dispose(); (c.material as THREE.Material).dispose(); } this.caps = [];
+    if (!n || this.animated) return;
+    for (const q of this.cuts) {
+      const r = cutSolids(q.m, q.pos, n, d - 1e-5 * this.size, q.vals); if (!r.val.length) continue;
+      const g = new THREE.BufferGeometry(), col = new THREE.Color(); g.setAttribute('position', new THREE.BufferAttribute(r.xyz, 3));
+      if (q.vals) { const c = new Float32Array(3 * r.val.length); r.val.forEach((x, i) => { col.set(rampColor(q.hi > q.lo ? (x - q.lo) / (q.hi - q.lo) : 0.5)); c.set([col.r, col.g, col.b], 3 * i); }); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+      const nrm = new Float32Array(r.xyz.length); for (let i = 0; i < nrm.length; i++) nrm[i] = n[i % 3]; g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+      const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: q.vals ? 0xffffff : 0x8f979f, vertexColors: !!q.vals, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 })); o.userData.cap = true; this.caps.push(o); this.group.add(o);
+    }
   }
   /** Staged construction: groups with the structure at each moment, shown one after the other by the animation. */
   private stageGroups: THREE.Group[] = [];
@@ -846,8 +872,8 @@ export class SceneBuilder {
     if (r.pushover && cr) this.hingeMarks(m, r, Math.min(Math.max(0, o.caseIndex), r.cases.length - 1), cr, scale);
     // Solids and shells: deformed surface, optionally colored by a result quantity, on one scale when both have it.
     let range: { lo: number; hi: number } | null = null, solidVals: Float64Array | null = null;
-    if (m.solids?.length && o.contour !== 'none' && o.contour in SOLID_QUANTITIES && (cr || mode)) {
-      solidVals = solidNodalValues(m, cr ?? { u: mode!.shape }, cr ? o.contour as SolidQuantity : 'disp');
+    if (m.solids?.length && o.contour !== 'none' && (o.contour in SOLID_QUANTITIES || o.contour in EXTRA_QUANTITIES) && (cr || mode)) {
+      solidVals = cr && o.contour === 'err' ? errorAtNodes(m, cr) : solidNodalValues(m, cr ?? { u: mode!.shape }, cr ? o.contour as SolidQuantity : 'disp');
       range = { lo: Infinity, hi: -Infinity }; const sl = solidSlots(m); for (const fc of outerFacesOf(m)) { const n = m.solids[fc.el].n; for (const k of fc.n) { const x = solidVals[sl.el[fc.el][n.indexOf(k)]]; range.lo = Math.min(range.lo, x); range.hi = Math.max(range.hi, x); } }
       if (envelope && ['vonMises', 's1', 's2', 's3'].includes(o.contour)) this.info.push('Principal and von Mises stresses of a combination of modes are made from envelopes of the components; they are not stresses of one state.');
     }
@@ -881,7 +907,11 @@ export class SceneBuilder {
     }
     if (m.solids?.length) {
       this.solids(m, nodeId, { U, scale, ...(solidVals && range ? { vals: solidVals, lo: range.lo, top: range.hi } : {}) });
-      if (solidVals && range && cr) { const un = ['disp', 'ux', 'uy', 'uz'].includes(o.contour) ? this.u.dim : this.u.stress; this.legend = { title: SOLID_QUANTITIES[o.contour as SolidQuantity], min: range.lo / un.f, max: range.hi / un.f, unit: un.label }; }
+      if (solidVals && range && cr) {
+        const q = o.contour as SolidQuantity, plain = q === 'peq' || q === 'err', un = plain ? { f: 1, label: '' } : ['disp', 'ux', 'uy', 'uz'].includes(q) ? this.u.dim : this.u.stress; this.legend = { title: quantityName(q), min: range.lo / un.f, max: range.hi / un.f, unit: un.label };
+        // The place of the largest value.
+        if (q !== 'err' && !this.animated) { const sl = solidSlots(m); let k = -1, big = -Infinity; for (const fc of outerFacesOf(m)) { const n = m.solids[fc.el].n; for (const i of fc.n) { const j = sl.el[fc.el][n.indexOf(i)], x = Math.abs(solidVals[j]); if (x > big) { big = x; k = j; } } } if (k >= 0 && big > 0) { const n = sl.node[k], p = v(...[0, 1, 2].map(d => (m.nodes[3 * n + d] + U[6 * n + d] * scale) * f) as [number, number, number]); this.points([p], 0x111111, 7).renderOrder = 5; this.label(p, `${solidVals[k] < 0 ? 'min' : 'max'} ${fmtNum(solidVals[k] / un.f, 4)}${un.label ? ` ${un.label}` : ''}`, 'react', undefined, 9); } }
+      }
     }
     this.reach.clear();
     this.annotate(() => {
@@ -995,6 +1025,7 @@ export class SceneBuilder {
    * reaction are left out of the drawing; the tables have them. With more than 24 supports only the largest component at each one has its value written.
    */
   private reactions(m: FEModel, cr: CaseResult, size: number, values: boolean): void {
+    if (m.solids?.length && m.supports.length > 80) this.info.push(`Reactions add up to (${cr.equilibrium.reactions.map(x => fmtNum(Math.abs(x) < 1e-9 * Math.hypot(...cr.equilibrium.reactions) ? 0 : x / this.u.force.f, 4)).join(', ')}) ${this.u.force.label}`);
     let maxR = 0, maxM = 0;
     for (const s of m.supports) for (let i = 0; i < 6; i++) { const x = Math.abs(cr.reactions[6 * s.node + i]); if (i < 3) maxR = Math.max(maxR, x); else maxM = Math.max(maxM, x); }
     const L = size * 0.1, few = m.supports.length <= 80, E = [v(1, 0, 0), v(0, 1, 0), v(0, 0, 1)], dirs = this.memberDirs(m), gap = 0.12 * L, sparse = m.supports.length <= 24, done = new Set<number>();
@@ -1066,4 +1097,16 @@ export function standDir(members: MemberDir[]): V3 {
 }
 export const CONTOUR_NAMES: Record<string, string> = { disp: 'Displacement', ux: 'Displacement X', uy: 'Displacement Y', uz: 'Displacement Z', vonMises: 'von Mises stress', s1: 'Principal stress 1', s2: 'Principal stress 2', N1: 'Principal membrane force 1', N2: 'Principal membrane force 2', Nx: 'Membrane force Nx', Ny: 'Membrane force Ny', Nxy: 'Membrane shear Nxy', M1: 'Principal moment 1', M2: 'Principal moment 2', Mx: 'Moment Mx', My: 'Moment My', Mxy: 'Twisting moment Mxy', Qx: 'Shear Qx', Qy: 'Shear Qy' };
 /** The contour quantities a model can show: shells, solids, or both. */
-export const contourNames = (m: FEModel): [string, string][] => Object.entries({ ...(m.shells.length ? CONTOUR_NAMES : {}), ...(m.solids?.length ? SOLID_QUANTITIES : {}) });
+export const contourNames = (m: FEModel, r?: FEResult): [string, string][] => Object.entries({ ...(m.shells.length ? CONTOUR_NAMES : {}), ...(m.solids?.length ? SOLID_QUANTITIES : {}), ...(m.solids?.length && r?.cases.some(c => 'peqN' in c) ? { peq: EXTRA_QUANTITIES.peq } : {}), ...(m.solids?.length && r?.kind === 'static' ? { err: EXTRA_QUANTITIES.err } : {}) });
+const errors = new WeakMap<object, Float64Array>();
+/** Estimated error of the elements as one value per place of solidSlots. */
+function errorAtNodes(m: FEModel, c: CaseResult): Float64Array { let out = errors.get(c); if (!out) { const sl = solidSlots(m), e = solidError(m, c).element, n = new Uint16Array(sl.count); out = new Float64Array(sl.count); m.solids!.forEach((_, i) => { for (const k of sl.el[i]) { out![k] += e[i]; n[k]++; } }); for (let k = 0; k < sl.count; k++) out[k] /= n[k] || 1; errors.set(c, out); } return out; }
+const sidesOf = new WeakMap<object, { of: Int32Array; count: number }>();
+/** The sides of the solids: outer faces that run on into each other without a sharp edge (30°) have one number. */
+function smoothSides(m: FEModel): { of: Int32Array; count: number } {
+  const F = outerFacesOf(m), hit = sidesOf.get(F); if (hit) return hit;
+  const x = (n: number) => [m.nodes[3 * n], m.nodes[3 * n + 1], m.nodes[3 * n + 2]], N = F.map(f => { const c = faceCorners(f.n).map(x), a = c[0], b = c[1], d = c[2], u = b.map((q, i) => q - a[i]), w = d.map((q, i) => q - a[i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(n[0], n[1], n[2]) || 1; return n.map(q => q / l); });
+  const meet = new Map<string, number[]>(), of = new Int32Array(F.length).fill(-1); let count = 0; F.forEach((f, i) => { const c = faceCorners(f.n); c.forEach((a, k) => { const b = c[(k + 1) % c.length], key = a < b ? `${a},${b}` : `${b},${a}`, l = meet.get(key); if (l) l.push(i); else meet.set(key, [i]); }); });
+  for (let s = 0; s < F.length; s++) { if (of[s] >= 0) continue; const st = [s]; of[s] = count; while (st.length) { const i = st.pop()!, c = faceCorners(F[i].n); c.forEach((a, k) => { const b = c[(k + 1) % c.length]; for (const j of meet.get(a < b ? `${a},${b}` : `${b},${a}`)!) if (of[j] < 0 && N[i][0] * N[j][0] + N[i][1] * N[j][1] + N[i][2] * N[j][2] > 0.866) { of[j] = count; st.push(j); } }); } count++; }
+  const out = { of, count }; sidesOf.set(F, out); return out;
+}
