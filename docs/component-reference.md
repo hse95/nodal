@@ -6865,15 +6865,16 @@ _Example:_ Buckling Analysis of a plate -> Plate Buckling Factor -> Panel
 
 ### Design Forces
 
-The forces at one end of a member or at one support in every combination of an analysis, as lists for the connection and foundation components. At a support they are the forces that the structure puts on it: P is positive downward.
+The forces at the ends of members or at one support in every combination of an analysis, as lists for the connection and foundation components, which find the governing one. Where an ID belongs to several members, all of them count unless Number picks one. A beam ends at a support, a column or a release. At a support they are the forces that the structure puts on it: P is positive downward.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
 | Result (R) | result |  | Result of an analysis |
-| Member (Id) | text |  | ID of a line element (empty = a support). Of several pieces with this ID the outer ends count Optional. |
-| End (E) | integer |  | End of the member: 0 = start, 1 = end |
+| Member (Id) | text |  | ID of line elements (empty = a support) Optional. |
+| End (E) | integer |  | End of the member: 0 = start, 1 = end, 2 = both |
 | Support (S) | integer |  | Number of the support when Member is empty: 0 = the first one |
 | Cases Too (LC) | boolean |  | Also give the single load cases, not only the combinations |
+| Number (No) | integer |  | When several members have this ID: which one, counted from 0 (−1 = all) |
 
 | Output | Type | Unit | Description |
 |---|---|---|---|
@@ -6883,8 +6884,8 @@ The forces at one end of a member or at one support in every combination of an a
 | Mx (Mx) | number, list | kN·m / kip·ft | Moment about local y of the member, or global X at a support |
 | My (My) | number, list | kN·m / kip·ft | Moment about local z of the member, or global Y at a support |
 | T (T) | number, list | kN·m / kip·ft | Torsion, or the moment about global Z at a support |
-| Cases (Cs) | text, list |  | Names of the combinations |
-| Point (Pt) | point | m / ft | Where the forces act |
+| Cases (Cs) | text, list |  | Names of the combinations, with the number and the end of the member |
+| Point (Pt) | point, list | m / ft | Where the forces act, one for each case |
 
 _Example:_ Linear Static -> Design Forces (support 0) -> Base Plate or Spread Footing
 
