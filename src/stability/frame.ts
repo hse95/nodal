@@ -87,8 +87,8 @@ function solveDivided(model: FEModel, opt: TwistOptions, division: Uint8Array, c
   const f0 = sys.factor(sys.assembleK()), uRef = sys.expand(f0.solve(sys.rhs(set.F))), ref = sys.recover(name, uRef, set);
 
   // ---- sections
-  const props = new Map<number, ThinWalled>(), unknown = new Set<string>();
-  for (const e of frames) { const i = model.beams[e].sec; if (props.has(i)) continue; const s = model.sections[i], t = thinWalled(s); if (!t) unknown.add(s.name); props.set(i, t ?? centered(s, 0, 'unknown')); }
+  const props = new Map<number, ThinWalled>(), unknown = new Set<string>(), vague = new Set<number>();
+  for (const e of frames) { const i = model.beams[e].sec; if (props.has(i)) continue; const s = model.sections[i], t = thinWalled(s); if (!t) { unknown.add(s.name); vague.add(i); } props.set(i, t ?? centered(s, 0, 'unknown')); }
   const unnamed = `The warping constant and the shear center of ${[...unknown].map(n => `"${n}"`).join(', ')} are not known.`, askFor = 'Type Cw in Generic Section (0 is the safe value for a section with two axes of symmetry), or use AISC Shape, Thin-Walled Section, or an I, channel, angle or hollow section.';
   if (unknown.size) sys.messages.push(`${unnamed} Modes in which these members twist are not reliable. ${askFor}`);
 
@@ -194,16 +194,16 @@ function solveDivided(model: FEModel, opt: TwistOptions, division: Uint8Array, c
   const where = (n: number) => { const p = nodeXYZ(model, n); return `(${+p.x.toFixed(3)}, ${+p.y.toFixed(3)}, ${+p.z.toFixed(3)})`; }, carried: string[] = [], shared: string[] = [], onJoint: string[] = [];
   for (const [n, F] of Fn) {
     const l = meet.get(n), F2 = F[0] ** 2 + F[1] ** 2 + F[2] ** 2; if (!l || !F2) continue;
-    const Q = S.nodeAxes.get(n) ?? [1, 0, 0, 0, 1, 0, 0, 0, 1], free = [0, 1, 2].map(i => reduce([6 * n + 3 + i]).eqs.length > 0), lines = new Map<number, { ex: number[]; c: number; share: number; id: string }>(); let rest = [0, 1, 2].map(d => F[d] + ref.reactions[6 * n + d]);
+    const Q = S.nodeAxes.get(n) ?? [1, 0, 0, 0, 1, 0, 0, 0, 1], free = [0, 1, 2].map(i => reduce([6 * n + 3 + i]).eqs.length > 0), lines = new Map<number, { ex: number[]; c: number; share: number; id: string; aside: boolean }>(); let rest = [0, 1, 2].map(d => F[d] + ref.reactions[6 * n + d]);
     for (const { p, end } of l) {
       const q = pieces[p], R = kinOf(model, q.e).R, b = model.beams[q.e], s = props.get(b.sec)!, fy = F[0] * R[3] + F[1] * R[4] + F[2] * R[5], fz = F[0] * R[6] + F[1] * R[7] + F[2] * R[8], across = Math.hypot(fy, fz) > 1e-6 * Math.sqrt(F2), arm = loadArm(s, R[5], R[8], lift, fy, fz);
       const ex = [0, 1, 2].map(i => Q[3 * i] * R[0] + Q[3 * i + 1] * R[1] + Q[3 * i + 2] * R[2]), turns = ex.some((x, i) => free[i] && Math.abs(x) > 1e-6), c = across && turns ? fy * (s.ys + arm[0]) + fz * (s.zs + arm[1]) : 0, on = [0, 1, 2].map(i => ref.beamQ[12 * q.e + 6 * end + i]), G = [0, 1, 2].map(d => on[0] * R[d] + on[1] * R[3 + d] + on[2] * R[6 + d]);
-      rest = rest.map((x, d) => x - G[d]); const share = (G[0] * F[0] + G[1] * F[1] + G[2] * F[2]) / F2, o = lines.get(q.chi[end]); if (o) { o.share += share; o.c = Math.min(o.c, c); } else lines.set(q.chi[end], { ex, c, share, id: b.id });
-      if (across && turns && twistsBefore(s, arm, fy, fz)) before.add(b.id);
+      rest = rest.map((x, d) => x - G[d]); const aside = across && turns && twistsBefore(s, arm, fy, fz), share = (G[0] * F[0] + G[1] * F[1] + G[2] * F[2]) / F2, o = lines.get(q.chi[end]); if (o) { o.share += share; o.c = Math.min(o.c, c); o.aside ||= aside; } else lines.set(q.chi[end], { ex, c, share, id: b.id, aside });
     }
     const all = [...lines.values()], others = busy.has(n) ? Math.max(0, (rest[0] * F[0] + rest[1] * F[1] + rest[2] * F[2]) / F2) : 0, sum = all.reduce((t, q) => t + Math.max(0, q.share), others), most = Math.sqrt(F2) * 1e-9;
+        const main = all.length === 1 && !busy.has(n) ? all[0] : all.find(q => q.share >= 0.9 * sum && sum > 1e-6), some = main ? [main] : others >= 0.9 * sum && sum > 1e-6 ? [] : all.filter(q => sum <= 1e-6 || q.share > 0.1 * sum);
+    for (const q of some) if (q.aside) before.add(q.id);
     if (all.every(q => Math.abs(q.c) < most)) continue;      // the place of the load makes no difference here
-    const main = all.length === 1 && !busy.has(n) ? all[0] : all.find(q => q.share >= 0.9 * sum && sum > 1e-6), some = main ? [main] : others >= 0.9 * sum && sum > 1e-6 ? [] : all.filter(q => sum <= 1e-6 || q.share > 0.1 * sum);
     for (const q of some) { const c = main ? q.c : Math.min(0, q.c); if (Math.abs(c) >= most) put(Kg, reduce([6 * n + 3, 6 * n + 4, 6 * n + 5]), q.ex.map(a => q.ex.map(b => c * a * b))); }
     if (!some.length) onJoint.push(where(n)); else if (!main && some.some(q => Math.abs(q.c) >= most)) shared.push(`${where(n)}: ${[...new Set(some.map(q => `"${q.id}"`))].join(' and ')}${others > 0.1 * sum ? ' with other parts' : ''}`); else if (main && all.length > 1 && Math.abs(main.c) >= most) carried.push(`"${main.id}" at ${where(n)}`);
   }
@@ -247,7 +247,7 @@ function solveDivided(model: FEModel, opt: TwistOptions, division: Uint8Array, c
     const u = all.slice(0, base); S.toGlobalAxes(u); for (let i = 0; i < u.length; i++) u[i] *= c;
     const tot = [0, 0, 0, 0, 0]; let member = '', most = -1; for (const [id, s] of energy) { s.forEach((q, i) => { tot[i] += q; }); if (s[0] + s[1] + s[2] > most) { most = s[0] + s[1] + s[2]; member = id; } }
     const twist = tot[2] / (tot[0] + tot[1] + tot[2] || 1), kind = kindOf(tot[0], tot[1], tot[2], tot[3], tot[4]), weak = kind === 'lateral-torsional buckling' && weakly(member), text = weak ? WEAK_KIND : kind; kinds.push({ text, member, twist });
-    if (!mi && twist > 0.005 && frames.some(e => model.beams[e].id === member && unknown.has(model.sections[model.beams[e].sec].name))) throw new ModelError(`The members of the first mode twist, and it cannot be calculated: ${unnamed[0].toLowerCase()}${unnamed.slice(1)} ${askFor}`);
+    if (!mi && twist > 0.005 && frames.some(e => model.beams[e].id === member && vague.has(model.beams[e].sec))) throw new ModelError(`The members of the first mode twist, and it cannot be calculated: ${unnamed[0].toLowerCase()}${unnamed.slice(1)} ${askFor}`);
     if (!mi && weak) sys.messages.push(weakText(`"${member}"`, m.values[0]));
     modes.push(joinMode(model, cut, { value: m.values[mi], shape: u, label: `Mode ${mi + 1}: load factor ${m.values[mi].toPrecision(6)}, ${text}${many ? `, mostly in "${member}"` : ''}` }));
   });

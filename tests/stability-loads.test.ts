@@ -70,6 +70,7 @@ describe('a loaded joint', () => {
   });
   it('a column takes a vertical load along its axis: no term from the beam beside it, no warning', () => {
     const e = [beam(v(), v(0, 0, 4), mat, I, { ...EB, id: 'col' }), beam(v(0, 0, 4), v(5, 0, 4), mat, I, { ...EB, id: 'beam' }), beam(v(5, 0, 0), v(5, 0, 4), mat, I, { ...EB, id: 'col' })], m = fm.buildModel(e, [support(v(), 'fixed'), support(v(5, 0, 0), 'fixed')], [0, 5].map(x => pointLoad(v(x, 0, 4), v(0, 0, -P)))), a = solveTwistBuckling(m, { loadHeight: 1 }), b = solveTwistBuckling(m, { loadHeight: 0 }); near(a.modes[0].value, b.modes[0].value, 1e-12); expect(a.messages).toEqual([]);
+    const c = solveTwistBuckling({ ...m, sections: m.sections.map(() => C) }, { loadHeight: 1 }); expect(c.messages.join()).not.toMatch(/twist the member|share/);
   });
 });
 describe('loads beside the shear center', () => {
