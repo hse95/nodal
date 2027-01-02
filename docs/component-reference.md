@@ -6865,7 +6865,7 @@ _Example:_ Buckling Analysis of a plate -> Plate Buckling Factor -> Panel
 
 ### Design Forces
 
-The forces at the ends of members or at one support in every combination of an analysis, as lists for the connection and foundation components, which find the governing one. Where an ID belongs to several members, all of them count unless Number picks one. A beam ends at a support, a column or a release. At a support they are the forces that the structure puts on it: P is positive downward.
+The forces at the ends of members or at one support in every combination of an analysis, as lists for the connection and foundation components, which find the governing one. Where an ID belongs to several members, all of them count unless Number picks one. A member ends at every joint with another element, at a support and at a release; with Through it runs on over joints. At a support they are the forces that the structure puts on it: P is positive downward. Use a support, not a column, for a base plate or a footing, since P of a member is positive in tension.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -6875,6 +6875,7 @@ The forces at the ends of members or at one support in every combination of an a
 | Support (S) | integer |  | Number of the support when Member is empty: 0 = the first one |
 | Cases Too (LC) | boolean |  | Also give the single load cases, not only the combinations |
 | Number (No) | integer |  | When several members have this ID: which one, counted from 0 (−1 = all) |
+| Through (Th) | boolean |  | The members run through their joints with other elements, as a girder past its secondary beams or a column past the floors: only the outer ends count |
 
 | Output | Type | Unit | Description |
 |---|---|---|---|

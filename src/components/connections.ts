@@ -67,6 +67,15 @@ const loadName = (q: Record<string, number>, k: ReturnType<typeof toKip>, u: Uni
 
 /** One member: its pieces from start to end, with the pieces that were drawn the other way marked. */
 interface Piece { e: number; flip: boolean }
+/** Nodes where a spring, a link, a solid or a coupling takes hold of a member. */
+const tiedNodes = (m: FEModel): Set<number> => new Set([...[...(m.springs ?? []), ...(m.links ?? []), ...(m.solids ?? [])].flatMap(q => q.n), ...(m.couplings ?? []).flatMap(c => [c.ref, ...c.nodes])]);
+/** True where a shell meets two pieces in line at their joint, as a wall does to a beam over it. A slab that runs along both pieces is no joint. */
+function crossed(m: FEModel, n: number, a: number, b: number): boolean {
+  const at = m.shells.filter(s => s.n.includes(n)); if (!at.length) return false;
+  const normal = (q: number[]) => { const x = (k: number) => [m.nodes[3 * q[k]], m.nodes[3 * q[k] + 1], m.nodes[3 * q[k] + 2]], [p, r, w] = [x(0), x(1), x(2)], u = r.map((y, d) => y - p[d]), v = w.map((y, d) => y - p[d]), c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...c) || 1; return c.map(y => y / l); };
+  const along = [a, b].map(e => at.filter(s => m.beams[e].n.every(k => s.n.includes(k))).map(s => normal(s.n))); if (along.some(l => !l.length)) return true;
+  return at.some(s => { const c = normal(s.n); return !along[0].some(d => Math.abs(c[0] * d[0] + c[1] * d[1] + c[2] * d[2]) > 0.99); });
+}
 /**
  * The members among the line elements with an ID. Pieces in line, or chords of one curve, belong to one member where nothing else meets them:
  * no support, no release and no other element. The geometry cannot tell which member runs through a joint and which ends there, so every joint
@@ -74,13 +83,14 @@ interface Piece { e: number; flip: boolean }
  */
 function membersOf(m: FEModel, id: string, through: boolean): Piece[][] {
   const B = m.beams, mine = B.map((b, e) => (b.id === id ? e : -1)).filter(e => e >= 0), held = new Set(m.supports.map(s => s.node)), at = new Map<number, number[]>(), dir = (e: number) => post.kinOf(m, e).R, used = new Set<number>(), out: Piece[][] = [];
-  B.forEach((b, e) => b.n.forEach(n => { const l = at.get(n); if (l) l.push(e); else at.set(n, [e]); })); const tied = new Set([...(m.springs ?? []), ...(m.links ?? [])].flatMap(q => q.n));
+  B.forEach((b, e) => b.n.forEach(n => { const l = at.get(n); if (l) l.push(e); else at.set(n, [e]); })); const tied = tiedNodes(m);
   const freeAt = (e: number, n: number) => B[e].rel.slice(B[e].n[0] === n ? 0 : 6, B[e].n[0] === n ? 6 : 12).some(Boolean);
   /** Where an element lies in the curve or line that it is a chord of, at its node n (0 to 1). */
   const spot = (e: number, n: number) => fmSpan(B[e])[B[e].n[0] === n ? 0 : 1];
   const next = (e: number, n: number): number | undefined => {
     if (held.has(n) || freeAt(e, n)) return undefined; const a = dir(e), away = (q: number) => (B[q].n[0] === n ? 1 : -1), here = at.get(n)!; if (!through && (here.length > 2 || tied.has(n))) return undefined;
-    return here.find(o => o !== e && B[o].id === id && !used.has(o) && !freeAt(o, n) && (() => { const b = dir(o), c = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) * away(e) * away(o), x = spot(e, n); return c < -0.9998 || (c < -0.5 && x > 1e-9 && x < 1 - 1e-9 && Math.abs(x - spot(o, n)) < 1e-9); })());
+    const on = here.find(o => o !== e && B[o].id === id && !used.has(o) && !freeAt(o, n) && (() => { const b = dir(o), c = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) * away(e) * away(o), x = spot(e, n); return c < -0.9998 || (c < -0.5 && x > 1e-9 && x < 1 - 1e-9 && Math.abs(x - spot(o, n)) < 1e-9); })());
+    return on !== undefined && !through && crossed(m, n, e, on) ? undefined : on;
   };
   for (const s of mine) {
     if (used.has(s)) continue; used.add(s); const line: Piece[] = [{ e: s, flip: false }];
@@ -106,10 +116,10 @@ J('conn.demand', 'Design Forces', 'Forces', 'Connections', 'The forces at the en
         for (const c of cs) rows.push({ f: post.memberForces(m, c, q.e, x).map((y, d) => y * sg[d]), name: [all.length > 1 ? `${name} no. ${i}` : '', ends.length > 1 ? (k ? 'end' : 'start') : '', c.name].filter(Boolean).join(', '), p: at(b.n[far ? 1 : 0]) });
       }
       if (through) { // The joints that were passed: a member that does end there has other forces.
-        const V = (q: number[]) => Math.hypot(q[1], q[2]), Q = (q: number[]) => Math.hypot(q[4], q[5]), N = (q: number[]) => Math.abs(q[0]), top = [V, Q, N].map(g => Math.max(...rows.map(w => g(w.f)))), what = ['shear', 'moment', 'axial force'], unit = [u.force, u.moment, u.force]; let worst = 1.01, say = '';
+        const V = (q: number[]) => Math.hypot(q[1], q[2]), Q = (q: number[]) => Math.hypot(q[4], q[5]), N = (q: number[]) => Math.abs(q[0]), top = [V, Q, N].map(g => Math.max(...rows.map(w => g(w.f)))), what = ['shear', 'moment', 'axial force'], unit = [u.force, u.moment, u.force]; const tied = tiedNodes(m), worst = [1.01, 1.01, 1.01], say = ['', '', ''];
         const meet = new Map<number, number>(); m.beams.forEach(b => b.n.forEach(n => meet.set(n, (meet.get(n) ?? 0) + 1)));
-        for (const i of pick) all[i].forEach((q, k) => { const b = m.beams[q.e]; for (const e of [0, 1]) { if ((k === 0 && (e === 1) === q.flip) || (k === all[i].length - 1 && (e === 0) === q.flip) || meet.get(b.n[e])! < 3) continue; for (const c of cs) { const f = post.memberForces(m, c, q.e, e ? post.kinOf(m, q.e).L : 0); [V, Q, N].forEach((g, d) => { const x = g(f), r = top[d] > 1e-9 * x ? x / top[d] : x > 0 ? 1e9 : 0; if (r > worst && x > 1) { const p = at(b.n[e]); worst = r; say = `the ${what[d]} is ${g4(x / unit[d].f)} ${unit[d].label} at the joint (${g4(p.x)}, ${g4(p.y)}, ${g4(p.z)}), against ${g4(top[d] / unit[d].f)} at the ends`; } }); } } });
-        if (say) ctx.warn(`The members run through their joints, where the forces can be larger: ${say}. If a member is connected there, turn Through off.`);
+        for (const i of pick) all[i].forEach((q, k) => { const b = m.beams[q.e]; for (const e of [0, 1]) { if ((k === 0 && (e === 1) === q.flip) || (k === all[i].length - 1 && (e === 0) === q.flip) || (meet.get(b.n[e])! < 3 && !tied.has(b.n[e]) && !m.shells.some(s => s.n.includes(b.n[e])))) continue; for (const c of cs) { const f = post.memberForces(m, c, q.e, e ? post.kinOf(m, q.e).L : 0); [V, Q, N].forEach((g, d) => { const x = g(f), r = top[d] > 1e-9 * x ? x / top[d] : x > 0 ? 1e9 : 0; if (r > worst[d] && x > 1) { const p = at(b.n[e]); worst[d] = r; say[d] = `${what[d]} ${g4(x / unit[d].f)} ${unit[d].label} at (${g4(p.x)}, ${g4(p.y)}, ${g4(p.z)}), against ${r > 1e6 ? '0' : g4(top[d] / unit[d].f)} at the ends`; } }); } } });
+        if (say.some(Boolean)) ctx.warn(`The members run through their joints, where forces are larger: ${say.filter(Boolean).join('; ')}. If a member is connected there, turn Through off.`);
       }
       const of = (d: number, s: number) => rows.map(w => w.f[d] / s); return [of(0, F), of(1, F), of(2, F), of(4, M), of(5, M), of(3, M), rows.map(w => w.name), rows.map(w => w.p)];
     }
