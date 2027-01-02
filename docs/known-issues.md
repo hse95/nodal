@@ -74,7 +74,9 @@ The complete list is in the [theory manual, Section 16](theory-manual.md#16-know
 - **Nonlinear Static and Nonlinear Time History** do not divide members. With one element per member the effect of axial force between its ends is underestimated. Use four or more.
 - **Channels, tees and angles**: twist from the offset of the shear center is not computed.
 - **Prestress** cannot be combined with an analysis that uses the geometric stiffness; it stops with an error.
-- **A beam or shell that ends on a solid is hinged there**, because solids have no rotations. A message says so.
+- **A beam or shell that ends on a solid is hinged there**, because solids have no rotations. A message says so. Connect To Solid and Connect Shell To Solid make the joint stiff.
+- **Mesh Solid follows the facets of the surface it is given.** A cylinder with few segments stays a polygon. The largest stress at a hole can be several percent off at the default element size.
+- **Elastic-Plastic Solids** is for metals and small strains. It has no cracking and no contact.
 - **Stresses at inner corners, point loads and point supports of solids** grow without limit as the mesh is refined.
 - **A softening fiber section** gives results that depend on the element length and the number of integration points. The app warns.
 - **The nonlinear time history has no error control of the time step.** Run it again with half the step.

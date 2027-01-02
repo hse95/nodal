@@ -276,6 +276,7 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
       if (vis.length < m.supports.length) p(`${plural(m.supports.length - vis.length, 'further restraint')} only hold${m.supports.length - vis.length === 1 ? 's' : ''} the flat model in its plane.`, { size: 8.5, color: MUTED });
     }
     if (m.diaphragms?.length) p(`${plural(m.diaphragms.length, 'rigid diaphragm')}: ${m.diaphragms.slice(0, 30).map(d => `${d.name} at Z = ${Le(d.level)} ${u.len.label} (${plural(d.slaves.length + 1, 'node')})`).join('; ')}. The nodes of each move together in X, Y and in rotation about Z.`, { size: 9 });
+    if (m.couplings?.length) p(`Connections of members and shells to solids: ${m.couplings.slice(0, 30).map(c => `${c.name} (${c.type === 'shell' ? 'shell edge' : c.type}, ${plural(c.nodes.length, 'node')} of the solid)`).join('; ')}.`, { size: 9 });
     if (m.massSource) p(`Mass source: ${[...(m.massSource.self ? ['element masses'] : []), ...((m.masses ?? []).length ? ['point masses'] : []), ...m.massSource.factors.map((f, i) => (f ? `${n4(f)} × the vertical loads of ${m.cases[i]}` : '')).filter(Boolean)].join(' + ')}${m.massSource.shift ? `, floor masses shifted by ${m.massSource.shift.map(x => `${n4(100 * x)} %`).join(' and ')} of the floor size in X and Y` : ''}.`, { size: 9 });
     // Loads.
     const loaded = m.cases.map((name, i) => ({ name, i, list: m.loads.filter(l => l.lc === i) })).filter(c => c.list.length);

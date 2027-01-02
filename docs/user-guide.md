@@ -335,9 +335,30 @@ One element per member is enough for the spread of yielding between its ends; us
 - **Solid Face** finds the nodes of a face from one point near it: connect its points to Support. **Solid Face Load** puts a pressure on a face found in the same way.
 - Every analysis except pushover accepts solids; in the nonlinear analyses they stay linear.
 - In the Result View, choose a stress under *Contour*, and click an element to read its values. **Solid Results** gives the stresses as lists, Result Table 20 as a table.
-- A beam that ends on a solid is hinged there. To pass a moment, continue it into the solid along at least one element edge, with its nodes on nodes of the solid.
+- A beam that ends on a solid is hinged there. Join it with **Connect To Solid** (see below), or continue it into the solid along at least one element edge, with its nodes on nodes of the solid.
 
 Example: *Concrete corbel in solid elements*.
+
+### Solid parts of any shape
+
+For a bracket, a plate with holes, a pipe or a part from a file. Templates: *Plate with a hole in tension*, *Bracket with two bolt holes*, *Thick pipe under pressure*, *Beam with a web opening in solids*.
+
+1. **Make the body.** Box, Cylinder, Sphere, Cone, Extrude and **Revolve Solid** (turns a profile about an axis) give shapes; Solid Union, Solid Difference and Solid Intersection combine them. **Member Solid** draws out any section along a line, for openings and copes in a beam. A mesh from a file works too, if it is closed. **Check Solid Surface** says whether a surface can be used and shows the open edges and other faults in the view.
+2. **Mesh Solid** fills it with elements. Leave *Size* at 0 for a first run. *Curve Size* and *Refine At* make the elements smaller where the stress matters, *Through* sets the number of elements over the thickness of thin parts. Connect *Quality* to a Panel to read the number of elements, the volume and the shape of the elements.
+3. **Pick Solid Faces** finds the faces for supports and loads: by a point on the face, a plane, a direction or a box. The picked faces are drawn in the view.
+4. **Support On Faces**, **Pressure On Faces** and **Force On Faces** use them. Conditions `normal` is a plane of symmetry or a smooth bearing: cut the body in half and hold the cut. Force On Faces spreads a total force and moment; give a *Point* away from the faces for a load with a lever arm.
+5. Connect the elements, supports and loads to **Assemble Model** and run any analysis. **Connect To Solid** joins the end of a beam to picked faces, **Connect Shell To Solid** the edge of a shell. Their output goes to *Supports* of Assemble Model. A reference point with Connect To Solid of type `rigid` can carry a support.
+
+Reading the results:
+
+- **Solid Summary** gives the largest stresses and where they are, loads against reactions, the estimated error and a better element size. It warns when the largest stress sits at a sharp inner corner or a support, where its value means nothing.
+- In the Result View choose a stress under *Contour*. *Section Cut* opens the body and shows the stress on the cut. The largest value is marked.
+- **Stress Along Line** gives a stress between two points as a list and a table, for example across a wall, with its mean and bending part.
+- At the default size the largest stress at a hole can be several percent off. Run again with a smaller *Curve Size* before you rely on it.
+
+**Loads beyond yield.** **Elastic-Plastic Solids** raises the load in steps, with the *Strength* of the material as yield stress. It gives the factor of first yield, the curve of load over displacement and, under the contour *Equivalent plastic strain*, the zone that has yielded. If the load cannot be carried, the component turns red and gives the limit load factor; the results are then those at the limit load.
+
+**Large models.** Up to 60,000 equations are solved directly, larger models by iteration, which needs less memory. 94,000 elements took half a minute on a small machine. **Solid Solver** sets the method. In the browser keep below about 60,000 elements.
 
 ### Construction stages and creep
 

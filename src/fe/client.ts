@@ -46,6 +46,7 @@ export function* jobSteps(job: FEJob, cancelled?: () => boolean): Steps<FEJobRes
   return r;
 }
 function* jobOf(job: FEJob, cancelled?: () => boolean): Steps<FEJobResult> {
+  if (['influence', 'moving', 'steps'].includes(job.type) && jobModel(job).couplings?.length) throw new ModelError('Influence lines and moving loads do not take the connections between solids and members or shells (Connect To Solid). Take the solids out of the model for them.');
   if (job.type === 'analysis') return yield* analysisSteps(job.model, job.options, cancelled);
   if (job.type === 'solid-mesh') return meshSolid(job.request, cancelled);
   if (job.type === 'solid-plastic') return yield* solveSolidPlasticSteps(job.model, job.options, cancelled);
