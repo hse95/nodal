@@ -234,5 +234,13 @@ describe('the second review of 0.25.1', () => {
     const go = (end: string, w: number) => { const m = buildModel(bar(v(), v(6, 0, 0), 1, TUBE), [support(v(), 'ux uy uz rx rz'), support(v(6, 0, 0), end)], [lineLoad(v(0, 0, -w))]), r = solveNonlinear(m, { kind: 'nonlinear', steps: 5 }); return { N: memberForces(m, r.cases[0], 0, 3)[0], n: r.cases[0].fine?.n[0] ?? 1 }; };
     expect(go('uy uz rz', 2500).n).toBeLessThan(8); expect(Math.abs(go('uy uz rz', 2500).N)).toBeLessThan(200); expect(go('uy uz rz', 50).n).toBe(1); expect(go('ux uy uz rx rz', 2500).N).toBeGreaterThan(6e4);
   });
+  it('an I-beam between fixed supports: unstable without lateral support, and complete with the tension when it is held sideways', () => {
+    const I = secI(0.3, 0.15, 0.0071, 0.0107), go = (side: boolean) => { const ends = side ? 'ux uy uz rx rz' : 'ux uy uz rx', m = buildModel(bar(v(), v(12, 0, 0), side ? 16 : 1, I), [support(v(), ends), support(v(12, 0, 0), ends), ...(side ? Array.from({ length: 15 }, (_, i) => support(v(12 * (i + 1) / 16, 0, 0), 'uy rx rz')) : [])], [lineLoad(v(0, 0, -1e4))]); return solveNonlinear(m, { kind: 'nonlinear', steps: 5 }); };
+    const free = go(false), held = go(true); expect(free.errors?.join()).toMatch(/unstable equilibrium.*buckle sideways/); expect(free.cases[0].name).toMatch(/partial/); expect(() => steelDesign(free, {} as any)).toThrow(/partial/); expect(held.errors ?? []).toEqual([]); expect(Math.abs(held.cases[0].reactions[0])).toBeGreaterThan(2.9e5);
+  });
+  it('the warning about undivided members also sees bending about the weak axis that comes only from a load inside the member', () => {
+    const I = secI(0.3, 0.15, 0.0071, 0.0107), N = 0.2 * Math.PI ** 2 * E * I.Iz / 36, m = buildModel(bar(v(), v(6, 0, 0), 1, I), [support(v(), 'ux uy uz rx ry'), support(v(6, 0, 0), 'uy uz ry')], [pointLoad(v(6, 0, 0), v(-N, 0, 0)), lineLoad(v(0, 1e3, -5e3))]), stages = [{ name: 'A', days: 0, add: ['*'], remove: [], supAdd: [], supRemove: [], loads: [{ name: 'LC1', factor: 1 }], unload: [], age: 28 }] as any;
+    expect(runAnalysis(m, { kind: 'staged', stages, pDelta: true } as any).messages.join()).toMatch(/axial force of 20 % .*does not divide members/);
+  });
   it('a cantilever that rolls up: large rotations divide the member (exact tip movement 0.6033 L for PL²/EI = 3)', () => { const P = 3 * E * TUBE.Iy / 25, m = buildModel(bar(v(), v(5, 0, 0), 1, TUBE), [support(v(), 'fixed')], [pointLoad(v(5, 0, 0), v(0, 0, -P))]), r = solveNonlinear(m, { kind: 'nonlinear', steps: 10 }); near(-tip(r.cases[0], 1)[2] / 5, 0.6033, 0.005); });
 });

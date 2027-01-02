@@ -13,6 +13,7 @@
  * and repeated in smaller parts; when the smallest part fails too, the analysis stops and says so.
  */
 import { coarseWarning } from './refine';
+import { kinOf, memberForces } from './post';
 import type { FEModel, FiberSection } from './model';
 import { nodeCount, nodeXYZ } from './model';
 import { FESystem, FEResult, CaseLoads, CaseResult, ModelError, ElementState, now } from './system';
@@ -915,7 +916,7 @@ export function solveNLStatic(model: FEModel, opt: AnalysisOptions, cancelled?: 
   const cases = snaps.map(q => core.recover(q.label, q.sn, 1)); nw.release();
   remarks(core, rec);
   sys.notes.push(`Nonlinear static analysis, ${GEO[core.geometry]}, ${byDisp ? 'displacement' : 'load'} control: ${count - 1} converged increments, ${core.conv.cuts} repeated with smaller steps; ${stop}. Largest unbalance ${core.conv.worst.toExponential(1)} of the force level (tolerance ${core.conv.tol.toExponential(0)}).`);
-  if (core.geometry !== 'linear') { const coarse = coarseWarning(model, cases); if (coarse) sys.messages.push(coarse); }
+  if (core.geometry !== 'linear') { const coarse = coarseWarning(model, cases, (c, e) => memberForces(model, c, e, kinOf(model, e).L / 2)); if (coarse) sys.messages.push(coarse); }
   const out = sys.finish('nonlinear', cases, [], t0, `, ${count - 1} increments, largest load ${(Math.max(...shear.map(Math.abs)) / 1000).toPrecision(4)} kN`);
   if (!completed && !byDisp) out.errors = [`The analysis stopped at a load factor of ${lambda.toPrecision(3)} before the target of ${targets[targets.length - 1]}: ${stop}. The results end there; they are partial.`];
   else if (!completed) out.incomplete = stop;
@@ -1097,7 +1098,7 @@ export function solveNLHistory(model: FEModel, opt: AnalysisOptions, cancelled?:
   sys.notes.push(`${alpha === 0 ? 'Newmark average acceleration' : `Hilber–Hughes–Taylor method, α = ${alpha.toPrecision(3)}`}, Δt = ${dt.toPrecision(3)} s, ${GEO[core.geometry]}, ${o.consistentMass ? 'consistent' : 'lumped'} mass. ${zeta > 0 ? `Rayleigh damping ${(100 * zeta).toPrecision(3)} % at T = ${Ta.toPrecision(3)} s and ${Tb.toPrecision(3)} s, proportional to mass and to the ${initial ? 'initial' : 'last converged tangent'} stiffness without links.` : 'No Rayleigh damping.'} The analysis starts at rest in static equilibrium.`);
   sys.notes.push(`${cv.steps} time steps, ${cv.cuts} cuts, ${cv.iterations} iterations, ${cv.factorizations} factorizations; largest unbalance ${cv.worst.toExponential(1)} of the force level (tolerance ${cv.tol.toExponential(0)}); largest energy error ${(100 * info.energyError).toExponential(1)} %${alpha < 0 ? ' (includes the numerical dissipation of the time integration)' : ''}.`);
   if (zeta > 0 && dt > Ta / 10) sys.messages.push(`The time step (${dt.toPrecision(3)} s) is more than a tenth of the period ${Ta.toPrecision(3)} s; the response at that period loses accuracy. Use a smaller time step.`);
-  if (core.geometry !== 'linear') { const coarse = coarseWarning(model, cases); if (coarse) sys.messages.push(coarse); }
+  if (core.geometry !== 'linear') { const coarse = coarseWarning(model, cases, (c, e) => memberForces(model, c, e, kinOf(model, e).L / 2)); if (coarse) sys.messages.push(coarse); }
   const out = sys.finish('history', cases, [], t0, `, nonlinear, ${cv.steps} steps of ${dt.toPrecision(3)} s, peak ${pk.value.toPrecision(4)} at ${pk.t.toPrecision(4)} s`);
   if (!completed) out.incomplete = stop;
   const dirs = ground.map((g, d) => (g ? AX[d] : '')).filter(x => x);

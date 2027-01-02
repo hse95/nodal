@@ -17,7 +17,7 @@
 import { coarseWarning } from './refine';
 import { FEModel, FESpring, FELoad, nodeXYZ, nodeCount } from './model';
 import { FESystem, FEResult, CaseResult, CaseLoads, ModelError, now } from './system';
-import { kinOf } from './post';
+import { kinOf, memberForces } from './post';
 import { checkModel, refuseTendons, subspaceIteration } from './analysis';
 import type { AnalysisOptions } from './analysis';
 import { nodalMasses } from './mass';
@@ -395,7 +395,7 @@ export function solvePushover(model: FEModel, opt: AnalysisOptions, cancelled?: 
   if (vUnit === 0) vUnit = 1;
   steps.forEach((s, i) => { s.baseShear = path[i][0] * vUnit; path[i][1] = s.baseShear; });
 
-  if (opt.pDelta) { const coarse = coarseWarning(model, cases); if (coarse) base.messages.push(coarse); }
+  if (opt.pDelta) { const coarse = coarseWarning(model, cases, (c, e) => memberForces(model, c, e, kinOf(model, e).L / 2)); if (coarse) base.messages.push(coarse); }
   const out = base.finish('pushover', cases, [], t0, `, ${steps.length} steps, ${hinges.filter(h => h.formed >= 0).length} hinges; ${stop}`);
   out.path = path;
   out.pushover = {
