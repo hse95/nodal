@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.26.0
+
+Buckling with twist, steel connections, foundations, import of models, files for the AI Assistant, and solids of any shape. The test cases, 265 of them, were chosen and worked out by a separate AI session that had not seen the program, from closed-form solutions, published examples and experiments, and a third session ran them. What they found was repaired before this release. The cases are in the test suite; values that still differ are listed there with the reason. 26 benchmarks are added.
+
+**Buckling with twist and warping**
+
+- New component *Member Buckling*: lateral-torsional, torsional, flexural-torsional and bending buckling of one beam or column. Spans, supports and braces that hold sideways movement, twist, rotation in plan and warping separately, loads at any height of the section, end moments, axial force, rigid or elastic braces. It gives the critical load factor, Mcr, the equivalent Cb and the kind of mode, draws the twisted member with its true section, and compares with the elastic Mcr of AISC 360-22 F2. Elastic buckling is not design strength.
+- New component *Member Buckling From Result*: the same for a member of a solved model, with the moments about both axes and the axial force of a load case.
+- *Buckling Analysis* has the option *Warping and Twist*: modes in which members twist are found for the whole structure, with members as single elements. Without the option the results are the same as before, and a note says that these modes were not searched.
+- New component *Section Buckling*: local, distortional and global buckling of thin-walled sections by the finite strip method, with the signature curve and the buckled section.
+- New component *Thin-Walled Section*: lipped channels, Z, unequal I, tees, angles, hats, hollow sections or a list of plates, with warping constant and shear center.
+- New component *Plate Buckling Factor*: critical stress and the coefficient k from the buckling result of a plate of shells.
+- Loads at any place and in any direction: *Load Height* works on level, inclined and standing members (there 1 is the side that the load pushes on), for forces on nodes as for line loads. A load on a joint acts on the member that takes it up; where several share it, the unfavorable place is taken, with a warning.
+- The results say where linear elastic buckling is not the answer: bending about the weaker axis (no Mcr is given), deflections that change the geometry before buckling (shallow arches and trusses), curved shells in compression, yielding before buckling with both numbers, loads beside the shear center, and braces on the flange in tension.
+- *Generic Section* has an input Cw, *Thin-Walled Section* has J and Cw for values from a table. *Warping and Twist* asks for Cw where a member of unknown warping stiffness twists in the first mode. *Plate Buckling Factor* refuses curved shells.
+- Theory manual: the buckling load of shear-flexible columns follows Engesser with a small extra term that does not vanish with a finer mesh (2.3 % low at Pe/kGA = 0.5). The results are unchanged.
+- Five templates, five verification problems (B130 to B134), theory manual Sections 6.5 to 6.7.
+
+**Steel connections and foundations**
+
+- New tab *Connections*: *Bolt Group*, *Weld Group*, *Shear Tab*, *Double Angle*, *Flange Plate Moment Connection*, *Concentrated Forces* (AISC 360, J10), *Brace Gusset*, *Base Plate* and *Anchor Group* (ACI 318-19, Chapter 17), by AISC 360-22 or 360-16, LRFD or ASD. *Design Forces* takes the forces of a member end or a support in all combinations.
+- New tab *Foundations*: *Spread Footing* (moments about both axes, exact pressure without tension, finds its size), *Punching Shear* (edges, corners, openings, studs), *Retaining Wall*, *Bearing Capacity* with settlement, *Soil Springs* and *Soil Pressure* for mats and strip footings, and *Design All Supports*: a footing or base plate for every support over all combinations.
+- Each of them gives a drawing to scale with bolts, welds, bars, dimensions and pressures, a table of every limit state, and the written-out calculation. Drawings appear in Panels, in the Inspector and in the calculation report.
+- Five templates: shear tab, base plate, footings under a frame, strip footing on soil springs, retaining wall. They work in SI and US units.
+- Twelve verification problems (B150 to B161) against published examples; theory manual Sections 11.7 and 11.8, and user guide.
+- Clauses whose text could not be opened, mainly AISC 360-22 and ACI 318-19 Chapters 17 and 22, are named in the theory manual.
+- A limit state that is needed for the forces but was not checked gives *Not complete* and never OK, and the message says what to give.
+
+**Import of models**
+
+- **Import a model** (File menu, start screen, New and More on a phone, or drop the file on the page): IFC, DXF, STL, OBJ, 3DM and tables in CSV become ordinary components, grouped by section, that can be edited and undone in one step. The open model is not touched. Files are read in the browser; nothing is uploaded.
+- A window shows the file in 3D first, with members, lengths, size, what was assumed and what was left out and why. Unit, joining distance, splitting, supports and groups can be changed there.
+- IFC2x3 and IFC4: beams, columns, members, piles, slabs, walls, plates and footings with sections, materials and placements, or the structural analysis model with supports, releases and loads.
+- DXF: blocks, arcs, bulges, splines, 3D faces, layers as groups, units from the header. STL, OBJ, 3DM: whether the surface is closed, number of bodies, volume and size.
+- DXF files that Nodal writes now say their unit.
+- Warnings and "Not imported" stand at the top of the import window, and a line beside **Add to canvas** counts them, also on a phone.
+- The window asks where a file can be read in two ways: 1,200 in a table, a file with the wrong ending, a file that is on the canvas already.
+- Ends that lie on another member are joined to it from the start. Overlaps on one line count once and are named.
+- IFC: slabs and walls extruded downward are read. Fillets and corner radii count in area, second moments and torsion. Load group factors, self-weight of load cases and sliding releases arrive. Partial loads, combinations, eccentric connections, openings in members and classes that are not read are named.
+- STL, OBJ, 3DM: hollow spaces are taken away from the volume; overlapping bodies are reported; capital letters in STL, negative numbers in OBJ lines and corners of 3DM polylines are right; solids of a 3DM file without a render mesh are named.
+- DXF: files that were cut short are reported and never give a wrong member. Blocks on frozen layers stay out. External references, splines given only by points and incomplete objects are named.
+- CSV: an empty coordinate is not zero; unused columns, rows and tables are listed; loads on a part of a member are not spread over all of it.
+- Panels of an import no longer cover each other on the canvas.
+
+**AI Assistant**
+
+- Attach PDFs, DXF, IFC, STL, OBJ, 3DM, CSV and text files. PDFs go to Claude as they are, with the number of pages and the expected tokens shown first. Model files stay in the browser: Claude gets a short list of facts, which you can read before you send it, and can import the file with the choices you agree on.
+- Without a key, model files open the import window. PDFs are never kept in the stored conversation.
+- A PDF above the limit is refused before it is read; a DWG drawing gets the advice to save it as DXF; a second copy of a file is asked for first.
+
+**Solid parts of any shape**
+
+- **Mesh Solid** fills a closed surface with 10-node tetrahedra: a body from shapes, or a mesh from a file. Sharp edges and flat faces stay exact, elements get smaller on curves and in thin parts, and a table gives the quality of the mesh. Simple faults of the surface are repaired. **Check Solid Surface** shows the places of the others.
+- New bodies: **Cone**, **Revolve Solid**, and **Member Solid**, which draws out any section along a line, for openings and copes in beams. Cylinder and Sphere have an input *Segments*.
+- **Pick Solid Faces** by a point, a plane, a direction or a box; then **Support On Faces** (also for symmetry), **Pressure On Faces** and **Force On Faces** (total force and moment, also from a point away from the body).
+- **Connect To Solid** and **Connect Shell To Solid**: beams and shells can pass moments into a solid.
+- **Elastic-Plastic Solids**: yielding with von Mises and hardening, the load–displacement curve, the plastic zone and the limit load.
+- Results: **Solid Summary** (largest stresses with their places, estimated error, better element size, warning at sharp inner corners), **Stress Along Line**, stress contours on section cuts, smooth contours with sharp edges, and the largest value marked.
+- Models above 60,000 equations with 10-node solids are solved by iteration, with less memory. **Solid Solver** sets the method. The residual is reported.
+- Four templates: plate with a hole, bracket, thick pipe, beam with a web opening. Nine benchmarks (B140 to B148).
+- Fixed: *Cap Holes* and extruded solids filled concave outlines such as an L or an I wrongly.
+
 ## 0.25.1
 
 Corrections from two independent reviews. There are no new features. **Some earlier results could have been wrong. Please open these projects again and compare:**

@@ -756,7 +756,7 @@ Without a key, a model file opens the import window, and PDFs and pictures need 
 
 Each check in the Verification panel shows its reference formula typeset next to the computed and reference values. Opening a benchmark as an example gives the same comparison as a table in a panel.
 
-The **Verification** tab of the ribbon lists the 121 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
+The **Verification** tab of the ribbon lists the 147 benchmarks. **Run all checks** solves them all in your browser and lists computed value, reference value, error and tolerance for each check, with convergence plots for the mesh studies. **Save report (PDF)** writes the same information as a report for the version you are running: the summary, and every benchmark with its reference, tolerance and outcome.
 
 Clicking a benchmark opens it as a project, in one of two ways, chosen with the switch at the left of the tab:
 

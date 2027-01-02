@@ -1402,7 +1402,7 @@ Sources: the text of the AASHTO LRFD specification could not be opened. The truc
 
 Steel:
 
-- Not covered: connections, block shear and holes (rupture only with a given $A_e$), concentrated forces on webs and flanges (J10), tension field action, stiffeners, composite members (Chapter I), torsion of open sections (reported when it is more than 5 % of the available shear stress), H1.3, fatigue, seismic provisions (AISC 341), serviceability.
+- Not covered here: connections (Section 11.7), block shear and holes (rupture only with a given $A_e$), concentrated forces on webs and flanges (J10), tension field action, stiffeners, composite members (Chapter I), torsion of open sections (reported when it is more than 5 % of the available shear stress), H1.3, fatigue, seismic provisions (AISC 341), serviceability.
 - E4 for bracing offset from the shear center (new in 360-22) is not covered.
 - No $R_m$ factor and no destabilizing loads above the shear center for lateral-torsional buckling. The increase of $C_b$ by axial tension (H1.2) is not used; this is on the safe side.
 - Tapered members, unequal flanges, crane girders, HSS with slender webs in flexure and noncompact channels are not covered (the last two are reported as such).
