@@ -10,7 +10,7 @@ import { ui, setUi, setSide, registry, addNode, clusterLibrary, insertCluster } 
 import { CATEGORY_COLORS, dragToCanvas, insertTemplate, canvasCenter, searchComponents } from './Canvas';
 import { Icon, Thumb } from './Icon';
 import { UiIcon } from './UiIcon';
-import { TEMPLATES } from '../templates';
+import { ALL_TEMPLATES } from '../templates';
 import { EXAMPLES } from '../examples';
 import { BENCHMARKS } from '../verify/load';
 import type { ComponentDef } from '../core/types';
@@ -21,9 +21,9 @@ const DATA = new Set(['Lists', 'Trees']);
 const STRUCTURE_TABS: [RegExp, string][] = [
   [/^bridge\./, 'Bridges'], [/^fe\.(load|masssource|addloads|vehicle|tendon$)/, 'Loads'],
   [/^fe\.(check|design|rebar|rc|composite)/, 'Design'], [/^fe\.(view|res|capacity|story|nlplot|benchmark|tendon\.)/, 'Results'],
-  [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|spectrum|history|influence|sizing|nlstatic|nlhistory|nlmotion|moving|stage|staged|direct|modifiers)/, 'Analysis'],
+  [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|spectrum|history|influence|sizing|nlstatic|nlhistory|nlmotion|moving|stage|staged|direct|modifiers|stab\.)/, 'Analysis'],
 ];
-export const tabOf = (d: ComponentDef): string => (TOOLS.has(d.category) ? 'Tools' : DATA.has(d.category) ? 'Data' : d.category === 'Structure' ? STRUCTURE_TABS.find(([re]) => re.test(d.id))?.[1] ?? 'Structure' : d.category);
+export const tabOf = (d: ComponentDef): string => (TOOLS.has(d.category) ? 'Tools' : DATA.has(d.category) ? 'Data' : d.category === 'Structure' || d.category === 'Stability' ? STRUCTURE_TABS.find(([re]) => re.test(d.id))?.[1] ?? 'Structure' : d.category);
 export const COMPONENT_TABS = ['Params', 'Math', 'Data', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Loads', 'Analysis', 'Results', 'Design', 'Bridges', 'Tools'];
 /** The color of a tab: the five structural tabs share the color of the structural components. */
 const tabColor = (t: string): string => CATEGORY_COLORS[t] ?? (t === 'Data' ? CATEGORY_COLORS.Lists : ['Loads', 'Analysis', 'Results', 'Design', 'Bridges'].includes(t) ? CATEGORY_COLORS.Structure : CATEGORY_COLORS.Script);
@@ -44,7 +44,7 @@ const GROUP_RULES: [RegExp, string][] = [
   [/^xform\.array/, 'Arrays'], [/^xform\.(twist|taper|bend)$/, 'Deform'], [/^xform\./, 'Move and shape'], [/^disp\./, 'Display'],
   [/^fe\.(material|sec(?!ond))/, 'Materials and sections'], [/^fe\.fiber/, 'Fiber sections'], [/^fe\.link/, 'Links and devices'], [/^fe\.gen/, 'Generators'], [/^fe\.design/, 'Whole structure'], [/^fe\.rebar/, 'Reinforcement'], [/^fe\.(check|composite)/, 'Code checks'], [/^fe\.rc\./, 'Any concrete section'], [/^fe\.(beam|truss|cable|release|offset|shell|spring|mass|hinge)$/, 'Elements'], [/^fe\.creep/, 'Materials and sections'], [/^fe\.solid/, 'Solid elements'], [/^fe\.(support|diaphragm)/, 'Supports'],
   [/^fe\.(load\.(seismic|wind|site|specscale|asce7|notional))/, 'Loads by code'], [/^fe\.(vehicle|tendon)$/, 'Bridge loads'], [/^fe\.(load|masssource|addloads)/, 'Loads'], [/^fe\.(creep|stage)/, 'Construction stages'],
-  [/^fe\.(moving|influence)/, 'Moving loads'], [/^fe\.(spectrum|history|nlhistory|nlmotion|modal)$/, 'Dynamics'], [/^fe\.(nonlinear|nlstatic|pushover)$/, 'Nonlinear'], [/^fe\.(assemble|static|second|buckling|sizing|direct|modifiers)$/, 'Analysis'], [/^fe\.(view|res|capacity|story|nlplot|tendon)/, 'Results'], [/^fe\.benchmark/, 'Verification'],
+  [/^fe\.stab\./, 'Buckling'], [/^fe\.(moving|influence)/, 'Moving loads'], [/^fe\.(spectrum|history|nlhistory|nlmotion|modal)$/, 'Dynamics'], [/^fe\.(nonlinear|nlstatic|pushover)$/, 'Nonlinear'], [/^fe\.(assemble|static|second|buckling|sizing|direct|modifiers)$/, 'Analysis'], [/^fe\.(view|res|capacity|story|nlplot|tendon)/, 'Results'], [/^fe\.benchmark/, 'Verification'],
   [/^ff\./, 'Form-finding'], [/^env\./, 'Sun'], [/^opt\./, 'Optimization'], [/^(script|cluster)/, 'Script and clusters'],
 ];
 export const groupOf = (id: string): string => GROUP_RULES.find(([re]) => re.test(id))?.[1] ?? 'Other';
@@ -137,9 +137,9 @@ export function Ribbon(props: { onExample: (id: string) => void; onAllExamples: 
     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); add(p.d); } }}>
     <Icon id={p.d.id} nick={p.d.nick} color={CATEGORY_COLORS[p.d.category]} size={p.name ? 19 : 21} /><Show when={p.wide || p.name}><span>{p.wide || p.full ? p.d.name : shortName(p.d)}</span></Show></button>;
   const found = createMemo(() => (q() ? searchComponents(q(), 24) : []));
-  const foundTemplates = createMemo(() => { const f = q().toLowerCase(); return f ? TEMPLATES.filter(t => (t.title + ' ' + t.summary).toLowerCase().includes(f)) : []; });
+  const foundTemplates = createMemo(() => { const f = q().toLowerCase(); return f ? ALL_TEMPLATES.filter(t => (t.title + ' ' + t.summary).toLowerCase().includes(f)) : []; });
   const scrollX = (e: WheelEvent) => { const el = e.currentTarget as HTMLElement; if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) { el.scrollLeft += e.deltaY; e.preventDefault(); } };
-  const TemplateCard = (p: { t: typeof TEMPLATES[number] }) => <button class="rb-card" aria-label={p.t.title}
+  const TemplateCard = (p: { t: typeof ALL_TEMPLATES[number] }) => <button class="rb-card" aria-label={p.t.title}
     onPointerEnter={e => hover(e, p.t.title, p.t.summary + ' Click to add it, or drag it onto the canvas.')} onPointerLeave={leave}
     onPointerDown={e => { leave(); dragToCanvas(e, p.t.title, (x, y) => insertTemplate(p.t, { x, y }), () => insertTemplate(p.t), p.t.id); }}
     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); insertTemplate(p.t); } }}><Thumb id={p.t.id} color="#d4504c" /><span>{p.t.title}</span></button>;
@@ -168,7 +168,7 @@ export function Ribbon(props: { onExample: (id: string) => void; onAllExamples: 
             <Show when={tab() === 'Tools' && clusterLibrary().length}><div class="rb-group"><div class="rb-icons"><For each={clusterLibrary()}>{c => <button class="rb-btn" aria-label={c.name} onPointerEnter={e => hover(e, c.name, 'A cluster you saved.')} onPointerLeave={leave} onClick={() => { const p = canvasCenter(); insertCluster(c, p.x, p.y); }}><Icon id="cluster" color={CATEGORY_COLORS.Script} /></button>}</For></div><div class="rb-label">My clusters</div></div></Show>
           </Show>
           <Show when={tab() === 'Templates'}>
-            <For each={['Complete models', 'Building blocks'] as const}>{g => <div class="rb-group"><div class="rb-row"><For each={TEMPLATES.filter(t => t.group === g)}>{t => <TemplateCard t={t} />}</For></div><div class="rb-label">{g}: drag onto the canvas, or click</div></div>}</For>
+            <For each={['Complete models', 'Building blocks'] as const}>{g => <div class="rb-group"><div class="rb-row"><For each={ALL_TEMPLATES.filter(t => t.group === g)}>{t => <TemplateCard t={t} />}</For></div><div class="rb-label">{g}: drag onto the canvas, or click</div></div>}</For>
           </Show>
           <Show when={tab() === 'Examples'}>
             <div class="rb-group"><div class="rb-row"><For each={EXAMPLES.filter(e => !e.id.startsWith('bench-'))}>{e => <button class="rb-card" aria-label={e.title} onPointerEnter={ev => hover(ev, e.title, e.summary + ' Opens as a new project.')} onPointerLeave={leave} onClick={() => { leave(); props.onExample(e.id); }}><Thumb id={e.id} color="#2f6fd6" /><span>{e.title.replace(/^Quick start: a/, 'A')}</span></button>}</For>

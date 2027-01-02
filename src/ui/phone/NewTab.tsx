@@ -4,7 +4,7 @@ import { createStore, produce, reconcile } from 'solid-js/store';
 import { createEffect } from 'solid-js';
 import { insertFragment, freeSpot, newProject, rememberUnits, project, setSelection, setUi, toast, undo, unwrap } from '../store';
 import { EXAMPLES } from '../../examples';
-import { TEMPLATES } from '../../templates';
+import { ALL_TEMPLATES } from '../../templates';
 import { templateGraph } from '../../templates/units';
 import { KIND_LABEL } from '../../ai/basic/describe';
 import type { StructureForm } from '../../ai/basic/form';
@@ -22,7 +22,7 @@ export function NewTab(): JSX.Element {
   const examples = createMemo(() => EXAMPLES.filter(e => !e.id.startsWith('bench-')));
   const open = (id: string) => { const e = EXAMPLES.find(x => x.id === id)!; openInstead(e.build().project, 'Opened.'); };
   const add = (id: string) => {
-    const t = TEMPLATES.find(x => x.id === id)!, at = freeSpot(); insertFragment(templateGraph(t, project.units), at.x, at.y); setSelection([]);
+    const t = ALL_TEMPLATES.find(x => x.id === id)!, at = freeSpot(); insertFragment(templateGraph(t, project.units), at.x, at.y); setSelection([]);
     setTab(t.group === 'Complete models' ? 'model' : 'graph'); window.dispatchEvent(new CustomEvent('nodal:fit', { detail: { all: true } }));
     toast('Added to the model.', 5000, { label: 'Undo', run: () => { toast(''); undo(); } });
   };
@@ -38,7 +38,7 @@ export function NewTab(): JSX.Element {
       <h3 class="ph-h">Examples</h3>
       <div class="ph-list"><For each={examples()}>{e => <button class="ph-item" onClick={() => open(e.id)}><Thumb id={e.id} color="#2f6fd6" /><span class="ph-item-t">{e.title}<small>{e.summary}</small></span></button>}</For></div>
       <h3 class="ph-h">Add to the open model</h3>
-      <div class="ph-list"><For each={TEMPLATES}>{t => <button class="ph-item" onClick={() => add(t.id)}><Thumb id={t.id} color="#d4504c" /><span class="ph-item-t">{t.title}<small>{t.summary}</small></span><UiIcon name="plus" size={18} /></button>}</For></div>
+      <div class="ph-list"><For each={ALL_TEMPLATES}>{t => <button class="ph-item" onClick={() => add(t.id)}><Thumb id={t.id} color="#d4504c" /><span class="ph-item-t">{t.title}<small>{t.summary}</small></span><UiIcon name="plus" size={18} /></button>}</For></div>
       <div class="ph-list"><button class="ph-item" onClick={() => { openInstead(newProject(), 'Empty project.'); setTab('graph'); }}><UiIcon name="page" size={26} /><span class="ph-item-t">Empty graph<small>Build it yourself from components</small></span></button></div>
     </div>
   </Show>;

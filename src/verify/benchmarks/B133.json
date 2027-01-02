@@ -1,0 +1,42 @@
+{
+  "id": "B133",
+  "number": 133,
+  "group": "Buckling with twist, and plates",
+  "title": "Right-angled frame under end moments",
+  "description": "Two thin strips joined at a right angle, with equal and opposite moments at the supported ends, which can turn only about the axis of the moments. The frame buckles sideways at the same moment for both signs. The joint stays in equilibrium in its turned position only with the terms for the moments at the ends of the elements (theory manual, Section 6.5).",
+  "source": "Argyris, Hilpert, Malejannakis and Scharpf, On the geometrical stiffness of a beam in space, Comput. Meth. Appl. Mech. Eng. 20 (1979); Yang and Kuo, Theory and Analysis of Nonlinear Framed Structures (1994): Mcr = ±(π/L)√(EI GJ).",
+  "builder": "rightAngle",
+  "params": {
+    "E": 71240000000.0,
+    "nu": 0.31,
+    "L": 0.24,
+    "d": 0.03,
+    "t": 0.0006,
+    "c": 1,
+    "n": 16
+  },
+  "checks": [
+    {
+      "label": "Moments that close the corner",
+      "quantity": "moment",
+      "tex": "\\frac{\\pi}{L}\\sqrt{EI_zGJ}",
+      "tolerance": 0.002,
+      "unit": "N·m",
+      "expected": {
+        "reference": "moment"
+      }
+    },
+    {
+      "label": "Moments that open the corner",
+      "quantity": "moment",
+      "tolerance": 0.002,
+      "unit": "N·m",
+      "expected": {
+        "reference": "moment"
+      },
+      "params": {
+        "c": -1
+      }
+    }
+  ]
+}

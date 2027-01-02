@@ -22,11 +22,15 @@ import { fronts } from './fronts';
 import { solveStaged, StageDef } from './staged';
 import { solveNLStatic, solveNLHistory } from './nonlinear';
 import type { NLOptions } from './nonlinear';
+import { solveTwistBuckling } from '../stability/frame';
+import { afterBuckling, modesOf } from '../stability/checks';
 
 export interface AnalysisOptions {
   kind: 'static' | 'second-order' | 'buckling' | 'modal' | 'nonlinear' | 'pushover' | 'spectrum' | 'history' | 'staged' | 'nl-static' | 'nl-history';
   /** Nonlinear static ('nl-static') and nonlinear time history ('nl-history') analysis with fiber sections and links: see nonlinear.ts. */
   nl?: NLOptions;
+  /** Buckling with the twist and warping of frame members (stability/frame.ts). Missing = bending and sway only. */
+  twist?: { loadHeight?: number; warpEnds?: 0 | 1 | 2; pieces?: number };
   /** Load case or combination used by second-order, buckling and nonlinear runs ('' = every combination, or every case when there are none). */
   loadSet?: string;
   modes?: number;
@@ -246,6 +250,8 @@ export function* solveStaticSteps(model: FEModel, cancelled?: () => boolean): St
 // ---- second-order -------------------------------------------------------------------
 /** What K + Kg does not contain for frame members (localGeometric in beam.ts). */
 export const NO_TORSIONAL_BUCKLING = 'Torsional, flexural-torsional and lateral-torsional buckling of single frame members are not found by this analysis (the elements have no warping stiffness). The design checks cover them: AISC 360, E4 and F2 to F10.';
+/** What the buckling analysis without its option says about modes with twist. */
+export const TWIST_IS_OFF = 'Modes in which members twist were not searched: the first factor of a slender open section, or of a beam without lateral support, can be lower than the one shown. Turn on "Warping and Twist" in Buckling Analysis to find them.';
 const noteTorsion = (sys: FESystem) => { if (sys.model.beams.some(b => b.type === 'beam')) sys.notes.push(NO_TORSIONAL_BUCKLING); };
 /**
  * Second-order elastic analysis: K + Kg(N) is re-formed with the current
@@ -471,6 +477,7 @@ function modeShape(sys: FESystem, x: Float64Array): Float64Array {
 /** Linear buckling: (K + lambda Kg(N_ref)) phi = 0 with N_ref from a linear static solution of the reference load set. */
 export const solveBuckling = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveBucklingSteps(model, opt, cancelled));
 export function* solveBucklingSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
+  if (opt.twist) return solveTwistBuckling(model, { loadSet: opt.loadSet, modes: opt.modes, asDrawn: opt.asDrawn, ...opt.twist }, cancelled);
   const warn = checkModel(model, opt);
   if (opt.asDrawn) return yield* bucklingOf(model, opt, cancelled);
   const frames = model.beams.some(b => b.type === 'beam'), ratio = new Float64Array(model.beams.length), unit = new Float64Array(model.beams.length), change = new Float64Array(model.beams.length), d = new Float64Array(model.beams.length);
@@ -555,7 +562,9 @@ function* bucklingOf(model: FEModel, opt: AnalysisOptions, cancelled?: () => boo
   if (!eig.values.length) throw new ModelError(`Load set "${set.name}" only puts the structure in tension: no positive buckling load factor exists.`);
   const modes: ModeResult[] = eig.values.map((val, i) => ({ value: val, shape: modeShape(sys, eig.vectors[i]), label: `Mode ${i + 1}: load factor ${val.toPrecision(6)}` }));
   if (modes[0].value < 1) sys.messages.push(`The first buckling load factor is ${modes[0].value.toPrecision(4)} (< 1): load set "${set.name}" exceeds the elastic critical load.`);
+  const more = afterBuckling(sys, f, uRef, axialOf(ref, sys.nb), ref, modesOf(sys, K, eig.values, eig.vectors)); sys.messages.push(...more.messages); sys.notes.push(...more.notes);
   noteTorsion(sys);
+  if (model.beams.some(b => b.type === 'beam')) sys.notes.push(TWIST_IS_OFF);
   return sys.finish('buckling', [ref], modes, t0, `, reference load set "${set.name}"`);
 }
 

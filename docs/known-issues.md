@@ -71,7 +71,7 @@ The AI assistant can still misread a request or a sketch. Check the model before
 
 The complete list is in the [theory manual, Section 16](theory-manual.md#16-known-limitations). These are the ones most likely to matter without being noticed:
 
-- **Torsional and lateral-torsional buckling** are not found by any frame analysis. Only the member checks (Steel Design, Steel Member Check, AISC 360 Check) cover them, and only for the shapes they support.
+- **Torsional and lateral-torsional buckling** are found only by Buckling Analysis with *Warping and Twist* and by the Member Buckling components, as elastic critical loads. The other analyses do not find them. Strengths come from the member checks (Steel Design, Steel Member Check, AISC 360 Check), for the shapes they support.
 - **The utilization** in the Result View is a stress ratio without buckling, unless the result comes from a design component.
 - **Buckling Analysis** treats tension-only, compression-only and cable members as ordinary bars.
 - **K = 1 with a linear result** is not safe for columns of unbraced frames and cantilevers. Steel Design warns; use Direct Analysis.

@@ -86,9 +86,9 @@ with the corresponding sign changes in the $x$–$z$ plane. Truss members use th
 
 $$N = \frac{A}{I_y+I_z}\left(GJ + \frac{\pi^2EC_w}{L^2}\right),$$
 
-and an element without a warping degree of freedom has only the first part. For a W16x36 that gives 89 MPa at every length. The term, which versions before 0.16.0 included, is therefore left out in second-order, buckling and pushover analysis; no benchmark depended on it. In OpenSees 3.8, with elastic and force-based beam elements and the linear, P-Delta and corotational transformations, the twist stiffness of a column does not change with its axial force either. Torsional, flexural-torsional and lateral-torsional buckling of members are not found by any frame analysis in Nodal. The results say so, and the member checks of Section 11.2 cover them (AISC 360, E4 and F2 to F10). This also holds for cruciform sections and angles, whose real torsional buckling the term did describe.
+and an element without a warping degree of freedom has only the first part. For a W16x36 that gives 89 MPa at every length. The term, which versions before 0.16.0 included, is therefore left out in second-order, buckling and pushover analysis; no benchmark depended on it. In OpenSees 3.8, with elastic and force-based beam elements and the linear, P-Delta and corotational transformations, the twist stiffness of a column does not change with its axial force either. Torsional, flexural-torsional and lateral-torsional buckling of members are found by the Buckling Analysis with its option "Warping and Twist" and by the member components (Section 6.5), not by the other frame analyses. The results say so, and the member checks of Section 11.2 cover them (AISC 360, E4 and F2 to F10). This also holds for cruciform sections and angles, whose real torsional buckling the term did describe.
 
-*Approximation.* Shear deformation is not included in $\mathbf{k}_g$, so with Timoshenko members it is slightly inconsistent with $\mathbf{k}$; the effect vanishes with mesh refinement.
+*Approximation.* Shear deformation is not included in $\mathbf{k}_g$, whose slopes at the ends are the rotations $\theta$ of the section. With Timoshenko members $v' = \theta+\gamma$, and for short elements the matrix holds $N\int(v'^2+\tfrac15\gamma^2)\,\mathrm{d}x$ in place of $N\int v'^2\,\mathrm{d}x$. The first term alone is the theory of Engesser, in which the axial force acts on the whole slope: $P = P_e/(1+P_e/kGA)$. The second does not vanish with a finer mesh. A pinned column therefore converges to the root of $P = P_eS/(P_e+S)$ with $S = kGA-P/5$, which is lower than Engesser's load by 0.2 % at $P_e/kGA = 0.1$, 0.8 % at 0.25 and 2.3 % at 0.5. Haringx's theory gives more than either (at 0.5 about 10 % more than Engesser's). For steel and concrete members $P_e/kGA$ is usually below 0.05, and the difference below 0.05 %. It is on the safe side and was left as it is. Test: `tests/stability-checks.test.ts`.
 
 ### 2.4 Mass
 
@@ -394,6 +394,76 @@ Source: `src/fe/refine.ts`. $\mathbf{k}_g$ belongs to a cubic deflection. With o
 The nodes inside members are eliminated first in the factorization (Section 5.2). They add no fill there, so that a frame of 3,000 members with three times as many equations takes about a third longer in second-order analysis and about twice as long in buckling analysis, which solves the problem twice.
 
 The results are given for the nodes and elements of the model. End forces are those of the outer pieces; forces and deflections inside a member, and mode shapes, are read from the pieces. Nodal quantities such as *Max Displacement* refer to the nodes of the model. A note says how many elements were divided. If more than 40,000 elements would be added, the rest stay whole and a warning says that their buckling load may be too high and their moments wrong. Truss bars have no bending; a warning names those that reach their own Euler load before the structure buckles. Fiber elements of Nonlinear Static and Nonlinear Time History (Section 8) are not divided, because their result depends on their length. Staged Construction and Pushover Analysis do not divide members either; both warn when that matters. Benchmarks B115, B116, B118, B120 and B121.
+
+### 6.5 Buckling with twist and warping
+
+Source: `src/stability/`. Used by the option "Warping and Twist" of Buckling Analysis (`frame.ts`) and by the components Member Buckling and Member Buckling From Result (`member.ts`). All results are elastic critical loads of a perfect structure, not design strengths.
+
+**Section constants** (`thinwall.ts`). The sectorial coordinate $\omega$ is the longitudinal displacement for a unit rate of twist, $U = -\omega\varphi'$ (Vlasov 1961). On the middle line of a plate $\mathrm{d}\omega/\mathrm{d}s = \rho$, its distance from the shear center, less the flow of a closed cell, $2A_m/(t\oint\mathrm{d}s/t)$. Through the thickness $\omega$ changes by $n\,s$, with $s$ measured from the foot of the perpendicular. This part is the only warping of angles, tees and cruciforms; it gives $b^3t^3/36$ for a plate that ends at the shear center. The shear center $(y_s, z_s)$, measured from the centroid, makes $\int\omega y\,\mathrm{d}A = \int\omega z\,\mathrm{d}A = 0$, and $C_w = \int\omega^2\,\mathrm{d}A$ with $\int\omega\,\mathrm{d}A = 0$. AISC shapes take $A$, $I$, $J$, $C_w$ and, for channels and tees, the shear center from the table; what the table does not give comes from sharp-cornered plates. The integrals $P_y = \int y\,r^2\mathrm{d}A$ and $P_z = \int z\,r^2\mathrm{d}A$, with $r$ the distance from the shear center, give for principal axes
+
+$$\beta_y = \frac{P_z}{I_y} = \frac1{I_y}\int z\,(y^2+z^2)\,\mathrm{d}A - 2z_s, \qquad \beta_z = \frac{P_y}{I_z}, \qquad r_0^2 = \frac{I_y+I_z}{A}+y_s^2+z_s^2 .$$
+
+**Element** (`element.ts`). Seven freedoms per node: the six of Section 1 and the rate of twist $\chi = \varphi'$. With $v$, $w$ the displacements of the shear center and cubic shape functions for $v$, $w$ and $\varphi$, the elastic energy adds $\tfrac12\int(GJ\varphi'^2 + EC_w\varphi''^2)\,\mathrm{d}x$ to bending, and the stresses of the state before buckling give
+
+$$\Pi_g = \tfrac12\int_0^L\Big[N(v'^2+w'^2) + 2Nz_sv'\varphi' - 2Ny_sw'\varphi' + K\varphi'^2 - 2M_yv''\varphi + 2M_zw''\varphi + T(w'v''-v'w'') + q_z(z_q-z_s)\varphi^2\Big]\mathrm{d}x,$$
+
+$$K = \int\sigma r^2\,\mathrm{d}A = Nr_0^2 - M_y\beta_y - M_z\beta_z \quad\text{(principal axes)} .$$
+
+$N$ is positive in tension; $M_y$, $M_z$ and $T$ have the signs of Section 9 ($M_y>0$: tension at $-z$), so $\int\sigma z\,\mathrm{d}A = -M_y$. The load $q_z$ is positive along $+z$ and acts at the height $z_q$; a downward load above the shear center makes the last term negative. Shear stresses do no work on the second-order strains of a section that keeps its shape. For $N$ alone this is the flexural-torsional theory of Timoshenko and Gere (1961); for $M_y$ alone in a beam with fork ends it gives $M_{cr} = \frac{\pi}{L}\sqrt{EI_zGJ+(\pi E/L)^2I_zC_w}$.
+
+**Joints of a space frame.** Joints turn by a rotation vector $\boldsymbol\theta$. To second order the slopes of an element are then $v' = \theta_z+\tfrac12\theta_x\theta_y$ and $-w' = \theta_y-\tfrac12\theta_x\theta_z$, and the shear center beside a node at the centroid moves by $-\tfrac12(y_s,z_s)\varphi^2$. The forces $Q_y, Q_z$ and moments $M_y^e, M_z^e$ acting on each element end do work on both:
+
+$$\Delta\Pi_g = \sum_{ends}\left[\tfrac12M_z^e\theta_x\theta_y - \tfrac12M_y^e\theta_x\theta_z - \tfrac12(Q_yy_s+Q_zz_s)\theta_x^2\right].$$
+
+In a straight line of elements these terms cancel. At a corner they keep the joint in equilibrium in its turned position (Argyris et al. 1979; Yang & Kuo 1994). Two checks: a rigid rotation of a loaded element does no work, to round-off, for unsymmetric sections with all six resultants; and the right-angled frame of benchmark B133 buckles at $\pm(\pi/L)\sqrt{EI\,GJ}$. External moments applied to joints are semitangential.
+
+**Whole models.** Frame members are divided into at least 8 pieces, and into more where the axial force asks for it by the rule of Section 6.4. The state before buckling is that of Linear Static; loads are taken in the plane through the shear center, so they do not twist a channel before it buckles; a warning says so where the load would twist the section. Self-weight acts at the centroid. The rate of twist is continuous from a member to the next one in line with parallel section axes. Every other end is free to warp, or held if the input says so. A released end gets a freedom of its own, so nothing is condensed. Trusses, shells, solids, springs, links, rigid floors and supports take part as in Section 6.3.
+
+**Place of the loads.** A load that acts at the point $(y_q, z_q)$ of the section adds $\tfrac12[q_y(y_q-y_s)+q_z(z_q-z_s)]\varphi^2$ per unit length. A force $\mathbf{F}$ on a node would act at the centroid, because the nodes lie there. It gets the term $\tfrac12(F_yy_q+F_zz_q)\varphi^2$, with $\varphi$ the rotation of the joint about the axis of the member. Together with the terms $-\tfrac12(Q_yy_s+Q_zz_s)\theta_x^2$ above, whose forces $\mathbf{Q}$ add up to $\mathbf{F}$, this is the same as for a distributed load, in every position of the member and for every direction of the force. *Load Height* 0 is the shear center. On a member that is not steeper than 60°, 1 is the top: the height is measured along the local axis that is closer to the vertical, and the part of the load along the other axis acts at the shear center. On a steeper member, 1 is the side that the load pushes on.
+
+At a joint of several members, the load acts on the one that takes it up. This is read from the end forces before buckling: a member (or two in line) that passes on 90 % or more of the force carries it. A column takes a vertical load along its axis, so nothing is added. Where several members share the load, each gets the full term about its own axis if that lowers the factor, and a warning names them: no choice of one member gives a lower factor. Where shells, springs or trusses take the load up, it stays on the axis of the joint, with a warning. `tests/stability-loads.test.ts` compares forces on nodes with the same forces spread over 20 mm (within $2\times10^{-4}$) and with a Ritz solution (within 0.2 %) for level, standing and inclined members and both load directions.
+
+**Bending about the weaker axis.** With $I_1$ for the axis of bending and $I_2$ for the other one, the curvature before buckling, which linear theory leaves out, raises the critical uniform moment by about $1/\sqrt{1-I_2/I_1}$. For $I_1 \le I_2$ there is no lateral-torsional buckling. The factor that linear theory still gives is then named as such, and no $M_{cr}$ is stated.
+
+**Sections that are not known.** A generic section has no warping constant unless it is typed. If such a member twists in the first mode, the analysis stops and asks for it; otherwise a warning remains for the higher modes.
+
+**One member.** Supports and braces hold vertical movement, sideways movement at a given height, twist, the two rotations and warping separately, rigidly or with springs. The moments of a typed beam are those of beam theory over its supports. The reaction of a support that lets the member twist acts at the bottom of the section. Member Buckling From Result reads the forces of a case along a straight line of elements and includes $M_z$; the rest of the frame acts only through these forces and what the user says the joints hold.
+
+**Eigenvalues.** The largest eigenvalues $1/\lambda$ of $-\mathbf{K}^{-1}\mathbf{K}_g$ come from the Lanczos method with full reorthogonalization. The number of negative pivots of $\mathbf{K}+s\mathbf{K}_g$ then proves that no factor below the last one is missing; if one is, the shifted problem of Section 6.3 is solved.
+
+**Names of the modes** follow from the strain energy of the mode: twist below 0.5 % is bending, above 99.5 % torsional buckling. In between it is lateral-torsional where moments do most of the work, flexural-torsional where the axial force does. The comparison with AISC 360-22 uses F2-4 in the form with $C_w$, $C_b$ of F1-1 and the $E$ and $G$ of the material. The *equivalent* $C_b$ is $M_{cr}$ of the analysis over the critical uniform moment of the governing unbraced length.
+
+Verification: B130 to B133; `tests/stability-member.test.ts` integrates the differential equations of the theory with a Runge–Kutta method for uniform, single, off-center, gradient and cantilever loads at three heights (agreement to $5\times10^{-5}$), and compares with published approximations for cantilevers (within 3 to 5 %); `tests/stability-frame.test.ts` compares a beam with unequal flanges with a model of shells (within 3 %).
+
+### 6.6 Buckling of thin-walled sections by finite strips
+
+Source: `src/stability/strip.ts`, component Section Buckling. The member is cut into strips along its length (Cheung 1976; Bradford & Hancock 1984). Across a strip the in-plane displacements $U$ and $V$ are linear and the deflection $W$ is cubic; along the half-wavelength $a$, $U$ and $W$ follow $\sin(\pi x/a)$ and $V$ follows $\cos(\pi x/a)$: the ends are simply supported and free to warp. With $k=\pi/a$, $D=Et^3/[12(1-\nu^2)]$ and the compression $\sigma$, linear across the strip, the energies per $a/2$ are
+
+$$t\!\int\!\Big[\tfrac{E}{1-\nu^2}(U'^2+k^2V^2-2\nu kU'V)+G(kU+V')^2\Big]\mathrm{d}s + D\!\int\!\big[W''^2+k^4W^2-2\nu k^2WW''+2(1-\nu)k^2W'^2\big]\mathrm{d}s \;=\; \lambda\, t\!\int\!\sigma k^2(U^2+V^2+W^2)\,\mathrm{d}s .$$
+
+The lowest $\lambda$ over $a$ is the signature curve. A minimum is *local* if the fold lines move by less than 15 % of the largest movement, *global* if the section moves as a rigid body (less than 3 % of the squared movement is left), and *distortional* otherwise. This is a judgment of the shape of the mode, not a constrained finite strip analysis, and modes near the limits can be named either way. Corners are sharp.
+
+Verification (`tests/stability-strip.test.ts`): plates with supported, clamped and free edges ($k$ = 4.00, 6.97, 5.41, 1.28, 0.425, 23.9 in bending, 39.6 clamped in bending), a square tube ($k$ = 4), and the thin-walled beam at long half-wavelengths for six sections in compression and bending (within 3 %).
+
+### 6.7 Buckling of plates and shells
+
+The Buckling Analysis of Section 6.3 covers plates and shells. With 16 elements across the width, $k$ of a simply supported plate is 0.5 % high in compression, 1.7 % in bending and 3.1 % in shear (benchmark B134); with 24 it is 0.2, 0.6 and 1.2 %. The membrane force is constant in each element, so gradients need the finer mesh. An axially loaded cylinder ($R/t$ = 50, $L/R$ = 1) reaches 1.007 of $0.605Et/R$ with 48 × 20 elements. The component Plate Buckling Factor turns a result into the critical stress and $k$ of $\sigma_{cr} = k\,\pi^2E/[12(1-\nu^2)]\,(t/b)^2$. Its reference for shear, $k = 5.34+4(b/a)^2$, is an approximation that is up to 4 % low near $a/b$ = 2.
+
+Real shells buckle far below the value of a perfect cylinder, and plates carry load after buckling. Neither is covered. If curved shells do more than half of the work of the stresses before buckling in the first mode, the result says that a knockdown factor is needed. Shells count as curved where the normal turns by 0.3° to 40° from one element to the next. No factor is proposed.
+
+### 6.8 Limits of linear buckling that the program looks for
+
+Source: `src/stability/checks.ts`. These checks follow every Buckling Analysis. They add messages and change no result.
+
+**Deflections before buckling.** Linear buckling keeps the geometry of the unloaded structure. A shallow truss or arch flattens under the load and snaps through earlier. With the energy $\tfrac{EA}{2L}(e+\tfrac12L\theta^2)^2$ of a line element ($e$ elongation, $\theta$ chord rotation), the state $\rho\lambda_1\mathbf{u}_1$ adds to the stiffness of a mode
+
+$$a = \frac{\sum 2EA\,e_\phi\,\boldsymbol\theta_u\!\cdot\!\boldsymbol\theta_\phi}{\boldsymbol\phi^{\mathsf T}\mathbf{K}\boldsymbol\phi}, \qquad b = \frac{\sum N_2L\,\theta_\phi^2}{\boldsymbol\phi^{\mathsf T}\mathbf{K}\boldsymbol\phi}, \qquad 1-\rho\frac{\lambda_1}{\lambda_i}+a\rho+b\rho^2 = 0 .$$
+
+$N_2$ is the axial force of second order, from one more solution with the factorized $\mathbf{K}$. The smallest root $\rho$ over the calculated modes estimates the limit load over $\lambda_1$ (the first step of Koiter's analysis of a nonlinear state before buckling). Below 0.9 a warning points to Nonlinear Analysis with Arc Length. A shallow truss of two bars has $\rho = 0.30$; its limit point is at 0.19. A pinned arch of 10 m span and 0.1 × 0.1 m section under a central load has $\rho$ = 0.88 at a rise of 0.2 m and 0.96 at 0.4 m; the nonlinear analysis with a sideways load of 0.1 % gives 0.81 and 0.89. So $\rho$ is a sign and not a replacement for the nonlinear analysis, and it can be too high. Columns and portal frames have $\rho$ near 1. The warning is left out where yielding comes at less than half of the estimated load, as in ordinary trusses of bars, whose elastic factors are in the hundreds or more. Shells and solids are not looked at.
+
+**Yielding.** Where the first factor is above the one at which $|N|/A+|M_y|/W_y+|M_z|/W_z$ first reaches the strength of the material, a note in *Info* gives both factors. Member Buckling warns with $M_{cr}$ and the yield moment.
+
+**Braces on the flange in tension.** Member Buckling solves the member again without them and warns if they raise the factor by less than 25 %.
 
 ## 7 Dynamics
 
@@ -1045,10 +1115,10 @@ This section lists what the program does not do or does only approximately, by t
 
 ### 16.2 Line elements
 
-- No warping torsion (uniform torsion only) and no shear-center offset for channels, tees and angles: twist and torsion caused by that offset are not computed.
+- No warping torsion (uniform torsion only) and no shear-center offset for channels, tees and angles: twist and torsion caused by that offset are not computed. The buckling analysis with "Warping and Twist" has both, but starts from forces without them.
+- **Torsional, flexural-torsional and lateral-torsional buckling are not found** by second-order, direct, nonlinear or pushover analysis, nor by the buckling analysis while "Warping and Twist" is off. With it, and in the member components of Section 6.5, they are found as elastic critical loads; strengths come from the member checks (Section 11.2). Cruciform and other sections without a check have no strength check at all.
 - Plastic hinges on unsymmetric sections (angles) form separately about $y$ and $z$; the pushover analysis warns. Generic Section and Section Table have no product of inertia.
-- **Torsional, flexural-torsional and lateral-torsional buckling are not found** by second-order, buckling, direct or pushover analysis, only by the member checks (Section 2.3). Cruciform and other sections without a check have no torsional check at all.
-- The geometric stiffness leaves out shear deformation, and it is a Guyan reduction at released ends (Sections 2.2 and 2.3). Members with an axial force are divided automatically (Section 6.4).
+- The geometric stiffness leaves out shear deformation, which makes very shear-flexible columns up to some percent weaker than in Engesser's theory, and it is a Guyan reduction at released ends (Sections 2.2 and 2.3). Members with an axial force are divided automatically (Section 6.4).
 - The drawn deflected shape between nodes is approximate for Timoshenko members.
 - Two-node springs are linear, have no mass and no geometric stiffness.
 
@@ -1079,6 +1149,14 @@ Solids:
 
 - Second-order analysis is for small rotations; loads keep their direction, and the geometry is not updated.
 - Buckling analysis treats tension-only, compression-only and cable members as ordinary bars, with a message.
+- Linear buckling keeps the geometry of the unloaded structure. A warning appears where the estimate of Section 6.8 finds that this matters; it looks at line elements only, and its threshold is a judgment.
+- Buckling with warping and twist (Section 6.5): elastic and perfect; no yielding, residual stress or initial crookedness, and no change of the section's shape (local and distortional buckling belong to Section Buckling or to shells). Deflections, torsion from eccentric loads and bimoments before buckling have no effect on the factors. There is no second-order analysis with warping: without an initial twist it would only repeat the buckling load, and an analysis with imperfections is not available.
+- Sections whose warping constant is not known (custom outlines, generic sections without a typed $C_w$, tapered tees, double angles) are refused by the member components, and by the whole model where such a member twists in the first mode. In the other modes they twist against uniform torsion about their centroid, with a message. A typed $C_w$ of a generic section goes with a shear center at the centroid.
+- Thin-Walled Section has sharp corners. The fillets of rolled shapes are missing in $J$: the critical moment of an IPE 500 over 8 m is 6.7 % too low. $J$ and $C_w$ can be typed.
+- At a joint, *Load Height* belongs to the member that takes the load up (Section 6.5). The second-order effect of rigid offsets of a member from its nodes is not included.
+- At joints that are not in line, warping is either free or fully held; no stiffness of the joint and no transfer of warping from a beam into a column. Where a line changes its section the rate of twist is continuous, which is approximate when the depth changes.
+- Member Buckling From Result takes one member with the supports the user names. Sidesway and the help of neighboring members are not included, and end releases or offsets inside the member are ignored with a message.
+- Section Buckling: one half-wave between simply supported ends, constant stress along the member, one cell at most, no holes, no rounded corners. Names of modes are a judgment (Section 6.6).
 - Response spectrum, modal and linear time history analysis, influence lines, moving loads, pushover and staged construction also treat them as ordinary bars. Static, second-order, direct and the nonlinear analyses follow them.
 
 ### 16.5 Buildings, seismic and wind loads
@@ -1248,24 +1326,30 @@ The full source of each benchmark is given in the verification report. The curve
 - AISC (2016, 2022). *Specification for Structural Steel Buildings*, ANSI/AISC 360-16 and 360-22.
 - AISC. *Companion to the Steel Construction Manual, Volume 1: Design Examples*, v15.1, and *First Semester Design Examples*, v16.0.
 - Alexander, R. (1977). Diagonally implicit Runge–Kutta methods for stiff O.D.E.'s. *SIAM Journal on Numerical Analysis* 14.
+- Andrade, A., Camotim, D. & Providência e Costa, P. (2007). On the evaluation of elastic critical moments in doubly and singly symmetric I-section cantilevers. *Journal of Constructional Steel Research* 63.
 - Andriono, T. & Park, R. (1986). Seismic design considerations of the properties of New Zealand manufactured steel reinforcing bars. *Bulletin of the New Zealand National Society for Earthquake Engineering* 19(3), 213–246.
+- Argyris, J. H., Hilpert, O., Malejannakis, G. A. & Scharpf, D. W. (1979). On the geometrical stiffness of a beam in space: a consistent V.W. approach. *Computer Methods in Applied Mechanics and Engineering* 20, 105–131.
 - ASCE (2017). *Minimum Design Loads and Associated Criteria for Buildings and Other Structures*, ASCE/SEI 7-16. American Society of Civil Engineers.
 - ASCE–WRC (1971). *Plastic Design in Steel: A Guide and Commentary*, 2nd ed. ASCE Manual 41. American Society of Civil Engineers.
 - Ashcraft, C., & Grimes, R. (1989). The influence of relaxed supernode partitions on the multifrontal method. *ACM Transactions on Mathematical Software*, 15(4).
 - Barnes, M. R. (1999). Form finding and analysis of tension structures by dynamic relaxation. *International Journal of Space Structures* 14(2), 89–104.
+- Barsoum, R. S. & Gallagher, R. H. (1970). Finite element analysis of torsional and torsional–flexural stability problems. *International Journal for Numerical Methods in Engineering* 2, 335–352.
 - Bathe, K. J. & Dvorkin, E. N. (1985). A four-node plate bending element based on Mindlin/Reissner plate theory and a mixed interpolation. *International Journal for Numerical Methods in Engineering* 21, 367–383.
 - Bathe, K. J. (1996). *Finite Element Procedures*. Prentice Hall.
 - Batoz, J. L., Bathe, K. J. & Ho, L. W. (1980). A study of three-node triangular plate bending elements. *International Journal for Numerical Methods in Engineering* 15, 1771–1812.
 - Battini, J.-M. & Pacoste, C. (2002). Co-rotational beam elements with warping effects in instability problems. *Computer Methods in Applied Mechanics and Engineering* 191, 1755–1789.
 - Bažant, Z. P. (1972). Numerical determination of long-range stress history from strain history in concrete. *Materials and Structures* 5, 135–141.
 - Belytschko, T., Stolarski, H., Liu, W. K., Carpenter, N. & Ong, J. S. J. (1985). Stress projection for membrane and shear locking in shell finite elements. *Computer Methods in Applied Mechanics and Engineering* 51, 221–258.
+- Bradford, M. A. & Hancock, G. J. (1984). Elastic interaction of local and lateral buckling in beams. *Thin-Walled Structures* 2, 1–25.
 - Charney, F. A. (2008). Unintended consequences of modeling damping in structures. *Journal of Structural Engineering* 134(4).
+- Cheung, Y. K. (1976). *Finite Strip Method in Structural Analysis*. Pergamon.
 - Chopra, A. K. (2017). *Dynamics of Structures: Theory and Applications to Earthquake Engineering*, 5th ed. Pearson.
 - Crisfield, M. A. (1981). A fast incremental/iterative solution procedure that handles "snap-through". *Computers & Structures* 13, 55–62.
 - Crisfield, M. A. (1990). A consistent co-rotational formulation for non-linear, three-dimensional, beam-elements. *Computer Methods in Applied Mechanics and Engineering* 81, 131–150.
 - Davis, T. A. (2005). Algorithm 849: a concise sparse Cholesky factorization package. *ACM Transactions on Mathematical Software* 31(4), 587–591.
 - Der Kiureghian, A. (1981). A response spectrum method for random vibration analysis of MDF systems. *Earthquake Engineering and Structural Dynamics* 9(5), 419–435.
 - Dodd, L. L. & Restrepo-Posada, J. I. (1995). Model for predicting cyclic behavior of reinforcing steel. *Journal of Structural Engineering* 121(3), 433–445.
+- Dowswell, B. (2004). Lateral-torsional buckling of wide flange cantilever beams. *Engineering Journal* (AISC) 41.
 - Duff, I. S., & Reid, J. K. (1983). The multifrontal solution of indefinite sparse symmetric linear equations. *ACM Transactions on Mathematical Software*, 9(3).
 - Dvorkin, E. N. & Bathe, K. J. (1984). A continuum mechanics based four-node shell element for general nonlinear analysis. *Engineering Computations* 1, 77–88.
 - EN 1992-1-1:2004. *Eurocode 2: Design of concrete structures, Part 1-1*.
@@ -1287,6 +1371,7 @@ The full source of each benchmark is given in the verification report. The curve
 - Karsan, I. D. & Jirsa, J. O. (1969). Behavior of concrete under compressive loadings. *Journal of the Structural Division (ASCE)* 95.
 - Kent, D. C. & Park, R. (1971). Flexural members with confined concrete. *Journal of the Structural Division (ASCE)* 97.
 - Krysl, P. & Chen, J.-S. (2022). Benchmarking computational shell models. *Archives of Computational Methods in Engineering*.
+- Lanczos, C. (1950). An iteration method for the solution of the eigenvalue problem of linear differential and integral operators. *Journal of Research of the National Bureau of Standards* 45.
 - Lee, S.-L., Manuel, F. S. & Rossow, E. C. (1968). Large deflections and stability of elastic frames. *Journal of the Engineering Mechanics Division (ASCE)* 94(2), 521–548.
 - Lin, T. Y. & Burns, N. H. (1981). *Design of Prestressed Concrete Structures*, 3rd ed.
 - Lin, T. Y. (1963). Load-balancing method for design and analysis of prestressed concrete structures. *ACI Journal* 60.
@@ -1319,6 +1404,9 @@ The full source of each benchmark is given in the verification report. The curve
 - Timoshenko, S. P. & Goodier, J. N. *Theory of Elasticity*. McGraw-Hill.
 - Devalapura, R. K. & Tadros, M. K. (1992). Stress-strain modeling of 270 ksi low-relaxation prestressing strands. *PCI Journal* 37(2), 100–106.
 - Martin, L. D. (1977). A rational method for estimating camber and deflection of precast prestressed members. *PCI Journal* 22(1), 100–108.
+- Trahair, N. S. (1993). *Flexural-Torsional Buckling of Structures*. CRC Press.
+- Vlasov, V. Z. (1961). *Thin-Walled Elastic Beams*, 2nd ed. Israel Program for Scientific Translations.
+- Yang, Y. B. & Kuo, S. R. (1994). *Theory and Analysis of Nonlinear Framed Structures*. Prentice Hall.
 - Zia, P., Preston, H. K., Scott, N. L. & Workman, E. B. (1979). Estimating prestress losses. *Concrete International* 1(6), 32–38.
 - Timoshenko, S. P. & Woinowsky-Krieger, S. (1959). *Theory of Plates and Shells*, 2nd ed. McGraw-Hill.
 - Wen, Y. K. (1976). Method for random vibration of hysteretic systems. *Journal of the Engineering Mechanics Division (ASCE)* 102.

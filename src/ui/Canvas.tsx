@@ -17,7 +17,7 @@ import type { NodeData, PortSpec, ComponentDef, TableValue, DType } from '../cor
 import { fmtNum, formatValue, typesCompatible } from '../core/graph';
 import { exprToTex } from '../core/expr';
 import { Tex, RichText, hasMath } from './Tex';
-import { TEMPLATES, Template } from '../templates';
+import { ALL_TEMPLATES, Template } from '../templates';
 import { fuzzy, searchComponents } from '../core/search';
 import { templateGraph } from '../templates/units';
 import { thumbFor } from './icons';
@@ -27,6 +27,7 @@ import { SectionIcon, sectionOfNode } from './SectionPic';
 import { ALIASES } from '../core/aliases';
 import { pathText } from '../core/tree';
 import { graphMap } from '../components/basic';
+import { StabilityChart } from './StabilityChart';
 import { unitSystem } from '../fe/units';
 
 import { nodeLayout, inputRoom, textWidth, Layout, HEADER, ROW, EXPR_TEX, setTextMeasurer, TextKind } from './nodeSize';
@@ -44,7 +45,7 @@ import { nodeLayout, inputRoom, textWidth, Layout, HEADER, ROW, EXPR_TEX, setTex
     });
   }
 }
-export const CATEGORY_COLORS: Record<string, string> = { Params: '#7a8699', Math: '#4f8ef7', Lists: '#9b7fd1', Trees: '#8a6fc0', Vector: '#d19a2a', Curve: '#3fae6b', Surface: '#2f9e8f', Mesh: '#58a65c', Transform: '#a06cd5', Display: '#d1589b', Structure: '#d4504c', 'Form-Finding': '#e0703a', Optimization: '#c2569b', Script: '#5f6b7a', Environment: '#d99a1e' };
+export const CATEGORY_COLORS: Record<string, string> = { Params: '#7a8699', Math: '#4f8ef7', Lists: '#9b7fd1', Trees: '#8a6fc0', Vector: '#d19a2a', Curve: '#3fae6b', Surface: '#2f9e8f', Mesh: '#58a65c', Transform: '#a06cd5', Display: '#d1589b', Structure: '#d4504c', Stability: '#d4504c', 'Form-Finding': '#e0703a', Optimization: '#c2569b', Script: '#5f6b7a', Environment: '#d99a1e' };
 
 export type { Layout, MidIcon } from './nodeSize';
 export function layoutOf(n: NodeData): Layout {
@@ -94,7 +95,7 @@ export function searchAll(q: string, link: Link | undefined, limit = 10): Found[
   if (quick) return [quick];
   const comps: Found[] = searchComponents(q, limit).map(d => ({ kind: 'component', d }));
   if (!q) return comps;
-  const tpls: Found[] = TEMPLATES.map(t => ({ t, s: Math.max(fuzzy(q, t.title), fuzzy(q, 'template ' + t.title) * 0.6) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 3).map(x => ({ kind: 'template', t: x.t }));
+  const tpls: Found[] = ALL_TEMPLATES.map(t => ({ t, s: Math.max(fuzzy(q, t.title), fuzzy(q, 'template ' + t.title) * 0.6) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 3).map(x => ({ kind: 'template', t: x.t }));
   return [...comps.slice(0, limit - tpls.length), ...tpls];
 }
 /** Insert a template and, when no place is given, put it below the existing graph and scroll there. */
@@ -349,7 +350,7 @@ export function Canvas(): JSX.Element {
       </div>
       <Show when={!project.graph.nodes.length && ui.tour < 0 && ui.dialog !== 'start' && !phone()}><div class="empty-state start"><h3>Start a model</h3>
         <div class="start-grid">
-          <button onClick={() => insertTemplate(TEMPLATES[0], { x: 60, y: 60 })}><Thumb id={TEMPLATES[0].id} color="#d4504c" /><b>Insert a simply supported beam</b><small>The quickest way to see results</small></button>
+          <button onClick={() => insertTemplate(ALL_TEMPLATES[0], { x: 60, y: 60 })}><Thumb id={ALL_TEMPLATES[0].id} color="#d4504c" /><b>Insert a simply supported beam</b><small>The quickest way to see results</small></button>
           <button onClick={() => setSide('assistant')}><Sparkle size={26} /><b>Describe it or attach a sketch</b><small>The AI Assistant builds the model</small></button>
           <button onClick={() => setUi({ ribbon: true, ribbonTab: 'Templates' })}><Thumb id="frame-portal" color="#d4504c" /><b>Templates</b><small>Beams, trusses, frames, plates</small></button>
           <button onClick={() => setUi('dialog', 'examples')}><Thumb id="gridshell" color="#2f6fd6" /><b>Examples</b><small>Finished models to explore</small></button>
@@ -387,7 +388,7 @@ export function Canvas(): JSX.Element {
         return <div class="popup menu" style={{ left: Math.max(4, Math.min(m().x - r().left, r().width - 250)) + 'px', top: Math.max(4, Math.min(m().y - r().top, r().height - (m().node ? 420 : m().wire ? 90 : 470))) + 'px', 'max-height': r().height - 12 + 'px' }} onPointerDown={e => e.stopPropagation()}>
           <Show when={m().node} fallback={<Show when={m().wire} fallback={<>
             {item('Add component…', () => openSearch(m().x, m().y), 'Dbl-click')}{item('Paste', () => paste({ x: m().wx, y: m().wy }), 'Ctrl V')}{item('Select all', () => setSelection(project.graph.nodes.map(n => n.id)), 'Ctrl A')}{item('Zoom to fit', () => fit(), 'F')}{item('Spread out overlapping components', spreadOut)}
-            <hr /><div class="menu-title">Insert template here</div><For each={TEMPLATES}>{t => item(t.title, () => insertTemplate(t, { x: m().wx, y: m().wy }))}</For>
+            <hr /><div class="menu-title">Insert template here</div><For each={ALL_TEMPLATES}>{t => item(t.title, () => insertTemplate(t, { x: m().wx, y: m().wy }))}</For>
             <Show when={clusterLibrary().length}><hr /><div class="menu-title">Insert saved cluster</div><For each={clusterLibrary()}>{c => item(c.name, () => insertCluster(c, m().wx, m().wy))}</For></Show>
           </>}>
             {item('Delete wire', () => deleteWire(m().wire!), 'Del')}
@@ -514,6 +515,7 @@ export function panelText(id: string, limit = 400): string {
 }
 /** A small x–y chart of the component's first two outputs (a capacity curve, an influence line), with its largest value marked. */
 export function ChartBody(props: { n: NodeData; top: number }): JSX.Element {
+  if (props.n.type.startsWith('fe.stab.')) return <StabilityChart n={props.n} top={props.top} />;
   const data = createMemo(() => {
     runTick();
     const outs = engine.outputs(props.n.id), xs = (outs[0]?.allItems() ?? []) as number[], ys = (outs[1]?.allItems() ?? []) as number[];

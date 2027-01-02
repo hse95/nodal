@@ -96,6 +96,8 @@ export interface FEResult {
   history?: HistoryInfo;
   /** Staged construction: the stages, and what is in place in every case. */
   staged?: StagedInfo;
+  /** Buckling with warping and twist: how the frame members turn in every mode (stability/frame.ts). */
+  twist?: import('../stability/frame').TwistInfo;
   /** Set by the direct analysis method (design/direct.ts). */
   direct?: import('../design/direct').DirectInfo;
   /** Demand over capacity of every line element from a design component, shown by the Result View instead of the simplified utilization. */

@@ -12,6 +12,7 @@ import './builders-nonlinear';
 import './builders-members';
 import './builders-bridge';
 import './builders-solids';
+import './builders-stability';
 import './builders-defaults';
 import { runAnalysis } from '../fe/analysis';
 import { evalExpr } from '../core/expr';

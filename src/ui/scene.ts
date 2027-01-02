@@ -23,6 +23,7 @@ import { stageView } from '../fe/staged';
 import { rampColor } from '../components/geometry';
 import { UnitSystem } from '../fe/units';
 import { fmtNum } from '../core/graph';
+import { drawBuckled, drawTwist } from './scene-stability';
 
 /** A text label in the 3D view. `pri` decides which label stays when two would overlap (higher wins). */
 export interface Label { p: THREE.Vector3; text: string; cls: string; size?: number; pri: number; /** World direction in which the label is pushed away from its point (default: straight up on screen). */ off?: THREE.Vector3 }
@@ -77,7 +78,7 @@ function discTexture(): THREE.Texture {
  * symbols, arrow heads) become one mesh and one draw call. `owner` records, per triangle, which
  * structural element it belongs to, for picking.
  */
-class Batch {
+export class Batch {
   pos: number[] = []; col: number[] = []; idx: number[] = []; owner: number[] = [];
   private c = new THREE.Color();
   get empty(): boolean { return !this.idx.length; }
@@ -312,6 +313,7 @@ export class SceneBuilder {
       case 'model': this.model(g as FEModel, { supports: true, loads: true, sections: true, caseIndex: 0, values: true, localAxes: false } as ViewOptions, hi, nodeId); return;
       case 'result': this.result(g as FEResult, { caseIndex: 0, scale: -1, deformed: true, undeformed: true, diagram: 'none', contour: (g as FEResult).model.shells.length || (g as FEResult).model.solids?.length ? 'disp' : 'none', layer: 'top', reactions: true, loads: false, supports: true, utilization: !!(g as FEResult).design, mode: 0, animate: false, values: true, sections: false, localAxes: false, principal: false }, nodeId); return;
       case 'feview': this.result(g.result, g.opts, nodeId); return;
+      case 'buckled': drawBuckled(this, g, this.u, this.dark, hi); return;
       case 'element': this.element(g, col); return;
       case 'support': if (g.kind === 'diaphragm') { if (g.outline) this.floor((g.outline as number[][]).map(q => mul(v(q[0], q[1], g.level), 1 / this.u.len.f))); return; } else { const p = mul(g.p, 1 / this.u.len.f); this.track(p); this.annotate(() => this.supportSymbol(p, g.fix, !!g.spring, v(0, 0, 1), this.size * 0.03, false)); return; }
       case 'load': if (g.kind === 'point') { const p = mul(g.p, 1 / this.u.len.f), mag = len(g.f); this.track(p); if (mag > 0) this.annotate(() => this.arrow(sub(p, mul(g.f, this.size * 0.09 / mag)), p, C.load)); else this.points([p], C.load, 8); } return;
@@ -772,10 +774,12 @@ export class SceneBuilder {
     const frames = r.kind === 'history' && o.animate ? r.cases.slice(1) : null;
     if (frames) for (const c of frames) for (let i = 0; i < nn; i++) umax = Math.max(umax, Math.hypot(c.u[6 * i], c.u[6 * i + 1], c.u[6 * i + 2]));
     const scale = !o.deformed || envelope ? 0 : o.scale > 0 ? o.scale : nl ? 1 : umax > 0 ? (0.05 * size * this.u.len.f) / umax : 0;
-    this.info.push((mode ? mode.label : cr ? `Case ${cr.name}` : '') + (scale > 0 ? ` · deformation ${nl && scale === 1 ? 'at true scale' : `×${fmtNum(scale, 3)}`}${mode ? '' : `, largest ${inner && umax > 1.001 * atNodes ? `at the nodes ${fmtNum(atNodes / this.u.dim.f, 4)}, inside members ${fmtNum(umax / this.u.dim.f, 4)}` : fmtNum(umax / this.u.dim.f, 4)} ${this.u.dim.label}`}` : ''));
+    this.info.push((mode ? mode.label : cr ? `Case ${cr.name}` : '') + (scale > 0 && !(mode && r.twist) ? ` · deformation ${nl && scale === 1 ? 'at true scale' : `×${fmtNum(scale, 3)}`}${mode ? '' : `, largest ${inner && umax > 1.001 * atNodes ? `at the nodes ${fmtNum(atNodes / this.u.dim.f, 4)}, inside members ${fmtNum(umax / this.u.dim.f, 4)}` : fmtNum(umax / this.u.dim.f, 4)} ${this.u.dim.label}`}` : ''));
     this.animated = !!o.animate && scale > 0;
     this.ramp = r.kind === 'pushover';
     if (envelope) this.info.push('Combined values are envelopes of absolute values, so no deformed shape is drawn; pick a mode in the case list to see its shape.');
+    if (mode && r.twist && o.sections && this.solid && m.beams.length <= 1500) { drawTwist(this, r, Math.min(Math.max(0, o.mode), r.modes.length - 1), o, this.u, this.dark, nodeId); if (!m.shells.length && !m.solids?.length && m.beams.every(b => b.type === 'beam')) { this.skin = true; this.annotate(() => { if (o.supports !== false) this.supports(m, size); if (o.nodes) this.nodeNumbers(m); if (o.localAxes) this.localAxes(m, size); }); return; } }
+    if (mode && r.kind === 'buckling' && !r.twist && m.beams.some(b => b.type === 'beam' && m.sections[b.sec].J < 0.1 * m.sections[b.sec].Iz)) this.info.push('Modes in which members twist were not searched: see "Warping and Twist" in Buckling Analysis.');
     const diagram = !!cr && o.diagram !== 'none' && DIAGRAM_INDEX[o.diagram] !== undefined;
     // The structure itself is drawn as it was built (bold lines, or solid sections); the deflected shape is a
     // dashed line on top of it. Shells are the exception: their deflected surface carries the contour colors.
