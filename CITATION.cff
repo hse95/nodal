@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: If you use Nodal in your work, please cite it as below.
+type: software
+title: "Nodal: parametric modeling and structural analysis in the browser"
+authors:
+  - family-names: Smith
+    given-names: Sam
+    affiliation: Kansas State University
+    email: samsmith@ksu.edu
+    orcid: https://orcid.org/0000-0002-3416-9264
+version: 0.25.0
+date-released: 2027-01-01
+license: MIT
+url: https://hse95.github.io/nodal/
+repository-code: https://github.com/hse95/nodal
+keywords:
+  - structural engineering
+  - structural analysis
+  - finite element method
+  - parametric modeling
+  - verification
