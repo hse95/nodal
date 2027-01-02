@@ -3312,7 +3312,7 @@ _Example:_ I Section 300 x 150 x 7.1 x 10.7 (similar to IPE 300)
 
 ### Channel Section
 
-Channel (C) section. The shear-center offset is ignored. Local z is the depth direction (strong-axis bending is about local y).
+Channel (C) section. Frame analysis ignores the shear-center offset; the buckling components and "Warping and Twist" use it. Local z is the depth direction (strong-axis bending is about local y).
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -3327,7 +3327,7 @@ Channel (C) section. The shear-center offset is ignored. Local z is the depth di
 
 ### Angle Section
 
-Angle (L) section. Forces, moments, Iy and Iz are about the axes parallel to the legs. The product of inertia is included, so an angle loaded along one leg also moves sideways. The shear-center offset is ignored. For code checks use an angle from AISC Shape. Local z is the depth direction (strong-axis bending is about local y).
+Angle (L) section. Forces, moments, Iy and Iz are about the axes parallel to the legs. The product of inertia is included, so an angle loaded along one leg also moves sideways. Frame analysis ignores the shear-center offset; the buckling components use it. For code checks use an angle from AISC Shape. Local z is the depth direction (strong-axis bending is about local y).
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -3427,6 +3427,7 @@ A cross-section given by its properties alone, for shapes that no other section 
 | Zy (Zy) | number | cm³ / in³ | Plastic modulus about local y, for plastic hinges (0 = not known) |
 | Zz (Zz) | number | cm³ / in³ | Plastic modulus about local z (0 = not known) |
 | Outline (O) | point, list |  | Corners of the true shape in order: width, depth. For drawing and for the distances to the extreme fibers; the properties above stay as given Optional. |
+| Cw (Cw) | number |  | Warping constant in mm⁶ or in⁶, for buckling with twist; the shear center is then taken at the centroid (empty = not known) Optional. |
 
 | Output | Type | Unit | Description |
 |---|---|---|---|
@@ -3849,7 +3850,7 @@ Elastic critical load factors of a load set with the buckled shapes. Members in 
 | Load Set (LC) | text |  | Load case or combination (empty = first combination, or first case) Optional. |
 | Modes (n) | integer |  | Number of modes |
 | Warping and Twist (Tw) | boolean |  | Also find the modes in which frame members twist |
-| Load Height (zq) | number |  | With Warping and Twist: where loads act on level members, 1 = top flange, 0 = shear center, −1 = bottom flange, or between |
+| Load Height (zq) | number |  | With Warping and Twist: where loads act, 1 = top flange (standing members: the side the load pushes on), 0 = shear center, −1 = the other side, or between |
 | Warping Ends (We) | integer |  | With Warping and Twist, member ends that do not run on in line: 0 = free to warp, 1 = held at fixed supports, 2 = held everywhere |
 
 | Output | Type | Unit | Description |
@@ -6403,7 +6404,7 @@ The shadow that geometry casts on a horizontal plane, for a given direction towa
 
 ### Thin-Walled Section
 
-A section of flat plates with its warping constant and shear center. Shape: 0 lipped channel, 1 channel, 2 lipped Z, 3 Z, 4 I with unequal flanges, 5 tee, 6 angle, 7 rectangular hollow, 8 cruciform, 9 hat, 10 plates from the list. Sizes are outside to outside, corners are sharp. For shapes 0 to 3 and 9 all plates have the thickness t. Open sections and sections with one cell. It works as the Section of Beam too; there the product of inertia of Z-shapes and angles is used only by the buckling components and by "Warping and Twist".
+A section of flat plates with its warping constant and shear center. Shape: 0 lipped channel, 1 channel, 2 lipped Z, 3 Z, 4 I with unequal flanges, 5 tee, 6 angle, 7 rectangular hollow, 8 cruciform, 9 hat, 10 plates from the list. Sizes are outside to outside. Corners are sharp: fillets of rolled shapes are left out, which lowers J (type J and Cw from a table where they matter). For shapes 0 to 3 and 9 all plates have the thickness t. Open sections and sections with one cell. It works as the Section of Beam too; there the product of inertia of Z-shapes and angles is used only by the buckling components and by "Warping and Twist".
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -6416,6 +6417,8 @@ A section of flat plates with its warping constant and shear center. Shape: 0 li
 | Bottom Width (bb) | number | mm / in | Shape 4: width of the bottom flange (0 = like the top) |
 | Bottom Flange (tb) | number | mm / in | Shape 4: thickness of the bottom flange (0 = like the top) |
 | Plates (P) | text, list |  | Shape 10: one plate per line as "y1 z1 y2 z2 t", middle line, in section units. Plates that meet must share an end point Optional. |
+| J (J) | number | cm⁴ / in⁴ | Torsion constant from a table (empty = from the plates) Optional. |
+| Cw (Cw) | number |  | Warping constant from a table, in mm⁶ or in⁶ (empty = from the plates) Optional. |
 
 | Output | Type | Unit | Description |
 |---|---|---|---|
@@ -6482,7 +6485,7 @@ The same buckling analysis as Member Buckling for a member of a solved model: mo
 | Start (Start) | text |  | What the start holds: fork, fixed, free, or words from vertical, lateral, twist, minor, major, warping |
 | End (End) | text |  | What the end holds |
 | Joints (J) | text |  | What other members hold where they meet this one between its ends; "vertical" counts on no help against sideways movement and twist |
-| Load Height (zq) | number |  | Where the loads on the member act: 1 = top, 0 = shear center, −1 = bottom, or between. Self-weight acts at the centroid |
+| Load Height (zq) | number |  | Where the loads on the member act: 1 = top, 0 = shear center, −1 = bottom, or between; on a standing member 1 is the side that the load pushes on. Self-weight acts at the centroid |
 | Brace Points (Pb) | point, list |  | Points on the member where it is braced Optional. |
 | Brace Height (zb) | number |  | Where the braces hold the section: 1 = top, 0 = shear center, −1 = bottom, or between |
 | Brace Type (bt) | integer |  | 0 = holds sideways movement, 1 = holds twist, 2 = holds both |

@@ -6,7 +6,7 @@ import { v, V3 } from '../geom/vec';
 import { secGeneric, LoadPart, SupportPart, ShellPart, BeamPart } from '../fe/model';
 import { beam, beamChain, support, pointLoad, lineLoad, shell } from '../fe/parts';
 import { findShape, sectionOf } from '../design/shapes';
-import { thinWalled } from '../stability/thinwall';
+import { thinWalled, typedConstants } from '../stability/thinwall';
 import { BUILDERS, mk, steel } from './builders';
 import type { Builder } from './builders';
 
@@ -34,7 +34,7 @@ const twistBeam: Builder = p => {
 };
 /** Two equal legs at a right angle in the vertical plane, 30 × 0.6 mm strip, equal and opposite end moments of the sign c. */
 const rightAngle: Builder = p => {
-  const mat = steel(p), b = p.t, d = p.d, J = d * b ** 3 / 3, sec = secGeneric('Strip', b * d, b * d ** 3 / 12 * 1e3, d * b ** 3 / 12, J), a = p.L / Math.SQRT2, M = 1;
+  const mat = steel(p), b = p.t, d = p.d, J = d * b ** 3 / 3, sec = typedConstants(secGeneric('Strip', b * d, b * d ** 3 / 12 * 1e3, d * b ** 3 / 12, J), undefined, 0), a = p.L / Math.SQRT2, M = 1;
   return { model: mk([beam(v(), v(a, 0, a), mat, sec, EB), beam(v(a, 0, a), v(2 * a, 0, 0), mat, sec, EB)], [support(v(), 'ux uy uz rx rz'), support(v(2 * a, 0, 0), 'uy uz rx rz')], [pointLoad(v(), v(), v(0, p.c * M, 0)), pointLoad(v(2 * a, 0, 0), v(), v(0, -p.c * M, 0))]), options: { kind: 'buckling', modes: 1, twist: { loadHeight: 0, warpEnds: 0, pieces: p.n ?? 16 } }, quantities: { moment: r => r.modes[0].value * M }, reference: () => ({ moment: pi / p.L * Math.sqrt(mat.E * sec.Iz * mat.G * J) }) };
 };
 /** Pinned column of a tee (WT8x13) under axial load: flexural-torsional buckling. */
@@ -45,7 +45,7 @@ const twistColumn: Builder = p => {
 };
 /** Cantilever of a narrow strip with a load at its tip or a uniform load, at the axis. */
 const twistCantilever: Builder = p => {
-  const mat = steel(p), b = p.b, h = p.d, sec = secGeneric('Narrow strip', b * h, b * h ** 3 / 12, h * b ** 3 / 12, h * b ** 3 / 3), { L } = p, line = p.load === 1, B = Math.sqrt(mat.E * sec.Iz * mat.G * sec.J) / L ** 2;
+  const mat = steel(p), b = p.b, h = p.d, sec = typedConstants(secGeneric('Narrow strip', b * h, b * h ** 3 / 12, h * b ** 3 / 12, h * b ** 3 / 3), undefined, 0), { L } = p, line = p.load === 1, B = Math.sqrt(mat.E * sec.Iz * mat.G * sec.J) / L ** 2;
   return { model: mk(beamChain(v(), v(L, 0, 0), 2, mat, sec, EB), [support(v(), 'fixed')], [line ? lineLoad(v(0, 0, -1e3)) : pointLoad(v(L, 0, 0), v(0, 0, -1e3))]), options: { kind: 'buckling', modes: 1, twist: { loadHeight: 0, warpEnds: 0, pieces: p.n ?? 16 } }, quantities: { coefficient: r => r.modes[0].value * 1e3 * (line ? L : 1) / B } };
 };
 /** Rectangular plate of shells, four edges held against deflection. load: 0 compression along X, 1 bending in the plane, 2 shear. The coefficient k of σcr = k π²E/(12(1 − ν²))(t/b)². */
