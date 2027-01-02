@@ -76,10 +76,26 @@ export function solidPeak(m: FEModel, c: CaseResult, q: SolidQuantity, on?: Arra
   if (q !== 'peq') m.solids!.forEach((s, e) => { const a = s.n.indexOf(node); if (a < 0 || sl.el[e][a] !== at) return; const X = solidX(m, s), mat = m.materials[s.mat], g = solidGaussStress(s.n.length === 10 ? new Tet10(X, mat) : solidOperator(X, mat), s.n.flatMap(k => [c.u[6 * k], c.u[6 * k + 1], c.u[6 * k + 2]])), v = cornerValue(s.n.length, g, a), x = solidStressValue(v, q); lo = Math.min(lo, x); hi = Math.max(hi, x); for (let i = 1; i < 4; i++) { size += Math.hypot(X[i][0] - X[0][0], X[i][1] - X[0][1], X[i][2] - X[0][2]); count++; } });
   size /= count || 1; let doubt = ''; const d = (k: number) => Math.hypot(m.nodes[3 * k] - p[0], m.nodes[3 * k + 1] - p[1], m.nodes[3 * k + 2] - p[2]);
   for (const [a, b] of innerEdges(m)) if (Math.min(d(a), d(b)) < 1.05 * size) { doubt = 'at a sharp inner corner'; break; }
-  if (!doubt) { const held = new Set(m.supports.map(s => s.node)); if (held.size && [...held].some(k => d(k) < 0.8 * size)) doubt = 'at a support'; }
+  if (!doubt) { const held = new Set(m.supports.filter(s => !likeMirror(m, s.node)).map(s => s.node)); if (held.size && [...held].some(k => d(k) < 0.8 * size)) doubt = 'at a support'; }
   if (!doubt) for (const l of m.loads) if (l.t === 'node' && Math.hypot(l.f[0], l.f[1], l.f[2]) > 0 && m.loads.length < 50 && d(l.node) < size) { doubt = 'at a point load'; break; }
   return { value: best, place: p, node, spread: best !== 0 && hi >= lo ? (hi - lo) / Math.abs(best) : 0, doubt, size };
 }
+/**
+ * True for a node on a flat face that is only kept from moving along its normal, as on a plane of symmetry: the body
+ * goes on behind it like a mirror image, so the stresses stay finite there. Where the held area ends within the face, or
+ * another face meets it at a slant, this does not hold.
+ */
+function likeMirror(m: FEModel, node: number): boolean {
+  let c = mirrors.get(m); if (!c) { const at = new Map<number, number[]>(), F = outerFacesOf(m); F.forEach((f, i) => f.n.forEach(k => { const l = at.get(k); if (l) l.push(i); else at.set(k, [i]); })); c = { at, F, sup: new Map(m.supports.map(s => [s.node, s])) }; mirrors.set(m, c); }
+  const { at, F, sup } = c, s = sup.get(node)!, axes = (q: typeof s) => q.axes ?? [1, 0, 0, 0, 1, 0, 0, 0, 1], near = at.get(node); if (!near || s.disp?.some(x => x) || s.spring?.some(x => x)) return false;
+  const along = (q: typeof s | undefined, d: number[]) => !!q && [0, 1, 2].some(i => { const a = axes(q); return q.fix[i] && Math.abs(a[3 * i] * d[0] + a[3 * i + 1] * d[1] + a[3 * i + 2] * d[2]) > 0.999; });
+  return [0, 1, 2].every(i => {
+    if (!s.fix[i]) return true; const d = axes(s).slice(3 * i, 3 * i + 3); let own = 0;
+    for (const j of near) { const [a, b, q] = faceCorners(F[j].n).map(k => [m.nodes[3 * k], m.nodes[3 * k + 1], m.nodes[3 * k + 2]]), u = b.map((x, e) => x - a[e]), w = q.map((x, e) => x - a[e]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], t = Math.abs(n[0] * d[0] + n[1] * d[1] + n[2] * d[2]) / (Math.hypot(n[0], n[1], n[2]) || 1); if (t > 0.999) { if (!F[j].n.every(k => along(sup.get(k), d))) return false; own++; } else if (t > 0.2) return false; }
+    return own > 0;
+  });
+}
+const mirrors = new WeakMap<FEModel, { at: Map<number, number[]>; F: ReturnType<typeof outerFacesOf>; sup: Map<number, FEModel['supports'][number]> }>();
 const cornerValue = (n: number, g: Float64Array, a: number): number[] => { const r = solidNodeStress(n, g).nodes; return Array.from(r.subarray(6 * a, 6 * a + 6)); };
 
 // ---- cut -----------------------------------------------------------------------------------------

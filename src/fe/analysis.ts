@@ -112,6 +112,7 @@ function checkSolids(m: FEModel): string[] {
   for (const s of solids) { const key = [...s.n].sort((a, b) => a - b).join(); if (seen.has(key)) dup++; seen.add(key); }
   if (dup) warn.push(`${dup} duplicate solid element(s) share exactly the same nodes as another solid. Their stiffness is counted twice.`);
   for (const i of new Set(solids.map(s => s.mat))) { const t = m.materials[i], G = t.E / (2 * (1 + t.nu)); if (Math.abs(t.G - G) > 0.02 * G) warn.push(`Solid elements are isotropic: for "${t.name}" they use G = E/(2(1+ν)), not the shear modulus of the material.`); }
+  for (const i of new Set(solids.map(s => s.mat))) { const t = m.materials[i]; if (t.nu > 0.49) warn.push(`"${t.name}" is almost incompressible (Poisson's ratio ${t.nu}). Displacements and von Mises stresses stay usable, but the mean stress, and with it the normal and principal stresses, jumps between the elements and can be far off. The estimated error does not show it. Use 0.49 or less.`); }
   const t4 = solids.filter(s => s.n.length === 4).length;
   if (t4) warn.push(`${t4} solid element(s) are 4-node tetrahedra. They have constant strain and are much too stiff in bending: use hexahedra, or quadratic (10-node) tetrahedra.`);
   // Solids give nodes no rotational stiffness, so a member or shell that touches them at isolated nodes can turn there.

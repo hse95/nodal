@@ -126,9 +126,11 @@ export function* solveSolidPlasticSteps(model: FEModel, o: PlasticOptions, cance
   let old = new Float64Array(NS * at[ne]), cur = new Float64Array(NS * at[ne]); const sig = new Float64Array(6 * at[ne]), modes = new Map<number, { now: Float64Array; old: Float64Array }>();
   solids.forEach((s, e) => { const m = s.n.length === 8 ? 9 : s.n.length === 6 ? 3 : 0; if (m) modes.set(e, { now: new Float64Array(m), old: new Float64Array(m) }); });
   const turnedNodes = sys.nodeAxes.size > 0;
+  /** Set when the inner modes of an element found no balance: the load step is then made again with a shorter step. */
+  let adrift = false;
   /** Internal forces on all solver DOFs at displacements U and load factor lam, and the tangent matrix. */
   const assemble = (U: Float64Array, lam: number, want: boolean, elastic = false): { f: Float64Array; K: ReturnType<FESystem['assemble']> | null } => {
-    const f = new Float64Array(ndof); let K: ReturnType<FESystem['assemble']> | null = null;
+    const f = new Float64Array(ndof); let K: ReturnType<FESystem['assemble']> | null = null; adrift = false;
     const solid = (i: number, K1: boolean): Mat | null => {
       const q = solids[i], s = shape(i), n = 3 * s.nn, N = 3 * s.nt, u = new Float64Array(N), F = new Float64Array(N), T = K1 || modes.has(i) ? new Float64Array(N * N) : null, m = elastic ? { ...mates[q.mat]!, sy: Infinity } : mates[q.mat]!, free = Ld.sT ? lam * Ld.sT[i] * m.alpha : 0;
       q.n.forEach((k, a) => { const g = turnedNodes ? sys.nodeAxes.get(k) : undefined, x = U[6 * k], y = U[6 * k + 1], z = U[6 * k + 2]; for (let d = 0; d < 3; d++) u[3 * a + d] = g ? g[d] * x + g[3 + d] * y + g[6 + d] * z : d === 0 ? x : d === 1 ? y : z; });
@@ -138,8 +140,12 @@ export function* solveSolidPlasticSteps(model: FEModel, o: PlasticOptions, cance
         let r = 0, b = 0; for (let j = n; j < N; j++) r = Math.max(r, Math.abs(F[j])); for (let j = 0; j < n; j++) b = Math.max(b, Math.abs(F[j]));
         const k = N - n; let big = 0; for (let a = n; a < N; a++) big = Math.max(big, Math.abs(T![a * N + a])); if (!(big > 0)) big = m.mu;
         // A hair of extra stiffness: without hardening the inner modes of an element that flows everywhere have none of their own.
-        Ki = invert(Array.from({ length: k }, (_, a) => Array.from({ length: k }, (_, c) => T![(n + a) * N + n + c] + (a === c ? 1e-7 * big : 0)))); if (r <= 1e-10 * b + 1e-300 || it > 14) break;
-        for (let a = 0; a < k; a++) { let x = 0; for (let c = 0; c < k; c++) x += Ki[a][c] * F[n + c]; u[n + a] -= x; }
+        Ki = invert(Array.from({ length: k }, (_, a) => Array.from({ length: k }, (_, c) => T![(n + a) * N + n + c] + (a === c ? 1e-7 * big : 0)))); if (r <= 1e-10 * b + 1e-300) break; if (it > 30) { if (r > 1e-6 * b) adrift = true; break; }
+        // The inner modes make the work of the element smallest. Where it flows, that work is nearly flat and a full step can land far away, so the step ends where the work stops falling.
+        const d = new Float64Array(k), u0 = u.slice(n); let g0 = 0; for (let a = 0; a < k; a++) { for (let c = 0; c < k; c++) d[a] -= Ki[a][c] * F[n + c]; g0 += F[n + a] * d[a]; }
+        const slope = (z: number): number => { for (let a = 0; a < k; a++) u[n + a] = u0[a] + z * d[a]; evaluate(s, m, u, free, old, NS * at[i], cur, sig, 6 * at[i], F, null); let g = 0; for (let a = 0; a < k; a++) g += F[n + a] * d[a]; return g; };
+        let lo = 0, hi = 1, gl = g0, gh = slope(1); if (g0 < 0 && gh > 0.5 * -g0) for (let c = 0; c < 20; c++) { const z = c % 3 === 2 ? (lo + hi) / 2 : lo + (hi - lo) * Math.min(0.95, Math.max(0.05, gl / (gl - gh))), g = slope(z); if (Math.abs(g) < 0.1 * -g0) { lo = hi = z; break; } if (g < 0) { lo = z; gl = g; } else { hi = z; gh = g; } }
+        const z = lo === hi ? lo : gh > 0.5 * -g0 ? lo || hi : 1; for (let a = 0; a < k; a++) u[n + a] = u0[a] + z * d[a];
       }
       inner?.now.set(u.subarray(n));
       q.n.forEach((k, a) => { const g = turnedNodes ? sys.nodeAxes.get(k) : undefined, x = F[3 * a], y = F[3 * a + 1], z = F[3 * a + 2]; for (let d = 0; d < 3; d++) f[6 * k + d] += g ? g[3 * d] * x + g[3 * d + 1] * y + g[3 * d + 2] * z : d === 0 ? x : d === 1 ? y : z; });
@@ -199,7 +205,7 @@ export function* solveSolidPlasticSteps(model: FEModel, o: PlasticOptions, cance
     try {
       for (its = 1; its <= 14; its++) {
         Un = expand(y, next); st = assemble(Un, next, true); const r = rhs(st.f, next), q = norm(r) / (scale * next);
-        if (!Number.isFinite(q)) break; if (q <= tol) { ok = true; break; } if (its > 6 && q > 0.9 * before) break; before = q;
+        if (!Number.isFinite(q)) break; if (q <= tol) { ok = !adrift; break; } if (its > 6 && q > 0.9 * before) break; before = q;
         const f = yield* sys.factorP(st.K!), d = f.solve(r); f.dispose?.();
         for (let i = 0; i < y.length; i++) y[i] += d[i];
       }

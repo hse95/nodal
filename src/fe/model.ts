@@ -16,6 +16,7 @@
  *   Iy is the second moment of area for bending about y (deflection along z),
  *   so for a beam under gravity Iy is the strong-axis value.
  */
+import { touchingFaces } from './touch';
 import { badPart } from './finite';
 import type { CreepLaw } from './creep';
 import { orientSolid, outerFaces, growFace } from './solid';
@@ -397,7 +398,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
     seen.set(item, i); return i;
   };
   const beams: FEBeam[] = [], shells: FEShell[] = [], springs: FESpring[] = [], masses: FEMass[] = [], solids: FESolid[] = [], links: FELink[] = [];
-  let turned = 0, skewed = 0; const met = new Map<V3, number>();
+  let turned = 0, skewed = 0, pulled = 0; const met = new Map<V3, number>();
   elements.forEach((e, part) => {
     if (e.kind === 'mass') return;                 // after all elements, so that its node exists
     if (e.kind === 'spring') {
@@ -416,7 +417,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
       const o = orientSolid(e.pts.map(toArr), e.id), pts = o.order ? o.order.map(i => e.pts[i]) : e.pts;
       if (o.order) turned++; if (o.corner) skewed++;
       // Points of a generated mesh are shared by its elements: each is looked up once.
-      solids.push({ id: e.id, n: pts.map(p => { if (!e.near) return merger.find(p, true); let i = met.get(p); if (i === undefined) met.set(p, i = merger.find(p, true, Math.min(tol, e.near / 3))); return i; }), mat: indexOf(materials, e.mat), part });
+      solids.push({ id: e.id, n: pts.map(p => { if (!e.near) return merger.find(p, true); let i = met.get(p); if (i === undefined) { met.set(p, i = merger.find(p, true, Math.min(tol, e.near / 3))); pulled = Math.max(pulled, Math.hypot(merger.coords[3 * i] - p.x, merger.coords[3 * i + 1] - p.y, merger.coords[3 * i + 2] - p.z)); } return i; }), mat: indexOf(materials, e.mat), part });
       return;
     }
     if (e.kind === 'beam') {
@@ -428,6 +429,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
   });
   if (turned) warnings.push(`${turned} solid element${turned === 1 ? ' had its' : 's had their'} corners in the mirrored order; ${turned === 1 ? 'it was' : 'they were'} turned around.`);
   if (skewed) warnings.push(`${skewed} solid element${skewed === 1 ? ' has a corner' : 's have corners'} with an angle of 180° or more. Stresses there are unreliable: use a better mesh.`);
+  if (pulled > Math.max(1e-5, 0.02 * tol)) warnings.push(`Nodes of solid bodies that were up to ${+(1000 * pulled).toPrecision(2)} mm apart are now one node, because the Tolerance of Assemble Model is larger than that gap. If the bodies are separate, use a smaller Tolerance.`);
   for (const e of elements) {
     if (e.kind !== 'mass') continue;
     const node = merger.find(e.p, false);
@@ -501,7 +503,15 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
         break;
       }
       case 'gravity': fl.push({ lc, t: 'gravity', dir: toArr(l.dir) }); break;
-      case 'temp': beams.forEach((b, el) => { if (match(l.ids, b.id)) fl.push({ lc, t: 'temp', el, dT: l.dT, gy: l.gy, gz: l.gz }); }); if (l.dT) solids.forEach((s, el) => { if (match(l.ids, s.id)) fl.push({ lc, t: 'solidTemp', el, dT: l.dT }); }); break;
+      case 'temp': {
+        let n = 0; const onSolids = solids.filter(s => match(l.ids, s.id)).length, onShells = shells.filter(s => match(l.ids, s.id)).length;
+        beams.forEach((b, el) => { if (match(l.ids, b.id)) { n++; fl.push({ lc, t: 'temp', el, dT: l.dT, gy: l.gy, gz: l.gz }); } });
+        if (l.dT) solids.forEach((s, el) => { if (match(l.ids, s.id)) fl.push({ lc, t: 'solidTemp', el, dT: l.dT }); });
+        if (!n && !onSolids && !onShells) warnings.push(`A temperature load refers to element IDs (${l.ids?.join(', ')}) that are not in the model.`);
+        if (onSolids && (l.gy || l.gz)) warnings.push('The temperature gradients of Temperature Load act on line elements only. On solid elements only the uniform change acts; give layers of the body their own change instead.');
+        if (onShells) warnings.push(`Temperature Load does not act on shell elements (${onShells} in this model match it). Their expansion is left out.`);
+        break;
+      }
       case 'face': {
         outer ??= outerFaces(solids); const hit = l.rule ? pickFaces(merger.coords, outer, l.rule, solids) : growFace(merger.coords, outer, toArr(l.p), l.angle);
         for (const f of hit) fl.push({ lc, t: 'face', el: f.el, face: f.face, p: l.q, dir: l.dir ? toArr(l.dir) : null, projected: l.projected });
@@ -537,6 +547,10 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
     massSource = massSource ? { factors: massSource.factors.map((x, i) => x + f[i]), self: massSource.self && l.self, ...(massSource.shift ?? l.shift ? { shift: massSource.shift ?? l.shift } : {}) } : { factors: f, self: l.self, ...(l.shift ? { shift: l.shift } : {}) };
   }
   if (massSource?.self) for (const c of new Set(fl.filter(l => l.t === 'gravity' && massSource!.factors[l.lc] !== 0).map(l => cases[l.lc]))) warnings.push(`The mass source counts the self-weight twice: once as element mass and once through Self Weight in load case "${c}". Turn off "Include Self" on the Mass Source, or put the self-weight in its own load case.`);
+  if (solids.length) {
+    const t = touchingFaces(merger.coords, outer ?? outerFaces(solids), 1.5 * tol);
+    if (t) warnings.push(`Solid bodies touch, or nearly touch, without sharing their nodes: ${t.faces} faces of elements, about ${+t.area.toPrecision(2)} m², e.g. at (${t.at.map(x => +x.toFixed(4)).join(', ')}) m. Elements are joined by common nodes only, so these bodies are not connected there and the model is too soft. Join them with Solid Union before Mesh Solid, or give them matching nodes.`);
+  }
   const nn = merger.coords.length / 3;
   return {
     k: 'model', nodes: merger.coords, beams, shells, springs, masses, ...(solids.length ? { solids } : {}), ...(links.length ? { links } : {}), ...(diaphragms.length ? { diaphragms } : {}), ...(couplings.list.length ? { couplings: couplings.list } : {}), ...(massSource ? { massSource } : {}), materials, sections, supports: fsup, loads: fl, cases, combos, g, warnings,
