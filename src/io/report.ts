@@ -54,7 +54,7 @@ const CALCULATIONS = new Set(['fe.load.seismic', 'fe.load.wind', 'fe.story', 'fe
 const ofSection = (n: NodeData): boolean => n.type.startsWith('fe.rc.') || n.type === 'fe.composite';
 interface Named<T> { node: NodeData; name: string; value: T }
 export function reportChecks(s: ReportSource): Named<TableValue & { calc: CalcSheet }>[] {
-  return s.project.graph.nodes.filter(n => (/^(fe\.(check|design|rc)|conn|found)\./.test(n.type) || CALCULATIONS.has(n.type)) && n.enabled !== false).flatMap(node => s.outputs(node.id).flatMap(items).filter(t => t?.k === 'table' && t.calc).map((value, i, all) => ({ node, name: (node.label || registry.get(node.type)!.name) + (node.type.startsWith('fe.design.') || node.type === 'found.supports' ? `: ${value.title}` : all.length > 1 ? ` ${i + 1}` : ''), value })));
+  return s.project.graph.nodes.filter(n => (/^(fe\.(check|design|rc)|conn|found)\./.test(n.type) || CALCULATIONS.has(n.type)) && n.enabled !== false).flatMap(node => s.outputs(node.id).flatMap(items).filter(t => t?.k === 'table' && t.calc).map((value, i, all) => ({ node, name: (node.label || registry.get(node.type)!.name) + (node.type.startsWith('fe.design.') || node.type === 'found.supports' ? `: ${node.type === 'found.supports' ? String(value.title).split(',')[0] : value.title}` : all.length > 1 ? ` ${i + 1}` : ''), value })));
 }
 /** Tables of all members from the design components. */
 export function reportDesigns(s: ReportSource): Named<TableValue>[] {
