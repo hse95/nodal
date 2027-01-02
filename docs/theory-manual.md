@@ -394,7 +394,7 @@ Measured in Node.js on two shared cores, a bracket with a fixed face and pressur
 | 65,800 | 283,000 | | 19 s, 1.0 GB |
 | 94,300 | 404,000 | | 28 s, 1.2 GB |
 
-Times vary by a factor of two with the load of the machine. Making the mesh took 3 to 12 s for 34,000 to 94,000 elements. The mesher stops at 60,000 elements unless *Limit* is raised, at most to 150,000. Elastic-plastic analysis solves the equations about 40 to 80 times.
+Times vary by a factor of two with the load of the machine. Making the mesh took 3 to 12 s for 34,000 to 94,000 elements. The mesher stops at 60,000 elements unless *Limit* is raised, at most to 150,000. Other analyses of the same bracket, with other programs running: six frequencies took 24 s at 39,500 equations and 59 s at 84,000, and an elastic-plastic analysis with 5 load steps and 21 iterations 41 s and 90 s (1.3 GB). None of this was measured in a browser.
 
 ## 6 Second-order analysis and buckling
 

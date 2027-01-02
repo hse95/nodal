@@ -358,7 +358,7 @@ Reading the results:
 
 **Loads beyond yield.** **Elastic-Plastic Solids** raises the load in steps, with the *Strength* of the material as yield stress. It gives the factor of first yield, the curve of load over displacement and, under the contour *Equivalent plastic strain*, the zone that has yielded. If the load cannot be carried, the component turns red and gives the limit load factor; the results are then those at the limit load.
 
-**Large models.** Up to 60,000 equations are solved directly, larger models by iteration, which needs less memory. 94,000 elements took half a minute on a small machine. **Solid Solver** sets the method. In the browser keep below about 60,000 elements.
+**Large models.** Up to 60,000 equations are solved directly, larger models by iteration, which needs less memory. 94,000 elements took half a minute on a small machine, outside the browser. **Solid Solver** sets the method. In the browser it is better to stay below 60,000 elements, and on a phone far below.
 
 ### Construction stages and creep
 
