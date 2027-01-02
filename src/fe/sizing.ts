@@ -11,7 +11,7 @@
  * This is a stress-based sizing aid, not a design-code check: member buckling,
  * deflection limits and detailing are not considered.
  */
-import { FEModel, Section, sectionModuli } from './model';
+import { FEModel, Section, largestStress } from './model';
 import { solveStaticSteps } from './analysis';
 import { runSerial, Steps } from './parallel';
 import type { FEResult } from './system';
@@ -35,9 +35,9 @@ export function* sizeSectionsSteps(model: FEModel, candidates: Section[], target
     for (const [, els] of groups) {
       // Force demand of the group: all stations of all members in all cases.
       const demand: number[][] = [];
-      for (const e of els) for (const c of cases) for (const f of memberStations(m, c, e, 6).f) demand.push([Math.abs(f[0]), m.beams[e].type === 'beam' ? Math.abs(f[4]) : 0, m.beams[e].type === 'beam' ? Math.abs(f[5]) : 0]);
+      for (const e of els) for (const c of cases) for (const f of memberStations(m, c, e, 6).f) demand.push([f[0], m.beams[e].type === 'beam' ? f[4] : 0, m.beams[e].type === 'beam' ? f[5] : 0]);
       const fy = m.materials[m.beams[els[0]].mat].fy;
-      const utilOf = (s: Section) => { const { Wy, Wz } = sectionModuli(s); let u = 0; for (const d of demand) u = Math.max(u, (d[0] / s.A + (Wy > 0 ? d[1] / Wy : 0) + (Wz > 0 ? d[2] / Wz : 0)) / fy); return u; };
+      const utilOf = (s: Section) => { let u = 0; for (const d of demand) u = Math.max(u, largestStress(s, d[0], d[1], d[2]) / fy); return u; };
       let pick = cands.length - 1;
       for (let k = 0; k < cands.length; k++) if (utilOf(cands[k]) <= target) { pick = k; break; }
       maxUtil = Math.max(maxUtil, utilOf(cands[pick]));

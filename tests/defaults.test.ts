@@ -10,6 +10,7 @@ import { GB } from '../src/examples';
 import { buildModel, secAngle, secI, secRect, secTube, secChannel, MATERIAL_PRESETS, FEModel, Section, BeamPart, SupportPart, LoadPart } from '../src/fe/model';
 import { beamChain, support, pointLoad, lineLoad, spring } from '../src/fe/parts';
 import { secOutline } from '../src/fe/outline';
+import { sizeSections } from '../src/fe/sizing';
 import { runAnalysis, solveStatic, solveBuckling, solveSecondOrder, solveNonlinear, solveModal, AnalysisOptions } from '../src/fe/analysis';
 import { executeJob, setFERunner } from '../src/fe/client';
 import { memberForces, memberStations, memberUtilization, maxDisplacement, memberDeflected, kinOf } from '../src/fe/post';
@@ -215,4 +216,23 @@ describe('nothing is left out without a message', () => {
   it('a model is not solved without a load whose component has an error, also through a merge', async () => {
     for (const via of [false, true]) { const r = await run(beamOnCanvas(g => { g.n('bad', 'fe.load.line', 2, 3); g.n('d', 'math.div', 1, 3, { consts: { A: 0, B: 0 } }); g.n('q', 'vec.vector', 1, 4); g.w('d', 'q', 'Z').w('q', 'bad', 'Load'); if (via) { g.n('mg', 'list.merge', 2, 4); g.w('bad', 'mg', 'A'); g.w('mg', 'as', 'Loads'); } else g.w('bad', 'as', 'Loads'); })); expect(r.st('as').state).toBe('error'); expect(r.st('as').messages.join()).toMatch(/Loads" is incomplete because "Line Load" has an error/); expect(r.out('st', 0)).toEqual([]); }
   });
+});
+
+describe('the second review of 0.25.1', () => {
+  it('Section Sizing uses the same stress as Utilization, also for angles', () => {
+    const list = [0.05, 0.06, 0.07, 0.08, 0.09, 0.1, 0.12, 0.15].map(h => secAngle(h, h, h / 10));
+    for (const F of [1e3, 2e3, 4e3]) { const m = buildModel(bar(v(), v(2, 0, 0), 1, list[0]), [support(v(), 'fixed')], [pointLoad(v(2, 0, 0), v(0, 0, -F))]), r = sizeSections(m, list, 1), u = memberUtilization(r.model, r.result.cases[0], 0).util; near(r.maxUtil, u, 1e-9); expect(u).toBeLessThanOrEqual(1); }
+  });
+  it('a failed load stops a model inside a cluster, and a disabled component does not hold it', async () => {
+    const inner = new GB('k', ''); inner.n('a', 'vec.point', 0, 0); inner.n('b', 'vec.point', 0, 1, { consts: { X: 4 } }); inner.n('l', 'crv.line', 1, 0); inner.w('a', 'l', 'A').w('b', 'l', 'B'); inner.n('s', 'fe.sec.tube', 1, 1); inner.n('m', 'fe.beam', 2, 0); inner.w('l', 'm', 'Curve').w('s', 'm', 'Section'); inner.n('sup', 'fe.support', 2, 1); inner.w('a', 'sup', 'Point'); inner.n('in', 'cluster.in', 0, 3, { state: { name: 'Loads' } }); inner.n('as', 'fe.assemble', 3, 0); inner.w('m', 'as', 'Elements').w('sup', 'as', 'Supports').w('in', 'as', 'Loads'); inner.n('st', 'fe.static', 4, 0); inner.w('as', 'st', 'Model'); inner.n('o', 'cluster.out', 5, 0, { state: { name: 'd' } }); inner.w('st', 'o', 0, 1);
+    const g = new GB('t', ''); g.n('b', 'vec.point', 0, 1, { consts: { X: 4 } }); g.n('d', 'math.div', 0, 3, { consts: { A: -5, B: 0 } }); g.n('f', 'vec.vector', 1, 3); g.w('d', 'f', 'Z'); g.n('p1', 'fe.load.point', 2, 2); g.w('b', 'p1', 'Point').w('f', 'p1', 'Force'); g.n('p2', 'fe.load.point', 2, 3); g.w('b', 'p2', 'Point'); g.p.clusters['k1'] = { id: 'k1', name: 'K', graph: inner.p.graph } as any; g.n('cl', 'cluster', 3, 0, { state: { clusterId: 'k1' } }); g.w('p1', 'cl', 0).w('p2', 'cl', 0);
+    const r = await run(g.p); expect(r.st('cl').state).toBe('error'); expect(r.st('cl').messages.join()).toMatch(/Loads" is incomplete because "Point Load" has an error/); expect(r.out('cl', 0)).toEqual([]);
+    g.p.graph.nodes.find(n => n.id === 'ex_p1')!.enabled = false; const q = await run(g.p); expect(q.st('cl').state, q.st('cl').messages.join()).toBe('ok'); expect(q.out('cl', 0).length).toBe(1);
+  });
+  it('a bridge component refuses 0/0 as well', async () => { const g = new GB('t', ''); g.n('z', 'math.div', 0, 0, { consts: { A: 0, B: 0 } }); g.n('r', 'bridge.factor', 1, 0, { consts: { Capacity: [1000], Dead: [200] } }); g.w('z', 'r', 'Live'); const r = await run(g.p); expect(r.st('r').state).toBe('error'); expect(r.out('r', 0)).toEqual([]); });
+  it('a beam that can move at one end is not taken for a held one, and stiff beams stay whole', () => {
+    const go = (end: string, w: number) => { const m = buildModel(bar(v(), v(6, 0, 0), 1, TUBE), [support(v(), 'ux uy uz rx rz'), support(v(6, 0, 0), end)], [lineLoad(v(0, 0, -w))]), r = solveNonlinear(m, { kind: 'nonlinear', steps: 5 }); return { N: memberForces(m, r.cases[0], 0, 3)[0], n: r.cases[0].fine?.n[0] ?? 1 }; };
+    expect(go('uy uz rz', 2500).n).toBeLessThan(8); expect(Math.abs(go('uy uz rz', 2500).N)).toBeLessThan(200); expect(go('uy uz rz', 50).n).toBe(1); expect(go('ux uy uz rx rz', 2500).N).toBeGreaterThan(6e4);
+  });
+  it('a cantilever that rolls up: large rotations divide the member (exact tip movement 0.6033 L for PL²/EI = 3)', () => { const P = 3 * E * TUBE.Iy / 25, m = buildModel(bar(v(), v(5, 0, 0), 1, TUBE), [support(v(), 'fixed')], [pointLoad(v(5, 0, 0), v(0, 0, -P))]), r = solveNonlinear(m, { kind: 'nonlinear', steps: 10 }); near(-tip(r.cases[0], 1)[2] / 5, 0.6033, 0.005); });
 });

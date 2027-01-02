@@ -6,10 +6,11 @@
  */
 import { FEModel, nodeXYZ, nodeCount } from './model';
 import { badModel, badResult } from './finite';
-import { plan, divide, joinCase, joinMode, divisionNote, tooCoarse, unitRatio, compression, FIRST, HIGHER, COROT, byRatio, byMoment, axialForce, axialChange } from './refine';
+import { memberForces, memberDeflected, kinOf } from './post';
+import { plan, divide, joinCase, joinMode, divisionNote, tooCoarse, unitRatio, compression, FIRST, HIGHER, COROT, byRatio, byMoment, axialForce, axialChange, slopeChange, bowRatio, bowPieces, TURN, manyPieces, wantsMore } from './refine';
 import { FESystem, FEResult, CaseResult, CaseLoads, ModeResult, ModelError, superpose, now } from './system';
 import { SymCSC, Factor, jacobiEigen, denseCholesky } from './sparse';
-import { dist, V3 } from '../geom/vec';
+import { add, dist, dot, mul, sub, v, V3 } from '../geom/vec';
 import { CorotElement, corotForces, corotTangent, localK7, expSO3, mm } from './corot';
 import { matVec, endForces } from './beam';
 import type { Mat } from './beam';
@@ -265,12 +266,18 @@ export const solveSecondOrder = (model: FEModel, opt: AnalysisOptions, cancelled
 export function* solveSecondOrderSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
   return yield* onDivided(model, opt, cancelled, secondOrderOf);
 }
+/** Distance of the middle of a deflected element from the line between its ends, along its local y and z. */
+function bowOf(m: FEModel, c: CaseResult, e: number): [number, number] {
+  const f = kinOf(m, e).R, [d0, d, d1] = [0, 0.5, 1].map(t => memberDeflected(m, c, e, t)), w = sub(d, mul(add(d0, d1), 0.5));
+  return [dot(w, v(f[3], f[4], f[5])), dot(w, v(f[6], f[7], f[8]))];
+}
+
 /**
  * Runs an analysis with the members in compression divided into shorter elements where that matters (refine.ts). The axial
  * forces that decide come from a linear analysis of the undivided model; where there is none (a cable structure that is only
  * stable under tension), all frame members are divided.
  */
-function* onDivided(model: FEModel, opt: AnalysisOptions, cancelled: (() => boolean) | undefined, run: (m: FEModel, o: AnalysisOptions, c?: () => boolean) => Steps<FEResult>, count = byMoment): Steps<FEResult> {
+function* onDivided(model: FEModel, opt: AnalysisOptions, cancelled: (() => boolean) | undefined, run: (m: FEModel, o: AnalysisOptions, c?: () => boolean) => Steps<FEResult>, count = byMoment, again = false): Steps<FEResult> {
   const warn = checkModel(model, opt);
   if (opt.asDrawn) return yield* run(model, opt, cancelled);
   const r = new Float64Array(model.beams.length), d = new Float64Array(model.beams.length);
@@ -280,12 +287,36 @@ function* onDivided(model: FEModel, opt: AnalysisOptions, cancelled: (() => bool
     const sets = st ? st.cases.filter(c => !opt.loadSet || c.name === opt.loadSet) : [];
     model.beams.forEach((b, e) => { if (b.type === 'beam') r[e] = st ? Math.max(0, ...sets.map(c => Math.abs(axialForce(c, e)))) * unitRatio(model, e) : 1; if (b.type === 'beam' && st) d[e] = Math.max(0, ...sets.map(c => axialChange(c, e))) * unitRatio(model, e); });
   }
-  const p = plan(model, r, d, count);
-  if (!p.some) { const out = yield* run(model, opt, cancelled); if (p.left.length) out.messages.push(tooCoarse(model, p.left)); return out; }
-  const pieces = divide(model, p.n), out = yield* run(pieces.model, opt, cancelled);
-  out.model = model; out.cases = out.cases.map(c => joinCase(model, pieces, c));
-  out.messages = [...new Set([...model.warnings, ...warn, ...out.messages])]; out.notes.unshift(divisionNote(model, p.n, 'with an axial force')); out.stats.divided = (pieces.model.nodes.length - model.nodes.length) / 3;
+  let p = plan(model, r, d, count), pieces = p.some ? divide(model, p.n) : null, out = yield* run(pieces?.model ?? model, opt, cancelled);
+  const joined = (): CaseResult[] => (pieces ? out.cases.map(c => joinCase(model, pieces!, c)) : out.cases);
+  let cases = joined(), short = p.short ?? [], more = '';
+  // The axial force of a linear analysis says nothing about a beam between fixed supports that hangs into tension, and nothing about large
+  // rotations. The result itself does: where it asks for more pieces, the analysis is repeated.
+  for (let pass = 0; again && pass < 6; pass++) {
+    const least = new Float64Array(model.beams.length);
+    model.beams.forEach((b, e) => {
+      if (b.type !== 'beam') return;
+      const full = cases.filter(c => !c.partial); if (!full.length) return;
+      r[e] = Math.max(r[e], ...full.map(c => Math.abs(axialForce(c, e)) * unitRatio(model, e))); d[e] = Math.max(d[e], ...full.map(c => axialChange(c, e) * unitRatio(model, e)));
+      const L = kinOf(model, e).L;
+      for (const c of full) {
+        const slope = Math.max(...[0, 0.5, 1].map(t => { const f = memberForces(model, c, e, t * L); return slopeChange(model, e, f[4], f[5]); }));
+        least[e] = Math.max(least[e], slope / TURN, bowPieces(bowRatio(model, e, bowOf(model, c, e)), r[e]));
+      }
+    });
+    const q = plan(model, r, d, count, p.n, least); short = q.short ?? []; if (!q.some) break;
+    // A path followed by arc length can take another way on other elements, so there the user decides.
+    if (opt.arcLength) { more = wantsMore(model, q.n, p.n, 'With Arc Length the analysis is not repeated by itself.'); break; }
+    const was = { p, pieces, out, cases };
+    p = q; pieces = divide(model, p.n); out = yield* run(pieces.model, opt, cancelled); cases = joined();
+    if (cases.some((c, i) => c.partial && !was.cases[i].partial)) { ({ p, pieces, out, cases } = was); more = wantsMore(model, q.n, p.n, 'The analysis with these pieces did not reach the full load in these load steps.'); break; }
+  }
+  if (more) out.messages.push(more);
+  if (!pieces) { if (p.left.length) out.messages.push(tooCoarse(model, p.left)); return out; }
+  out.model = model; out.cases = cases;
+  out.messages = [...new Set([...model.warnings, ...warn, ...out.messages])]; out.notes.unshift(divisionNote(model, p.n)); out.stats.divided = (pieces.model.nodes.length - model.nodes.length) / 3;
   if (p.left.length) out.messages.push(tooCoarse(model, p.left));
+  if (short.length) out.messages.push(manyPieces(model, short));
   return out;
 }
 function* secondOrderOf(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
@@ -450,7 +481,7 @@ export function* solveBucklingSteps(model: FEModel, opt: AnalysisOptions, cancel
     // No free node, or no mode with these elements: the axial forces come from the linear analysis.
     const st = yield* solveStaticSteps(model, cancelled), name = opt.loadSet || (model.combos[0]?.name ?? model.cases[0]); N = st.cases.find(c => c.name === name) ?? null; if (!N) throw failed;
   }
-  const force = N; model.beams.forEach((b, e) => { if (b.type === 'beam') { const c = compression(force, e); unit[e] = c > 1e-12 * model.materials[b.mat].E * model.sections[b.sec].A ? c * unitRatio(model, e) : 0; if (unit[e] > 0) change[e] = axialChange(force, e) * unitRatio(model, e); } });
+  const force = N; model.beams.forEach((b, e) => { if (b.type === 'beam') { const c = Math.abs(axialForce(force, e)); unit[e] = c > 1e-12 * model.materials[b.mat].E * model.sections[b.sec].A ? c * unitRatio(model, e) : 0; if (unit[e] > 0) change[e] = axialChange(force, e) * unitRatio(model, e); } });
   let n: Uint8Array | undefined, left: number[] = [];
   for (let pass = 0; pass < 5; pass++) {
     const v = r?.modes.map(q => q.value) ?? [], top = v.length ? v[v.length - 1] : 0;
@@ -575,7 +606,7 @@ interface NLState { u: Float64Array; R: Float64Array }
 const NONLINEAR_SET = definePart('nonlinear-set', ({ model, opt }: { model: FEModel; opt: AnalysisOptions }) => { const s = nonlinearSetUp(model, opt); return (i: number) => s.solveSet(i); });
 export const solveNonlinear = (model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): FEResult => runSerial(solveNonlinearSteps(model, opt, cancelled));
 export function* solveNonlinearSteps(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
-  return yield* onDivided(model, opt, cancelled, nonlinearOf, byRatio(COROT));
+  return yield* onDivided(model, opt, cancelled, nonlinearOf, byRatio(COROT), true);
 }
 function* nonlinearOf(model: FEModel, opt: AnalysisOptions, cancelled?: () => boolean): Steps<FEResult> {
   const t0 = now(), { sys, count, start, solveSet } = nonlinearSetUp(model, opt, cancelled);

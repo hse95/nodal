@@ -1,0 +1,71 @@
+{
+  "id": "B120",
+  "number": 120,
+  "group": "Defaults and invalid inputs",
+  "title": "Column held by a tie",
+  "description": "A bar over three supports, one element per span. The first span is in compression P, the second in tension βP and holds the end of the first. Tension makes the second span stiffer, and one element exaggerates that: the buckling load was up to 10.5 % too high. Spans in tension are divided as well. The benchmarks of the earlier versions did not catch this.",
+  "source": "Stability functions: φ²/(1 − φ cot φ) plus the same with hyperbolic functions for the span in tension is zero, φ² = PL²/EI (Timoshenko & Gere, Theory of Elastic Stability, ch. 1 and 2).",
+  "builder": "columnAndTie",
+  "params": {
+    "E": 210000000000.0,
+    "d": 0.1143,
+    "t": 0.0063,
+    "L": 4,
+    "rL": 1,
+    "beta": 1
+  },
+  "checks": [
+    {
+      "label": "β = 1, second span 1 L",
+      "quantity": "load",
+      "expected": {
+        "reference": "load"
+      },
+      "tolerance": 0.002,
+      "unit": "EI/L²",
+      "params": {
+        "beta": 1,
+        "rL": 1
+      }
+    },
+    {
+      "label": "β = 1, second span 1.5 L",
+      "quantity": "load",
+      "expected": {
+        "reference": "load"
+      },
+      "tolerance": 0.002,
+      "unit": "EI/L²",
+      "params": {
+        "beta": 1,
+        "rL": 1.5
+      }
+    },
+    {
+      "label": "β = 2, second span 2 L",
+      "quantity": "load",
+      "expected": {
+        "reference": "load"
+      },
+      "tolerance": 0.002,
+      "unit": "EI/L²",
+      "params": {
+        "beta": 2,
+        "rL": 2
+      }
+    },
+    {
+      "label": "β = 4, second span 2 L",
+      "quantity": "load",
+      "expected": {
+        "reference": "load"
+      },
+      "tolerance": 0.002,
+      "unit": "EI/L²",
+      "params": {
+        "beta": 4,
+        "rL": 2
+      }
+    }
+  ]
+}

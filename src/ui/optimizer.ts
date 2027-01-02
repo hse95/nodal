@@ -10,6 +10,7 @@ import { unwrap } from 'solid-js/store';
 import { project, mutate, pushUndo, settled, engine, toast } from './store';
 import { optimize, Gene, Evaluated } from '../core/optimize';
 import { evaluateCopies } from '../core/copies';
+import { errorBefore } from '../core/graph';
 import { coreCount } from './workers';
 
 export const [optRunning, setOptRunning] = createSignal<string | null>(null);
@@ -43,7 +44,7 @@ export async function runOptimizer(nodeId: string): Promise<void> {
       await settled();
       evals++;
       const f = engine.outputs(nodeId)[0]?.first();
-      return typeof f === 'number' ? f : NaN;
+      return typeof f === 'number' && !errorBefore(project.graph, [nodeId], engine) ? f : NaN;
     }, { population: node.state.population, generations: node.state.generations, maximize: node.state.maximize, localSearch: node.state.localSearch, seed: node.state.seed }, (p) => {
       if (copies) setSliders(ids, p.best.x);
       setOptStatus(`${p.phase}: generation ${p.generation}, best ${p.best.f.toPrecision(6)}, ${evals} designs evaluated`);

@@ -20,6 +20,18 @@ import { isSurface, surfaceToMesh } from '../geom/surface';
 import { isMesh } from '../geom/mesh';
 
 // ---- registry ------------------------------------------------------------
+/** Components that calculate structures. They refuse incomplete data and invalid numbers. */
+const structural = (def: ComponentDef): boolean => def.category === 'Structure';
+/** The first component before `ids` (them included) that is in the error state, as "name: message"; null if there is none. What it puts out, if anything, is partial. */
+export function errorBefore(g: GraphDoc, ids: string[], e: Engine, reg: Registry = registry): string | null {
+  const seen = new Set<string>(), stack = [...ids], by = new Map(g.nodes.map(n => [n.id, n]));
+  while (stack.length) {
+    const id = stack.pop()!; if (seen.has(id)) continue; seen.add(id);
+    const n = by.get(id), s = e.status(id); if (n && n.enabled !== false && s.state === 'error') return `${n.label ?? reg.get(n.type)?.name ?? n.type}: ${s.messages[0]}`;
+    for (const w of g.wires) if (w.to === id) stack.push(w.from);
+  }
+  return null;
+}
 /** The first NaN or infinite value on a numeric input; null when all are finite. */
 function badNumber(tree: DataTree | null, type: string): number | null {
   if (!tree || !['number', 'integer', 'point', 'vector'].includes(type)) return null;
@@ -183,6 +195,8 @@ export class Engine {
   onKeep: ((nodeId: string, patch: Record<string, unknown>) => void) | null = null;
   /** Values injected into cluster input nodes when this engine evaluates a subgraph. */
   clusterInputs: Record<string, DataTree> | null = null;
+  /** Cluster inputs that are incomplete, with the name of the component whose error left something out. */
+  clusterLost: Record<string, string> = {};
   /** For an engine that evaluates a subgraph: whether the run it belongs to has been abandoned. */
   private outerCancelled: (() => boolean) | null = null;
 
@@ -264,7 +278,7 @@ export class Engine {
       const t0 = performance.now();
       const entry = await this.solveNode(node, def, ws, project, token);
       entry.sig = entry.status.state === 'error' ? sig : sigOf(); entry.status.ms = performance.now() - t0;
-      entry.lost = ws.map(w => this.cache.get(w.from)?.lost).find(Boolean) ?? (entry.status.state === 'error' && entry.outputs.every(t => t.isEmpty) ? def.name : undefined);
+      entry.lost = node.enabled === false ? undefined : node.type === 'cluster.in' ? this.clusterLost[node.state.name || 'In'] : ws.map(w => this.cache.get(w.from)?.lost).find(Boolean) ?? (entry.status.state === 'error' && entry.outputs.every(t => t.isEmpty) ? node.label || def.name : undefined);
       active.delete(id);
       if (token !== this.runToken) return;           // result belongs to an abandoned run
       this.cache.set(id, entry);
@@ -321,14 +335,14 @@ export class Engine {
     }
 
     // Structural components do not work without the part that a failed component should have given: a model without one of its loads would still solve.
-    if (def.id.startsWith('fe.')) for (const w of wires) {
+    if (structural(def)) for (const w of wires) {
       const lost = this.cache.get(w.from)?.lost; if (!lost) continue;
       messages.push(`Input "${inPorts[w.inp]?.name ?? ''}" is incomplete because "${lost}" has an error. Correct that component first.`);
       return mk('error', empty(), trees);
     }
 
     // Nor do they work with a number that is none: a comparison with it is always false, so a check would pass and a size be ignored.
-    if (def.id.startsWith('fe.')) for (let i = 0; i < inPorts.length; i++) {
+    if (structural(def)) for (let i = 0; i < inPorts.length; i++) {
       const bad = badNumber(trees[i], inPorts[i].type);
       if (bad === null) continue;
       messages.push(`Input "${inPorts[i].name}" is ${Number.isNaN(bad) ? 'not a number (for example from 0/0 or the root of a negative number)' : 'infinite (for example from a division by zero)'}. Check the component that gives it.`);
@@ -343,7 +357,7 @@ export class Engine {
       keep: patch => { Object.assign(node.state, patch); this.onKeep?.(node.id, patch); },
       runSubgraph: async (graph: GraphDoc, inputs: Record<string, DataTree>) => {
         const sub = new Engine(this.reg);
-        sub.clusterInputs = inputs; sub.outerCancelled = ctx.cancelled;
+        sub.clusterInputs = inputs; for (const w of wires) { const lost = this.cache.get(w.from)?.lost; if (lost) sub.clusterLost[inPorts[w.inp]?.name ?? ''] = lost; } sub.outerCancelled = ctx.cancelled;
         await sub.runOnce({ ...project, graph });
         const out: Record<string, DataTree> = {};
         for (const n of graph.nodes) {

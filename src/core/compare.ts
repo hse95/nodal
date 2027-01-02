@@ -5,7 +5,7 @@
  * of the graph gives one design of every system. The designs are solved on copies of the graph that hold only what the
  * measures depend on, several at the same time, and the open model does not change.
  */
-import { Engine, Registry, registry } from './graph';
+import { Engine, Registry, registry, errorBefore } from './graph';
 import type { GraphDoc, NodeData, ProjectFile } from './types';
 
 export interface Vary { id: string; /** Numbers ("6, 8, 10" or "6 to 12 step 2"), names of a value list, or empty for all of them. */ values: string }
@@ -129,6 +129,9 @@ export async function runDesigns(project: ProjectFile, id: string, designs: numb
       const why = () => { for (const n of p.graph.nodes) { const s = e.status(n.id); if (s.state === 'error') return `${n.label ?? reg.get(n.type)?.name ?? n.type}: ${s.messages[0]}`; } return 'A measure has no value.'; };
       done(i, c.systems.map((_, s) => {
         const m = c.measures.map((q, k) => governing(inputs[portOf(c, s, k)]?.allItems() ?? [], q));
+        // A component in the error state may still put out the values of a partial result; they are no measure of a design.
+        const bad = errorBefore(p.graph, p.graph.wires.filter(w => w.to === id && Math.floor(w.inp / c.measures.length) === s).map(w => w.from), e, reg);
+        if (bad) return { s, x: designs[i], m: m.map(() => null), e: bad };
         return { s, x: designs[i], m, ...(m.some(v => v === null) ? { e: why() } : {}) };
       }));
       solved++;

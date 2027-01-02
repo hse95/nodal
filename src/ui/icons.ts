@@ -492,6 +492,8 @@ const THUMBS: Record<string, string> = {
   'b:loadedColumn': 'p M12 26v-18M8 26h8|a M12 26c0-7 3-12 9-16|p M21 4v4M18.5 5.8l2.5 2.5 2.5-2.5',
   'b:axialSpan': 'p M6 12h20M3 12h-1M29 12h1|a M2 12h4M26 12h4M27.5 9.5l2.5 2.5-2.5 2.5M4.5 9.5L2 12l2.5 2.5|p M10 4v5M16 4v5M22 4v5M6 12c5 9 15 9 20 0',
   'b:growingLoad': 'p M6 8v18M6 20h22|a M28 6v11M21 9.5v7.5M14 13v4|p M6 17L28 6',
+  'b:columnAndTie': 'p M3 17h26M3 17l-1.5 3h3zM14 17l-1.5 3h3zM29 17l-1.5 3h3z|a M3 17c4-9 8-9 11 0c3 5 7 4 15 0|p M3 7h5M6 5l2 2-2 2',
+  'b:heldBeam': 'p M4 8v12M28 8v12M8 3v4M16 3v4M24 3v4|a M4 14c7 9 17 9 24 0|p M4 14h24',
   'b:angleCantilever': 'p M6 6v20M6 16h14|a M20 16l6 6|p M28 6v8h6',
   'b:notFinite': 'p M6 8h10M6 22h10M18 26L30 6|a M26 20l6 6M32 20l-6 6',
   'b:rollup': 'p M5 6v22|a M5 17h4a10 10 0 1 0 10-10|p M30 4.5a4 4 0 0 1 3 3.5M33 5.5v2.5h-2.5',

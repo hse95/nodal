@@ -48,7 +48,7 @@ describe('loads above the buckling load', () => {
   });
   it('the falling branch of a yielded P-Δ column under displacement control is not reported', () => {
     const f: FiberSection = { ...el, mats: [steelLaw(200e9, 345e6, 0, false)] }, m = buildModel([{ ...beam(v(), v(0, 0, 3), steel, col), fiber: f }], [support(v()), support(v(0, 0, 3), 'uy rx rz')], [pointLoad(v(0, 0, 3), v(0, 0, -1.2e6), v(), 'G'), pointLoad(v(0, 0, 3), v(1000, 0, 0), v(), 'H')]);
-    const r = stat(m, { gravity: 'G', pattern: 'H', node: 1, protocol: [0.4], step: 0.005 }), V = r.nl!.shear!; expect(V[V.length - 1]).toBeLessThan(0.3 * Math.max(...V)); expect(r.messages).toEqual([]);
+    const r = stat(m, { gravity: 'G', pattern: 'H', node: 1, protocol: [0.4], step: 0.005 }), V = r.nl!.shear!; expect(V[V.length - 1]).toBeLessThan(0.3 * Math.max(...V)); expect(r.messages.filter(x => !/does not divide members/.test(x))).toEqual([]);
   });
 });
 

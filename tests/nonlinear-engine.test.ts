@@ -68,7 +68,7 @@ describe('large displacements', () => {
   const L = 3, sec = secRect(0.05, 0.02), P = 3 * 200e9 * sec.Iy / (L * L), n = 8;
   const canti = (fiber: boolean) => buildModel(fiber ? withFiber(beamChain(v(), v(L, 0, 0), n, mat, sec), s => ({ ...fib(s, 0, false, 3, true), fibers: outlineFibers(s, 4) })) : beamChain(v(), v(L, 0, 0), n, mat, sec), [support(v())], [pointLoad(v(L, 0, 0), v(0, 0.2 * P, -P), v(), 'P')]);
   it('elastic cantilever: equal to the existing co-rotational analysis, also with (elastic) fiber sections', () => {
-    const ref = solveNonlinear(canti(false), { kind: 'nonlinear', steps: 40, tol: 1e-7 }), a = ref.cases[0].u; expect(ref.messages).toEqual([]);
+    const ref = solveNonlinear(canti(false), { kind: 'nonlinear', steps: 40, tol: 1e-7, asDrawn: true }), a = ref.cases[0].u; expect(ref.messages).toEqual([]);
     for (const f of [false, true]) { const m = canti(f), r = stat(m, { geometry: 'corot', pattern: 'P', direction: '-z', control: 'load', protocol: [1], step: 0.1, node: nearestNode(m, v(L, 0, 0)), tol: 1e-9 }); expect(r.nl!.completed, r.nl!.stop).toBe(true); expect(diff(last(r.cases).u.filter((_, i) => i % 6 < 3), a.filter((_, i) => i % 6 < 3))).toBeLessThan(1e-4); }
   });
   it('elastica: tip of a cantilever under a transverse load P L²/EI = 3 (Bisshopp and Drucker 1945: 0.603 L down)', () => {

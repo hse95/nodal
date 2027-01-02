@@ -2,7 +2,7 @@
  * Evaluates many designs of one graph at the same time. Each copy of the graph has its own engine, which keeps the
  * results that do not depend on the sliders; the analyses of the copies run in the solver workers.
  */
-import { Engine, Registry, registry } from './graph';
+import { Engine, Registry, registry, errorBefore } from './graph';
 import type { ProjectFile } from './types';
 
 /**
@@ -23,7 +23,7 @@ export function evaluateCopies(project: string, readId: string, sliders: string[
         sliders.forEach((id, k) => { p.graph.nodes.find(n => n.id === id)!.state.value = designs[i][k]; });
         await e.run(p);
         const f = e.outputs(readId)[0]?.first();
-        out[i] = typeof f === 'number' ? f : NaN; onDone?.();
+        out[i] = typeof f === 'number' && !errorBefore(p.graph, [readId], e, reg) ? f : NaN; onDone?.();
         // Let the page draw and react between designs.
         await new Promise(r => setTimeout(r, 0));
       }
