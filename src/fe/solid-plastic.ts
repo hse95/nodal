@@ -24,6 +24,7 @@ import { checkModel } from './analysis';
 import type { AnalysisOptions } from './analysis';
 import { solveAll, Steps } from './parallel';
 import { zeros, invert } from './beam';
+import { largestStress } from './model';
 import type { Mat } from './beam';
 import { solidX, solidSlots, solidNodeStress, lame, pointGradients } from './solid';
 import { NotConvergedError } from './multigrid';
@@ -42,7 +43,7 @@ export interface PlasticOptions {
   keep?: number;
 }
 export interface PlasticStep { factor: number; /** Monitored or largest displacement. */ u: number; /** Share of the volume that has yielded. */ yielded: number; peq: number; iterations: number }
-export interface PlasticInfo { steps: PlasticStep[]; /** Load factor of the first yield at an integration point. */ first: number; reached: number; /** The next load that could not be carried. */ failed: number | null; limit: boolean; stop: string; monitor: { node: number; dof: number } | null }
+export interface PlasticInfo { steps: PlasticStep[]; /** Load factor at which the first place yields, by the elastic stresses at the nodes (the surface included). */ first: number; reached: number; /** The next load that could not be carried. */ failed: number | null; limit: boolean; stop: string; monitor: { node: number; dof: number } | null }
 export interface PlasticResult extends FEResult { plastic: PlasticInfo }
 /** Case results of this analysis also hold the equivalent plastic strain: per place of solidSlots, and the largest per element. */
 export interface PlasticCase extends CaseResult { peqN: Float64Array; peqE: Float64Array }
@@ -161,6 +162,7 @@ export function* solveSolidPlasticSteps(model: FEModel, o: PlasticOptions, cance
     for (let i = 0; i < ndof; i++) if (sys.spring[i] > 0) f[i] += sys.spring[i] * U[i];
     return { f, K };
   };
+  const dotOf = (a: ArrayLike<number>, b: ArrayLike<number>) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
   const norm = (a: ArrayLike<number>) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * a[i]; return Math.sqrt(s); };
   // Supports that move take their movement in proportion to the load; loads of temperature act through the free strain.
   const full = Float64Array.from(sys.presc), moved = full.some(x => x !== 0), direct = Float64Array.from(Ld.F);
@@ -187,13 +189,15 @@ export function* solveSolidPlasticSteps(model: FEModel, o: PlasticOptions, cance
     return { ...lin, name, reactions: R, solidS, solidN, peqN, peqE, iterations: its, equilibrium: { applied, reactions: re, error: err, relError: err / Math.max(big, 1e-300), maxResidual: 0 } };
   };
   // ---- the elastic solution gives the first yield
-  let lam = 0, dl = 1 / nSteps, prev: Float64Array = new Float64Array(sys.neq), U: Float64Array = new Float64Array(ndof), first = Infinity, soft0 = 0, stop = '', failed: number | null = null, limit = false, lastInt: Float64Array = new Float64Array(ndof);
+  let lam = 0, dl = 1 / nSteps, prev: Float64Array = new Float64Array(sys.neq), U: Float64Array = new Float64Array(ndof), first = Infinity, surface = Infinity, soft0 = 0, stop = '', failed: number | null = null, limit = false, calm = 0, lastInt: Float64Array = new Float64Array(ndof);
   const rhs = (f: Float64Array, l: number) => { const b = new Float64Array(sys.neq), g = sys.gather(f); for (let i = 0; i < sys.neq; i++) b[i] = l * Fr[i] - g[i]; return b; };
   const e0 = assemble(new Float64Array(ndof), 0, true, true), f0 = yield* sys.factorP(e0.K!);
   { // Elastic response to the full load: supports that move come in through the internal forces.
     const Ux = expand(x, 1), g = assemble(Ux, 1, false, true).f; back(); const b = rhs(g, 1), y = solveAll(f0, [b])[0], Ue = expand(y, 1); assemble(Ue, 1, false, true); scale = Math.max(scale, norm(b));
     if (!(scale > 0)) throw new ModelError(`Load set "${pick.name}" has no load that reaches the solids.`);
     let worst = 0; for (let e = 0; e < ne; e++) { const m = mates[solids[e].mat]!; for (let k = 0; k < np[e]; k++) { const z = 6 * (at[e] + k), q = Math.sqrt(0.5 * ((sig[z] - sig[z + 1]) ** 2 + (sig[z + 1] - sig[z + 2]) ** 2 + (sig[z + 2] - sig[z]) ** 2) + 3 * (sig[z + 3] ** 2 + sig[z + 4] ** 2 + sig[z + 5] ** 2)); worst = Math.max(worst, q / m.sy); } }
+    // Stresses are largest at the surface, which the integration points do not reach: what is reported goes by the values at the nodes.
+    { const sl = solidSlots(model), N = new Float64Array(6 * sl.count), cnt = new Uint16Array(sl.count), sy = new Float64Array(sl.count); for (let e = 0; e < ne; e++) { const v = solidNodeStress(solids[e].n.length, sig.subarray(6 * at[e], 6 * at[e + 1])).nodes; sl.el[e].forEach((q, a) => { cnt[q]++; sy[q] = mates[solids[e].mat]!.sy; for (let c = 0; c < 6; c++) N[6 * q + c] += v[6 * a + c]; }); } let w = worst; for (let q = 0; q < sl.count; q++) if (cnt[q]) { const z = 6 * q, s = N.subarray(z, z + 6); w = Math.max(w, Math.sqrt(0.5 * ((s[0] - s[1]) ** 2 + (s[1] - s[2]) ** 2 + (s[2] - s[0]) ** 2) + 3 * (s[3] ** 2 + s[4] ** 2 + s[5] ** 2)) / cnt[q] / sy[q]); } surface = w > 0 ? 1 / w : Infinity; }
     back(); cur.set(old); first = worst > 0 ? 1 / worst : Infinity; prev = y; soft0 = Math.abs(readU(Ue)); if (!(soft0 > 0)) soft0 = Math.max(1e-300, norm(Ue));
   }
   f0.dispose?.();
@@ -203,33 +207,46 @@ export function* solveSolidPlasticSteps(model: FEModel, o: PlasticOptions, cance
     if (cancelled?.()) throw new Error('Analysis cancelled');
     const y = Float64Array.from(guess); let ok = false, its = 0, before = Infinity, st: { f: Float64Array; K: ReturnType<FESystem['assemble']> | null } = { f: lastInt, K: null }, Un = U;
     try {
-      for (its = 1; its <= 14; its++) {
+      for (its = 1; its <= 20; its++) {
         Un = expand(y, next); st = assemble(Un, next, true); const r = rhs(st.f, next), q = norm(r) / (scale * next);
-        if (!Number.isFinite(q)) break; if (q <= tol) { ok = !adrift; break; } if (its > 6 && q > 0.9 * before) break; before = q;
+        if (!Number.isFinite(q)) break; if (q <= tol) { ok = !adrift; break; } if (its > 8 && q > 0.9 * before) break; before = q;
         const f = yield* sys.factorP(st.K!), d = f.solve(r); f.dispose?.();
-        for (let i = 0; i < y.length; i++) y[i] += d[i];
+        // The state in balance has the least energy. Where the first step of Newton's method goes past it, the step ends where the energy stops falling.
+        let z = 1; if (q > 1e-4) {
+          const g0 = -dotOf(r, d), y0 = Float64Array.from(y), slope = (a: number): number => { for (let i = 0; i < y.length; i++) y[i] = y0[i] + a * d[i]; const g = -dotOf(rhs(assemble(expand(y, next), next, false).f, next), d); return Number.isFinite(g) ? g : Infinity; };
+          let lo = 0, hi = 1, gl = g0, gh = slope(1); if (g0 < 0 && gh > 0.5 * -g0) for (let c = 0; c < 8; c++) { z = gh < Infinity && c % 3 !== 2 ? lo + (hi - lo) * Math.min(0.9, Math.max(0.1, gl / (gl - gh))) : (lo + hi) / 2; const g = slope(z); if (Math.abs(g) < 0.3 * -g0) break; if (g < 0) { lo = z; gl = g; } else { hi = z; gh = g; } }
+          y.set(y0);
+        }
+        for (let i = 0; i < y.length; i++) y[i] += z * d[i];
       }
     } catch (e) { if (!(e instanceof NotConvergedError || e instanceof ModelError)) throw e; ok = false; }
-    if (!ok) { back(); cur.set(old); failed = next; const cut = (next - lam) / 2; if (cut < 2e-4 * Math.max(lam, 0.05) || cut < 1e-6) { limit = lam > 0; stop = lam > 0 ? 'limit' : 'start'; break; } next = lam + cut; dl = cut; guess = Float64Array.from(x); continue; }
+    if (!ok) { back(); cur.set(old); failed = next; calm = 0; const cut = (next - lam) / 2; if (cut < 2e-4 * Math.max(lam, 0.05) || cut < 1e-6) { limit = lam > 0; stop = lam > 0 ? 'limit' : 'start'; break; } next = lam + cut; dl = cut; guess = Float64Array.from(x); continue; }
     const was = x.slice(), l0 = lam; commit(); x.set(y); U = Un; lastInt = st.f; lam = next; const m = measure(), u = readU(U); steps.push({ factor: lam, u, ...m, iterations: its });
     const slope = (Math.abs(u - steps[steps.length - 2].u) / (lam - l0)) / soft0;
     const k = Math.floor(lam * keep + 1e-9); if (keep && lam < 1 - 1e-9 && !shown.has(k) && steps.length > 2) { shown.add(k); cases.push(record(`${pick.name} × ${+lam.toPrecision(3)}`, lam, U, lastInt, its)); }
     if (slope > 1000) { limit = true; stop = 'soft'; failed ??= null; break; }
-    if (its <= 5 && failed === null) dl = Math.min(dl * 1.5, 2 / nSteps); else if (its > 9) dl *= 0.5;
-    if (failed !== null && lam + dl >= failed) dl = (failed - lam) / 2;
+    // A step that was too long says little about the load that can be carried: after steps that went well, longer ones are tried again.
+    if (failed !== null && lam >= failed) failed = null; calm++;
+    if (its <= 6 && (failed === null || calm > 1)) dl = Math.min(dl * 1.5, 2 / nSteps); else if (its > 12) dl *= 0.5;
     if (lam < first * 1.0001) dl = Math.min(1 / nSteps, Math.max(0.02, 0.2 * lam), 1 - lam || 1);
-    next = lam + dl > 1 - 1e-9 ? 1 : lam + dl; if (failed !== null && next >= failed) next = (lam + failed) / 2;
+    next = lam + dl > 1 - 1e-9 ? 1 : lam + dl;
     const grow = (next - lam) / (lam - l0) * 0.9; guess = Float64Array.from(x, (v, i) => v + (steps.length > 3 ? grow : 0) * (v - was[i]));
   }
   if (stop === 'start') throw new ModelError('The analysis found no equilibrium even for a very small part of the load. Check the supports, and the yield strength against the load.');
+  // The stresses of the last state in balance: those at hand may belong to a step that failed.
+  if (!(lam >= 1 - 1e-9)) { back(); assemble(U, lam, false); cur.set(old); }
   const last = record(lam >= 1 - 1e-9 ? pick.name : `${pick.name} × ${+lam.toPrecision(4)}`, lam, U, lastInt, steps[steps.length - 1].iterations); cases.push(last); cases.reverse();
   const whole = lam >= 1 - 1e-9, bracket = failed !== null && failed - lam < 0.02 * lam, errors: string[] = [];
   if (!whole) { const text = limit ? `The load "${pick.name}" cannot be carried. The limit load is ${bracket ? `between ${lam.toPrecision(4)} and ${failed!.toPrecision(4)}` : `about ${lam.toPrecision(4)}`} times the load: plastic zones go through the whole section and the displacements grow without more load. The results are those at the factor ${lam.toPrecision(4)}, not at the full load.` : `The analysis stopped at the load factor ${lam.toPrecision(4)}. The results are those at that factor, not at the full load. Try more load steps.`; errors.push(text); last.of = pick.name; last.reached = lam; last.partial = `load factor ${lam.toPrecision(4)}`; }
   if (moved) sys.notes.push('Prescribed movements of supports grow together with the load.');
-  sys.notes.push(first < 1 ? `First yield at the load factor ${first.toPrecision(4)} (at an integration point). ${(100 * steps[steps.length - 1].yielded).toPrecision(3)} % of the volume has yielded at the end; the largest equivalent plastic strain is ${steps[steps.length - 1].peq.toPrecision(3)}.` : `Nothing yields: the load could be ${first.toPrecision(4)} times as large before the first point does.`);
+  sys.notes.push(surface < 1 ? `First yield at the load factor ${surface.toPrecision(4)}. ${(100 * steps[steps.length - 1].yielded).toPrecision(3)} % of the volume has yielded at the end; the largest equivalent plastic strain is ${steps[steps.length - 1].peq.toPrecision(3)}.` : `Nothing yields: the load could be ${surface.toPrecision(4)} times as large before the first point does.`);
   if (steps[steps.length - 1].peq > 0.05) sys.messages.push(`The largest plastic strain is ${(100 * steps[steps.length - 1].peq).toFixed(0)} %. The analysis assumes small strains, and the material may break before.`);
+  { // Line elements stay elastic, however large their stress.
+    let w = 0, id = ''; model.beams.forEach((b, e) => { const s = model.sections[b.sec], fy = model.materials[b.mat].fy; if (!(fy > 0)) return; for (const k of [0, 6]) { const q = last.beamQ.subarray(12 * e + k, 12 * e + k + 6), x = (b.type === 'beam' ? largestStress(s, q[0], q[4], q[5]) : Math.abs(q[0]) / s.A) / fy; if (x > w) { w = x; id = b.id; } } });
+    if (w > 1) sys.messages.push(`Line elements stay elastic in this analysis, but the stress in "${id}" is ${w.toPrecision(3)} times its strength. The structure would carry less than this result says.`);
+  }
   const out = sys.finish('nonlinear', cases, [], t0, `, ${steps.length - 1} load steps`) as PlasticResult;
-  out.plastic = { steps, first, reached: lam, failed, limit, stop, monitor: mon >= 0 ? o.monitor! : null }; out.path = steps.map(s => (mon >= 0 ? [s.factor, Math.abs(s.u), s.u] : [s.factor, s.u])); if (errors.length) out.errors = errors;
+  out.plastic = { steps, first: surface, reached: lam, failed, limit, stop, monitor: mon >= 0 ? o.monitor! : null }; out.path = steps.map(s => (mon >= 0 ? [s.factor, Math.abs(s.u), s.u] : [s.factor, s.u])); if (errors.length) out.errors = errors;
   return out;
 }
 export type { AnalysisOptions };

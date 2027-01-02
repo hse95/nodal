@@ -67,7 +67,7 @@ export function innerEdges(m: FEModel, angle = 25): [number, number][] {
   F.forEach((f, i) => { const c = faceCorners(f.n); c.forEach((a, k) => { const b = c[(k + 1) % c.length], key = a < b ? `${a},${b}` : `${b},${a}`, j = seen.get(key); if (j === undefined) { seen.set(key, i); return; } const cs = N[i][0] * N[j][0] + N[i][1] * N[j][1] + N[i][2] * N[j][2]; if (cs > Math.cos(angle * Math.PI / 180)) return; const p = mid(j), q = x(a); if ((p[0] - q[0]) * N[i][0] + (p[1] - q[1]) * N[i][1] + (p[2] - q[2]) * N[i][2] > 0) out.push([a, b]); }); });
   return out;
 }
-export interface Peak { value: number; place: number[]; node: number; /** Largest difference between the elements that meet there, over the value. */ spread: number; /** Why the value may grow without limit, or ''. */ doubt: string; size: number }
+export interface Peak { value: number; place: number[]; node: number; /** Largest difference between the elements that meet there, over the value. */ spread: number; /** Why the value may grow without limit, or ''. */ doubt: string; /** The body turns inward by 25° to 50° from one element to the next there: a corner, or a small hole with too few elements. */ coarse: boolean; size: number }
 /** The largest value of a stress quantity on the body, and how far it can be trusted. */
 export function solidPeak(m: FEModel, c: CaseResult, q: SolidQuantity, on?: ArrayLike<number | boolean>): Peak {
   const sl = solidSlots(m), used = new Uint8Array(sl.count); m.solids!.forEach((_, e) => { if (!on || on[e]) for (const k of sl.el[e]) used[k] = 1; });
@@ -75,10 +75,11 @@ export function solidPeak(m: FEModel, c: CaseResult, q: SolidQuantity, on?: Arra
   const node = sl.node[at], p = [m.nodes[3 * node], m.nodes[3 * node + 1], m.nodes[3 * node + 2]]; let lo = Infinity, hi = -Infinity, size = 0, count = 0;
   if (q !== 'peq') m.solids!.forEach((s, e) => { const a = s.n.indexOf(node); if (a < 0 || sl.el[e][a] !== at) return; const X = solidX(m, s), mat = m.materials[s.mat], g = solidGaussStress(s.n.length === 10 ? new Tet10(X, mat) : solidOperator(X, mat), s.n.flatMap(k => [c.u[6 * k], c.u[6 * k + 1], c.u[6 * k + 2]])), v = cornerValue(s.n.length, g, a), x = solidStressValue(v, q); lo = Math.min(lo, x); hi = Math.max(hi, x); for (let i = 1; i < 4; i++) { size += Math.hypot(X[i][0] - X[0][0], X[i][1] - X[0][1], X[i][2] - X[0][2]); count++; } });
   size /= count || 1; let doubt = ''; const d = (k: number) => Math.hypot(m.nodes[3 * k] - p[0], m.nodes[3 * k + 1] - p[1], m.nodes[3 * k + 2] - p[2]);
-  for (const [a, b] of innerEdges(m)) if (Math.min(d(a), d(b)) < 1.05 * size) { doubt = 'at a sharp inner corner'; break; }
+  for (const [a, b] of innerEdges(m, 50)) if (Math.min(d(a), d(b)) < 1.05 * size) { doubt = 'at a sharp inner corner'; break; }
+  let coarse = false; if (!doubt) for (const [a, b] of innerEdges(m)) if (Math.min(d(a), d(b)) < 1.05 * size) { coarse = true; break; }
   if (!doubt) { const held = new Set(m.supports.filter(s => !likeMirror(m, s.node)).map(s => s.node)); if (held.size && [...held].some(k => d(k) < 0.8 * size)) doubt = 'at a support'; }
   if (!doubt) for (const l of m.loads) if (l.t === 'node' && Math.hypot(l.f[0], l.f[1], l.f[2]) > 0 && m.loads.length < 50 && d(l.node) < size) { doubt = 'at a point load'; break; }
-  return { value: best, place: p, node, spread: best !== 0 && hi >= lo ? (hi - lo) / Math.abs(best) : 0, doubt, size };
+  return { value: best, place: p, node, spread: best !== 0 && hi >= lo ? (hi - lo) / Math.abs(best) : 0, doubt, coarse, size };
 }
 /**
  * True for a node on a flat face that is only kept from moving along its normal, as on a plane of symmetry: the body

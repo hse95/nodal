@@ -287,7 +287,7 @@ export function growFace(nodes: ArrayLike<number>, faces: OuterFace[], p: number
   return [...seen].sort((a, b) => a - b).map(i => faces[i]);
 }
 /** Distance from a point to a triangle (Ericson 2005, closest point by regions). */
-function pointTriangle(p: number[], a: number[], b: number[], c: number[]): number {
+export function pointTriangle(p: number[], a: number[], b: number[], c: number[]): number {
   const s = (u: number[], v: number[]) => [u[0] - v[0], u[1] - v[1], u[2] - v[2]], d = (u: number[], v: number[]) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
   const at = (q: number[], u: number[], t: number, v: number[] = [0, 0, 0], w = 0) => Math.hypot(...[0, 1, 2].map(i => p[i] - q[i] - t * u[i] - w * v[i]));
   const ab = s(b, a), ac = s(c, a), ap = s(p, a), d1 = d(ab, ap), d2 = d(ac, ap); if (d1 <= 0 && d2 <= 0) return at(a, ab, 0);
