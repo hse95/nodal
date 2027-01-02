@@ -11,6 +11,8 @@ import { unitSystem, UnitSystem } from '../fe/units';
 import { refusePartial } from '../fe/system';
 import type { FEResult } from '../fe/system';
 import type { FEModel } from '../fe/model';
+import { spanOf as fmSpan } from '../fe/model';
+import { g4 } from './sections';
 import * as post from '../fe/post';
 import { shapeOf, SteelShape } from '../design/shapes';
 import type { Edition, Method } from '../design/aisc360';
@@ -66,18 +68,19 @@ const loadName = (q: Record<string, number>, k: ReturnType<typeof toKip>, u: Uni
 /** One member: its pieces from start to end, with the pieces that were drawn the other way marked. */
 interface Piece { e: number; flip: boolean }
 /**
- * The members among the line elements with an ID. Pieces belong to one member when they lie in line (or are chords of one curve) and nothing
- * ends the member between them: a support, a release, or an element that stands steeper than it, as a column does to a beam. A column runs
- * through where beams meet it, and a girder where secondary beams do. The member has the direction of its first piece in the model.
+ * The members among the line elements with an ID. Pieces in line, or chords of one curve, belong to one member where nothing else meets them:
+ * no support, no release and no other element. The geometry cannot tell which member runs through a joint and which ends there, so every joint
+ * is an end unless `through` says that the members run on. The member has the direction of its first piece in the model.
  */
-function membersOf(m: FEModel, id: string): Piece[][] {
+function membersOf(m: FEModel, id: string, through: boolean): Piece[][] {
   const B = m.beams, mine = B.map((b, e) => (b.id === id ? e : -1)).filter(e => e >= 0), held = new Set(m.supports.map(s => s.node)), at = new Map<number, number[]>(), dir = (e: number) => post.kinOf(m, e).R, used = new Set<number>(), out: Piece[][] = [];
-  B.forEach((b, e) => b.n.forEach(n => { const l = at.get(n); if (l) l.push(e); else at.set(n, [e]); }));
+  B.forEach((b, e) => b.n.forEach(n => { const l = at.get(n); if (l) l.push(e); else at.set(n, [e]); })); const tied = new Set([...(m.springs ?? []), ...(m.links ?? [])].flatMap(q => q.n));
   const freeAt = (e: number, n: number) => B[e].rel.slice(B[e].n[0] === n ? 0 : 6, B[e].n[0] === n ? 6 : 12).some(Boolean);
+  /** Where an element lies in the curve or line that it is a chord of, at its node n (0 to 1). */
+  const spot = (e: number, n: number) => fmSpan(B[e])[B[e].n[0] === n ? 0 : 1];
   const next = (e: number, n: number): number | undefined => {
-    if (held.has(n) || freeAt(e, n)) return undefined; const a = dir(e), away = (q: number) => (B[q].n[0] === n ? 1 : -1);
-    const on = at.get(n)!.find(o => o !== e && B[o].id === id && !used.has(o) && !freeAt(o, n) && (() => { const b = dir(o), c = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) * away(e) * away(o); return c < -0.9998 || (B[o].part === B[e].part && (B[o].cn ?? 0) > 1 && Math.abs((B[o].ci ?? 0) - (B[e].ci ?? 0)) === 1 && c < -0.5); })());
-    return on !== undefined && at.get(n)!.some(o => o !== e && o !== on && Math.abs(dir(o)[2]) > Math.max(Math.abs(a[2]), Math.abs(dir(on)[2])) + 0.3) ? undefined : on;
+    if (held.has(n) || freeAt(e, n)) return undefined; const a = dir(e), away = (q: number) => (B[q].n[0] === n ? 1 : -1), here = at.get(n)!; if (!through && (here.length > 2 || tied.has(n))) return undefined;
+    return here.find(o => o !== e && B[o].id === id && !used.has(o) && !freeAt(o, n) && (() => { const b = dir(o), c = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) * away(e) * away(o), x = spot(e, n); return c < -0.9998 || (c < -0.5 && x > 1e-9 && x < 1 - 1e-9 && Math.abs(x - spot(o, n)) < 1e-9); })());
   };
   for (const s of mine) {
     if (used.has(s)) continue; used.add(s); const line: Piece[] = [{ e: s, flip: false }];
@@ -87,20 +90,26 @@ function membersOf(m: FEModel, id: string): Piece[][] {
   return out;
 }
 
-J('conn.demand', 'Design Forces', 'Forces', 'Connections', 'The forces at the ends of members or at one support in every combination of an analysis, as lists for the connection and foundation components, which find the governing one. Where an ID belongs to several members, all of them count unless Number picks one. A beam ends at a support, a column or a release. At a support they are the forces that the structure puts on it: P is positive downward.',
-  [P('Result', 'result', 'Result of an analysis', { nick: 'R' }), text('Member', 'ID of line elements (empty = a support)', undefined, { opt: true, nick: 'Id' }), int('End', 'End of the member: 0 = start, 1 = end, 2 = both', 2, { nick: 'E' }), int('Support', 'Number of the support when Member is empty: 0 = the first one', 0, { nick: 'S' }), flag('Cases Too', 'Also give the single load cases, not only the combinations', false, { nick: 'LC' }), int('Number', 'When several members have this ID: which one, counted from 0 (−1 = all)', -1, { nick: 'No' })],
+J('conn.demand', 'Design Forces', 'Forces', 'Connections', 'The forces at the ends of members or at one support in every combination of an analysis, as lists for the connection and foundation components, which find the governing one. Where an ID belongs to several members, all of them count unless Number picks one. A member ends at every joint with another element, at a support and at a release; with Through it runs on over joints. At a support they are the forces that the structure puts on it: P is positive downward. Use a support, not a column, for a base plate or a footing, since P of a member is positive in tension.',
+  [P('Result', 'result', 'Result of an analysis', { nick: 'R' }), text('Member', 'ID of line elements (empty = a support)', undefined, { opt: true, nick: 'Id' }), int('End', 'End of the member: 0 = start, 1 = end, 2 = both', 2, { nick: 'E' }), int('Support', 'Number of the support when Member is empty: 0 = the first one', 0, { nick: 'S' }), flag('Cases Too', 'Also give the single load cases, not only the combinations', false, { nick: 'LC' }), int('Number', 'When several members have this ID: which one, counted from 0 (−1 = all)', -1, { nick: 'No' }), flag('Through', 'The members run through their joints with other elements, as a girder past its secondary beams or a column past the floors: only the outer ends count', false, { nick: 'Th' })],
   [P('P', 'number', 'Axial force: of a member tension positive; at a support downward positive', { list: true, u: 'force' }), P('Vx', 'number', 'Shear along local y of the member, or global X at a support', { list: true, u: 'force' }), P('Vy', 'number', 'Shear along local z of the member, or global Y at a support', { list: true, u: 'force' }), P('Mx', 'number', 'Moment about local y of the member, or global X at a support', { list: true, u: 'moment' }), P('My', 'number', 'Moment about local z of the member, or global Y at a support', { list: true, u: 'moment' }), P('T', 'number', 'Torsion, or the moment about global Z at a support', { list: true, u: 'moment' }), P('Cases', 'text', 'Names of the combinations, with the number and the end of the member', { list: true, nick: 'Cs' }), P('Point', 'point', 'Where the forces act, one for each case', { list: true, u: 'len', nick: 'Pt' })],
-  ([res, id, end, sup, allCases, no], ctx) => {
+  ([res, id, end, sup, allCases, no, through], ctx) => {
     const r = res as FEResult, u = UU(ctx), m = r.model, cs = allCases ? r.cases : post.governingCases(r); if (!cs.length) throw new Error('This result has no load cases'); need(end === 0 || end === 1 || end === 2, 'End must be 0, 1 or 2'); const name = String(id ?? '').trim(), F = u.force.f, M = u.moment.f, at = (n: number) => ({ x: m.nodes[3 * n] / u.len.f, y: m.nodes[3 * n + 1] / u.len.f, z: m.nodes[3 * n + 2] / u.len.f });
     if (name) {
       if (!m.beams.some(b => b.id === name)) throw new Error(`No line element has the ID ${name}. IDs in the model: ${[...new Set(m.beams.map(b => b.id))].slice(0, 12).join(', ')}.`);
-      const all = membersOf(m, name), pick = no < 0 ? all.map((_, i) => i) : [no]; if (no >= all.length) throw new Error(`${all.length === 1 ? 'One member has' : `${all.length} separate members have`} the ID ${name}: Number must be ${all.length === 1 ? '0' : `0 to ${all.length - 1}`}, or −1 for all`);
+      const all = membersOf(m, name, !!through), pick = no < 0 ? all.map((_, i) => i) : [no]; if (no >= all.length) throw new Error(`${all.length === 1 ? 'One member has' : `${all.length} separate members have`} the ID ${name}: Number must be ${all.length === 1 ? '0' : `0 to ${all.length - 1}`}, or −1 for all`);
       const ends = end === 2 ? [0, 1] : [end], rows: { f: number[]; name: string; p: ReturnType<typeof at> }[] = []; need(pick.length * ends.length * cs.length <= 5000, `${pick.length} members with ${cs.length} load cases are too many to check at once. Pick one with Number, or give the members IDs of their own.`);
       for (const i of pick) for (const k of ends) {
         const q = all[i][k ? all[i].length - 1 : 0], b = m.beams[q.e], far = (k === 1) !== q.flip, x = far ? post.kinOf(m, q.e).L : 0, a = post.kinOf(m, all[i][0].e).R, z = post.kinOf(m, q.e).R, up = a[6] * z[6] + a[7] * z[7] + a[8] * z[8] >= 0;
         // A piece that was drawn the other way has its x and one more axis turned around. The signs are those of the first piece.
         const sg = !q.flip ? [1, 1, 1, 1, 1, 1] : up ? [1, 1, -1, 1, 1, -1] : [1, -1, 1, 1, -1, 1];
         for (const c of cs) rows.push({ f: post.memberForces(m, c, q.e, x).map((y, d) => y * sg[d]), name: [all.length > 1 ? `${name} no. ${i}` : '', ends.length > 1 ? (k ? 'end' : 'start') : '', c.name].filter(Boolean).join(', '), p: at(b.n[far ? 1 : 0]) });
+      }
+      if (through) { // The joints that were passed: a member that does end there has other forces.
+        const V = (q: number[]) => Math.hypot(q[1], q[2]), Q = (q: number[]) => Math.hypot(q[4], q[5]), N = (q: number[]) => Math.abs(q[0]), top = [V, Q, N].map(g => Math.max(...rows.map(w => g(w.f)))), what = ['shear', 'moment', 'axial force'], unit = [u.force, u.moment, u.force]; let worst = 1.01, say = '';
+        const meet = new Map<number, number>(); m.beams.forEach(b => b.n.forEach(n => meet.set(n, (meet.get(n) ?? 0) + 1)));
+        for (const i of pick) all[i].forEach((q, k) => { const b = m.beams[q.e]; for (const e of [0, 1]) { if ((k === 0 && (e === 1) === q.flip) || (k === all[i].length - 1 && (e === 0) === q.flip) || meet.get(b.n[e])! < 3) continue; for (const c of cs) { const f = post.memberForces(m, c, q.e, e ? post.kinOf(m, q.e).L : 0); [V, Q, N].forEach((g, d) => { const x = g(f), r = top[d] > 1e-9 * x ? x / top[d] : x > 0 ? 1e9 : 0; if (r > worst && x > 1) { const p = at(b.n[e]); worst = r; say = `the ${what[d]} is ${g4(x / unit[d].f)} ${unit[d].label} at the joint (${g4(p.x)}, ${g4(p.y)}, ${g4(p.z)}), against ${g4(top[d] / unit[d].f)} at the ends`; } }); } } });
+        if (say) ctx.warn(`The members run through their joints, where the forces can be larger: ${say}. If a member is connected there, turn Through off.`);
       }
       const of = (d: number, s: number) => rows.map(w => w.f[d] / s); return [of(0, F), of(1, F), of(2, F), of(4, M), of(5, M), of(3, M), rows.map(w => w.name), rows.map(w => w.p)];
     }
