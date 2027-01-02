@@ -29,7 +29,7 @@ export interface Pick { kind: 'node' | 'beam' | 'shell' | 'solid'; index: number
 export const TEXT_SCALES: [number, string][] = [[0.9, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Larger'], [1.5, 'Largest']];
 function readTextScale(): number { const x = Number(localStorage.getItem('nodal.textScale')); return TEXT_SCALES.some(t => t[0] === x) ? x : 1; }
 import { COMP_LABELS, CompLabels } from './nodeSize';
-import { untangle } from './untangle';
+import { footprint, untangle } from './untangle';
 export { COMP_LABELS };
 export type { CompLabels };
 function readCompLabels(): CompLabels { const x = localStorage.getItem('nodal.compLabels'); return COMP_LABELS.some(c => c[0] === x) ? x as CompLabels : 'icon-full'; }
@@ -471,7 +471,7 @@ export function insertFragment(graph: GraphDoc, x: number, y: number): string[] 
 /** Free spot for new content: just below everything that is already on the canvas. */
 export function freeSpot(): { x: number; y: number } {
   const ns = project.graph.nodes;
-  return ns.length ? { x: Math.min(...ns.map(n => n.x)), y: Math.max(...ns.map(n => n.y + 120)) + 60 } : { x: 60, y: 60 };
+  return ns.length ? { x: Math.min(...ns.map(n => n.x)), y: Math.max(...ns.map(n => n.y + footprint(n, project).h)) + 60 } : { x: 60, y: 60 };
 }
 export function deleteWire(id: string): void {
   mutate(p => { p.graph.wires = p.graph.wires.filter(w => w.id !== id); });

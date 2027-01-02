@@ -21,7 +21,7 @@ const DATA = new Set(['Lists', 'Trees']);
 const STRUCTURE_TABS: [RegExp, string][] = [
   [/^bridge\./, 'Bridges'], [/^fe\.(load|masssource|addloads|vehicle|tendon$)/, 'Loads'],
   [/^fe\.(check|design|rebar|rc|composite)/, 'Design'], [/^fe\.(view|res|capacity|story|nlplot|benchmark|tendon\.)/, 'Results'],
-  [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|spectrum|history|influence|sizing|nlstatic|nlhistory|nlmotion|moving|stage|staged|direct|modifiers|stab\.)/, 'Analysis'],
+  [/^fe\.(assemble|static|second|buckling|modal|nonlinear|pushover|spectrum|history|influence|sizing|nlstatic|nlhistory|nlmotion|moving|stage|staged|direct|modifiers|stab\.|solid\.plastic$)/, 'Analysis'],
 ];
 export const tabOf = (d: ComponentDef): string => (TOOLS.has(d.category) ? 'Tools' : DATA.has(d.category) ? 'Data' : d.category === 'Structure' || d.category === 'Stability' ? STRUCTURE_TABS.find(([re]) => re.test(d.id))?.[1] ?? 'Structure' : d.category);
 export const COMPONENT_TABS = ['Params', 'Math', 'Data', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Loads', 'Analysis', 'Results', 'Design', 'Connections', 'Foundations', 'Bridges', 'Tools'];

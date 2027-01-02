@@ -340,3 +340,8 @@ test('node numbers in the 3D view: off by default, counted from 1, clear of each
   await expect(page.locator('.v-label.node:visible')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('a second template lies below the first, also when its components are tall', async ({ page }) => {
+  await open(page, 'quick-truss'); await page.locator('.rb-tabs button[role="tab"]', { hasText: 'Templates' }).click();
+  for (const t of ['Base plate', 'Retaining wall']) { await page.locator(`.rb-card[aria-label="${t}"]`).click(); await page.waitForTimeout(800); const ids = await page.evaluate(() => { const r = [...document.querySelectorAll('.node')].map(e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }); let n = 0; for (let i = 0; i < r.length; i++) for (let j = 0; j < i; j++) if (r[i][0] < r[j][2] - 1 && r[j][0] < r[i][2] - 1 && r[i][1] < r[j][3] - 1 && r[j][1] < r[i][3] - 1) n++; return n; }); expect(ids, t).toBe(0); }
+});
