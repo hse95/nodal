@@ -75,17 +75,19 @@ test('geometry exports produce files and an exported STL can be imported again',
   expect(statSync(stl).size).toBe(84 + 50 * 2 * 24 * 24);          // 24 x 24 quads -> 1152 triangles
   for (const [label, min] of [['OBJ', 2000], ['glTF', 2000], ['DXF', 2000], ['3DM', 1000], ['Canvas as SVG', 2000]] as [string, number][]) expect(statSync(await save(label)).size, label).toBeGreaterThan(min);
   expect(readFileSync(await save('OBJ'), 'utf8')).toContain('\nf ');
-  // Import the STL back as a Geometry From File component.
-  await page.locator('.menu-btn', { hasText: 'File' }).click();
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('.menu-drop button', { hasText: 'Import geometry' }).click()]);
-  await chooser.setFiles(stl);
-  await expect(page.locator('.toast')).toContainText('Imported 1 object');
+  // Import the STL back as a Geometry From File component. STL has no unit, so the window asks for it.
+  const bring = async (file: string) => {
+    await page.locator('.menu-btn', { hasText: 'File' }).click(); await page.locator('.menu-drop button', { hasText: 'Import a model' }).click();
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('.imp-drop').click()]); await chooser.setFiles(file);
+    await page.locator('.imp-counts').waitFor({ timeout: 30_000 }); const ask = page.locator('.imp-ask button', { hasText: /^m / }); if (await ask.count()) await ask.click();
+    await page.locator('.imp-foot .primary').click(); await expect(page.locator('.dialog.imp')).toHaveCount(0);
+  };
+  await bring(stl);
+  await expect(page.locator('.toast')).toContainText('Added 1 component from nodal.stl');
   await expect(page.locator('.node', { hasText: 'nodal.stl' })).toHaveCount(1);
-  // 3DM goes through the rhino3dm WebAssembly module: export, then read the same file back.
+  // 3DM goes through the rhino3dm WebAssembly module, here in the worker that reads files: export, then read the same file back.
   const tdm = await save('3DM');
-  await page.locator('.menu-btn', { hasText: 'File' }).click();
-  const [chooser2] = await Promise.all([page.waitForEvent('filechooser'), page.locator('.menu-drop button', { hasText: 'Import geometry' }).click()]);
-  await chooser2.setFiles(tdm);
+  await bring(tdm);
   await expect(page.locator('.node', { hasText: 'nodal.3dm' })).toHaveCount(1, { timeout: 30_000 });
   await expect(page.locator('.node.error')).toHaveCount(0);
   expect(errors).toEqual([]);

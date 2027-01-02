@@ -35,8 +35,9 @@ export function MoreTab(p: { a: Actions }): JSX.Element {
       <Item icon="page" label="Calculation report" note="Model, loads, results and checks as a PDF" go onClick={dialog('report')} />
       <Item icon="save" label="Save to a file" note="Opens on any computer in Nodal" onClick={saveProjectFile} />
       <Item icon="folder" label="Open a file" onClick={p.a.openFile} />
+      <Item icon="folder" label="Import a model" note="IFC, DXF, STL, OBJ, 3DM or CSV tables" go onClick={p.a.importGeometry} />
       <Item icon="image" label="Save a picture of the 3D view" onClick={savePicture} />
-      <Item icon="box" label="Export or import geometry" go onClick={() => setList('export')} />
+      <Item icon="box" label="Export geometry" go onClick={() => setList('export')} />
       <Item icon="save" label="Export to OpenSees" note="The structural model as a Python script" onClick={() => p.a.exportAs('opensees')} />
     </div>
     <h3 class="ph-h">Settings</h3>
@@ -57,11 +58,9 @@ export function MoreTab(p: { a: Actions }): JSX.Element {
       <Item icon="info" label="About Nodal" value={p.a.version} go onClick={dialog('about')} />
     </div>
     <div class="ph-list"><Item icon="trash" danger label={sure() ? 'Tap again to clear' : 'Clear what is saved on this phone'} note="The open model stays until you close Nodal" onClick={clear} /></div>
-    <Show when={list() === 'export'}><Popup tall label="Export or import geometry" title="Geometry" onClose={() => setList(null)}>
+    <Show when={list() === 'export'}><Popup tall label="Export geometry" title="Geometry" onClose={() => setList(null)}>
       <h3 class="ph-h">Export what the 3D view shows</h3>
       <div class="ph-list"><For each={[['stl', 'STL', 'Meshes, for 3D printing'], ['obj', 'OBJ', 'Meshes and curves'], ['gltf', 'glTF', 'For 3D viewers'], ['3dm', '3DM', 'For Rhino'], ['dxf', 'DXF', 'For CAD'], ['svg-view', 'SVG drawing', 'The view as lines, for reports'], ['png-canvas', 'Picture of the graph', 'PNG']]}>{([k, l, d]) => <Item label={l} note={d} onClick={() => { setList(null); p.a.exportAs(k); }} />}</For></div>
-      <h3 class="ph-h">Import</h3>
-      <div class="ph-list"><Item icon="folder" label="Import geometry" note="STL, OBJ, DXF, 3DM or CSV" onClick={() => { setList(null); p.a.importGeometry(); }} /></div>
     </Popup></Show>
   </div>;
 }

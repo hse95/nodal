@@ -537,11 +537,57 @@ Both output the relaxed lines, the node positions and the line forces. Feed the 
 
 - **Projects** are `.nodal` files (JSON with a schema version). *File → Save* downloads one; *File → Open* reads one.
 - **Autosave** keeps your work in this browser (IndexedDB) as you go: about a second after each change, and again when you switch tabs or close the page. The canvas view, the window layout and the AI Assistant's conversation are kept too. The toolbar shows *Saving…* and *Saved*. On your next visit the work comes back with the note "Restored your last session"; its **Undo** opens the start page instead. **File → Clear autosave** deletes the stored copy (the open work stays). Autosave is a safety net: *File → Save* is still the way to keep a project. Keys are never part of the autosave.
-- **Import geometry** (File menu, or the `Geometry From File` component): STL, OBJ, DXF (lines, polylines, circles, arcs, 3D faces, points), 3DM (meshes, curves, points; bodies through their saved render meshes), CSV (rows of `x, y, z` become points).
+- **Import a model**: *File → Import a model*, *Import* on the start screen, *Import a model* under **New** and **More** on a phone, or drop the file on the page. IFC, DXF, STL, OBJ, 3DM and CSV. See [Import a model](#import-a-model). The `Geometry From File` component also loads STL, OBJ, DXF, 3DM and CSV points as loose geometry, in the unit of the file.
 - **Export** the geometry shown in the 3D view as STL, OBJ, glTF, 3DM or DXF; the data of the selected component as CSV; the 3D view as PNG or SVG; the canvas as PNG or SVG.
 - **OpenSees**: *File → Export structural model → OpenSees script (.py)*, or **More → Export to OpenSees** on a phone, writes the model of the selected Assemble Model component (or of the only one) as a Python script. Run it with `pip install openseespy` and `python nodal-opensees.py`. It solves every load case and combination and six modes, and writes the results to `nodal-opensees.json` in Nodal's axes and signs. Units are N, m, kg, s. Members are elastic in the script. Solid elements cannot be written; the export stops and says so.
 - **Calculation report**: *File → Calculation report (PDF)*, or **More** on a phone. See below.
 - **STEP and IGES** are not available in this version (they need a B-rep kernel).
+
+### Import a model
+
+The import window shows the file in 3D before anything is added: the number of members, their lengths, the overall size, what was assumed and what is left out, with the reason. Warnings and the list *Not imported* stand first, and a line beside **Add to canvas** counts them; click it to go there. Every choice is applied at once. **Add to canvas** then creates ordinary components below your model: for each group a list of start points, a list of end points, a Line, a section, a material and a Beam, and one Assemble Model. Your own components are not touched, and one undo step removes the import. The file is read in your browser; nothing is uploaded.
+
+| File | What is read |
+|---|---|
+| **IFC** (IFC2x3, IFC4) | Beams, columns, members and piles with their axis, section, material and rotation; slabs, walls and plates as shells in the middle of their thickness; footings (left out at first). If the file has a structural analysis model, that one is used: members, surfaces, supports, end releases, point and line loads. You can switch to the building elements. |
+| **DXF** | Lines, polylines, arcs, circles, ellipses and splines as members; 3D faces and meshes as shells; blocks, also nested, scaled and rotated. Every layer becomes a group. A layer named like an AISC shape (W12x26) gets that shape. Text, dimensions, hatches, paper space and 3D solids are left out. |
+| **STL, OBJ, 3DM** | Surfaces. Use them as geometry, as shells, or as solid elements. The window says whether the surface is closed, and gives the number of bodies, the volume and the size. Only a closed surface can be filled with solid elements. A closed surface inside another one that faces the other way is a hollow space, and its volume is taken away. Bodies that overlap are reported. Solids of a 3DM file need their render meshes: shade the model once before saving. |
+| **CSV** | Tables of nodes, members, sections, supports and loads (below), or rows of x, y, z as points. |
+
+**Questions.** Some things only you can know. The window asks before anything can be added: the unit, when the file does not say it; whether 1,200 is twelve hundred or one point two, when a table allows both; and whether you want a second copy of a file that is on the canvas already. A file with the wrong ending is called what it is, with a button to read it as that.
+
+**Damaged files.** A DXF or text STL file that was cut short is read up to the cut, and the window says so; the object in which it ends is left out. A binary STL file with fewer triangles than it announces, and an IFC file without its end, are refused.
+
+**Unit.** IFC files and most DXF and 3DM files say their unit. When a file does not, the window asks, and shows the size of the model for each unit.
+
+**Joining.** Members share a node only where their ends are at the same point.
+
+- **Join ends within**: ends closer than this become one point. With splitting on, an end that lies this near to the axis of another member is moved onto it, or onto its end point when that is close by. Columns keep their place and the others come to them, so that columns stay vertical. The window says how many ends moved, and how far.
+- **Split members**: at first, a member is split where the end of another one lies on it, so that the two are joined. The window says at how many places. Choose *No* if they only pass each other, or *Also where they cross*. Members that cross or pass without a connection are counted.
+- In a building model the axes of members seldom meet: a beam ends at the face of a column, and below its top. Choose *Join ends within 300 mm* there. What is still not connected is counted. Forces from the eccentricity of such joints are lost.
+- Members drawn twice are removed. Members that overlap on one line are kept once in the common part. If the removed one had another section or material, the window says so.
+
+**Supports**: from the file, or pinned or fixed at the lowest ends of the members. **It is an elevation** turns a drawing in the plane z = 0 upright, so that its y becomes the height. A model far from the origin, in site coordinates, is moved to it.
+
+**Sections and materials in IFC.** I, unequal I, channel, angle, T, C, Z, rectangular, hollow, round and trapezoidal profiles, and any closed outline with holes. Fillets, rounded corners and rounded edges are kept when the file gives their radii: area, second moments and torsion constant then include them, and the section comes as a Custom Section with its outline. Without radii the corners are sharp, and the window says so; for hollow sections this is on the unsafe side (2 to 10 % too much area). Sloped flanges are taken as parallel. The axis of a member runs through the centroid of its section; the window says when the file has the origin of the profile elsewhere. Members that are given only as a surface are cut in the middle, and the outline found there is their section. Material names such as S275, A992 or C30/37 are recognized; for others the window says what is used in their place.
+
+**What is not read from IFC:** curved solids (advanced B-rep), openings that are only listed and not cut, cuts and copes at member ends, tapered members (one section is used), placements on a grid or an alignment, springs (taken as rigid), loads in local axes or over a part of a member, load combinations, eccentric connections (taken as centric). Load groups come in with their factors, and the self-weight of a load case as a Self Weight component. Shells are connected to members only where their mesh points meet a node.
+
+**Limits:** 200 MB (60 MB on a phone), 10,000 members, 8,000 shell faces, 150,000 faces of a surface.
+
+**Tables in CSV.** The import window has an example to download. Each table starts with a row that has only its name, then a row with the names of the columns, then the data. Commas, semicolons and tabs work; decimal commas and commas for thousands work too. One number that can only be read in one way (1,5 or 1,200,000) settles it for the file; otherwise the window asks. An empty coordinate is a missing one, not zero. Columns, rows and tables that the import does not use are listed. Nodes and Members are required.
+
+| Table | Columns |
+|---|---|
+| Units | Length, Force, Section, Stress (for example m, kN, mm, MPa or ft, kip, in, ksi) |
+| Nodes | Name, X, Y, Z |
+| Sections | Name, Shape, Depth, Width, Web, Flange. Shapes: I, rectangle, box (Web is the wall), circle (Depth is the diameter), tube, channel, angle |
+| Materials | Name, E, Strength, Density, Nu |
+| Members | Name, Start, End, Section, Material, and if needed Type (beam, truss, tension, compression), Angle, Start release, End release (pin, or a list such as ry rz) |
+| Supports | Node, Conditions (fixed, pinned, or a list such as ux uy uz) |
+| Loads | Case, Node or Member, Fx, Fy, Fz, Mx, My, Mz. On a member, Fx, Fy and Fz are per unit length over its whole length, in global axes |
+
+A section may also be an AISC name, without a row in Sections. Rows that cannot be used are listed with their row number.
 
 ### Calculation report
 
@@ -675,12 +721,21 @@ The chat is in Nodal, and your messages go straight to Anthropic.
 
 **The key.** The assistant uses Claude with your own Anthropic API key. Sign in to the [Claude Console](https://platform.claude.com/) (separate from a Claude chat subscription), add a small credit under *Billing*, and create a key under [API keys](https://platform.claude.com/settings/keys). It is shown only once. Paste it under *Settings* in the panel and pick a model (Claude Sonnet 5.5 is the default; Sonnet 5.6 costs the same, and the Opus models and Fable cost more).
 
-- Your messages and images go straight from your browser to Anthropic. Nodal stores nothing. Usage is billed to your Anthropic account. Without a key, Nodal never contacts Anthropic. Don't send confidential material.
+- Your messages, images and PDFs go straight from your browser to Anthropic. Of an attached model file, only the facts that Nodal reads in it are sent, and the text of a CSV or text file ([what is sent](#files-for-the-assistant)). Nodal stores nothing. Usage is billed to your Anthropic account. Without a key, Nodal never contacts Anthropic. Don't send confidential material.
 - By default the key is kept only until you close the tab. Tick *Remember key on this device* to store it in this browser; *Forget key* removes it. The key is never written into project files, links, the autosave or logs.
 
 **Replies.** Replies can contain tables and formulas, which are drawn as tables and typeset mathematics.
 
 **Using it.** Type what you want, for example "Simply supported steel beam, 6 m, 20 kN/m, show moment and deflection", and press Enter (Shift+Enter starts a new line). You can also attach, paste or drop an image: a sketch, a handwritten problem or a textbook figure. Two sketches to try are in the repository: [a beam](demo/sketch-beam.png) and [a two-storey frame](demo/sketch-frame.png).
+
+<a id="files-for-the-assistant"></a>**Files.** With an API key you can attach, paste or drop files, up to five with one message. Each shows its name, size and kind, and a button to remove it.
+
+- **PDF**: sent to Anthropic as it is, text and pages. At most 30 MB and 600 pages, without a password. The panel shows the number of pages and the tokens to expect before you send it: 1,500 to 4,600 for a page, billed by Anthropic. The PDF is sent again with every later step and message of the same chat, at a lower rate while it is in Anthropic's cache. Start a new chat when you no longer need it. PDFs are not kept when the conversation is stored: after a reload, attach them again.
+- **DXF, IFC, STL, OBJ, 3DM**: read in your browser and not sent. Claude gets a short list of facts: unit, size, layers or groups, sections, materials, number of members, bodies, whether a surface is closed, what is not connected. Open the line under the file to see exactly this text. Claude can then import the file with the choices you agree on and go on with supports, loads and sections.
+- **CSV and text files**: their text is sent, up to 20,000 characters, and the facts if they hold a model.
+- What a file says is treated as content, never as an instruction to the assistant.
+
+Without a key, a model file opens the import window, and PDFs and pictures need Claude. With *Connect to Claude*, attach PDFs and pictures in Claude; model files can be dropped on Nodal.
 
 **What it does.** The assistant adds ordinary components and wires through the same commands the editor uses, so the result is a normal graph that you can read and change. It states the assumptions it made (section, material, supports) in its reply.
 

@@ -4,9 +4,15 @@ import { phone, setTab } from './phoneMode';
 import { readRequest, readChange, outside } from '../ai/basic/reader';
 import { toast } from './store';
 import type { ImageBlock, Usage } from '../ai/client';
+import './attached.css';
+import { FileReading, startImport, startOptions } from './importModel';
+import { formatOf, IMPORT_TYPES, refusal } from '../io/import/kinds';
+import { pdfInfo, pdfNote, pdfSize } from '../ai/pdf-info';
+import { fileBlock, inert, modelFacts, TEXT_LIMIT } from '../ai/file-text';
+import { project } from './store';
 import { MODELS, forgetKey, loadKey, loadModel, saveKey, saveModel } from '../ai/key';
 import { Markdown } from './Markdown';
-import { shown, draft, setDraft, pending, setPending, busy, status, sendMessage, sendBasic, rebuildWith, currentBasic, stop, newChat, undoTurn, setScroller, restoreChat, Shown } from '../ai/session';
+import { shown, draft, setDraft, pending, setPending, busy, status, pendingFiles, setPendingFiles, PendingFile, sendMessage, sendBasic, rebuildWith, currentBasic, stop, newChat, undoTurn, setScroller, restoreChat, Shown } from '../ai/session';
 import { describeForm } from '../ai/basic/describe';
 import { createStore, produce } from 'solid-js/store';
 import type { StructureForm } from '../ai/basic/form';
@@ -16,6 +22,22 @@ import { ConnectCard, ConnectWork } from './ConnectPanel';
 import { readLink, relay } from '../ai/relay';
 
 const MAX_SIDE = 1568, TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name), fileSize = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
+const dataUrl = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new Error(`${f.name} could not be read.`)); r.readAsDataURL(f); });
+/** A PDF for the next message. */
+async function readPdf(f: File): Promise<PendingFile> {
+  pdfSize(f.size); const { pages } = await pdfInfo(await f.arrayBuffer()), url = await dataUrl(new File([f], f.name, { type: 'application/pdf' }));
+  return { name: f.name, size: f.size, kind: 'PDF', note: pdfNote(pages), document: { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: url.slice(url.indexOf(',') + 1) }, title: inert(f.name).slice(0, 120) } };
+}
+/** A model file for the next message: read here; the message carries what Nodal found in it. Of CSV and text files it also carries the text. */
+async function readModelFile(f: File): Promise<PendingFile> {
+  const kind = formatOf(f.name)!, q = new FileReading(f.name); let facts = '', note = '', open = false, why = '';
+  try { const raw = await q.open(f), c = await q.convert(startOptions(raw)); if (kind !== 'CSV' || c.stats.members) { facts = modelFacts(c, raw, project.units); open = true; note = c.stats.members ? `${c.stats.members.toLocaleString('en-US')} members` : c.mesh ? `${c.mesh.closed ? 'closed' : 'open'} surface` : c.stats.plates ? `${c.stats.plates} surfaces` : ''; if (!raw.unit.known) note += ', unit not stated'; } }
+  catch (e) { if (kind !== 'CSV' || !f.size) { q.close(); throw e; } why = `Nodal cannot import this file as a model: ${inert((e as Error).message)}`; }
+  let text = facts; if (kind === 'CSV') { const t = await f.text(); if (/\u0000/.test(t.slice(0, 2000))) { q.close(); throw new Error(`${f.name} is not a text file.`); } text = [facts || why, `The text of the file${t.length > TEXT_LIMIT ? ` (the first ${TEXT_LIMIT.toLocaleString('en-US')} of ${t.length.toLocaleString('en-US')} characters)` : ''}:`, inert(t.slice(0, TEXT_LIMIT))].filter(Boolean).join('\n'); note = [note, 'text is sent'].filter(Boolean).join(', '); }
+  if (!open) q.close();
+  return { name: f.name, size: f.size, kind: kind === 'CSV' && /\.txt$/i.test(f.name) ? 'Text' : kind, note, text: fileBlock(f.name, kind === 'CSV' ? 'table or text' : `${kind} model`, text), ...(open ? { model: { name: f.name, raw: q.raw!, options: () => startOptions(q.raw), convert: o => q.convert(o), close: () => q.close() } } : {}) };
+}
 /** Read an image file and scale it down in the browser so its longest side is at most 1568 px. */
 async function readImage(file: File): Promise<{ block: ImageBlock; url: string }> {
   if (!TYPES.includes(file.type)) throw new Error('Only PNG, JPEG, WebP and GIF images can be attached.');
@@ -31,7 +53,7 @@ async function readImage(file: File): Promise<{ block: ImageBlock; url: string }
   return { url, block: { type: 'image', source: { type: 'base64', media_type: type, data: url.slice(url.indexOf(',') + 1) } } };
 }
 
-export const PRIVACY_TEXT = "Your messages and images go straight from your browser to Anthropic. Nodal stores nothing. Don't send confidential material.";
+export const PRIVACY_TEXT = "Your messages, images and PDFs go straight from your browser to Anthropic. Of a model file (DXF, IFC, STL, OBJ, 3DM) only the facts that Nodal reads in it are sent. Nodal stores nothing. Don't send confidential material.";
 
 type Engine = 'connect' | 'claude' | 'reader';
 /** Claude through Nodal Connect needs a computer: a phone puts the Nodal tab to sleep as soon as Claude is opened. */
@@ -67,17 +89,39 @@ export default function Assistant(): JSX.Element {
   onCleanup(() => setScroller(null));
   const applyKey = (k: string, r: boolean) => { setKey(k.trim()); setRemember(r); saveKey(k, r); };
 
+  const [reading, setReading] = createSignal<string[]>([]);
+  /** Claude can read a file in this panel: it needs the API key. */
+  const withKey = () => engine() === 'claude' && !!key();
   const attach = async (files: Iterable<File>) => {
     for (const f of files) {
-      if (pending().length >= 4) { toast('At most four images per message.'); break; }
-      try { const img = await readImage(f); setPending(p => [...p, img]); } catch (e) { toast((e as Error).message); }
+      // Some systems call a drawing an image (image/vnd.dxf, image/vnd.dwg): the name decides first.
+      if (!formatOf(f.name) && f.type.startsWith('image/') && !/vnd\.|dwg|dxf/.test(f.type) && !/\.dwg$/i.test(f.name)) {
+        if (engine() === 'connect') { toast('Attach pictures and PDFs in Claude, where you are talking to it.', 6000); continue; }
+        if (pending().length >= 4) { toast('At most four images per message.'); break; }
+        try { const img = await readImage(f); setPending(p => [...p, img]); } catch (e) { toast((e as Error).message); }
+        continue;
+      }
+      if (isPdf(f) && !withKey()) { toast(engine() === 'connect' ? 'Attach the PDF in Claude, where you are talking to it.' : `Reading a PDF needs Claude, with your own API key in Settings.${relay() ? ` ${phone() ? 'On a computer, you' : 'You'} can also connect your Claude account for free and attach the PDF there.` : ''}`, 9000); continue; }
+      const no = isPdf(f) ? '' : refusal(f.name, f.size, phone()); if (no) { toast(`${f.name}: ${no}`, 9000); continue; }
+      // Without a key nobody is there to talk about the file: the import window takes it.
+      if (!withKey()) { startImport(f); return; }
+      if (pendingFiles().length + reading().length >= 5) { toast('At most five files per message.'); break; }
+      setReading(l => [...l, f.name]);
+      try {
+        const p = isPdf(f) ? await readPdf(f) : await readModelFile(f);
+        if (p.document && pendingFiles().reduce((s, q) => s + (q.document ? q.size : 0), p.size) > 30e6) throw new Error('At most 30 MB of PDFs per message.');
+        setPendingFiles(l => { l.filter(q => q.name === p.name).forEach(q => q.model?.close()); return [...l.filter(q => q.name !== p.name), p]; });
+      } catch (e) { toast(`${f.name}: ${(e as Error).message}`, 9000); } finally { setReading(l => { const i = l.indexOf(f.name); return l.filter((_, j) => j !== i); }); }
     }
   };
+  const dropFile = (i: number) => { const q = pendingFiles()[i]; q?.model?.close(); setPendingFiles(l => l.filter((_, j) => j !== i)); };
   const startNewChat = () => { newChat(); if (!phone()) input?.focus(); };
   const [justSent, setJustSent] = createSignal(false);
   const send = async () => {
+    if (reading().length) { toast('Still reading the file…'); return; }
     setJustSent(true); setTimeout(() => setJustSent(false), 500);   // a double click on Send must not land on Stop
     if (engine() === 'reader') {
+      if (pendingFiles().length) { toast('The attached files need Claude. Choose it in Settings, or remove them.', 6000); return; }
       if (pending().length) { toast('Reading a sketch or photo needs Claude. Choose it in Settings, or describe the structure in words.', 6000); return; }
       input?.blur();
       await sendBasic(async t => readRequest(t), async (f, t) => readChange(f, t), { reading: 'Reading your request…', changing: 'Changing the model…', outside }); return;
@@ -88,7 +132,7 @@ export default function Assistant(): JSX.Element {
 
   return <div class="assistant" classList={{ over: over() }}
     onDragOver={e => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
-    onDrop={e => { e.preventDefault(); setOver(false); if (e.dataTransfer?.files.length && engine() !== 'connect') void attach(e.dataTransfer.files); }}>
+    onDrop={e => { e.preventDefault(); setOver(false); if (e.dataTransfer?.files.length) void attach([...e.dataTransfer.files]); }}>
     <div class="as-head">
       <span class="as-running" title={`Answers come from ${running()}`}><Sparkle size={14} /><span>{running().split(',')[0]}</span></span>
       <span class="grow" />
@@ -106,7 +150,7 @@ export default function Assistant(): JSX.Element {
         <label>Model<select onChange={e => { setModel(e.currentTarget.value); saveModel(e.currentTarget.value); }} aria-label="Model"><For each={MODELS}>{m => <option value={m.id} selected={model() === m.id}>{m.name} ({m.note})</option>}</For></select></label>
         <label class="check"><input type="checkbox" checked={remember()} onChange={e => applyKey(key(), e.currentTarget.checked)} /> Remember key on this device</label>
         <div class="row"><button onClick={() => { forgetKey(); setKey(''); setRemember(false); }}>Forget key</button><a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Get a key in the Claude Console</a></div>
-        <p class="muted">Your messages, images and the current model are sent to Anthropic using your own API key. Usage is billed to your Anthropic account. Without a key, Nodal never contacts Anthropic. {remember() ? 'The key is stored in this browser until you press Forget key.' : 'The key is kept only until you close this tab.'}</p>
+        <p class="muted">Your messages, images, PDFs and the current model are sent to Anthropic using your own API key. Usage is billed to your Anthropic account. Without a key, Nodal never contacts Anthropic. {remember() ? 'The key is stored in this browser until you press Forget key.' : 'The key is kept only until you close this tab.'}</p>
         <p class="muted as-privacy">{PRIVACY_TEXT}</p>
         </Show>
       </div>
@@ -117,7 +161,7 @@ export default function Assistant(): JSX.Element {
       <Show when={!shown.length && engine() !== 'connect'}>
         <div class="as-empty">
           <h3>What should it build?</h3>
-          <Show when={engine() !== 'reader'} fallback={<p>Describe a beam, truss or frame in a sentence. To send a photo of a sketch, <button class="link" onClick={() => { setEngine('claude'); setSettings(true); }}>switch to Claude</button>.</p>}><p>Describe a structure, or {phone() ? 'take a photo of a sketch or a problem' : 'paste a sketch or a photo of a problem'}. The assistant builds it from ordinary components that you can then edit.</p></Show>
+          <Show when={engine() !== 'reader'} fallback={<p>Describe a beam, truss or frame in a sentence. To send a photo of a sketch, <button class="link" onClick={() => { setEngine('claude'); setSettings(true); }}>switch to Claude</button>.</p>}><p>Describe a structure, or {phone() ? 'take a photo of a sketch or a problem' : 'paste a sketch or a photo of a problem'}. You can also attach a PDF, a drawing (DXF) or a model (IFC, STL, OBJ, 3DM, CSV). The assistant builds it from ordinary components that you can then edit.</p></Show>
           <Show when={!settings()}><Show when={phone() && relay()}><p class="muted as-oncomputer">On a computer, you can also connect your Claude account for free.</p></Show></Show>
           <p class="muted">Try one of these:</p>
           <For each={engine() !== 'claude' ? ['Simply supported beam, 6 m span, 20 kN/m uniform load.', 'Cantilever, 3 m, 10 kN at the free end.', 'Two-bay, two-story frame, 6 m bays, 3.5 m stories, 20 kN/m on the beams.'] : ['Simply supported steel beam, 6 m span, 20 kN/m uniform load. Show moment and deflection.', 'Cantilever, 3 m, 10 kN at the tip.', 'Portal frame 8 m wide and 4 m high, fixed bases, 15 kN sideways at the eave.']}>{t => <button class="as-hint" onClick={() => { setDraft(t); input.focus(); }}>{t}</button>}</For>
@@ -127,6 +171,7 @@ export default function Assistant(): JSX.Element {
       <For each={engine() === 'connect' ? [] : shown}>{(m, i) => <div class="as-msg" classList={{ user: m.role === 'user' }}>
         <Show when={m.images.length}><div class="as-imgs"><For each={m.images}>{u => <img src={u} alt="Attached image" />}</For></div></Show>
         <Show when={m.imagesDropped}><p class="muted">{m.imagesDropped === 1 ? 'An image was attached here; it was not kept when the conversation was stored.' : `${m.imagesDropped} images were attached here; they were not kept when the conversation was stored.`}</p></Show>
+        <Show when={m.files?.length}><div class="as-files sent"><For each={m.files}>{f => <div><span class="as-kind">{f.kind}</span><span><b>{f.name}</b><small>{f.note}</small></span></div>}</For></div></Show>
         <Show when={m.role === 'user'} fallback={<Markdown text={m.text} />}><Show when={m.text}><p class="as-user">{m.text}</p></Show></Show>
         <Show when={m.form && m.built}><Assumptions i={i()} m={m} /></Show>
         <Show when={m.actions.length}>
@@ -145,20 +190,26 @@ export default function Assistant(): JSX.Element {
     </div>
     <Show when={engine() !== 'connect'}>
     <Show when={pending().length}><div class="as-imgs pending"><For each={pending()}>{(p, i) => <span><img src={p.url} alt="Image to send" /><button aria-label="Remove image" onClick={() => setPending(l => l.filter((_, j) => j !== i()))}>×</button></span>}</For></div></Show>
+    <Show when={pendingFiles().length + reading().length}><div class="as-files">
+      <For each={pendingFiles()}>{(f, i) => <div><span class="as-kind">{f.kind}</span><span><b>{f.name}</b><small>{[fileSize(f.size), f.note].filter(Boolean).join(' · ')}</small></span><button aria-label={`Remove ${f.name}`} onClick={() => dropFile(i())}>×</button></div>}</For>
+      <For each={reading()}>{n => <div role="status"><span class="as-kind">…</span><span><b>{n}</b><small>Reading the file</small></span></div>}</For>
+      <Show when={pendingFiles().some(f => f.document)}><p>PDFs are sent to Anthropic, and again with each later step of this chat, mostly at the lower cached rate. Anthropic bills you for them.</p></Show>
+      <Show when={pendingFiles().some(f => f.text)}><details onToggle={e => { if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: 'start' }); }}><summary>Model files stay in your browser. Anthropic gets this text:</summary><pre>{pendingFiles().map(f => f.text ?? '').filter(Boolean).join('\n\n')}</pre></details></Show>
+    </div></Show>
     <div class="as-input">
-      <textarea ref={input} rows={2} placeholder={engine() === 'reader' ? (currentBasic() >= 0 ? 'Type a change, or a new structure…' : '6 m beam, 20 kN/m…') : key() ? 'Describe a model, or paste an image…' : 'Enter an API key in Settings to start'} value={draft()} aria-label="Message to the AI Assistant"
+      <textarea ref={input} rows={2} placeholder={engine() === 'reader' ? (currentBasic() >= 0 ? 'Type a change, or a new structure…' : '6 m beam, 20 kN/m…') : key() ? 'Describe a model, or attach a file…' : 'Enter an API key in Settings to start'} value={draft()} aria-label="Message to the AI Assistant"
         onInput={e => setDraft(e.currentTarget.value)}
         onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(); } }}
-        onPaste={e => { const files = [...(e.clipboardData?.files ?? [])].filter(f => f.type.startsWith('image/')); if (files.length) { e.preventDefault(); void attach(files); } }} />
+        onPaste={e => { const files = [...(e.clipboardData?.files ?? [])].filter(f => f.type.startsWith('image/') || isPdf(f) || !!formatOf(f.name)); if (files.length) { e.preventDefault(); void attach(files); } }} />
       <div class="row">
-        <label class="as-attach" classList={{ off: engine() === 'reader' }} title="Attach an image (or paste or drop one)"><input type="file" accept={TYPES.join(',')} multiple hidden onChange={e => { if (e.currentTarget.files) void attach(e.currentTarget.files); e.currentTarget.value = ''; }} /><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4.5 6.5h15v11h-15zM4.5 15l4.5-4 3.5 3 2.5-2 4.5 4" /><circle cx="15.5" cy="10" r="1.2" /></svg><span class="sr">Attach image</span></label>
+        <label class="as-attach" title={engine() === 'reader' || !key() ? 'Import a model file, or attach a picture' : 'Attach a picture, a PDF or a model file (or paste or drop it)'}><input type="file" accept={phone() ? undefined : [...TYPES, '.pdf', IMPORT_TYPES].join(',')} multiple hidden onChange={e => { const l = [...(e.currentTarget.files ?? [])]; e.currentTarget.value = ''; void attach(l); }} /><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="m8 12.5 6.2-6.2a3 3 0 0 1 4.2 4.2l-7.8 7.8a4.8 4.8 0 0 1-6.8-6.8L11.5 4" /></svg><span class="sr">Attach files</span></label>
         <span class="grow" />
-        <Show when={busy()} fallback={<button class="primary" disabled={!draft().trim() && !pending().length} onClick={() => void send()}>Send</button>}><button class="stop" disabled={justSent()} onClick={stop}>Stop</button></Show>
+        <Show when={busy()} fallback={<button class="primary" disabled={(!draft().trim() && !pending().length && !pendingFiles().length) || reading().length > 0} onClick={() => void send()}>Send</button>}><button class="stop" disabled={justSent()} onClick={stop}>Stop</button></Show>
       </div>
     </div>
     </Show>
     <p class="as-foot">{engine() === 'reader' ? 'Check what was read before you use the results.' : 'AI can make mistakes. Check the model and results before you use them.'}</p>
-    <Show when={over()}><div class="as-drop">{engine() === 'connect' ? 'Attach images in Claude, where you are talking to it' : 'Drop an image to attach it'}</div></Show>
+    <Show when={over()}><div class="as-drop">{engine() === 'connect' ? 'Drop a model file to import it. Attach pictures and PDFs in Claude, where you are talking to it' : withKey() ? 'Drop a picture, a PDF or a model file to attach it' : 'Drop a model file to import it, or a picture to attach it'}</div></Show>
   </div>;
 }
 

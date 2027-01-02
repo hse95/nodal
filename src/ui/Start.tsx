@@ -23,7 +23,7 @@ const seen = () => { try { localStorage.setItem('nodal.tourDone', '1'); } catch 
 /** Members as they are drawn by a template or example, in an empty project; undo brings the old one back. */
 function into(what: () => void): void { const had = project.graph.nodes.length > 0; openProject(newProject(), had); what(); if (had) toast('Opened in place of your model.', 8000, { label: 'Undo', run: () => { toast(''); undo(); undo(); } }); }
 
-export function StartScreen(p: { example: (id: string) => void; openFile: () => void }): JSX.Element {
+export function StartScreen(p: { example: (id: string) => void; openFile: () => void; importModel: () => void }): JSX.Element {
   const [s, setS] = createStore<{ f: StructureForm | null }>({ f: null }), [here, setHere] = createSignal(preferredUnits());
   setUnits(preferredUnits());
   const us = () => here() === 'US', close = () => { seen(); setUi('dialog', null); };
@@ -53,7 +53,7 @@ export function StartScreen(p: { example: (id: string) => void; openFile: () => 
           <button onClick={() => { seen(); setUi('dialog', 'bridge'); }}><Thumb id="bridge-rating" color="#2f6fd6" /><b>Bridge rating <em>beta</em></b><small>From the section in the plans</small></button>
         </div>
         <div class="st-links">
-          <button onClick={() => setUi('dialog', 'examples')}>Examples</button><a class="btn" href="./learn/">Worked problems</a><button onClick={() => { close(); p.openFile(); }}>Open a file</button>
+          <button onClick={() => setUi('dialog', 'examples')}>Examples</button><a class="btn" href="./learn/">Worked problems</a><button onClick={() => { close(); p.openFile(); }}>Open a file</button><button title="Import a model: IFC, DXF, STL, OBJ, 3DM or tables in CSV" onClick={() => { seen(); p.importModel(); }}>Import</button>
           <button onClick={() => { close(); if (project.graph.nodes.length) openProject(newProject(), true); setSide('assistant'); }}><Sparkle size={14} />Ask an AI</button>
           <button onClick={() => { close(); startTour(); }}>Tour</button><span class="grow" />
           <button class="quiet" onClick={() => { close(); if (project.graph.nodes.length) openProject(newProject(), true); else if (project.units !== here()) openProject(newProject()); }}>Empty canvas</button>
