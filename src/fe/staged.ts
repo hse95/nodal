@@ -25,7 +25,7 @@ import { checkModel, refuseTendons } from './analysis';
 import type { AnalysisOptions } from './analysis';
 import { BeamKin, localDisplacements, endForces, localGeometric, matVec, tMatVec, congruence } from './beam';
 import { shellStress } from './shell';
-import { solidGaussStress, solidNodeStress, solidSlots } from './solid';
+import { solidGaussStress, solidNodeStress, smoothMids, solidSlots } from './solid';
 import { creepFunctions, CreepFunctions, timeSteps } from './creep';
 
 export interface StageDef {
@@ -306,6 +306,7 @@ export function solveStaged(model: FEModel, opt: AnalysisOptions, cancelled?: ()
           slots.el[e].forEach((p, a) => { count[p]++; for (let c = 0; c < 6; c++) solidN[6 * p + c] += st.nodes[6 * a + c]; });
         });
         for (let p = 0; p < slots.count; p++) if (count[p]) for (let c = 0; c < 6; c++) solidN[6 * p + c] /= count[p];
+        smoothMids(model, slots, solidN);
       }
       const applied = [0, 0, 0], react = [0, 0, 0]; let ref = largest;
       for (let n = 0; n < nn; n++) for (let d = 0; d < 3; d++) { applied[d] += F[6 * n + d]; react[d] += reactions[6 * n + d]; ref = Math.max(ref, Math.abs(F[6 * n + d]), Math.abs(reactions[6 * n + d])); }

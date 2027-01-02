@@ -327,6 +327,14 @@ export function solidSlots(m: FEModel): SolidSlots {
   slotCache.set(solids, out);
   return out;
 }
+/**
+ * Averaged stresses at the midside nodes of free meshes. The stress that an element gives is linear along its edges, so the mean
+ * of the two averaged corner values is taken. A midside node on a sharp edge often belongs to one element only, and its own
+ * value, drawn out from the inside of that element, is then up to 8 % off. Other solids keep the average at every node.
+ */
+export function smoothMids(m: FEModel, sl: SolidSlots, val: Float64Array, comps = 6): void {
+  m.solids?.forEach((s, e) => { if (!s.free || s.n.length !== 10) return; const q = sl.el[e]; EDGES10.forEach(([i, j], k) => { for (let c = 0; c < comps; c++) val[comps * q[4 + k] + c] = (val[comps * q[i] + c] + val[comps * q[j] + c]) / 2; }); });
+}
 export const solidX = (m: FEModel, s: FESolid): number[][] => s.n.map(i => [m.nodes[3 * i], m.nodes[3 * i + 1], m.nodes[3 * i + 2]]);
 /** Volume of a solid (absolute value). */
 export const solidVolume = (X: number[][]): number => Math.abs(RULES[X.length].reduce((v, q) => v + q.w * jacobian(X, solidShape(X.length, q.p).d).det, 0));
