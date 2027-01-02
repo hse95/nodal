@@ -61,3 +61,10 @@ Nodal does not contain code, documentation, icons or branding from Grasshopper, 
 | Tool | Licence | Used by |
 |---|---|---|
 | OpenSeesPy 3.8 | Free for research, education and internal use; commercial redistribution of software that imports it needs a licence from its authors (see its LICENSE.md) | the Python scripts in `scripts/crosscheck` only, run by hand to produce the numbers stored in `tests/fixtures/opensees-*.json`, `tests/fixtures/nonlinear-opensees.json` and the benchmarks B56 and B86. It is not a dependency of Nodal, not installed by `npm`, not used by the app, the build or CI, and not shipped. The stored files hold only computed numbers. |
+
+## Sample files used by the tests
+
+Not part of the app. They lie in `tests/blind/import/files`.
+
+- `download_bSI_Building-Structural_ifc2x3.ifc`, `download_bSI_Building-Structural_ifc4x3.ifc`: buildingSMART Sample-Test-Files, © buildingSMART International Ltd., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), https://github.com/buildingSMART/Sample-Test-Files, unchanged.
+- `download_ezdxf_3dface.dxf`, `download_ezdxf_Minimal_DXF_AC1009.dxf`: ezdxf, © Manfred Moitzi, MIT license, https://github.com/mozman/ezdxf, unchanged.

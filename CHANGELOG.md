@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.26.0
+## 0.26.0 (2027-01-02)
 
 Buckling with twist, steel connections, foundations, import of models, files for the AI Assistant, and solids of any shape. The test cases, 265 of them, were chosen and worked out by a separate AI session that had not seen the program, from closed-form solutions, published examples and experiments, and a third session ran them. What they found was repaired before this release. The cases are in the test suite; values that still differ are listed there with the reason. 26 benchmarks are added.
 
@@ -63,7 +63,7 @@ Buckling with twist, steel connections, foundations, import of models, files for
 - Four templates: plate with a hole, bracket, thick pipe, beam with a web opening. Nine benchmarks (B140 to B148).
 - Fixed: *Cap Holes* and extruded solids filled concave outlines such as an L or an I wrongly.
 
-## 0.25.1
+## 0.25.1 (released together with 0.26.0)
 
 Corrections from two independent reviews. There are no new features. **Some earlier results could have been wrong. Please open these projects again and compare:**
 
