@@ -4,7 +4,7 @@ import { bytes, fixture, read, take } from './import-helpers';
 import { emptyProject, Engine } from '../src/core/graph';
 import { convert, defaultOptions } from '../src/io/import/convert';
 import type { ProjectFile } from '../src/core/types';
-import { pdfInfo, pdfNote, pdfTokens } from '../src/ai/pdf-info';
+import { pdfInfo, pdfNote, pdfSize, pdfTokens } from '../src/ai/pdf-info';
 import { fileBlock, inert, modelFacts } from '../src/ai/file-text';
 import { IMPORT_TOOL, ModelFile } from '../src/ai/import-tool';
 import { GraphHost, TOOL_DEFS, executeTool } from '../src/ai/tools';
@@ -28,6 +28,7 @@ describe('assistant: PDF files', () => {
     await expect(pdfInfo(new ArrayBuffer(0))).rejects.toThrow(/empty/); await expect(pdfInfo(bytes('hello'))).rejects.toThrow(/not a PDF/); await expect(pdfInfo(bytes('%PDF-1.4\n1 0 obj'))).rejects.toThrow(/damaged or was not downloaded/);
     await expect(pdfInfo(pdf(1, '/Encrypt 9 0 R'))).rejects.toThrow(/protected/); await expect(pdfInfo(pdf(601))).rejects.toThrow(/601 pages.*at most 600/); await expect(pdfInfo(new ArrayBuffer(31e6))).rejects.toThrow(/31 MB.*30 MB/);
   });
+  it('a file above the limit is refused by its size alone, and a picture with the ending .pdf is called a picture', async () => { expect(() => pdfSize(31e6)).toThrow(/31 MB.*30 MB/); expect(() => pdfSize(30e6)).not.toThrow(); await expect(pdfInfo(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0]).buffer)).rejects.toThrow(/not a PDF but a PNG picture/); });
   it('is never stored, and the rest of the conversation is', () => {
     const doc: Block = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'A'.repeat(5000) } }, h: Message[] = [{ role: 'user', content: [doc, { type: 'text', text: 'build it' }] }, { role: 'assistant', content: [{ type: 'text', text: 'ok' }] }], c: StoredChat = { v: 1, shown: [{ role: 'user', text: 'build it', images: [], files: [{ name: 'a.pdf', kind: 'PDF', note: '' }] }, { role: 'assistant', text: 'ok', images: [] }], history: h, draft: '' };
     const s = capChat(c); expect(JSON.stringify(s)).not.toContain('AAAA'); expect(s.history[0].content).toEqual([{ type: 'text', text: PDF_NOTE }, { type: 'text', text: 'build it' }]); expect(s.shown[0].files).toBeTruthy(); expect(h[0].content[0]).toBe(doc); expect(withoutDocuments(h, 'gone')[0].content[0]).toEqual({ type: 'text', text: 'gone' });
@@ -69,6 +70,10 @@ describe('assistant: importing an attached file', () => {
     expect(r).toMatchObject({ ok: true, members: 9, connected_parts: 1, open_ends: 0, supports: 4 }); expect(t.state.p.graph.nodes.some(n => n.label === 'Mine')).toBe(true); expect(r.lowest_ends.length).toBe(4); expect(r.assumed.join()).toMatch(/1 opening/);
     const asm = r.components.find((c: any) => c.type === 'fe.assemble').id; await executeTool(t.host, 'add_component', { type: 'fe.load.gravity', label: 'Weight' }); await executeTool(t.host, 'connect', { from_id: 'Weight', output: 'Load', to_id: asm, input: 'Loads' }); await executeTool(t.host, 'add_component', { type: 'fe.static', label: 'Run', inputs: { Model: { from: asm } } });
     const q = (await executeTool(t.host, 'run_analysis', {})).result as any; expect(q.errors).toBe(0);
+  });
+  it('asks before a second copy of a file, and how 1,200 is meant', async () => {
+    const t = makeHost([await attached('frame.dxf')]); expect((await call(t.host, { file: 'frame.dxf' })).ok).toBe(true); const n = t.state.p.graph.nodes.length; expect((await call(t.host, { file: 'frame.dxf' })).error).toMatch(/on the canvas already.*Ask the user/); expect(t.state.p.graph.nodes.length).toBe(n); expect((await call(t.host, { file: 'frame.dxf', again: true })).ok).toBe(true);
+    const f = await attached('t.txt', 'Units\nLength\nft\n\nNodes\nName\tX\tY\tZ\n1\t0\t0\t0\n2\t1,200\t0\t0\n\nMembers\nName\tStart\tEnd\nA\t1\t2\n'), h = makeHost([f]); expect(f.facts).toMatch(/Ask the user which one is right/); expect((await call(h.host, { file: 't.txt' })).error).toMatch(/1,200 can be read in two ways/); expect((await call(h.host, { file: 't.txt', numbers: 'thousands' })).total_length).toBe('365.8 m');
   });
   it('asks for a missing unit, and corrects wrong names', async () => {
     const t = makeHost([await attached('two-blocks.stl'), await attached('frame.dxf')]);

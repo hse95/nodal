@@ -95,8 +95,8 @@ export function readTables(name: string, buf: ArrayBuffer): RawModel {
   if (/\u0000/.test(text.slice(0, 2000))) throw new ImportError('This is not a text file.');
   const all = cells(text, separator(text)), c = commasOf(all), one = (k: Commas) => build(name, all, reader(k, c.dots));
   if (c.kind !== 'open') {
-    const r = one(c.kind);
-    if (c.kind === 'mixed') r.warnings.push('Commas stand for decimals in some numbers of this file and for thousands in others. The rows with such numbers are left out: write all numbers in one way.');
+    const MIXED = 'Commas stand for decimals in some numbers of this file and for thousands in others. The rows with such numbers are left out: write all numbers in one way.'; let r: RawModel; try { r = one(c.kind); } catch (e) { throw c.kind === 'mixed' ? new ImportError(`${MIXED} ${(e as Error).message}`) : e; }
+    if (c.kind === 'mixed') r.warnings.push(MIXED);
     if (c.kind === 'decimal') r.assumed.push('The comma in numbers is the decimal comma: 1,5 is one and a half.'); if (c.kind === 'thousands') r.assumed.push('The comma in numbers separates thousands: 1,200 is twelve hundred.');
     return r;
   }
@@ -196,8 +196,9 @@ function points(raw: RawModel, all: string[][], num: (s: string | undefined) => 
   // Nodes in space with names are one half of a model. Taken as points, their names and everything beside them would be lost.
   if (titled && names.some(x => NODE_WORDS.includes(x)) && (ix[2] >= 0 || other.length > 1)) throw new ImportError('This is a table of nodes without members. For a model, put the tables Nodes and Members into one file: the import window has an example of the layout to download. For points alone, remove the column with the names of the nodes.');
   const unit = titled ? h[ix[0]][1] : ''; if (LENGTHS[unit]) raw.unit = { f: LENGTHS[unit], label: unit, known: true };
+  const filled = (r: Row) => r.c.length - [...r.c].reverse().findIndex(Boolean), wide = body.some(r => filled(r) === 3);
   let two = 0; for (const r of body) {
-    const last = r.c.length - 1 - [...r.c].reverse().findIndex(Boolean), c = titled ? ix.map(i => (i < 0 ? '0' : r.c[i] ?? '')) : r.c.slice(0, last + 1), p = c.map(num);
+    const c = titled ? ix.map(i => (i < 0 ? '0' : r.c[i] ?? '')) : Array.from({ length: wide ? Math.max(3, filled(r)) : filled(r) }, (_, i) => r.c[i] ?? ''), p = c.map(num);
     if (!titled && c.length !== 2 && c.length !== 3) { skip.add('row', `row ${r.n} has ${count(c.length, 'cell')}, a point has two or three numbers`); continue; } const bad = p.findIndex(x => !Number.isFinite(x)); if (bad >= 0) { skip.add('row', `row ${r.n}: ${c[bad] ? `“${clean(c[bad], 15)}” is not a number` : 'a coordinate is missing'}`); continue; }
     if (p.length === 2) two++; raw.points.push(v(p[0], p[1], p[2] ?? 0));
   }

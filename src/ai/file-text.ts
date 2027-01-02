@@ -26,6 +26,7 @@ export function modelFacts(c: Converted, raw: RawFacts, units: 'SI' | 'US'): str
   if (c.supports.length || c.loads.length) o.push(`In the file: ${count(c.supports.length, 'support')}, ${count(c.loads.length, 'load')}${c.loads.length ? ` in the cases ${[...new Set(c.loads.map(q => inert(q.case)))].slice(0, 10).join(', ')}` : ''}.`); else if (s.members) o.push('No supports and no loads in the file.');
   for (const w of c.warnings) o.push(`Note: ${inert(w)}`); for (const a of c.assumed.slice(0, 10)) o.push(`Assumed: ${inert(a)}`); if (c.assumed.length > 10) o.push(`and ${c.assumed.length - 10} more assumptions, which the import returns.`);
   if (c.skipped.length) o.push(`Not read: ${c.skipped.slice(0, 8).map(q => `${inert(countOf(q))} (${inert(q.why)})`).join('; ')}${c.skipped.length > 8 ? `; and ${c.skipped.length - 8} more kinds` : ''}.`);
+  if (c.ask && !c.ask.answer) o.push('Ask the user which one is right, and give it to import_file as `numbers`.');
   if (c.blocked) o.push(`Cannot be imported as it is: ${inert(c.blocked)}`);
   const t = o.join('\n'); return t.length > 6000 ? t.slice(0, 5900) + '\n(These facts go on. The import returns all that was assumed and not read.)' : t;
 }

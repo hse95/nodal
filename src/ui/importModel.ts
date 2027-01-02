@@ -7,7 +7,7 @@ import { freeSpot, insertFragment, migrate, openProject, project, setSelection, 
 import { phone, setTab } from './phoneMode';
 import { formatOf, refusal } from '../io/import/kinds';
 import type { Converted, Format, ImportOptions } from '../io/import/types';
-import type { ImportGraph } from '../io/import/graph';
+import { frameOf, ImportGraph } from '../io/import/graph';
 import ReaderWorker from '../io/import/worker?worker';
 
 export interface RawSummary { format: string; unit: { f: number; label: string; known: boolean }; label?: string; other?: string; lines: number; shells: number; bodies: number; points: number; arcs: number; supports: number }
@@ -44,6 +44,9 @@ export async function takeFile(file: File): Promise<void> {
   const no = refusal(file.name, file.size, phone()); if (no) { toast(no, 9000); return; }
   startImport(file);
 }
+
+/** True when this file, or one of the same name, is on the canvas already. */
+export const isImported = (name: string): boolean => project.graph.groups.some(g => g.label === frameOf(name));
 
 /** Puts the components below what is on the canvas, in one undo step. */
 export function addImport(g: ImportGraph, name: string): string[] {

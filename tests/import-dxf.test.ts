@@ -20,11 +20,11 @@ describe('import: DXF', () => {
     // Bulge tan(90°/4): a quarter circle of radius 2000 about (8000, 0).
     expect(r.arcs.length).toBe(2); const a = r.arcs[0]; near(a.c, 8000, 0, 0, 5); expect(Math.hypot(a.x.x, a.x.y)).toBeCloseTo(2000, 5); expect(a.sweep).toBeCloseTo(Math.PI / 2, 9);
   });
-  it('joins near ends, removes what is drawn twice, and splits only when asked', async () => {
-    const r = await read('frame.dxf'), a = take(r); expect(a.stats).toMatchObject({ duplicates: 1, merged: 1, split: 0, crossing: 1, members: 16 }); expect(a.stats.moved).toBeCloseTo(0.0004, 9);
+  it('joins near ends, removes what is drawn twice, splits where ends meet unless told not to, and crossings only when asked', async () => {
+    const r = await read('frame.dxf'), a = take(r, { split: 'none' }); expect(a.stats).toMatchObject({ duplicates: 1, merged: 1, split: 0, crossing: 1, members: 16 }); expect(a.stats.moved).toBeCloseTo(0.0004, 9);
     expect(a.warnings.join()).toMatch(/on a member between its ends, without connection/); expect(a.warnings.join()).toMatch(/1 pair of members cross/);
-    expect(take(r, { tol: 1e-5 }).stats.merged).toBe(0);
-    const b = take(r, { split: 'meet' }); expect(b.stats.touching).toBeGreaterThan(0); expect(b.stats.parts).toBeLessThan(a.stats.parts); expect(b.stats.members).toBeGreaterThan(a.stats.members); expect(b.stats.length).toBeCloseTo(a.stats.length, 2);
+    expect(take(r, { tol: 1e-5, split: 'none' }).stats.merged).toBe(0);
+    const b = take(r); expect(take(r, { split: 'meet' }).stats).toEqual(b.stats); expect(b.warnings.join()).toMatch(/lie on another member between its ends. That member is split there/); expect(b.stats.touching).toBeGreaterThan(0); expect(b.stats.parts).toBeLessThan(a.stats.parts); expect(b.stats.members).toBeGreaterThan(a.stats.members); expect(b.stats.length).toBeCloseTo(a.stats.length, 2);
     const c = take(r, { split: 'cross' }); expect(c.stats.members).toBe(b.stats.members + 2); expect(c.warnings.join()).not.toMatch(/cross without/);
     // The braces cross in the middle of the bay.
     const X = c.groups[0].members.flatMap(m => [m.a, m.b]).filter(p => Math.abs(p.x - 3) < 1e-9 && Math.abs(p.z - 2) < 1e-9); expect(X.length).toBe(4);

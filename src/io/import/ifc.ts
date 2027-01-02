@@ -285,7 +285,7 @@ export function readIFC(name: string, buf: ArrayBuffer): RawModel {
   }
   for (const [t, n] of S.typeCounts()) { const k = OTHER[t] ?? OTHER[t.replace('STANDARDCASE', '')]; if (!k) continue; const real = t === 'IFCROOF' || t === 'IFCSTAIR' || t === 'IFCRAMP' || t === 'IFCCURTAINWALL' ? S.all(t).filter(e => isRef(A(e)[6])).length : n; if (real) skip.add(k, WHY[k] ?? 'it is not part of the structural model', real); }
   // Objects with a shape whose class is in none of the lists: named too, so that nobody misses them.
-  for (const [t] of S.typeCounts()) { if (!/^IFC/.test(t) || OTHER[t] || OTHER[t.replace('STANDARDCASE', '')] || NO_PART.test(t) || CLASSES.some(([c]) => SUB.some(x => c + x === t))) continue; const n = S.all(t).filter(e => T(A(e)[6]) === 'IFCPRODUCTDEFINITIONSHAPE').length; if (n) skip.add(t.slice(3).toLowerCase(), 'Nodal does not read objects of this class', n); }
+  for (const [t] of S.typeCounts()) { if (!/^IFC/.test(t) || OTHER[t] || OTHER[t.replace('STANDARDCASE', '')] || NO_PART.test(t) || CLASSES.some(([c]) => SUB.some(x => c + x === t))) continue; const n = S.all(t).filter(e => T(A(e)[6]) === 'IFCPRODUCTDEFINITIONSHAPE').length; if (n) skip.add(`${t} object`, 'Nodal does not read objects of this class', n); }
   if (partial) skip.add('part of an element', `${whyPart}. The rest of its wall or slab comes in`, partial);
   for (const g of building.groups) if (g.material?.assumed) assumed.add(g.material.assumed + '.');
   if (cut.size) assumed.add(`Cuts, copes and sloped ends of ${count(cut.size, 'element')} are ignored: each keeps its full length and section.`);

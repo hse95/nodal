@@ -160,7 +160,7 @@ export function convert(raw0: RawModel, o: ImportOptions): Converted {
   if (ask && !chosen) blocked = `${ask.text} Choose one of these first: ${ask.choices.map(c => c.label).join('; ')}.`;
   return {
     format: raw.format, name: raw.name, use, unit: unitNow, groups, bodies, points, loose: loose2, supports, loads, mesh: report,
-    stats: { members: pieces.length, nodes: used.size, shells: faces, plates, sections: new Set(groups.filter(g => g.members.length).map(g => JSON.stringify(g.section) ?? 'none')).size, length, shortest: Number.isFinite(shortest) ? shortest : 0, longest, min: out.min, max: out.max, parts, free, ends: 2 * pieces.length, touching, crossing, merged, moved: farthest, duplicates, zero, split: splitN, overlaps: overlaps + shared, unlike },
+    stats: { members: pieces.length, nodes: used.size, shells: faces, plates, sections: new Set(groups.filter(g => g.members.length).map(g => JSON.stringify(g.section) ?? 'none')).size, length, shortest: Number.isFinite(shortest) ? shortest : 0, longest, min: out.min, max: out.max, parts, free, ends: 2 * pieces.length, touching, crossing, merged, moved: farthest, duplicates, zero, split: splitN, overlaps, unlike },
     facts, assumed, warnings, skipped: raw.skipped, flat, shift, blocked, ...(ask ? { ask } : {}),
   };
 }

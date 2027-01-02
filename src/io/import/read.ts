@@ -11,7 +11,7 @@ export async function readModel(name: string, buf: ArrayBuffer, as?: Format): Pr
   const no = refusal(name, buf.byteLength); if (no) throw new ImportError(no);
   const f = as ?? formatOf(name)!, real = as ? null : sniff(buf); let raw: RawModel;
   // A DWG, a zipped IFC and a spreadsheet have words of their own in the readers.
-  if (real && real.format !== f && !(f === 'DXF' && /DWG/.test(real.kind)) && !(/ZIP/.test(real.kind) && (f === 'IFC' || f === 'CSV'))) throw new ImportError(`This is ${real.kind}, not ${/^[AIO]/.test(f) ? 'an' : 'a'} ${f} file, although its name ends in .${extOf(name)}. ${real.format ? `It can be read as ${real.format}, or rename it.` : 'Nodal cannot import it.'}`, real.format);
+  if (real && real.format !== f && !(f === 'DXF' && /DWG/.test(real.kind)) && !(/ZIP/.test(real.kind) && (f === 'IFC' || f === 'CSV'))) throw new ImportError(`This is ${real.kind}, not ${/^[AIO]/.test(f) ? 'an' : 'a'} ${f} file, although its name ends in .${extOf(name)}. ${real.format ? `Rename it, or let the import window read it as ${real.format}.` : 'Nodal cannot import it.'}`, real.format);
   try { raw = f === 'DXF' ? readDXF(name, buf) : f === 'IFC' ? readIFC(name, buf) : f === 'CSV' ? readTables(name, buf) : await readBodies(name, buf, f); }
   catch (e) { if (e instanceof ImportError) throw e; const m = (e as Error)?.message ?? ''; throw new ImportError(/^(No |The 3DM|There )/.test(m) ? m : `This ${f} file could not be read: it may be damaged, or not be a ${f} file. (${m.slice(0, 120) || 'unknown error'})`); }
   const all = [raw, ...(raw.ask?.choices.map(c => c.model) ?? [])]; for (const r of new Set(all.flatMap(q => [q, ...(q.other ? [q.other.model] : [])]))) clear(r);
