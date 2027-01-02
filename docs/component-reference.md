@@ -6425,7 +6425,7 @@ _Example:_ Linear Static -> Design Forces (support 0) -> Base Plate or Spread Fo
 
 ### Bolt Group
 
-A group of bolts under an eccentric force in its plane and a pull with moments out of it, by AISC 360, Section J3: shear by the instantaneous center or the elastic method, bearing and tearout of every bolt in the direction of its force, tension with shear, slip and, if wanted, prying. Inch and metric bolts. With an eccentric load the bolts that bear are checked one by one and not with one reduced value for all, so a connection with a weak edge bolt can come out stronger than in tables that reduce every bolt.
+A group of bolts under an eccentric force in its plane and a pull with moments out of it, by AISC 360, Section J3: shear by the instantaneous center or the elastic method, bearing and tearout of every bolt in the direction of its force, tension with shear, slip and, if wanted, prying. Inch and metric bolts. A group is worth the sum of its bolts, each with its least strength, and under an eccentric load by the modified center of Denavit et al.: with a weak edge bolt that is more than in tables that reduce every bolt.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -6446,21 +6446,22 @@ A group of bolts under an eccentric force in its plane and a pull with moments o
 | Mt (Mt) | number, list | kN·m / kip·ft | Moment out of the plane that pulls at the top bolts: one value, or one for each combination |
 | Thickness (t) | number, list | mm / in | Thickness of each connected part (for two plates on both sides of one, give their sum and the one) |
 | Fu (Fu) | number, list | MPa / ksi | Tensile strength of each part: one value or one for each |
-| Edge X (ex) | number | mm / in | Horizontal distance from the outer bolts to the edge (empty = edges and tearout not checked) Optional. |
+| Edge X (ex) | number | mm / in | Horizontal distance from the outer bolts to the edge (needed for tearout) Optional. |
 | Edge Y (ey) | number | mm / in | Vertical distance from the outer bolts to the edge Optional. |
 | Elastic (El) | boolean |  | Elastic method in place of the instantaneous center |
 | Slip (μ) | number |  | Mean slip coefficient for a slip-critical joint: 0.30 Class A, 0.50 Class B (0 = bearing-type) |
 | Hole Growth (De) | boolean |  | Deformation at the bolt holes at service load matters: 2.4 and 1.2 in J3-6 (off = 3.0 and 1.5) |
-| Flange b (b) | number | mm / in | Prying: from the bolts to the face of the web or stem (empty = not included) Optional. |
+| Flange b (b) | number | mm / in | Prying: from the bolts to the face of the web or stem (0 with Flange a = 0: stiff parts, no prying) Optional. |
 | Flange a (a) | number | mm / in | Prying: from the bolts to the edge of the plate Optional. |
 | Cases (Cs) | text, list |  | Names of the combinations, in the order of the forces (from Design Forces) Optional. |
 | Method (Mt) | integer |  | 0 = LRFD, 1 = ASD. The forces must come from combinations of the same kind |
 | Edition (Ed) | integer |  | 0 = AISC 360-22, 1 = AISC 360-16. The strengths used here are the same; the section numbers differ |
+| Flange End (pe) | number | mm / in | Prying: from the last bolts to the end of the plate along the stem Optional. |
 
 | Output | Type | Unit | Description |
 |---|---|---|---|
 | Ratio (DCR) | number |  | Largest demand over strength of all limit states and cases |
-| OK (OK) | boolean |  | True if every ratio is 1 or less and every rule is kept |
+| OK (OK) | boolean |  | True if every ratio is 1 or less, every rule is kept and nothing is left unchecked |
 | Governs (G) | text |  | Governing limit state and case |
 | Coefficient (C) | number |  | C: the number of bolts that the group is worth under this load |
 | Forces (F) | vector, list | kN / kip | Force of each bolt in the plane (X right, Y up), governing case |
@@ -6468,7 +6469,7 @@ A group of bolts under an eccentric force in its plane and a pull with moments o
 | Report (R) | any |  | All limit states of the governing case with the drawing, for a Panel; written out step by step in the calculation report |
 | Drawing (Dr) | any |  | The drawing alone, for a Panel |
 
-_Example:_ Bolt Group with Rows = 4, V = 150, Eccentricity = 75 -> Report to a Panel
+_Example:_ Bolt Group with Rows = 4, V = 150, Eccentricity = 75, Edge X = Edge Y = 40 -> Report to a Panel
 
 ### Weld Group
 
@@ -6504,7 +6505,7 @@ Fillet welds as lines under an eccentric force in their plane, and a pull with m
 | Output | Type | Unit | Description |
 |---|---|---|---|
 | Ratio (DCR) | number |  | Largest demand over strength of all limit states and cases |
-| OK (OK) | boolean |  | True if every ratio is 1 or less and every rule is kept |
+| OK (OK) | boolean |  | True if every ratio is 1 or less, every rule is kept and nothing is left unchecked |
 | Governs (G) | text |  | Governing limit state and case |
 | Force (f) | number | kN/m / kip/ft | Largest force per length along the welds, governing case |
 | Length (L) | number | mm / in | Total length of the welds |
@@ -6554,7 +6555,7 @@ Single-plate shear connection, welded to the support and bolted to the web of a 
 | Output | Type | Unit | Description |
 |---|---|---|---|
 | Ratio (DCR) | number |  | Largest demand over strength of all limit states and cases |
-| OK (OK) | boolean |  | True if every ratio is 1 or less and every rule is kept |
+| OK (OK) | boolean |  | True if every ratio is 1 or less, every rule is kept and nothing is left unchecked |
 | Governs (G) | text |  | Governing limit state and case |
 | Eccentricity (e) | number | mm / in | Eccentricity of the load on the bolts |
 | Coefficient (C) | number |  | C of the bolt group |
@@ -6600,7 +6601,7 @@ Shear connection with two angles bolted to the web of a beam and to its support,
 | Output | Type | Unit | Description |
 |---|---|---|---|
 | Ratio (DCR) | number |  | Largest demand over strength of all limit states and cases |
-| OK (OK) | boolean |  | True if every ratio is 1 or less and every rule is kept |
+| OK (OK) | boolean |  | True if every ratio is 1 or less, every rule is kept and nothing is left unchecked |
 | Governs (G) | text |  | Governing limit state and case |
 | Ratios (U) | number, list |  | Largest ratio of each case |
 | Report (R) | any |  | All limit states of the governing case with the drawing, for a Panel; written out step by step in the calculation report |
@@ -6616,8 +6617,8 @@ An I-shape under a pull or a push on its flange, such as a column beside the fla
 |---|---|---|---|
 | Section (S) | section |  | The member, from AISC Shape or Built-up I Section |
 | Fy (Fy) | number | MPa / ksi | Yield stress |
-| T (T) | number, list | kN / kip | Pull on the flange: one value, or one for each combination |
-| C (C) | number, list | kN / kip | Push on the flange: one value, or one for each combination |
+| T (T) | number, list | kN / kip | Pull on the flange (negative = a push): one value, or one for each combination |
+| C (C) | number, list | kN / kip | Push on the flange (negative = a pull): one value, or one for each combination |
 | Bearing (lb) | number | mm / in | Length of bearing along the member: the thickness of the flange or plate that brings the force |
 | Width (bp) | number | mm / in | Width of that flange or plate across the member (0 = the whole flange) |
 | End Distance (x) | number | m / ft | From the force to the end of the member |
@@ -6635,7 +6636,7 @@ An I-shape under a pull or a push on its flange, such as a column beside the fla
 | Output | Type | Unit | Description |
 |---|---|---|---|
 | Ratio (DCR) | number |  | Largest demand over strength of all limit states and cases |
-| OK (OK) | boolean |  | True if every ratio is 1 or less and every rule is kept |
+| OK (OK) | boolean |  | True if every ratio is 1 or less, every rule is kept and nothing is left unchecked |
 | Governs (G) | text |  | Governing limit state and case |
 | Stiffener Force (Fs) | number | kN / kip | Force that a pair of stiffeners has to take (0 = none needed) |
 | Stiffener Width (bs) | number | mm / in | Least width of each stiffener |
@@ -6678,8 +6679,8 @@ Moment connection of an I-beam to the flange of a column with plates that are we
 | Web Edge (Lw) | number | mm / in | From the bolts to the edges of the web plate |
 | Web Weld (ww) | number | mm / in | Fillets on both sides of the web plate |
 | P (P) | number, list | kN / kip | Axial compression of the column: one value, or one for each combination |
-| Story Shear (Vs) | number, list | kN / kip | Shear of the column above the joint, which relieves the panel zone: one value, or one for each combination |
-| M Other (M2) | number, list | kN·m / kip·ft | Moment of a beam on the other side that turns the same way: one value, or one for each combination |
+| Story Shear (Vs) | number, list | kN / kip | Shear of the column above the joint: with the sign of M it relieves the panel zone: one value, or one for each combination |
+| M Other (M2) | number, list | kN·m / kip·ft | Moment of a beam on the other side: with the sign of M it turns the same way: one value, or one for each combination |
 | Column End (x) | number | m / ft | From the joint to the end of the column |
 | Cases (Cs) | text, list |  | Names of the combinations, in the order of the forces (from Design Forces) Optional. |
 | Method (Mt) | integer |  | 0 = LRFD, 1 = ASD. The forces must come from combinations of the same kind |
@@ -6688,7 +6689,7 @@ Moment connection of an I-beam to the flange of a column with plates that are we
 | Output | Type | Unit | Description |
 |---|---|---|---|
 | Ratio (DCR) | number |  | Largest demand over strength of all limit states and cases |
-| OK (OK) | boolean |  | True if every ratio is 1 or less and every rule is kept |
+| OK (OK) | boolean |  | True if every ratio is 1 or less, every rule is kept and nothing is left unchecked |
 | Governs (G) | text |  | Governing limit state and case |
 | Flange Force (Ff) | number | kN / kip | Force of the bolts in one flange, M/d |
 | Stiffener Force (Fs) | number | kN / kip | Force that stiffeners in the column have to take (0 = none needed) |
@@ -6704,7 +6705,7 @@ Gusset plate at the end of a brace, bolted or welded: bolts or welds, yielding a
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
-| T (T) | number, list | kN / kip | Tension of the brace: one value, or one for each combination |
+| T (T) | number, list | kN / kip | Tension of the brace (negative = compression): one value, or one for each combination |
 | C (C) | number, list | kN / kip | Compression of the brace: one value, or one for each combination |
 | Plate (t) | number | mm / in | Thickness of the gusset |
 | Fy (Fy) | number | MPa / ksi | Yield stress |
@@ -6729,11 +6730,12 @@ Gusset plate at the end of a brace, bolted or welded: bolts or welds, yielding a
 | Cases (Cs) | text, list |  | Names of the combinations, in the order of the forces (from Design Forces) Optional. |
 | Method (Mt) | integer |  | 0 = LRFD, 1 = ASD. The forces must come from combinations of the same kind |
 | Edition (Ed) | integer |  | 0 = AISC 360-22, 1 = AISC 360-16. The strengths used here are the same; the section numbers differ |
+| Brace Thickness (tb) | number | mm / in | Welded: thickness of the brace at the welds, for the least weld size (0 = not thinner than the gusset) |
 
 | Output | Type | Unit | Description |
 |---|---|---|---|
 | Ratio (DCR) | number |  | Largest demand over strength of all limit states and cases |
-| OK (OK) | boolean |  | True if every ratio is 1 or less and every rule is kept |
+| OK (OK) | boolean |  | True if every ratio is 1 or less, every rule is kept and nothing is left unchecked |
 | Governs (G) | text |  | Governing limit state and case |
 | Whitmore (Lw) | number | mm / in | Whitmore width |
 | Ratios (U) | number, list |  | Largest ratio of each case |
@@ -6744,7 +6746,7 @@ _Example:_ Brace Gusset with T = 300, C = 250 -> Report to a Panel
 
 ### Base Plate
 
-Base plate of an I-shape, HSS or pipe column after AISC Design Guide 1 (2nd edition): bearing on the concrete with its confinement, concentric load, small and large eccentricity about one axis, uplift, the thickness of the plate, the weld of the column, shear by friction or by the anchors, and, with an embedment, all strengths of the anchors by ACI 318-19, Chapter 17. Cast-in headed anchors only. Moments about both axes at once, shear lugs, anchor reinforcement and the deformation of the base are not covered. LRFD combinations are needed for the anchors.
+Base plate of an I-shape, HSS or pipe column after AISC Design Guide 1 (2nd edition): bearing on the concrete with its confinement, concentric load, small and large eccentricity about one axis, uplift, the thickness of the plate, the weld of the column, shear by friction or by the anchors, and, with an embedment, all strengths of the anchors by ACI 318-19, Chapter 17. Cast-in headed anchors only. Moments about both axes at once, shear lugs, anchor reinforcement and the deformation of the base are not covered. The concrete around the anchors needs LRFD combinations; with ASD only their steel is checked, by AISC J3, and the result is not complete.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -6777,11 +6779,12 @@ Base plate of an I-shape, HSS or pipe column after AISC Design Guide 1 (2nd edit
 | Seismic (Se) | boolean |  | Earthquake forces: 0.75 on the concrete strengths in tension |
 | Cases (Cs) | text, list |  | Names of the combinations, in the order of the forces (from Design Forces) Optional. |
 | Method (Mt) | integer |  | 0 = LRFD, 1 = ASD. The forces must come from combinations of the same kind |
+| Overstrength (Ω0) | boolean |  | Seismic: the forces include Ω0 (17.10.5.3, 17.10.6.3) |
 
 | Output | Type | Unit | Description |
 |---|---|---|---|
 | Ratio (DCR) | number |  | Largest demand over strength of all limit states and cases |
-| OK (OK) | boolean |  | True if every ratio is 1 or less and every rule is kept |
+| OK (OK) | boolean |  | True if every ratio is 1 or less, every rule is kept and nothing is left unchecked |
 | Governs (G) | text |  | Governing limit state and case |
 | Needed Thickness (treq) | number | mm / in | Thickness that the plate needs |
 | Tension (T) | number | kN / kip | Largest tension of the anchors in a row, all cases |
@@ -6825,11 +6828,12 @@ Cast-in headed anchors by ACI 318-19, Chapter 17, in tension, shear and both: st
 | Edge Steel (ψ) | number |  | ψc,V in cracked concrete: 1.0, 1.2 with an edge bar of at least No. 4, 1.4 with stirrups around it at most 100 mm (4 in) apart |
 | Head Area (Ab) | number | cm² / in² | Bearing area of a head less the rod (0 = heavy hex head or nut) |
 | Cases (Cs) | text, list |  | Names of the combinations, in the order of the forces (from Design Forces) Optional. |
+| Overstrength (Ω0) | boolean |  | Seismic: the forces include Ω0 (17.10.5.3, 17.10.6.3) |
 
 | Output | Type | Unit | Description |
 |---|---|---|---|
 | Ratio (DCR) | number |  | Largest demand over strength of all limit states and cases |
-| OK (OK) | boolean |  | True if every ratio is 1 or less and every rule is kept |
+| OK (OK) | boolean |  | True if every ratio is 1 or less, every rule is kept and nothing is left unchecked |
 | Governs (G) | text |  | Governing limit state and case |
 | Tension Ratio (rN) | number |  | Largest ratio in tension, governing case |
 | Shear Ratio (rV) | number |  | Largest ratio in shear, governing case |
@@ -6844,7 +6848,7 @@ _Example:_ Anchor Group 2 x 2 with T = 60, Edge Right = 150 -> Report to a Panel
 
 ### Spread Footing
 
-Square or rectangular footing under one column with axial force, shears and moments about both axes. Soil: the exact pressure without tension for any eccentricity, bearing, overturning and sliding. Concrete by ACI 318-19: one-way and two-way shear with moment transfer, bending, least steel, the band of the short direction, development, bearing of the column and dowels. Give 0 for the length, the width or the thickness to find them. Service cases check the soil, strength cases the concrete: Kind says which is which.
+Square or rectangular footing under one column with axial force, shears and moments about both axes. Soil: the exact pressure without tension for any eccentricity, bearing, overturning and sliding. Concrete by ACI 318-19: one-way and two-way shear with moment transfer, bending, least steel, the band of the short direction, development, bearing of the column and dowels. Give 0 for the length, the width or the thickness to find the smallest that passes every check. Service cases check the soil, strength cases the concrete: Kind says which is which.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -6892,7 +6896,7 @@ Square or rectangular footing under one column with axial force, shears and mome
 | Output | Type | Unit | Description |
 |---|---|---|---|
 | Ratio (DCR) | number |  | Largest demand over strength of all limit states and cases |
-| OK (OK) | boolean |  | True if every ratio is 1 or less and every rule is kept |
+| OK (OK) | boolean |  | True if every ratio is 1 or less, every rule is kept and nothing is left unchecked |
 | Governs (G) | text |  | Governing limit state and case |
 | L (L) | number | m / ft | Length along x |
 | B (B) | number | m / ft | Width along y |
@@ -6913,7 +6917,7 @@ Two-way shear of a slab or a mat at a column by ACI 318-19, Sections 22.6 and 8.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
-| V (V) | number, list | kN / kip | Factored shear passed from the slab to the column: one value, or one for each combination |
+| V (V) | number, list | kN / kip | Factored shear passed from the slab to the column (negative = the column pulls the slab down): one value, or one for each combination |
 | Mx (Mx) | number, list | kN·m / kip·ft | Factored unbalanced moment at the center of the column that gives more stress at +y: one value, or one for each combination |
 | My (My) | number, list | kN·m / kip·ft | The same with more stress at +x: one value, or one for each combination |
 | Load (q) | number | kPa / psf | Factored load on the slab, taken off inside of the section |
@@ -6941,7 +6945,7 @@ Two-way shear of a slab or a mat at a column by ACI 318-19, Sections 22.6 and 8.
 | Output | Type | Unit | Description |
 |---|---|---|---|
 | Ratio (DCR) | number |  | Largest demand over strength of all limit states and cases |
-| OK (OK) | boolean |  | True if every ratio is 1 or less and every rule is kept |
+| OK (OK) | boolean |  | True if every ratio is 1 or less, every rule is kept and nothing is left unchecked |
 | Governs (G) | text |  | Governing limit state and case |
 | vu (vu) | number | MPa / ksi | Largest shear stress |
 | phivn (φvn) | number | MPa / ksi | Design strength φvn |
@@ -6990,7 +6994,7 @@ Cantilever retaining wall: earth pressure by Rankine or Coulomb with a slope and
 | Output | Type | Unit | Description |
 |---|---|---|---|
 | Ratio (DCR) | number |  | Largest demand over strength of all limit states and cases |
-| OK (OK) | boolean |  | True if every ratio is 1 or less and every rule is kept |
+| OK (OK) | boolean |  | True if every ratio is 1 or less, every rule is kept and nothing is left unchecked |
 | Governs (G) | text |  | Governing limit state and case |
 | Ka (Ka) | number |  | Coefficient of active pressure |
 | Overturning (FSo) | number |  | Factor of safety against overturning |
@@ -7006,7 +7010,7 @@ _Example:_ Retaining Wall with Height = 4 -> Report to a Panel
 
 ### Bearing Capacity
 
-Ultimate bearing capacity of a shallow footing by the general equation with the factors of Vesić, Hansen, Meyerhof or Terzaghi: shape, depth and inclination, effective area for an eccentric load, and the water table; and the elastic settlement of a flexible and a rigid rectangle on a layer of soil (Steinbrenner). Layered soils, slopes, tilted bases, consolidation and creep are not covered. Soil values should come from a geotechnical report.
+Ultimate bearing capacity of a shallow footing by the general equation with the factors of Vesić, Hansen (his paper of 1970, or as EM 1110-1-1905 gives them), Meyerhof or Terzaghi: shape, depth and inclination, effective area for an eccentric load, and the water table; and the elastic settlement of a flexible and a rigid rectangle on a layer of soil (Steinbrenner). Layered soils, slopes, tilted bases, sliding, consolidation and creep are not covered. Soil values should come from a geotechnical report.
 
 | Input | Type | Unit | Description |
 |---|---|---|---|
@@ -7023,7 +7027,7 @@ Ultimate bearing capacity of a shallow footing by the general equation with the 
 | Along L (HL) | boolean |  | The horizontal load acts along L |
 | eB (eB) | number | m / ft | Eccentricity along B |
 | eL (eL) | number | m / ft | Eccentricity along L |
-| Method (Mt) | integer |  | 0 = Vesić, 1 = Hansen, 2 = Meyerhof, 3 = Terzaghi |
+| Method (Mt) | integer |  | 0 = Vesić, 1 = Hansen (1970), 2 = Meyerhof, 3 = Terzaghi, 4 = Hansen in EM 1110-1-1905 |
 | Depth Factors (dc) | boolean |  | Count the strength of the soil above the base |
 | FS (FS) | number |  | Factor of safety |
 | E (E) | number | MPa / ksi | Modulus of the soil, for the settlement (0 = not calculated) |
@@ -7084,7 +7088,7 @@ The pressure under a mat or a strip footing on Soil Springs, from the settlement
 | Points (P) | point, list | m / ft | The nodes |
 | Settlement (s) | number | mm / in | Largest settlement |
 | Contact (ct) | number |  | Part of the area that is pressed |
-| Ratio (DCR) | number |  | Largest pressure over the allowable one |
+| Ratio (DCR) | number |  | Largest pressure over the allowable one (empty without Bearing) |
 | Table (T) | any |  | All cases as a table for a Panel |
 
 _Example:_ Linear Static + Soil Springs -> Soil Pressure -> Table to a Panel
