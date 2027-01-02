@@ -144,8 +144,8 @@ All benchmark models use SI units (N, m, Pa) unless the source problem is unit-f
 | [B143 Round hollow in a bar in tension, free mesh](#b143) | Meshed solids | 2 | 1.78 % | pass |
 | [B144 Twist of a square bar, free mesh](#b144) | Meshed solids | 2 | 0.995 % | pass |
 | [B145 A beam that continues into a solid](#b145) | Meshed solids | 6 | 0.621 % | pass |
-| [B146 Limit pressure of a thick pipe](#b146) | Meshed solids | 2 | 4.44 % | pass |
-| [B147 Limit pressure of a hollow ball](#b147) | Meshed solids | 1 | 2.17 % | pass |
+| [B146 Limit pressure of a thick pipe](#b146) | Meshed solids | 2 | 0.964 % | pass |
+| [B147 Limit pressure of a hollow ball](#b147) | Meshed solids | 1 | 2.19 % | pass |
 | [B148 Vibration of a free block](#b148) | Meshed solids | 2 | 0.0712 % | pass |
 | [B150 Eccentric bolt and weld groups by the instantaneous center](#b150) | Connections | 6 | 0.151 % | pass |
 | [B151 Bolts and fillet welds: single strengths](#b151) | Connections | 6 | 0.261 % | pass |
@@ -2849,7 +2849,7 @@ Elastic-plastic solids without hardening. The pressure asked for is 1.2 times th
 | Check | Formula | Computed | Reference | Error | Tolerance | Result |
 |---|---|---|---|---|---|---|
 | Limit pressure | $\frac{2}{\sqrt3}\sigma_y\ln\frac{b}{a}$ | 1.91114e+8 Pa | 1.92091e+8 Pa | 0.508 % | 1.5 % | pass |
-| Pressure at first yield [note] | $\frac{\sigma_y}{\sqrt3}\left(1-\frac{a^2}{b^2}\right)$ | 1.08542e+8 Pa | 1.03923e+8 Pa | 4.44 % | 6 % | pass |
+| Pressure at first yield [note] | $\frac{\sigma_y}{\sqrt3}\left(1-\frac{a^2}{b^2}\right)$ | 1.02921e+8 Pa | 1.03923e+8 Pa | 0.964 % | 6 % | pass |
 
 Note: Yield is checked at the integration points, which lie a little inside the surface.
 
@@ -2864,7 +2864,7 @@ As before for an eighth of a hollow ball: plastic flow in all three directions.
 
 | Check | Formula | Computed | Reference | Error | Tolerance | Result |
 |---|---|---|---|---|---|---|
-| Limit pressure | $2\sigma_y\ln\frac{b}{a}$ | 3.25479e+8 Pa | 3.32711e+8 Pa | 2.17 % | 3 % | pass |
+| Limit pressure | $2\sigma_y\ln\frac{b}{a}$ | 3.25436e+8 Pa | 3.32711e+8 Pa | 2.19 % | 3 % | pass |
 
 <a id="b148"></a>
 ### B148 Vibration of a free block

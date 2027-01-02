@@ -6470,7 +6470,7 @@ Loads solids beyond yield: von Mises yield condition with the Strength of the ma
 | Result (R) | result |  | Analysis result |
 | Factors (λ) | number, list |  | Load factor of each step |
 | Displacements (u) | number, list | mm / in | Recorded displacement at each step |
-| First Yield (λy) | number |  | Load factor at which the first point yields |
+| First Yield (λy) | number |  | Load factor at which the first point yields, by the elastic stresses at the nodes |
 | Reached (λu) | number |  | Load factor reached: 1, or the limit load factor |
 | Plastic Strain (p) | number |  | Largest equivalent plastic strain |
 | Table (T) | any |  | Steps as a table (connect a Panel) |
