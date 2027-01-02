@@ -12,6 +12,8 @@
  *   r x y w h [rx]      rectangle                      R ...      accent rectangle
  *   t x y size text     text                           T ...      accent text
  *
+ * A "-" after the letter draws the shape with a thin line (context, hatching, dimensions, loads): p- M3 20h18
+ *
  * The accent color is the color of the component's category, set by the
  * element that shows the icon (CSS variable --ic).
  */
@@ -581,17 +583,17 @@ function esc(text: string): string { return text.replace(/&/g, '&amp;').replace(
 export function iconMarkup(spec: string): string {
   const out: string[] = [];
   for (const part of spec.split('|')) {
-    const s = part.trim(), k = s[0], rest = s.slice(2), n = rest.split(' ');
+    const s = part.trim(), k = s[0], thin = s[1] === '-', rest = s.slice(thin ? 3 : 2), n = rest.split(' '), w = thin ? ' stroke-width=".85"' : '';
     switch (k) {
-      case 'p': out.push(`<path d="${rest}"/>`); break;
-      case 'a': out.push(`<path class="ia" d="${rest}"/>`); break;
-      case 'F': out.push(`<path class="ia if" d="${rest}"/>`); break;
+      case 'p': out.push(`<path${w} d="${rest}"/>`); break;
+      case 'a': out.push(`<path class="ia"${w} d="${rest}"/>`); break;
+      case 'F': out.push(`<path class="ia if"${w} d="${rest}"/>`); break;
       case 'f': out.push(`<path class="is" d="${rest}"/>`); break;
-      case 'l': case 'L': out.push(`<path${k === 'L' ? ' class="ia"' : ''} d="M${n[0]} ${n[1]}L${n[2]} ${n[3]}"/>`); break;
-      case 'c': case 'o': out.push(`<circle${k === 'o' ? ' class="ia"' : ''} cx="${n[0]}" cy="${n[1]}" r="${n[2]}"/>`); break;
+      case 'l': case 'L': out.push(`<path${k === 'L' ? ' class="ia"' : ''}${w} d="M${n[0]} ${n[1]}L${n[2]} ${n[3]}"/>`); break;
+      case 'c': case 'o': out.push(`<circle${k === 'o' ? ' class="ia"' : ''}${w} cx="${n[0]}" cy="${n[1]}" r="${n[2]}"/>`); break;
       case 'C': out.push(`<circle class="is" cx="${n[0]}" cy="${n[1]}" r="${n[2]}"/>`); break;
       case 'd': out.push(`<circle class="id" cx="${n[0]}" cy="${n[1]}" r="1.6"/>`); break;
-      case 'r': case 'R': out.push(`<rect${k === 'R' ? ' class="ia"' : ''} x="${n[0]}" y="${n[1]}" width="${n[2]}" height="${n[3]}" rx="${n[4] ?? 0}"/>`); break;
+      case 'r': case 'R': out.push(`<rect${k === 'R' ? ' class="ia"' : ''}${w} x="${n[0]}" y="${n[1]}" width="${n[2]}" height="${n[3]}" rx="${n[4] ?? 0}"/>`); break;
       case 't': case 'T': out.push(`<text class="${k === 'T' ? 'it ita' : 'it'}" x="${n[0]}" y="${n[1]}" font-size="${n[2]}">${esc(n.slice(3).join(' '))}</text>`); break;
       default: throw new Error(`Unknown icon shape "${k}" in "${spec}"`);
     }
