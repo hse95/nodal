@@ -168,7 +168,7 @@ test('the ribbon has every component under its tab, can be searched and can be h
   await open(page, 'quick-truss');
   const tab = (name: string) => page.locator('.rb-tabs button[role="tab"]', { hasText: name });
   let total = 0;
-  for (const name of ['Params', 'Math', 'Data', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Loads', 'Analysis', 'Results', 'Design', 'Bridges', 'Tools']) {
+  for (const name of ['Params', 'Math', 'Data', 'Vector', 'Curve', 'Surface', 'Mesh', 'Transform', 'Display', 'Structure', 'Loads', 'Analysis', 'Results', 'Design', 'Connections', 'Foundations', 'Bridges', 'Tools']) {
     await tab(name).click();
     const n = await page.locator('.rb-body .rb-btn').count();
     expect(n, name).toBeGreaterThan(3);

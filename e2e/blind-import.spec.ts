@@ -1,11 +1,11 @@
 /**
  * Blind run of the import and of the files for the assistant in the browser: the parts of solids-cases.json (F05 to F12, I10, I23, I30) that need a page.
- * The files of tests/blind/files are used unchanged. No request leaves the page except to a mocked api.anthropic.com. SHOTS=folder saves pictures;
+ * The files of tests/blind/import/files are used unchanged. No request leaves the page except to a mocked api.anthropic.com. SHOTS=folder saves pictures;
  * LARGE=folder (made by e_make_large.py) runs the large files.
  */
 import { expect, Page, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-const DIR = 'tests/blind/files/', API = 'https://api.anthropic.com/v1/messages', KEY = 'sk-ant-blind-test-0123456789', SHOTS = process.env.SHOTS, LARGE = process.env.LARGE;
+const DIR = 'tests/blind/import/files/', API = 'https://api.anthropic.com/v1/messages', KEY = 'sk-ant-blind-test-0123456789', SHOTS = process.env.SHOTS, LARGE = process.env.LARGE;
 const B = (f: string) => ({ name: f, mimeType: '', buffer: readFileSync(DIR + f) });
 const TYPE: Record<string, string> = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', svg: 'image/svg+xml', zip: 'application/zip' };
 const F = (f: string) => ({ ...B(f), mimeType: TYPE[f.split('.').pop()!] ?? '' });
@@ -33,7 +33,7 @@ test('window: what each file shows, and pictures of it', async ({ page }) => {
 
 test('canvas after the import; one undo removes it; the same file twice', async ({ page }) => {
   const w = watch(page); await start(page); await open(page, B('ifc01_frame_ifc4_mm.ifc')); await win(page).getByLabel('Supports', { exact: true }).selectOption('fixed'); await win(page).locator('.imp-foot .primary').click(); await expect(win(page)).toHaveCount(0); await ready(page); const one = await nodes(page).count(); await page.waitForTimeout(1500); await shot(page, 'canvas-ifc01');
-  await open(page, B('ifc01_frame_ifc4_mm.ifc')); await expect(win(page).locator('.imp-counts')).toBeVisible(); await win(page).getByLabel('Supports', { exact: true }).selectOption('fixed'); await shot(page, 'win-ifc01-second-time'); await win(page).locator('.imp-foot .primary').click(); await ready(page); await expect(nodes(page)).toHaveCount(2 * one); await page.waitForTimeout(800); await shot(page, 'canvas-ifc01-twice'); await expect(page.locator('.node.error')).toHaveCount(0);
+  await open(page, B('ifc01_frame_ifc4_mm.ifc')); await expect(win(page).locator('.imp-counts')).toBeVisible(); await win(page).getByLabel('Supports', { exact: true }).selectOption('fixed'); await shot(page, 'win-ifc01-second-time'); await win(page).getByRole('button', { name: 'Add it a second time' }).click(); await win(page).locator('.imp-foot .primary').click(); await ready(page); await expect(nodes(page)).toHaveCount(2 * one); await page.waitForTimeout(800); await shot(page, 'canvas-ifc01-twice'); await expect(page.locator('.node.error')).toHaveCount(0);
   // Two separate Assemble Model components with three members each: nothing is doubled inside one model.
   await expect(nodes(page).filter({ hasText: 'Assemble Model' })).toHaveCount(2);
   await page.keyboard.press('Control+z'); await expect(nodes(page)).toHaveCount(one); await page.keyboard.press('Control+z'); await expect(nodes(page)).toHaveCount(0); expect(w.errors).toEqual([]); expect(w.out).toEqual([]);
@@ -50,9 +50,9 @@ test('F06 F07 F08: wrong, damaged and unsupported files in the import window and
   await expect(toast(page)).not.toContainText('undefined'); await open(page, B('dxf01_frame_mm.dxf')); await expect(win(page).locator('.imp-counts')).toContainText('10 members');
 });
 
-// Defects found in this run: each of these tests fails now and is expected to.
-test('F08: a DWG file given to the assistant gets the advice to save it as DXF', async ({ page }) => { test.fail(); await start(page); const { input } = await chat(page, []); await input.setInputFiles({ ...F('bad04_dwg_stub.dwg'), mimeType: 'image/vnd.dwg' }); await expect(toast(page)).toContainText('DXF', { timeout: 5000 }); });
-test('F12: the same model a second time is pointed out', async ({ page }) => { test.fail(); await start(page); for (let i = 0; i < 2; i++) { await open(page, B('ifc01_frame_ifc4_mm.ifc')); await expect(win(page).locator('.imp-counts')).toBeVisible(); if (i) expect(await win(page).innerText()).toMatch(/already|same place|second time/i); await win(page).locator('.imp-foot .primary').click(); await ready(page); } });
+// Defects found in this run and repaired since.
+test('F08: a DWG file given to the assistant gets the advice to save it as DXF', async ({ page }) => { await start(page); const { input } = await chat(page, []); await input.setInputFiles({ ...F('bad04_dwg_stub.dwg'), mimeType: 'image/vnd.dwg' }); await expect(toast(page)).toContainText('DXF', { timeout: 5000 }); });
+test('F12: the same model a second time is pointed out', async ({ page }) => { await start(page); for (let i = 0; i < 2; i++) { await open(page, B('ifc01_frame_ifc4_mm.ifc')); await expect(win(page).locator('.imp-counts')).toBeVisible(); if (i) expect(await win(page).innerText()).toMatch(/already|same place|second time/i); if (i) await win(page).getByRole('button', { name: 'Add it a second time' }).click(); await win(page).locator('.imp-foot .primary').click(); await ready(page); } });
 
 test('F04 F10: what is sent, where, when; nothing stays after Remove and a reload', async ({ page }) => {
   const w = watch(page); await start(page); const { bodies, input } = await chat(page, [[{ text: 'Done.' }]]);

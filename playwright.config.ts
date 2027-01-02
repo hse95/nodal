@@ -13,7 +13,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   use: { baseURL: 'http://localhost:4173' },
   projects: [
-    { name: 'desktop', testIgnore: 'phone.spec.ts', use: { ...chrome, viewport: { width: 1440, height: 900 } } },
+    { name: 'desktop', testIgnore: ['phone.spec.ts', 'blind-import.spec.ts'], use: { ...chrome, viewport: { width: 1440, height: 900 } } },
     // The phone interface at the size of an iPhone, with touch. WEBKIT=1 also runs it in WebKit, the engine of
     // Safari and of every browser on iPhones ("npx playwright install webkit" first).
     { name: 'phone', testMatch: 'phone.spec.ts', use: { ...iPhone, ...chrome } },

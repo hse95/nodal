@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:ui": "playwright test",
+    "test:ui-import": "playwright test -c tests/blind/import/playwright.config.ts",
     "docs": "tsx scripts/gen-docs.ts",
     "learn": "vite-node scripts/gen-learn.mts",
     "bench": "tsx scripts/perf.mts",
