@@ -286,16 +286,17 @@ The tab *Connections* has one component for each joint. All of them give the lar
 
 1. Type the forces, or connect **Design Forces** to a result. It lists the forces at one end of a member, or at one support, for all combinations. The connection shows the worst one and names it.
 2. Choose bolts by a text such as `3/4 in A325-N`, `M20 A325-X` or `M20 8.8-N` (N: threads in the shear plane). Method 1 is ASD, Edition 1 is AISC 360-16.
-3. Read the messages. A rule that is broken, such as a small edge distance, makes the check fail even when the strength is enough.
+3. Read the messages. A rule that is broken, such as a small edge distance, makes the check fail even when the strength is enough. *Not complete* means that something these forces need was not checked, for example because the thickness of the support, an edge distance or the embedment of the anchors is missing: the result is then never OK, and the message says what to give.
+4. Mind the signs: a pull with a minus sign is a push, and upward forces count as much as downward ones. In **Base Plate**, *Method* 1 (ASD) checks the steel of the rods only; the concrete around them needs LRFD combinations.
 
 Components: **Bolt Group** (eccentric, out of plane, slip, bearing and tearout), **Weld Group**, **Shear Tab**, **Double Angle**, **Flange Plate Moment Connection**, **Concentrated Forces** (web and flange of a column under the forces of a beam, stiffeners and doublers), **Brace Gusset**, **Base Plate** and **Anchor Group**. The templates *Shear tab* and *Base plate* are ready to use, in SI and US units.
 
 ### Foundations
 
-- **Spread Footing** checks one footing or finds its size: leave the length, the width or the thickness at 0. *Kind* tells for each case whether it is a service case (soil) or a strength case (concrete). With the default, 2, one load counts as service, and 1.5 times that load as strength.
+- **Spread Footing** checks one footing or finds its size: leave the length, the width or the thickness at 0, and it finds the smallest one that passes every check. *Kind* tells for each case whether it is a service case (soil) or a strength case (concrete). With the default, 2, one load counts as service, and 1.5 times that load as strength.
 - **Design All Supports** sizes a footing, or checks a base plate, for every support of a solved model over all combinations. Nodal cannot know which combinations are service and which are strength: connect the *Names* of two **ASCE 7 Combinations** components (ASD and LRFD), or type names, where `S*` means all that begin with S. Template: *Footings under a frame*.
 - **Soil Springs** puts a mat of shells or a strip of beams on the ground. Use its two outputs for *Assemble Model* in place of the elements. **Soil Pressure** shows pressure, settlement and the part that lifts off. The soil can pull only when *One Way* is off. Template: *Strip footing on soil springs*.
-- **Punching Shear** is for slabs and mats at a column, with edges, openings, moments and studs. **Retaining Wall** checks stability and reinforcement. **Bearing Capacity** gives the allowable pressure and the settlement from soil values.
+- **Punching Shear** is for slabs and mats at a column, with edges, openings, moments and studs. **Retaining Wall** checks stability and reinforcement. **Bearing Capacity** gives the allowable pressure (gross: with the weight of the footing and the soil above it in the load) and the settlement from soil values; *Method* 1 is Hansen's paper of 1970, 4 the form of EM 1110-1-1905.
 
 The checks are for preliminary design and teaching. Soil values belong to a geotechnical report. What is not covered stands on each calculation sheet and in Section 16.8 of the theory manual.
 

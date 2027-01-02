@@ -9,7 +9,7 @@ const panels = (g: GB, from: string, col: number, h = 330): void => { g.n('pd', 
 
 export function shearTabTemplate(): Made {
   const g = new GB('Shear tab', ''); g.slider('V', 'Factored reaction [kN]', 0, 0, 180, 0, 1000, 5); g.slider('n', 'Rows of bolts', 0, 1, 4, 2, 12, 1, true); g.slider('t', 'Plate thickness [mm]', 0, 2, 10, 6, 25, 1); g.n('beam', 'fe.sec.aisc', 0, 3, { consts: { Name: 'W16X40' }, label: 'Beam' });
-  g.n('tab', 'conn.tab', 1.5, 0); g.w('beam', 'tab', 'Beam').w('V', 'tab', 'V').w('n', 'tab', 'Rows').w('t', 'tab', 'Plate'); panels(g, 'tab', 3); g.group('Shear tab between a beam and its support', Object.keys(g.ids), BLUE);
+  g.n('tab', 'conn.tab', 1.5, 0, { consts: { Support: 12 } }); g.w('beam', 'tab', 'Beam').w('V', 'tab', 'V').w('n', 'tab', 'Rows').w('t', 'tab', 'Plate'); panels(g, 'tab', 3); g.group('Shear tab between a beam and its support', Object.keys(g.ids), BLUE);
   // By hand: 4 bolts 3/4 in A325-N in single shear, 0.75 × 54 ksi × 0.4418 in² each, load at 75/2 mm from a line with 75 mm pitch; instantaneous center by bisection of its distance.
   const KIP = 4.4482216152605, phi = 0.75 * 54 * Math.PI / 4 * 0.5625 * KIP, e = 37.5, ys = [-112.5, -37.5, 37.5, 112.5], law = (d: number) => (1 - Math.exp(-10 * d)) ** 0.55, at = (c: number) => { const r = ys.map(y => Math.hypot(c, y)), m = Math.max(...r), R = r.map(x => law(0.34 * x / m)); return { V: R.reduce((s, x, i) => s + x * c / r[i], 0), M: R.reduce((s, x, i) => s + x * r[i], 0) }; };
   let lo = 1, hi = 1e5; for (let i = 0; i < 200; i++) { const c = (lo + hi) / 2, q = at(c); if (q.M / q.V - c > e) lo = c; else hi = c; } const C = at(lo).V;

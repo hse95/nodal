@@ -20,7 +20,7 @@ describe('bearing capacity', () => {
   const o: BearingInput = { c: 0, phi: 30 * DEG, gD: 0.12, gB: 0.13, gsat: 0.13, gw: 0.0625, zw: 3, B: 3, L: 6, D: 2, eB: 0, eL: 0, V: 10, H: 2, along: 'B', method: 'Vesic', depth: true };
   it('Corps of Engineers example: factors of Vesić, Hansen and Meyerhof', () => {
     const v = bearingCapacity(o); near(v.Nq, 18.4); near(v.Ng, 22.4); near(v.s[1] * v.d[1] * v.i[1], 1.058, 0.002); near(v.s[2] * v.i[2], 0.441, 0.002); near(v.i[1], 0.689, 0.002); near(v.i[2], 0.551, 0.002); near(v.sD, 0.24, 1e-9);
-    const h = bearingCapacity({ ...o, method: 'Hansen' }); near(h.Ng, 15.07); near(h.s[1] * h.d[1] * h.i[1], 0.907, 0.002); near(h.s[2] * h.i[2], 0.376, 0.003); const m = bearingCapacity({ ...o, method: 'Meyerhof' }); near(m.Ng, 15.67); near(m.s[2] * m.i[2] * m.d[2], 0.49, 0.02); near(m.s[1] * m.i[1] * m.d[1], 0.98, 0.01);
+    const h = bearingCapacity({ ...o, method: 'HansenEM' }); near(h.Ng, 15.07); near(h.s[1] * h.d[1] * h.i[1], 0.907, 0.002); near(h.s[2] * h.i[2], 0.376, 0.003); const m = bearingCapacity({ ...o, method: 'Meyerhof' }); near(m.Ng, 15.67); near(m.s[2] * m.i[2] * m.d[2], 0.49, 0.02); near(m.s[1] * m.i[1] * m.d[1], 0.98, 0.01);
     // The example takes an effective unit weight of 0.08 kip/ft³ (0.0267 per ft of width): with it the printed strengths follow.
     for (const [q, qu] of [[v, 5.86], [h, 4.69], [m, 5.25]] as [typeof v, number][]) near(q.terms[1] + q.terms[2] / q.g * 0.085, qu, 0.06);
   });

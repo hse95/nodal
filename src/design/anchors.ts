@@ -16,7 +16,7 @@
  * The text of Chapter 17 could not be opened. The equations come from secondary sources that quote its clauses (listed in the theory
  * manual) and from the older Appendix D; the numbers of the clauses were read there.
  */
-import { Limit, limit, need, root } from './limits';
+import { Limit, limit, need, open, root } from './limits';
 import { P2 } from './conn-bolts';
 
 export interface Rod { name: string; d: number; /** Effective area in tension and in shear [in²]. */ Ase: number; futa: number; ductile: boolean; Abrg: number }
@@ -38,7 +38,7 @@ export function readRod(text: string, Abrg = 0): Rod {
   return { name: `${name} ${stud ? 'headed stud' : g}`, d, Ase, futa, ductile: true, Abrg: Abrg > 0 ? Abrg : head - Ab };
 }
 export interface Concrete { fc: number; lambda: number; cracked: boolean; /** Supplementary reinforcement (17.5.3): φ = 0.75 for breakout. */ suppl: boolean; /** Thickness of the member. */ ha: number; /** Distances from the outermost anchors to the edges (Infinity = far). */ left: number; right: number; bottom: number; top: number; /** ψc,V for cracked concrete: 1.0, 1.2 with an edge bar of at least No. 4, 1.4 with stirrups at most 4 in. apart around it. */ psiCV: number }
-export interface AnchorInput { rod: Rod; pts: P2[]; hef: number; con: Concrete; /** Tension on the group at its centroid, moments about the axes through it (Mx > 0 pulls at the top, My > 0 at the right), shear along x and y. */ T: number; Mx: number; My: number; Vx: number; Vy: number; /** Tension of every anchor, when it is known already; replaces T, Mx and My. */ each?: number[]; grout: boolean; /** Anchors fixed to the plate so that all share the shear (welded washers or studs). */ welded: boolean; seismic: boolean }
+export interface AnchorInput { rod: Rod; pts: P2[]; hef: number; con: Concrete; /** Tension on the group at its centroid, moments about the axes through it (Mx > 0 pulls at the top, My > 0 at the right), shear along x and y. */ T: number; Mx: number; My: number; Vx: number; Vy: number; /** Tension of every anchor, when it is known already; replaces T, Mx and My. */ each?: number[]; grout: boolean; /** Anchors fixed to the plate so that all share the shear (welded washers or studs). */ welded: boolean; seismic: boolean; /** The earthquake forces include the overstrength factor Ω0, one of the ways of 17.10.5.3 and 17.10.6.3. */ over?: boolean }
 export interface AnchorResult { limits: Limit[]; notes: string[]; fails: string[]; t: number[]; /** Largest ratio in tension and in shear. */ rN: number; rV: number; ANc: number; hef: number; cone: { x0: number; x1: number; y0: number; y1: number } | null }
 
 /** Area of the union of rectangles [x0, x1, y0, y1]. */
@@ -99,6 +99,9 @@ export function anchorGroup(o: AnchorInput): AnchorResult {
     if (both > 0) limits.push(limit('Concrete breakout in shear, both directions together', 'resultant', 'n', both, 1, [f => `Ratios ${f.n(ex)} along x and ${f.n(ey)} along y: √(x² + y²) = ${f.n(both)}`])); rV = Math.max(0, ...limits.slice(first).map(l => l.ratio));
   }
   if (rN > 0 && rV > 0) { const sum = rN > 0.2 && rV > 0.2 ? (rN + rV) / 1.2 : Math.max(rN, rV); limits.push(limit('Tension with shear', '17.8', 'n', sum, 1, [f => (rN > 0.2 && rV > 0.2 ? `$(N_{ua}/\\phi N_n + V_{ua}/\\phi V_n)/1.2$ = (${f.n(rN)} + ${f.n(rV)}) / 1.2 = ${f.n(sum)}  (17.8.3)` : `One of the ratios (${f.n(rN)} in tension, ${f.n(rV)} in shear) is at most 0.2: no interaction  (17.8.1, 17.8.2)`)])); }
-  const gap = Math.min(...pts.flatMap((p, i) => pts.slice(i + 1).map(q => Math.hypot(p.x - q.x, p.y - q.y))), Infinity); if (gap < 4 * rod.d - 1e-6) fails.push('The anchors are closer than four diameters (17.9.2).'); if (o.seismic) notes.push('Of the seismic rules only the factor 0.75 of 17.10.5.4 is used. The ductility or overstrength that 17.10.5.3 and 17.10.6.3 ask for is not checked.');
+  const gap = Math.min(...pts.flatMap((p, i) => pts.slice(i + 1).map(q => Math.hypot(p.x - q.x, p.y - q.y))), Infinity), ca = Math.min(c.left, c.right, c.bottom, c.top), side = ca - rod.d / 2, inch = (x: number) => `${Number(x.toPrecision(3))} in (${(25.4 * x).toFixed(0)} mm)`; need(gap > rod.d, 'The anchors overlap.'); if (gap < 4 * rod.d - 1e-6) fails.push('The anchors are closer than four diameters (17.9.2).');
+  if (side < 0.75 - 1e-6) fails.push(`The edge distance of ${inch(ca)} leaves ${side > 0 ? `a cover of only ${inch(side)}` : 'no cover'}: cast-in anchors need at least the cover of reinforcement, 3/4 in (19 mm) or more by exposure (17.9.2, 20.5.1.3).`); else if (side < 2 - 1e-6) notes.push(`The edge distance of ${inch(ca)} leaves a cover of ${inch(side)}: weather asks for 1-1/2 to 2 in (38 to 50 mm), concrete cast against soil for 3 in (75 mm) (17.9.2, 20.5.1.3).`);
+  if (Math.min(gap, ca) < 6 * rod.d - 1e-6) notes.push(`Anchors that are tightened with a torque need spacings and edge distances of at least six diameters, ${inch(6 * rod.d)} (17.9.2).`); if (hef > 25) notes.push('The embedment is more than 25 in (635 mm), beyond the range of the 5/3 power law: breakout in tension is taken with the power 1.5 of hef, outside of the depths that were tested.'); if (!o.each && o.T < 0) notes.push('T is a push: it goes through the contact under the plate and is not checked here. Use Base Plate.');
+  if (o.seismic && !o.over) fails.push(open('for earthquake forces 17.10.5.3 and 17.10.6.3 ask for ductile anchors, for a fixture that yields first, or for forces with the overstrength factor Ω0. Turn on Overstrength when the forces include it.'));
   return { limits, notes, fails, t, rN, rV, ANc, hef: h, cone };
 }

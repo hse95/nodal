@@ -4,6 +4,7 @@
  *   J3-1   Rn = Fn Ab,  φ = 0.75, Ω = 2.00         Table J3.2: Group 120 (A325) 90, 54 N, 68 X;  Group 150 (A490) 113, 68 N, 84 X;  A307 45, 27
  *   J3-3   F′nt = 1.3 Fnt − Fnt frv/(φ Fnv) <= Fnt                 (ASD: Ω Fnt/Fnv)
  *   J3-4   slip: Rn = μ Du hf Tb ns,  Du = 1.13,  φ = 1.00 / 0.85 / 0.70 by the kind of hole;  J3-5  ksc = 1 − Tu/(Du Tb nb)
+ *   Table J3.2, note: end-loaded joints with a pattern longer than 38 in. (950 mm) along the force count with 83.3 % of Fnv
  *   J3-6   bearing 2.4 d t Fu (3.0 without regard to the deformation), tearout 1.2 lc t Fu (1.5);  slots across the force 2.0 and 1.0
  *
  * The same equations stand in Section J3.10 of 360-16 and J3.11 of 360-22; 360-22 writes bearing and tearout as J3-6a to J3-6f too.
@@ -19,7 +20,7 @@ import { need, solve3 } from './limits';
 export type Holes = 'STD' | 'OVS' | 'SSL' | 'LSL';
 export const HOLES: Holes[] = ['STD', 'OVS', 'SSL', 'LSL'];
 export const HOLE_NAMES: Record<Holes, string> = { STD: 'standard holes', OVS: 'oversized holes', SSL: 'short slots', LSL: 'long slots' };
-export interface Bolt { name: string; d: number; Ab: number; metric: boolean; grade: string; threads: 'N' | 'X'; Fnt: number; Fnv: number; /** Minimum pretension [kip]; 0 = not in Table J3.1. */ Tb: number }
+export interface Bolt { name: string; d: number; Ab: number; metric: boolean; grade: string; threads: 'N' | 'X'; Fnt: number; Fnv: number; /** Minimum pretension [kip]; 0 = not in Table J3.1. */ Tb: number; /** Length of the pattern along the force when it is so long that Fnv is reduced (see `longPattern`). */ long?: number }
 const MPA = 1 / 6.894757293, KN = 1 / 4.4482216152605, MM = 1 / 25.4;
 /** Nominal strengths of Table J3.2 [ksi]; for metric bolts the values that the table gives in MPa. */
 const GRADES: Record<string, { label: string; t: number; n: number; x: number; tm: number; nm: number; xm: number }> = {
@@ -53,6 +54,13 @@ export function minEdge(b: Bolt): number {
   if (b.metric) { const d = Math.round(b.d / MM), i = [16, 20, 22, 24, 27, 30, 36].indexOf(d); return (i < 0 ? 1.25 * d : [22, 26, 28, 30, 34, 38, 46][i]) * MM; }
   const t: [number, number][] = [[0.5, 0.75], [0.625, 0.875], [0.75, 1], [0.875, 1.125], [1, 1.25], [1.125, 1.5], [1.25, 1.625]], q = t.find(r => Math.abs(r[0] - b.d) < 0.002); return q ? q[1] : 1.25 * b.d;
 }
+/** The bolt as it counts in a pattern of this length along the force: beyond 38 in. (950 mm) with 83.3 % of Fnv (note to Table J3.2, for end-loaded joints; used for every joint here, which is on the safe side for the end of a beam). */
+export const longPattern = (b: Bolt, length: number): Bolt => (length > (b.metric ? 950 * MM : 38) + 1e-6 && !b.long ? { ...b, Fnv: 0.833 * b.Fnv, long: length } : b);
+export const longText = (b: Bolt) => (f: { d: (x: number) => string; s: (x: number) => string }): string => `The pattern is ${f.d(b.long!)} long in the direction of the force, more than 38 in. (950 mm): $F_{nv}$ counts with 83.3 %, ${f.s(b.Fnv)}  (note to Table J3.2)`;
+/** Length of a pattern along a direction. */
+export const extent = (pts: P2[], ux: number, uy: number): number => { const q = pts.map(p => p.x * ux + p.y * uy); return Math.max(...q) - Math.min(...q); };
+/** Refuses holes that overlap. */
+export function apart(pts: P2[], h: HoleShape): void { for (let i = 0; i < pts.length; i++) for (let k = i + 1; k < pts.length; k++) { const dx = pts[i].x - pts[k].x, dy = pts[i].y - pts[k].y; need(Math.hypot(dx / h.x, dy / h.y) > 1, `The holes overlap: bolts ${(Math.hypot(dx, dy)).toFixed(2)} in (${(25.4 * Math.hypot(dx, dy)).toFixed(0)} mm) apart have holes of ${h.x.toFixed(2)} × ${h.y.toFixed(2)} in (${(25.4 * h.x).toFixed(0)} × ${(25.4 * h.y).toFixed(0)} mm).`); } }
 /** Nominal strength of one bolt in shear. */
 export const boltShear = (b: Bolt, planes = 1): number => b.Fnv * b.Ab * planes;
 /** Nominal tensile stress reduced by the shear stress that is required of the bolt (J3-3a, J3-3b). */
@@ -70,13 +78,13 @@ export function elasticForces(pts: P2[], L: GroupLoad): P2[] {
   return pts.map(q => ({ x: L.Px / n - (J > 0 ? L.M * (q.y - cy) / J : 0), y: L.Py / n + (J > 0 ? L.M * (q.x - cx) / J : 0) }));
 }
 export interface Center { /** Strength of the group over that of one unit: |P|/Rult, or |M|/Rult for a moment alone. */ C: number; /** Instantaneous center, from the centroid; null when the load is not eccentric. */ at: P2 | null; /** Force on each unit for a load of one. */ f: P2[] }
-/** The instantaneous center: `resist` gives the force of every unit (as a share of Rult) for a center, along the motion of a counterclockwise turn. Coordinates from the centroid. */
-export function instantaneous(pts: P2[], L: GroupLoad, J: number, n: number, resist: (c: P2) => P2[]): Center {
+/** The instantaneous center: `start` is a first guess; `resist` gives the force of every unit (as a share of Rult) for a center, along the motion of a counterclockwise turn. Coordinates from the centroid. */
+export function instantaneous(pts: P2[], L: GroupLoad, J: number, n: number, resist: (c: P2) => P2[], start?: P2): Center {
   const P = Math.hypot(L.Px, L.Py), size = Math.sqrt(J / n), s = L.M < 0 ? -1 : 1, moment = P * 1e7 * size < Math.abs(L.M), px = moment ? 0 : L.Px / P, py = moment ? 0 : L.Py / P, e = moment ? 1 : Math.abs(L.M) / P;
   const sum = (c: P2) => { const f = resist(c).map(q => ({ x: s * q.x, y: s * q.y })); let x = 0, y = 0, m = 0; f.forEach((q, i) => { x += q.x; y += q.y; m += pts[i].x * q.y - pts[i].y * q.x; }); return { f, x, y, m }; };
   // Residuals: the resultant must be parallel to the load (component across it is zero), and its moment about the centroid must be e times its size.
   const res = (c: P2): [number, number] => { const q = sum(c); return moment ? [q.x, q.y] : [q.x * py - q.y * px, (q.m * s - e * (q.x * px + q.y * py)) / (size + e)]; };
-  let c: P2 = moment ? { x: 0, y: 0 } : { x: -s * py * J / (n * e), y: s * px * J / (n * e) }, r = res(c), best = Math.hypot(...r);
+  let c: P2 = start ? start : moment ? { x: 0, y: 0 } : { x: -s * py * J / (n * e), y: s * px * J / (n * e) }, r = res(c), best = Math.hypot(...r);
   for (let it = 0; it < 200 && best > 1e-11 * n; it++) {
     const h = 1e-6 * (size + Math.hypot(c.x, c.y)), a = res({ x: c.x + h, y: c.y }), b = res({ x: c.x, y: c.y + h }), d = solve3([[(a[0] - r[0]) / h, (b[0] - r[0]) / h], [(a[1] - r[1]) / h, (b[1] - r[1]) / h]], [-r[0], -r[1]]); if (!d) break;
     let t = 1, done = false; for (let k = 0; k < 30; k++, t /= 2) { const q = { x: c.x + t * d[0], y: c.y + t * d[1] }, v = res(q), g = Math.hypot(...v); if (g < best) { c = q; r = v; best = g; done = true; break; } } if (!done) break;
@@ -84,12 +92,16 @@ export function instantaneous(pts: P2[], L: GroupLoad, J: number, n: number, res
   need(best < 1e-6 * n, 'The instantaneous center was not found for this group and load. Use the elastic method.');
   const q = sum(c), C = moment ? Math.abs(q.m) : q.x * px + q.y * py; return { C, at: c, f: q.f.map(v => ({ x: v.x / C, y: v.y / C })) };
 }
-/** Coefficient C of a bolt group by the instantaneous center method (Part 7 of the AISC Manual uses the same law). */
-export function boltCenter(pts: P2[], L: GroupLoad): Center {
+/**
+ * Coefficient C of a bolt group by the instantaneous center method (Part 7 of the AISC Manual uses the same law). With `own`, the strength of bolt i in a direction as a share of
+ * Rult, this is the modified method of Denavit et al. (Bolt tearout, AISC reports of 2021 and FRR-2024-04): every bolt follows the law up to the least of its own strengths in
+ * shear, bearing and tearout in the direction of its force. Sixteen tests of theirs reached 1.25 times its prediction on average. Without eccentricity it is the sum over the bolts.
+ */
+export function boltCenter(pts: P2[], L: GroupLoad, own?: (i: number, ux: number, uy: number) => number): Center {
   const n = pts.length, cx = pts.reduce((s, q) => s + q.x, 0) / n, cy = pts.reduce((s, q) => s + q.y, 0) / n, o = pts.map(q => ({ x: q.x - cx, y: q.y - cy })), J = o.reduce((s, q) => s + q.x ** 2 + q.y ** 2, 0), P = Math.hypot(L.Px, L.Py);
-  if (Math.abs(L.M) <= 1e-7 * P * Math.max(1, Math.sqrt(J / n))) return { C: n, at: null, f: pts.map(() => ({ x: L.Px / P / n, y: L.Py / P / n })) };
+  if (Math.abs(L.M) <= 1e-7 * P * Math.max(1, Math.sqrt(J / n))) { const k = pts.map((_, i) => own?.(i, L.Px / P, L.Py / P) ?? 1), C = k.reduce((a, q) => a + q, 0); return { C, at: null, f: k.map(q => ({ x: L.Px / P * q / (C || 1), y: L.Py / P * q / (C || 1) })) }; }
   need(n > 1, 'One bolt alone cannot resist a moment in its plane.');
-  return instantaneous(o, L, J, n, c => { const r = o.map(q => Math.hypot(q.x - c.x, q.y - c.y)), rm = Math.max(...r); return o.map((q, i) => { if (r[i] < 1e-12 * rm) return { x: 0, y: 0 }; const R = (1 - Math.exp(-10 * 0.34 * r[i] / rm)) ** 0.55; return { x: -R * (q.y - c.y) / r[i], y: R * (q.x - c.x) / r[i] }; }); });
+  const s = L.M < 0 ? -1 : 1, free = own ? boltCenter(pts, L).at! : undefined; return instantaneous(o, L, J, n, c => { const r = o.map(q => Math.hypot(q.x - c.x, q.y - c.y)), rm = Math.max(...r); return o.map((q, i) => { if (r[i] < 1e-12 * rm) return { x: 0, y: 0 }; const ux = -(q.y - c.y) / r[i], uy = (q.x - c.x) / r[i], R = (1 - Math.exp(-10 * 0.34 * r[i] / rm)) ** 0.55 * (own?.(i, s * ux, s * uy) ?? 1); return { x: -R * (q.y - c.y) / r[i], y: R * (q.x - c.x) / r[i] }; }); }, free);
 }
 
 // ---- bearing and tearout --------------------------------------------------------------------------------------------------
@@ -112,6 +124,11 @@ export function bearing(b: Bolt, lc: number, p: Ply, h: HoleShape, ux: number, u
 }
 
 // ---- prying ------------------------------------------------------------------------------------------------------------------
+/**
+ * Width of plate for one bolt along the web or stem: half of the distance to the next bolt on each side, at the end the distance to the end of the plate, and never more than 1.75 b
+ * on a side, 3.5 b in all ("A Slightly Longer Look at Prying", Modern Steel Construction, July 2016; Part 9 of the AISC Manual). `end` null = not known.
+ */
+export function tributary(b: number, spacing: number, end: number | null): number { const s = Math.min(spacing / 2, 1.75 * b), e = end === null ? s : Math.min(end, 1.75 * b); return Number.isFinite(spacing) ? Math.min(2 * s, s + e) : 2 * e; }
 /**
  * Prying on a tee stub or an end plate (Thornton, Engineering Journal 22(2), 1985; Part 9 of the AISC Manual, with Fu since the 14th edition):
  * b and a from the bolt to the face of the web and to the edge, p the width of plate for each bolt.

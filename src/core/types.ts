@@ -22,6 +22,8 @@ export interface PortSpec {
   /** Default used when nothing is wired and no constant is set. `undefined` = required. */
   default?: unknown;
   optional?: boolean;    // may be left empty without raising a warning
+  /** An emptied field stays empty instead of going back to the default: for texts where empty means "none" or must be refused. */
+  blank?: boolean;
   /** Physical unit of a numeric port; the label shown depends on the project unit system. */
   unit?: string;
 }

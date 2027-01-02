@@ -22,9 +22,9 @@ export type Line = (f: XFmt) => string;
 export type Kind = 'F' | 'M' | 's' | 'q' | 'n' | 'd' | 'A' | 'w' | 'm';
 export interface Limit { name: string; ref: string; kind: Kind; /** NaN: only the strength is given. */ demand: number; strength: number; ratio: number; ok: boolean; lines: Line[]; /** Shown in the table but not counted in the largest ratio. */ info?: boolean }
 
-/** A limit state: ratio = demand over strength. A strength that is zero or less with a demand on it never passes. */
+/** A limit state: ratio = demand over strength. A strength that is zero or less with a demand on it never passes, and the sign of a demand never makes it small. */
 export function limit(name: string, ref: string, kind: Kind, demand: number, strength: number, lines: Line[] = [], o: { info?: boolean; ratio?: number } = {}): Limit {
-  const ratio = o.ratio ?? (Number.isNaN(demand) ? 0 : demand <= 0 ? 0 : strength > 0 ? demand / strength : Infinity);
+  demand = Math.abs(demand); const ratio = o.ratio ?? (Number.isNaN(demand) || demand === 0 ? 0 : strength > 0 ? demand / strength : Infinity);
   return { name, ref, kind, demand, strength, ratio, ok: ratio <= 1 + 1e-9, lines, ...(o.info ? { info: true } : {}) };
 }
 /** Available strength: φRn with LRFD, Rn/Ω with ASD, and how it is written. */
@@ -43,14 +43,17 @@ export const LIMIT_HEAD = ['Limit state', 'Section', 'Demand', 'Strength', 'Rati
 
 /** Notes that the user should see at once: all but the remarks, which start with "Note: " and stand only on the calculation sheet. */
 export const urgent = (notes: string[]): string[] => notes.filter(n => !n.startsWith('Note: '));
+/** A limit state that is needed for these forces but was not checked: the result is then never OK. */
+export const open = (why: string): string => `Not complete: ${why}`;
+export const isOpen = (fail: string): boolean => fail.startsWith('Not complete: ');
 export interface SheetInput { title: string; code: string; given: [string, string][]; limits: Limit[]; /** Rules that are not fulfilled: the check does not pass. */ fails: string[]; notes: string[]; /** What is not covered, for the end of the sheet. */ scope: string; figure?: Figure; /** Demand symbol over strength symbol in the closing line of each step. */ sym?: string; extra?: { ref: string; title: string; lines: Line[] }[] }
 /** The table of all limit states, with the written-out calculation and the drawing attached to it. */
 export function limitTable(s: SheetInput, u: UnitSystem): TableValue {
   const f = xfmt(u), r = largest(s.limits), ok = s.limits.every(q => q.info || q.ok) && !s.fails.length, g = governing(s.limits);
   const steps: CalcSheet['steps'] = [...(s.extra ?? []).map(q => ({ ref: q.ref, title: q.title, lines: q.lines.map(t => t(f)) })), ...s.limits.map(q => ({ ref: q.ref, title: q.name, lines: [...q.lines.map(t => t(f)), ...(Number.isNaN(q.demand) || q.info ? [] : [`Demand over strength: ${show(f, q.kind, q.demand)} / ${show(f, q.kind, q.strength)} = ${ratioText(q.ratio)}  ${q.ok ? '≤ 1, OK' : '> 1, not OK'}`])] }))];
-  if (s.fails.length) steps.push({ ref: 'rules', title: 'Rules that are not fulfilled', lines: s.fails });
+  const broken = s.fails.filter(q => !isOpen(q)), missing = s.fails.filter(isOpen); if (broken.length) steps.push({ ref: 'rules', title: 'Rules that are not fulfilled', lines: broken }); if (missing.length) steps.push({ ref: 'not checked', title: 'What was not checked', lines: missing });
   const calc: CalcSheet = { code: s.code, given: s.given, steps, ok, ratio: Number.isFinite(r) ? r : 99, note: [...s.notes, s.scope, 'Check against the code before relying on it.'].join(' ') };
-  const summary = `${s.title}: ratio ${ratioText(r)}${g && r > 0 ? ` (${g.name.charAt(0).toLowerCase() + g.name.slice(1)})` : ''}, ${ok ? 'OK' : 'not OK'}`;
+  const summary = `${s.title}: ratio ${ratioText(r)}${g && r > 0 ? ` (${g.name.charAt(0).toLowerCase() + g.name.slice(1)})` : ''}, ${ok ? 'OK' : missing.length && !broken.length && s.limits.every(q => q.info || q.ok) ? 'not complete' : 'not OK'}`;
   return { k: 'table', title: `${s.title}, ${s.code}`, head: LIMIT_HEAD, rows: limitRows(s.limits, f), foot: [...s.fails, s.scope].join(' '), summary, calc, ...(s.figure ? { figure: s.figure } : {}) };
 }
 /** Words for an input outside its limits. */

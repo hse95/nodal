@@ -9,7 +9,10 @@
  *
  * Bearing capacity. qu = c Nc sc dc ic + σ′D Nq sq dq iq + ½ γ′ B′ Nγ sγ dγ iγ with Nq = e^(π tan φ) tan²(45° + φ/2), Nc = (Nq − 1) cot φ and
  *   Vesić   Nγ = 2 (Nq + 1) tan φ;    Hansen  Nγ = 1.5 (Nq − 1) tan φ;    Meyerhof  Nγ = (Nq − 1) tan 1.4φ,
- * and the shape, depth and inclination factors of each author as tabulated in EM 1110-1-1905 (US Army Corps of Engineers, 1992), Chapter 4.
+ * and the shape, depth and inclination factors of each author as tabulated in EM 1110-1-1905 (US Army Corps of Engineers, 1992), Chapter 4. That manual gives Hansen the factors
+ * sq = 1 + (B/L) tan φ and, for φ = 0, products. Brinch Hansen's own paper (Danish Geotechnical Institute, Bulletin 28, 1970) has sq = 1 + (B/L) iq sin φ and, for φ = 0, sums:
+ *   Q/A = (π + 2) su (1 + sc + dc − ic) + q,   sc = 0.2 (1 − ic) B/L,  dc = 0.4 D/B (or arctan),  ic = 0.5 − 0.5 √(1 − H/(A su)).
+ * `Hansen` follows the paper, `HansenEM` the manual. For a cohesion with friction both take sc = 1 + (Nq/Nc)(B/L) and dc = 1 + 0.4 D/B, as tabulated by Bowles.
  *
  * Settlement. Flexible rectangle on an elastic layer: s = q B′ (1 − ν²)/E · Is with the influence factors of Steinbrenner (1934).
  */
@@ -45,10 +48,11 @@ export function pressureOn(p: Pressure, x0: number, x1: number, y0: number, y1: 
 }
 
 // ---- bearing capacity ------------------------------------------------------------------------------------------------------------
-export type Bearer = 'Vesic' | 'Hansen' | 'Meyerhof' | 'Terzaghi';
-export const BEARERS: Bearer[] = ['Vesic', 'Hansen', 'Meyerhof', 'Terzaghi'];
+export type Bearer = 'Vesic' | 'Hansen' | 'Meyerhof' | 'Terzaghi' | 'HansenEM';
+export const BEARERS: Bearer[] = ['Vesic', 'Hansen', 'Meyerhof', 'Terzaghi', 'HansenEM'];
+export const BEARER_NAMES: Record<Bearer, string> = { Vesic: 'Vesić', Hansen: 'Hansen (1970)', Meyerhof: 'Meyerhof', Terzaghi: 'Terzaghi', HansenEM: 'Hansen in EM 1110-1-1905' };
 export interface BearingInput { /** Cohesion and friction angle [rad]; effective values, or cu with φ = 0. */ c: number; phi: number; /** Unit weights above and below the base; the saturated one below the water table; of water. */ gD: number; gB: number; gsat: number; gw: number; /** Depth of the water table below the ground (Infinity = none). */ zw: number; B: number; L: number; D: number; /** Eccentricities along B and L. */ eB: number; eL: number; /** Load along and across, for the inclination (H along B or L). */ V: number; H: number; along: 'B' | 'L'; method: Bearer; /** Depth factors count the soil above the base as sound. */ depth: boolean }
-export interface BearingCapacity { Nc: number; Nq: number; Ng: number; s: [number, number, number]; d: [number, number, number]; i: [number, number, number]; Bp: number; Lp: number; sD: number; g: number; terms: [number, number, number]; qu: number; notes: string[] }
+export interface BearingCapacity { Nc: number; Nq: number; Ng: number; s: [number, number, number]; d: [number, number, number]; i: [number, number, number]; /** For φ = 0 after Hansen (1970) the factors of the cohesion are added: s, d and i hold what is added. */ sum: boolean; Bp: number; Lp: number; sD: number; g: number; terms: [number, number, number]; qu: number; notes: string[] }
 export function bearingCapacity(o: BearingInput): BearingCapacity {
   const { phi, c } = o, t = Math.tan(phi), sn = Math.sin(phi), notes: string[] = []; need(phi >= 0 && phi <= 50 * Math.PI / 180, 'The friction angle is outside 0° to 50°.'); need(c >= 0, 'The cohesion cannot be negative.'); need(c > 0 || phi > 0, 'The soil needs a cohesion or a friction angle.'); need(o.B > 0 && o.L > 0 && o.D >= 0, 'The footing needs a width, a length and a depth.'); need(Math.abs(o.eB) < o.B / 2 && Math.abs(o.eL) < o.L / 2, 'The load acts outside of the footing.'); need(o.gD > 0 && o.gB > 0, 'The unit weights must be positive.');
   let Bp = o.B - 2 * Math.abs(o.eB), Lp = o.L - 2 * Math.abs(o.eL), along = o.along; if (Bp > Lp) { [Bp, Lp] = [Lp, Bp]; along = along === 'B' ? 'L' : 'B'; } const r = Bp / Lp, Np = Math.tan(Math.PI / 4 + phi / 2) ** 2, dr = o.D / o.B, k = dr <= 1 ? dr : Math.atan(dr), strip = o.L / o.B > 50;
@@ -60,10 +64,11 @@ export function bearingCapacity(o: BearingInput): BearingCapacity {
   } else if (o.method === 'Meyerhof') {
     Ng = (Nq - 1) * Math.tan(1.4 * phi); const big = phi > 10 * Math.PI / 180, a = Math.atan(th); s = strip ? [1, 1, 1] : [1 + 0.2 * Np * r, big ? 1 + 0.1 * Np * r : 1, big ? 1 + 0.1 * Np * r : 1]; d = [1 + 0.2 * Math.sqrt(Np) * dr, big ? 1 + 0.1 * Math.sqrt(Np) * dr : 1, big ? 1 + 0.1 * Math.sqrt(Np) * dr : 1]; i = [(1 - a / (Math.PI / 2)) ** 2, (1 - a / (Math.PI / 2)) ** 2, phi > 0 ? Math.max(0, 1 - a / phi) ** 2 : inc ? 0 : 1];
   } else {
-    const V = o.method === 'Vesic'; Ng = V ? 2 * (Nq + 1) * t : 1.5 * (Nq - 1) * t; if (!strip) s = phi > 1e-9 ? [1 + r * Nq / Nc, 1 + r * (V ? t : t), 1 - 0.4 * r] : [1 + 0.2 * r, 1, 1]; d = phi > 1e-9 ? [1 + 0.4 * k, 1 + 2 * t * (1 - sn) ** 2 * k, 1] : [1 + 0.4 * k, 1, 1];
-    if (inc) { const H = Math.abs(o.H), ca = phi > 1e-9 ? A * c / t : 0, T = V ? H / (o.V + ca) : 0; if (V) { const q = along === 'B' ? Bp / Lp : Lp / Bp, m = (2 + q) / (1 + q); need(T < 1, 'The horizontal load is more than the soil can take under this footing.'); const iq = (1 - T) ** m, ig = (1 - T) ** (m + 1); i = phi > 1e-9 ? [iq - (1 - iq) / (Nq - 1), iq, ig] : [1 - m * H / (A * c * Nc), 1, 1]; } else { const q = H / (o.V + ca); need(0.7 * q < 1, 'The horizontal load is more than the soil can take under this footing.'); const iq = (1 - 0.5 * q) ** 5; i = phi > 1e-9 ? [iq - (1 - iq) / (Nq - 1), iq, (1 - 0.7 * q) ** 5] : [0.5 + 0.5 * Math.sqrt(Math.max(0, 1 - H / (A * c))), 1, 1]; } need(i.every(q => q >= 0), 'The horizontal load is more than the soil can take under this footing.'); }
+    const V = o.method === 'Vesic'; Ng = V ? 2 * (Nq + 1) * t : 1.5 * (Nq - 1) * t; if (!strip) s = phi > 1e-9 ? [1 + r * Nq / Nc, 1 + r * t, 1 - 0.4 * r] : [1 + 0.2 * r, 1, 1]; d = phi > 1e-9 ? [1 + 0.4 * k, 1 + 2 * t * (1 - sn) ** 2 * k, 1] : [1 + 0.4 * k, 1, 1];
+    if (inc) { const H = Math.abs(o.H), ca = phi > 1e-9 ? A * c / t : 0, T = V ? H / (o.V + ca) : 0; if (V) { const q = along === 'B' ? Bp / Lp : Lp / Bp, m = (2 + q) / (1 + q); need(T < 1, 'The horizontal load is more than the soil can take under this footing.'); const iq = (1 - T) ** m, ig = (1 - T) ** (m + 1); i = phi > 1e-9 ? [iq - (1 - iq) / (Nq - 1), iq, ig] : [1 - m * H / (A * c * Nc), 1, 1]; } else { const q = H / (o.V + ca); need(0.7 * q < 1, 'The horizontal load is more than the soil can take under this footing.'); const iq = (1 - 0.5 * q) ** 5; i = phi > 1e-9 ? [iq - (1 - iq) / (Nq - 1), iq, (1 - 0.7 * q) ** 5] : [0.5 + 0.5 * Math.sqrt(Math.max(0, 1 - H / (A * c))), 1, 1]; } need(phi > 1e-9 || H <= A * c, 'The horizontal load is more than the soil can take under this footing.'); need(i.every(q => q >= 0), 'The horizontal load is more than the soil can take under this footing.'); }
   }
-  if (!o.depth) d = [1, 1, 1]; const terms: [number, number, number] = [c * Nc * s[0] * d[0] * i[0], sD * Nq * s[1] * d[1] * i[1], 0.5 * g * Bp * Ng * s[2] * d[2] * i[2]]; if (zw < o.D) notes.push('The water table is above the base: effective stresses are used, and the buoyancy of the footing is not included.'); return { Nc, Nq, Ng, s, d, i, Bp, Lp, sD, g, terms, qu: terms[0] + terms[1] + terms[2], notes };
+  const own = o.method === 'Hansen', sum = own && phi <= 1e-9; if (own) { if (sum) { const ic = inc ? 1 - i[0] : 0; s = [strip ? 0 : 0.2 * r * (1 - ic), 1, 1]; d = [0.4 * k, 1, 1]; i = [-ic, 1, 1]; } else if (!strip) s[1] = 1 + r * sn * i[1]; }
+  if (!o.depth) d = [sum ? 0 : 1, 1, 1]; const terms: [number, number, number] = [c * Nc * (sum ? 1 + s[0] + d[0] + i[0] : s[0] * d[0] * i[0]), sD * Nq * s[1] * d[1] * i[1], 0.5 * g * Bp * Ng * s[2] * d[2] * i[2]]; if (zw < o.D) notes.push('The water table is above the base: effective stresses are used, and the buoyancy of the footing is not included.'); return { Nc, Nq, Ng, s, d, i, sum, Bp, Lp, sD, g, terms, qu: terms[0] + terms[1] + terms[2], notes };
 }
 
 // ---- settlement -------------------------------------------------------------------------------------------------------------------
