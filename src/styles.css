@@ -349,7 +349,7 @@ table { border-collapse: collapse; width: 100%; font-size: calc(11.5px * var(--t
 .node.ai-new { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 75%, transparent), 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent); transition: box-shadow .5s; }
 .rb-ai { border: 0; background: var(--accent-soft); color: var(--accent); padding: 0 11px 0 7px; height: calc(27px * var(--ts)); display: flex; align-items: center; gap: 6px; flex: none; border-radius: 7px; margin-right: 8px; font-size: calc(12px * var(--ts)); font-weight: 600; white-space: nowrap; }
 .rb-ai:hover { background: color-mix(in srgb, var(--accent) 20%, var(--card)); } .rb-ai.on { background: var(--accent); color: #fff; } [data-theme="dark"] .rb-ai.on { color: #10141b; }
-.rb-ai-short { display: none; } @media (max-width: 1500px) { .rb-ai-label { display: none; } .rb-ai-short { display: inline; } .rb-search:not(:focus) { width: calc(92px * var(--ts)) !important; } .rb-tabs button[role="tab"] { padding-left: 5px !important; padding-right: 5px !important; } .rb-tabs .rb-sep { margin: 0 4px; } }
+.rb-ai-short { display: none; } .rb-tabs .rb-bridge { white-space: nowrap; flex: none; } @media (max-width: 1800px) { .rb-ai-label { display: none; } .rb-ai-short { display: inline; } .rb-search:not(:focus) { width: calc(92px * var(--ts)) !important; } .rb-tabs button[role="tab"] { padding-left: 5px !important; padding-right: 5px !important; } .rb-tabs .rb-sep { margin: 0 4px; } }
 
 /* ---- View options menu ---------------------------------------------------------------------- */
 .v-menu { position: relative; display: flex; }

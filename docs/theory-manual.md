@@ -1363,7 +1363,7 @@ Pushover with plastic hinges (Section 8.2):
 Nonlinear static and time history analysis (Sections 8.3 to 8.7), for research and teaching:
 
 - Not modeled: bond slip along a member, bar buckling and fracture, low-cycle fatigue, shear failure, shear–flexure interaction, warping, local buckling, residual stresses, concrete tension, creep, isotropic hardening of steel, strength degradation of links, temperature or velocity effects in bearings, velocity-dependent friction, vertical motion of a pendulum bearing.
-- Shells, solids and two-node springs stay linear. Shell membrane forces cause no P-Δ effect.
+- Shells, solids and two-node springs stay linear (yielding of solids has its own analysis, Section 8.9). Shell membrane forces cause no P-Δ effect.
 - Trusses do not yield; use a bilinear link for a buckling-restrained brace.
 - Channel and angle fibers include the coupling of both axes, but not the offset of the shear center.
 - The hinges of the Plastic Hinges component are ignored here, with a message.

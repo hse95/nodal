@@ -54,7 +54,7 @@ function recorder(page) {
 }
 
 if (want('claude')) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width: 1360, height: 820 }, deviceScaleFactor: 1 });
   await opened(page);
   // A stand-in key for the local app (the replay answers instead of Anthropic).
   await page.addInitScript(() => { localStorage.setItem('nodal.tourDone', '1'); localStorage.setItem('nodal.sideWidth', '400'); localStorage.setItem('nodal.ai.engine', 'claude'); localStorage.setItem('nodal.ai.key', 'replay-stand-in-key'); });
@@ -67,7 +67,7 @@ if (want('claude')) {
   await page.goto('http://localhost:4173/?new=1');
   await page.waitForSelector('.status .ok, .status .warn', { timeout: 60000 });
   if (!(await page.locator('.assistant').count())) await page.locator('.rb-ai').click();
-  await page.mouse.move(1278, 758); await page.waitForTimeout(800);
+  await page.mouse.move(1358, 818); await page.waitForTimeout(800);
 
   const { shot, save } = recorder(page);
   await shot(3);
@@ -81,8 +81,8 @@ if (want('claude')) {
   await page.waitForTimeout(800);
   await page.locator('.viewport button, .view3d button', { hasText: /^Front$/ }).first().click().catch(() => undefined); await page.waitForTimeout(600);
   // End on the whole graph and on the table of results in Claude's reply.
-  await page.locator('.canvas').click({ position: { x: 40, y: 560 } }); await page.keyboard.press('f'); await page.waitForTimeout(600);
-  await page.evaluate(() => [...document.querySelectorAll('.as-msg table')].pop()?.scrollIntoView({ block: 'center' })); await page.mouse.move(1278, 758); await page.waitForTimeout(500);
+  await page.locator('.canvas').click({ position: { x: 24, y: 420 } }); await page.keyboard.press('f'); await page.waitForTimeout(600);
+  await page.evaluate(() => [...document.querySelectorAll('.as-msg table')].pop()?.scrollIntoView({ block: 'center' })); await page.mouse.move(1358, 818); await page.waitForTimeout(500);
   await shot(18);
   console.log(k, 'replies replayed');
   save('ai-claude.gif');

@@ -52,7 +52,7 @@ All 147 benchmarks pass, most against closed-form solutions, the others against 
 ## Limits
 
 - **Not a complete design program.** The checks cover members and common connections and footings, not all detailing or seismic provisions.
-- **Nonlinear analysis is limited.** Frames follow large displacements with small strains; shells and solids stay linear. Pushover and nonlinear time history are not an ASCE 41 evaluation.
+- **Nonlinear analysis is limited.** Frames follow large displacements with small strains; shells stay linear, and solids can yield with small displacements. Pushover and nonlinear time history are not an ASCE 41 evaluation.
 - **Not a CAD kernel.** No trimmed surfaces, STEP or IGES. Solids are meshed from closed surfaces.
 - **Size.** About 50,000 degrees of freedom solve in 1 to 3 s. In Chrome the WebAssembly solver reaches about 800,000 degrees of freedom (4 GB memory limit); larger models use a slower fallback.
 

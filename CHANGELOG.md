@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.1 (2027-01-02)
+
+- **Deformed shapes are easier to read.** In buckling and vibration modes, and in every animation, only the deformed structure is drawn solid; a thin dashed line shows where it was. Before, twisted members were surrounded by the outline of the original section, and pushover and large-displacement animations moved a dashed line past the undeformed frame. Shells show the outline of the original surface in place of its whole mesh. *Undeformed overlay* turns the line off.
+- Large-displacement results are animated from the start to the final shape. They no longer swing to the other side, which is not a solution.
+- The templates *Beam with a brace*, *Cantilever that twists*, *Tee column* and *Cold-formed section* open with the 3D view, where the buckled shape is.
+- The row of tabs fits in windows from about 1,600 px wide, and *Bridge Rating* stays on one line.
+- README: the sentence about yielding solids is corrected, with a new screenshot and a new recording of the assistant.
+
 ## 0.26.0 (2027-01-02)
 
 Buckling with twist, steel connections, foundations, import of models, files for the AI Assistant, and solids of any shape. The test cases, 265 of them, were chosen and worked out by a separate AI session that had not seen the program, from closed-form solutions, published examples and experiments, and a third session ran them. What they found was repaired before this release. The cases are in the test suite; values that still differ are listed there with the reason. 26 benchmarks are added.

@@ -1,6 +1,6 @@
 /**
  * Draws buckled members and sections (src/stability/shape.ts) with their true cross-section, and the members of a whole model in a mode with warping
- * and twist. The surface is colored by how far each point moves; thin lines show where the member was.
+ * and twist. The surface is colored by how far each point moves; one dashed line shows where its axis was.
  */
 import * as THREE from 'three';
 import { V3, v, add, mul, sub, unit, cross, len } from '../geom/vec';
@@ -19,6 +19,7 @@ const STEEL = new THREE.Color(0xb9c4d3), WARM = new THREE.Color(0xc7bfb0);
 function surface(S: Scene, parts: SweptPart[], most: number, f: number, dark: boolean, o: { hi?: number; still?: boolean; ghost?: boolean; nodeId?: string }): void {
   const pos: number[] = [], base: number[] = [], delta: number[] = [], col: number[] = [], idx: number[] = [], owner: number[] = [], edge: number[] = [], edgeD: number[] = [], ghost: number[] = [], c = new THREE.Color(), hot = new THREE.Color();
   for (const p of parts) {
+    if (o.ghost && p.axis) for (const q of p.axis) ghost.push(q.x * f, q.y * f, q.z * f);
     const n = p.loops.reduce((a, b) => a + b, 0), P = (i: number, k: number) => 3 * (i * n + k), body = p.kind === 'steel' ? STEEL : WARM;
     const vert = (q: number): number => {
       const m = Math.hypot(p.move[q], p.move[q + 1], p.move[q + 2]), t = most > 0 ? Math.min(1, m / most) : 0;
@@ -30,8 +31,8 @@ function surface(S: Scene, parts: SweptPart[], most: number, f: number, dark: bo
       for (let k = 0; k < size; k++) {
         const a = from + k, b = from + (k + 1) % size, A: number[] = [], B: number[] = []; for (let i = 0; i < p.stations; i++) { A.push(vert(P(i, a))); B.push(vert(P(i, b))); }
         for (let i = 0; i + 1 < p.stations; i++) { idx.push(A[i], B[i], B[i + 1], A[i], B[i + 1], A[i + 1]); owner.push(p.pick ?? -1, p.pick ?? -1); }
-        if (p.sharp[a]) { for (let i = 0; i + 1 < p.stations; i++) for (const q of [P(i, a), P(i + 1, a)]) for (let d = 0; d < 3; d++) { edge.push((p.base[q + d] + p.move[q + d]) * f); edgeD.push(p.move[q + d] * f); } const q0 = P(0, a), q1 = P(p.stations - 1, a); if (o.ghost) ghost.push(p.base[q0] * f, p.base[q0 + 1] * f, p.base[q0 + 2] * f, p.base[q1] * f, p.base[q1 + 1] * f, p.base[q1 + 2] * f); }
-        for (const i of [0, p.stations - 1]) { for (const q of [P(i, a), P(i, b)]) for (let d = 0; d < 3; d++) { edge.push((p.base[q + d] + p.move[q + d]) * f); edgeD.push(p.move[q + d] * f); if (o.ghost) ghost.push(p.base[q + d] * f); } }
+        if (p.sharp[a]) { for (let i = 0; i + 1 < p.stations; i++) for (const q of [P(i, a), P(i + 1, a)]) for (let d = 0; d < 3; d++) { edge.push((p.base[q + d] + p.move[q + d]) * f); edgeD.push(p.move[q + d] * f); } }
+        for (const i of [0, p.stations - 1]) { for (const q of [P(i, a), P(i, b)]) for (let d = 0; d < 3; d++) { edge.push((p.base[q + d] + p.move[q + d]) * f); edgeD.push(p.move[q + d] * f); } }
       }
       from += size;
     }
@@ -45,7 +46,7 @@ function surface(S: Scene, parts: SweptPart[], most: number, f: number, dark: bo
   S.group.add(mesh); S.morphs.push({ array: at.array as Float32Array, touch: () => { at.needsUpdate = true; }, base: Float32Array.from(base), delta: Float32Array.from(delta) });
   const ea = new THREE.Float32BufferAttribute(edge, 3), eg = new THREE.BufferGeometry(); eg.setAttribute('position', ea); const line = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: dark ? 0x0d1116 : 0x2b3440, transparent: true, opacity: 0.5 })); line.frustumCulled = false; S.group.add(line);
   S.morphs.push({ array: ea.array as Float32Array, touch: () => { ea.needsUpdate = true; }, base: Float32Array.from(edge, (x, i) => x - edgeD[i]), delta: Float32Array.from(edgeD) });
-  if (ghost.length) S.lines(ghost, dark ? 0x8d98a8 : 0x7c8794, 0.55);
+  if (ghost.length) S.fat(ghost, { color: dark ? 0x9aa6b6 : 0x5b6675, width: 1.5, dash: S.size * 0.012, overlay: true });
 }
 const COLORS = { support: 0x2a9d8f, brace: 0x3b6fd4, load: 0xd9730d };
 /** Supports, braces and load arrows; what moves with the member moves in the animation too. */

@@ -392,7 +392,7 @@ One element per member is enough for the spread of yielding between its ends; us
 **Solid Box** makes a block of hexahedra, from a size or between eight corner points. **Extrude Solid** sweeps a mesh along a vector or a curve, **Loft Solid** fills the space between two meshes with the same faces, and **Solid Elements** takes corner points. Blocks that touch need matching divisions, so that their nodes coincide.
 
 - **Solid Face** finds the nodes of a face from one point near it: connect its points to Support. **Solid Face Load** puts a pressure on a face found in the same way.
-- Every analysis except pushover accepts solids; in the nonlinear analyses they stay linear.
+- Every analysis except pushover accepts solids; in the nonlinear analyses they stay linear, except in *Elastic-Plastic Solids*, where they yield.
 - In the Result View, choose a stress under *Contour*, and click an element to read its values. **Solid Results** gives the stresses as lists, Result Table 20 as a table.
 - A beam that ends on a solid is hinged there. Join it with **Connect To Solid** (see below), or continue it into the solid along at least one element edge, with its nodes on nodes of the solid.
 

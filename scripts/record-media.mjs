@@ -44,7 +44,7 @@ async function record(name, page, steps, opt = {}) {
 const ramp = (a, b, n) => Array.from({ length: n }, (_, k) => +(a + (b - a) * (k + 1) / n).toFixed(3));
 const want = (n) => !only.length || only.includes(n);
 
-if (want('hero')) { const p = await open('portal-building', { w: 1440, h: 860, palette: true }); await p.screenshot({ path: join(out, 'hero.png') }); await p.close(); console.log('hero.png'); }
+if (want('hero')) { const p = await open('portal-building', { w: 1600, h: 920, palette: true }); await p.screenshot({ path: join(out, 'hero.png') }); await p.close(); console.log('hero.png'); }
 if (want('dark')) { const p = await open('cable-net', { dark: true, w: 1280, h: 760 }); await p.screenshot({ path: join(out, 'dark.png') }); await p.close(); console.log('dark.png'); }
 if (want('verification')) {
   const p = await open('quick-truss', { w: 1280, h: 860 });

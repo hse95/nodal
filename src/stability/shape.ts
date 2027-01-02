@@ -13,7 +13,7 @@ import type { Plates } from './thinwall';
 import type { StripMode, StripModel } from './strip';
 
 /** A tube of `loops` closed rings of points, repeated at every station. */
-export interface SweptPart { stations: number; loops: number[]; /** x, y, z of every point, station by station, and its movement. */ base: Float32Array; move: Float32Array; /** Corner points that get a line along the member. */ sharp: boolean[]; /** The outline in the plane of the section, for the end faces. */ flat: number[][][]; caps: boolean; kind: 'steel' | 'other'; pick?: number }
+export interface SweptPart { /** Ends of the axis of a member where it was. */ axis?: [V3, V3]; stations: number; loops: number[]; /** x, y, z of every point, station by station, and its movement. */ base: Float32Array; move: Float32Array; /** Corner points that get a line along the member. */ sharp: boolean[]; /** The outline in the plane of the section, for the end faces. */ flat: number[][][]; caps: boolean; kind: 'steel' | 'other'; pick?: number }
 export type Mark =
   | { t: 'box'; c: V3; x: V3; y: V3; z: V3; role: 'support' }
   | { t: 'rod'; a: V3; b: V3; r: number; role: 'support' | 'brace'; spring?: boolean; da?: V3 }
@@ -31,7 +31,7 @@ function sweep(rings: number[][][], n: number, at: (i: number) => { o: V3; y: V3
       const m = add(u, sub(add(add(mul(q, c), mul(cr, s)), mul(e, d * (1 - c))), q)); base[k] = p.x; move[k++] = m.x; base[k] = p.y; move[k++] = m.y; base[k] = p.z; move[k++] = m.z;
     }
   }
-  return { stations: n, loops: rings.map(r => r.length), base, move, sharp: sharpOf(rings), flat: rings, caps, kind };
+  return { axis: [at(0).o, at(n - 1).o], stations: n, loops: rings.map(r => r.length), base, move, sharp: sharpOf(rings), flat: rings, caps, kind };
 }
 const most = (parts: SweptPart[]): number => { let m = 0; for (const p of parts) for (let i = 0; i < p.move.length; i += 3) m = Math.max(m, Math.hypot(p.move[i], p.move[i + 1], p.move[i + 2])); return m; };
 export const ringsOf = (s: SectionShape | undefined, t: ThinWalled): number[][][] => (s?.outer.length ? [s.outer, ...holesOf(s)] : [[[t.left, t.bottom], [t.right, t.bottom], [t.right, t.top], [t.left, t.top]]]);

@@ -109,7 +109,7 @@ export function insertTemplate(t: Template, at?: { x: number; y: number }): void
   else if (!at) setUi({ panX: 40 - spot.x * ui.zoom, panY: 70 - spot.y * ui.zoom });
   (document.querySelector('.canvas') as HTMLElement | null)?.focus();
   // A calculation for one section has nothing to show in the 3D view: the canvas gets the room.
-  const shows = project.graph.nodes.some(n => n.type === 'fe.assemble'); if (wasEmpty && !shows && t.group === 'Complete models' && ui.layout === 'split' && !phone()) { setUi('layout', 'canvas'); window.setTimeout(() => window.dispatchEvent(new CustomEvent('nodal:fit', { detail: { all: true } })), 80); }
+  const shows = project.graph.nodes.some(n => n.type === 'fe.assemble' || n.type === 'fe.stab.member' || n.type === 'fe.stab.section'); if (wasEmpty && !shows && t.group === 'Complete models' && ui.layout === 'split' && !phone()) { setUi('layout', 'canvas'); window.setTimeout(() => window.dispatchEvent(new CustomEvent('nodal:fit', { detail: { all: true } })), 80); }
   toast(!wasEmpty && t.group === 'Complete models' && shows ? `Inserted “${t.title}” below. It starts at the origin like your model, so the two can overlap in the 3D view.` : `Inserted “${t.title}”. Its components are selected, so you can drag them into place.`, 6000);
 }
 /**

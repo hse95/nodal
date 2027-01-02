@@ -8,7 +8,7 @@ authors:
     affiliation: Kansas State University
     email: samsmith@ksu.edu
     orcid: https://orcid.org/0000-0002-3416-9264
-version: 0.26.0
+version: 0.26.1
 date-released: 2027-01-02
 license: MIT
 url: https://hse95.github.io/nodal/

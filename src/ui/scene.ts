@@ -138,7 +138,7 @@ export class SceneBuilder {
   legend: Legend | null = null;
   morphs: Morph[] = [];
   animated = false;
-  /** Pushover results animate from the undeformed state to the chosen step (0 → 1) instead of oscillating. */
+  /** Pushover and large-displacement results animate from the undeformed state to the chosen step (0 → 1) instead of oscillating. */
   ramp = false;
   /** Time history frames: deflected-line offsets for each stored frame, played by the animation. */
   frameDeltas: Float32Array[] | null = null;
@@ -802,22 +802,24 @@ export class SceneBuilder {
     const scale = !o.deformed || envelope ? 0 : o.scale > 0 ? o.scale : nl ? 1 : umax > 0 ? (0.05 * size * this.u.len.f) / umax : 0;
     this.info.push((mode ? mode.label : cr ? `Case ${cr.name}` : '') + (scale > 0 && !(mode && r.twist) ? ` · deformation ${nl && scale === 1 ? 'at true scale' : `×${fmtNum(scale, 3)}`}${mode ? '' : `, largest ${inner && umax > 1.001 * atNodes ? `at the nodes ${fmtNum(atNodes / this.u.dim.f, 4)}, inside members ${fmtNum(umax / this.u.dim.f, 4)}` : fmtNum(umax / this.u.dim.f, 4)} ${this.u.dim.label}`}` : ''));
     this.animated = !!o.animate && scale > 0;
-    this.ramp = r.kind === 'pushover';
+    // A large-displacement shape has no mirror image, so like a pushover it grows from the start.
+    this.ramp = r.kind === 'pushover' || r.kind === 'nonlinear';
     if (envelope) this.info.push('Combined values are envelopes of absolute values, so no deformed shape is drawn; pick a mode in the case list to see its shape.');
     if (mode && r.twist && o.sections && this.solid && m.beams.length <= 1500) { drawTwist(this, r, Math.min(Math.max(0, o.mode), r.modes.length - 1), o, this.u, this.dark, nodeId); if (!m.shells.length && !m.solids?.length && m.beams.every(b => b.type === 'beam')) { this.skin = true; this.annotate(() => { if (o.supports !== false) this.supports(m, size); if (o.nodes) this.nodeNumbers(m); if (o.localAxes) this.localAxes(m, size); }); return; } }
     if (mode && r.kind === 'buckling' && !r.twist && m.beams.some(b => b.type === 'beam' && m.sections[b.sec].J < 0.1 * m.sections[b.sec].Iz)) this.info.push('Modes in which members twist were not searched: see "Warping and Twist" in Buckling Analysis.');
     const diagram = !!cr && o.diagram !== 'none' && DIAGRAM_INDEX[o.diagram] !== undefined;
     // The structure itself is drawn as it was built (bold lines, or solid sections); the deflected shape is a
-    // dashed line on top of it. Shells are the exception: their deflected surface carries the contour colors.
+    // dashed line on top of it. A mode, and everything that is animated, is the other way around: the deflected members are solid and a
+    // thin dashed line shows where they were. Shells show their deflected surface, with the outline of where they were.
     if (o.undeformed && scale > 0 && m.shells.length) {
       const g: ms.Mesh = { k: 'mesh', v: m.nodes.map(x => x * f), f: m.shells.map(s => s.n) }, seg: number[] = [];
-      for (const [a, b] of ms.meshEdges(g)) seg.push(g.v[3 * a], g.v[3 * a + 1], g.v[3 * a + 2], g.v[3 * b], g.v[3 * b + 1], g.v[3 * b + 2]);
+      for (const [a, b] of outline(g)) seg.push(g.v[3 * a], g.v[3 * a + 1], g.v[3 * a + 2], g.v[3 * b], g.v[3 * b + 1], g.v[3 * b + 2]);
       this.lines(seg, C.ghost, 0.35);
     }
 
     // While an animation plays, members with sections and devices move as solids instead of a dashed line.
     const nodal = (u: ArrayLike<number>) => (n: number): V3 => mul(v(u[6 * n], u[6 * n + 1], u[6 * n + 2]), scale * f);
-    const move: Mover | undefined = this.animated && !nl && !this.ramp && o.sections && this.solid && m.beams.length + (m.links?.length ?? 0) <= 1200 ? { U: nodal(U), frames: frames ? frames.map(c => nodal(c.u)) : null } : undefined;
+    const move: Mover | undefined = (this.animated || (!!mode && scale > 0)) && o.sections && this.solid && m.beams.length + (m.links?.length ?? 0) <= 1200 ? { U: nodal(U), frames: frames ? frames.map(c => nodal(c.u)) : null } : undefined;
     this.springsAndMasses(m, move);
     // Line elements: sampled deflected curves.
     const nSeg = 8, util = o.utilization && cr ? r.design?.util ?? m.beams.map((_, e) => post.memberUtilization(m, cr, e).util) : null;
@@ -847,7 +849,7 @@ export class SceneBuilder {
       });
       const pos = new Float32Array(base.length);
       for (let i = 0; i < pos.length; i++) pos[i] = base[i] + delta[i];
-      const members = move ? this.fat(straight, { color: C.ghost, width: 1.1, opacity: 0.6 }) : this.fat(straight, { colors: straightColors, width: 2.8 });
+      const members = move ? this.fat(straight, { color: this.dark ? 0x9aa6b6 : 0x5b6675, width: 1.5, dash: size * 0.011, overlay: true, opacity: o.undeformed ? 1 : 0 }) : this.fat(straight, { colors: straightColors, width: 2.8 });
       members.userData.pick = { kind: 'beam', ids: m.beams.map((_, e) => e), nodeId }; this.pickables.push(members);
       this.skin = false;
       const curve: V3[][] = move ? m.beams.map((_, e) => Array.from({ length: nSeg + 1 }, (_, i) => { const k = 3 * (e * 2 * nSeg + (i === 0 ? 0 : 2 * i - 1)); return v(delta[k], delta[k + 1], delta[k + 2]); })) : [];
@@ -1082,6 +1084,12 @@ export class SceneBuilder {
   bounds(): THREE.Box3 { return this.box.clone(); }
   disposeShapes(): void { this.group.traverse(o => (o as any).geometry?.dispose?.()); }
   materials(): THREE.Material[] { const all = new Set<THREE.Material>(); this.group.traverse(o => { const m = (o as any).material; if (Array.isArray(m)) m.forEach((x: any) => all.add(x)); else if (m) all.add(m); }); return [...all]; }
+}
+/** The free edges of a mesh and its folds sharper than 30°: enough to see where a surface was. */
+function outline(m: ms.Mesh): [number, number][] {
+  const at = new Map<string, { e: [number, number]; n: V3[] }>(), P = (k: number) => v(m.v[3 * k], m.v[3 * k + 1], m.v[3 * k + 2]);
+  for (const f of m.f) { const n = unit(cross(sub(P(f[1]), P(f[0])), sub(P(f[2]), P(f[0])))); for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length], key = a < b ? `${a}_${b}` : `${b}_${a}`, q = at.get(key); if (q) q.n.push(n); else at.set(key, { e: [a, b], n: [n] }); } }
+  return [...at.values()].filter(q => q.n.length !== 2 || Math.abs(q.n[0].x * q.n[1].x + q.n[0].y * q.n[1].y + q.n[0].z * q.n[1].z) < 0.866).map(q => q.e);
 }
 export interface MemberDir { d: V3; bar: boolean }
 /**
