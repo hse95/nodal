@@ -3,6 +3,7 @@
  * models, and analysis results (deformed shape, diagrams, contours, reactions).
  * Everything is drawn in model units (m or ft); solver data is converted here.
  */
+import { pieceAt } from '../fe/refine';
 import * as THREE from 'three';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
@@ -788,6 +789,8 @@ export class SceneBuilder {
     const cr: CaseResult | null = mode ? null : r.cases[Math.min(Math.max(0, o.caseIndex), r.cases.length - 1)] ?? null;
     const U = mode ? mode.shape : cr ? cr.u : new Float64Array(6 * nn);
     let umax = 0; for (let i = 0; i < nn; i++) umax = Math.max(umax, Math.hypot(U[6 * i], U[6 * i + 1], U[6 * i + 2]));
+    // Members divided for the analysis also move between their nodes.
+    const inner = mode?.fine?.shape ?? cr?.fine?.c.u; if (inner) for (let i = nn; i < inner.length / 6; i++) umax = Math.max(umax, Math.hypot(inner[6 * i], inner[6 * i + 1], inner[6 * i + 2]));
     // Automatic scale: the largest displacement is drawn as 5 % of the model size. A large-displacement result is
     // drawn at true scale, since its deformed shape is the equilibrium geometry itself.
     const nl = r.kind === 'nonlinear', envelope = r.kind === 'spectrum' && o.caseIndex === 0;
@@ -825,7 +828,11 @@ export class SceneBuilder {
           let d: V3;
           // Large-displacement results: straight between the displaced nodes (the small-rotation curve does not apply).
           if (cr && !nl) d = sub(post.memberDeflected(m, cr, e, t, 1), p0);
-          else { const n1 = b.n[0], n2 = b.n[1]; d = add(mul(v(U[6 * n1], U[6 * n1 + 1], U[6 * n1 + 2]), 1 - t), mul(v(U[6 * n2], U[6 * n2 + 1], U[6 * n2 + 2]), t)); if (!nl) d = this.hermite(m, b, U, t) ?? d; }
+          else {
+            const fine = mode ? mode.fine : cr?.fine, L = fine && fine.n[e] > 1 ? post.kinOf(m, e).L : 0, q = L ? pieceAt(fine!, e, t * L, L) : null;
+            const fm = q ? fine!.model : m, fb = q ? fm.beams[q.e] : b, W = q ? (mode ? mode.fine!.shape : cr!.fine!.c.u) : U, s = q ? Math.min(1, q.x * fine!.n[e] / L) : t, n1 = fb.n[0], n2 = fb.n[1];
+            d = add(mul(v(W[6 * n1], W[6 * n1 + 1], W[6 * n1 + 2]), 1 - s), mul(v(W[6 * n2], W[6 * n2 + 1], W[6 * n2 + 2]), s)); if (!nl) d = this.hermite(fm, fb, W, s) ?? d;
+          }
           pts.push(mul(p0, f)); dsp.push(mul(d, scale * f));
         }
         if (util) col.set(rampColor(Math.min(1, util[e]))); else col.set(this.memberColor(b.type));

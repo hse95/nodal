@@ -1,0 +1,70 @@
+{
+  "id": "B116",
+  "number": 116,
+  "group": "Defaults and invalid inputs",
+  "title": "Euler columns with the default mesh",
+  "description": "The four Euler columns with one element per member, as the Beam component makes them. Members in compression are divided automatically. Before 0.25.1 one element gave 12 EI/L² for the pinned column, 21.6 % too high, and no buckling load for the fixed one. The benchmarks of the earlier versions did not catch this.",
+  "source": "Euler: P = π² EI/(KL)², K = 1, 2, 0.6992, 0.5 (the third from tan x = x).",
+  "builder": "defaultColumn",
+  "params": {
+    "E": 210000000000.0,
+    "d": 0.1143,
+    "t": 0.0063,
+    "L": 5,
+    "bc": 1
+  },
+  "checks": [
+    {
+      "label": "Pinned–pinned",
+      "tex": "1",
+      "quantity": "ratio",
+      "expected": {
+        "value": 1.0
+      },
+      "tolerance": 0.01,
+      "unit": "π²EI/L²",
+      "params": {
+        "bc": 1
+      }
+    },
+    {
+      "label": "Cantilever",
+      "tex": "1/4",
+      "quantity": "ratio",
+      "expected": {
+        "value": 0.25
+      },
+      "tolerance": 0.01,
+      "unit": "π²EI/L²",
+      "params": {
+        "bc": 2
+      }
+    },
+    {
+      "label": "Fixed–pinned",
+      "tex": "4.4934^2/\\pi^2",
+      "quantity": "ratio",
+      "expected": {
+        "value": 2.045748515938296
+      },
+      "tolerance": 0.01,
+      "unit": "π²EI/L²",
+      "params": {
+        "bc": 3
+      }
+    },
+    {
+      "label": "Fixed–fixed",
+      "tex": "4",
+      "quantity": "ratio",
+      "expected": {
+        "value": 4.0
+      },
+      "tolerance": 0.01,
+      "unit": "π²EI/L²",
+      "params": {
+        "bc": 4
+      }
+    }
+  ]
+}

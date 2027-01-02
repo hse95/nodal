@@ -28,7 +28,7 @@ const bool = (n: string, d: string, def = false, o: any = {}) => P(n, 'boolean',
 const brep = (n: string, d: string, o: any = {}) => P(n, 'brep', d, o);
 const si = (p: V3, ctx: SolveContext): V3 => mul(p, U(ctx).len.f), arr = (p: V3): number[] => [p.x, p.y, p.z], g4 = (x: number) => (Number.isFinite(x) ? formatValue(parseFloat(x.toPrecision(4))) : '–');
 /** Errors of an analysis that did not reach the full load make the component red but keep its results. */
-const report = (r: FEResult & { errors?: string[] }, ctx: SolveContext): void => { r.messages.forEach(m => ctx.warn(m)); const fail = (ctx as unknown as { fail?: (m: string) => void }).fail; r.errors?.forEach(m => (fail ? fail.call(ctx, m) : ctx.warn(m))); };
+const report = (r: FEResult, ctx: SolveContext): void => { r.messages.forEach(m => ctx.warn(m)); r.errors?.forEach(m => ctx.fail(m)); };
 const finite = (what: string, ...x: number[]): void => { if (!x.every(Number.isFinite)) throw new Error(`${what} is not a finite number`); };
 
 // ======================================================================= Bodies

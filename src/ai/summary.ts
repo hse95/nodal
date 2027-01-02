@@ -86,7 +86,7 @@ function memberForces(r: FEResult, cases: number[], units: 'SI' | 'US', named: b
 }
 function displacement(r: FEResult, cases: number[], units: 'SI' | 'US', named: boolean): Obj {
   const u = unitSystem(units); let best = { value: -1, node: 0 }, at = cases[0];
-  for (const c of cases) { const d = post.maxDisplacement(r.cases[c]); if (d.value > best.value) { best = d; at = c; } }
+  for (const c of cases) { const d = post.maxDisplacement(r.cases[c]); if (!(d.value <= best.value)) { best = d; at = c; } }
   const q = post.nodeDisp(r.cases[at], best.node);
   return { value: g(best.value / u.dim.f), unit: u.dim.label, at: point(nodeXYZ(r.model, best.node), u.len.f), ux_uy_uz: q.slice(0, 3).map(x => g(clean(x, best.value) / u.dim.f)), ...(named ? { case: r.cases[at].name } : {}) };
 }
@@ -123,7 +123,7 @@ function stresses(r: FEResult, c: CaseResult, units: 'SI' | 'US'): Obj {
 /** A short summary of a structural result, in project units. */
 export function summarizeResult(r: FEResult, units: 'SI' | 'US'): Obj {
   const u = unitSystem(units), m = r.model, n = r.cases.length;
-  const out: Obj = { source: 'Nodal solver', analysis: r.nl ? `nonlinear ${r.nl.type}` : r.direct ? 'direct analysis (reduced stiffness)' : r.kind, nodes: nodeCount(m) || undefined, members: m.beams.length || undefined, shells: m.shells.length || undefined, solids: m.solids?.length || undefined, links: m.links?.length || undefined, warnings: r.messages.length ? r.messages : undefined };
+  const out: Obj = { source: 'Nodal solver', analysis: r.nl ? `nonlinear ${r.nl.type}` : r.direct ? 'direct analysis (reduced stiffness)' : r.kind, nodes: nodeCount(m) || undefined, members: m.beams.length || undefined, shells: m.shells.length || undefined, solids: m.solids?.length || undefined, links: m.links?.length || undefined, errors: r.errors?.length ? r.errors : undefined, warnings: r.messages.length ? r.messages : undefined };
   if (r.modes.length) out.modes = r.modes.slice(0, 12).map(q => ({ label: q.label, value: g(q.value) }));
   if (r.spectrum) out.spectrum = { base_shear: g(r.spectrum.baseShear / u.force.f), unit: u.force.label, modes: r.spectrum.modes.filter(q => q.ratio > 1e-3).slice(0, 8).map(q => ({ T_s: g(q.T), mass_share: g(q.ratio) })), mass_share_sum: g(r.spectrum.modes[r.spectrum.modes.length - 1]?.cumRatio ?? 0) };
   if (!n) return out;

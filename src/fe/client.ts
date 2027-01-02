@@ -15,6 +15,8 @@ import { solveDirect, DirectOptions } from '../design/direct';
 import { steelDesign, SteelOptions, SteelDesign } from '../design/steel-frame';
 import { concreteDesign, ConcreteOptions, ConcreteDesign } from '../design/concrete-frame';
 import type { FEResult } from './system';
+import { ModelError } from './system';
+import { badSetting, badResult } from './finite';
 import { meshSolid, MeshRequest, SolidMesh } from './tet/mesher';
 import { solveSolidPlasticSteps, PlasticOptions } from './solid-plastic';
 
@@ -37,6 +39,13 @@ export const jobModel = (job: FEJob): FEModel => ('model' in job ? job.model : '
 const NO_MODEL = { k: 'model', nodes: [], beams: [], shells: [] } as unknown as FEModel;
 /** A job as steps, which the solver worker can share with helper workers (parallel.ts). */
 export function* jobSteps(job: FEJob, cancelled?: () => boolean): Steps<FEJobResult> {
+  const fail = (bad: string | null): void => { if (bad) throw new ModelError(bad); };
+  if ('options' in job) fail(badSetting(job.options, job.type === 'moving' || job.type === 'steps'));
+  const r = yield* jobOf(job, cancelled);
+  if (job.type === 'influence' || job.type === 'moving' || job.type === 'sizing') fail(badResult(r, ['model', 'result', 'vehicles']));
+  return r;
+}
+function* jobOf(job: FEJob, cancelled?: () => boolean): Steps<FEJobResult> {
   if (job.type === 'analysis') return yield* analysisSteps(job.model, job.options, cancelled);
   if (job.type === 'solid-mesh') return meshSolid(job.request, cancelled);
   if (job.type === 'solid-plastic') return yield* solveSolidPlasticSteps(job.model, job.options, cancelled);

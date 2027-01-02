@@ -16,6 +16,7 @@
  *   Iy is the second moment of area for bending about y (deflection along z),
  *   so for a beam under gravity Iy is the strong-axis value.
  */
+import { badPart } from './finite';
 import type { CreepLaw } from './creep';
 import { orientSolid, outerFaces, growFace } from './solid';
 import { pickFaces, areaOf, spreadLoads, rigidTerms, distributingTerms, shellEdgeTerms, FaceRule, FECoupling, CouplingPart } from './faces';
@@ -44,6 +45,8 @@ export interface Section {
   Iy: number;     // second moment about local y [m4]
   Iz: number;     // second moment about local z [m4]
   J: number;      // St. Venant torsion constant [m4]
+  /** Product of inertia, the integral of y z over the area [m4]. Missing when y and z are the principal axes (one axis of symmetry is enough for that). */
+  Iyz?: number;
   Asy: number;    // shear area for shear along y [m2]
   Asz: number;    // shear area for shear along z [m2]
   cy: number;     // extreme-fiber distance along y [m]
@@ -52,6 +55,30 @@ export interface Section {
   shape?: SectionShape;
   /** Plastic section moduli for bending about local y and z [m3], where known (plastic hinges use Mp = Z fy). */
   Zy?: number; Zz?: number;
+}
+/** A section in its principal axes y' = c y + s z and z' = -s y + c z, where the product of inertia is zero. */
+export interface PrincipalSection { c: number; s: number; sec: Section }
+/**
+ * Principal axes of a section, or null when y and z are principal already. The shear areas are estimates for shear along y and z;
+ * their flexibilities 1/A are turned into the principal axes, without the small coupling between the two.
+ */
+export function principalSection(q: Section): PrincipalSection | null {
+  if (!q.Iyz) return null;
+  const a = Math.atan2(2 * q.Iyz, q.Iz - q.Iy) / 2, c = Math.cos(a), s = Math.sin(a), turn = (u: number, w: number) => (q.Asy > 0 && q.Asz > 0 ? 1 / (u * u / q.Asy + w * w / q.Asz) : 0);
+  return { c, s, sec: { ...q, Iyz: undefined, Iy: c * c * q.Iy + s * s * q.Iz - 2 * c * s * q.Iyz, Iz: c * c * q.Iz + s * s * q.Iy + 2 * c * s * q.Iyz, Asy: turn(c, s), Asz: turn(s, c) } };
+}
+/** Product of inertia to store: values that are only rounding error are left out, so that a symmetric section keeps exactly its two inertias. */
+export const productOfInertia = (Iyz: number, Iy: number, Iz: number): { Iyz?: number } => (Math.abs(Iyz) > 1e-9 * (Iy + Iz) ? { Iyz } : {});
+/** Normal stress at (y, z), tension positive, for N, My and Mz in the signs of the member diagrams (My > 0: tension at -z; Mz > 0: tension at -y). */
+export function normalStress(q: Section, N: number, My: number, Mz: number): (y: number, z: number) => number {
+  const p = q.Iyz ?? 0, D = q.Iy * q.Iz - p * p, a = p ? (My * q.Iz - Mz * p) / D : q.Iy > 0 ? My / q.Iy : 0, b = p ? (Mz * q.Iy - My * p) / D : q.Iz > 0 ? Mz / q.Iz : 0;
+  return (y, z) => N / q.A - a * z - b * y;
+}
+/** Largest normal stress without its sign. An unsymmetric section is read at the corners of its outline; otherwise |N|/A + |My|/Wy + |Mz|/Wz, which assumes that the two bending stresses add up somewhere. */
+export function largestStress(q: Section, N: number, My: number, Mz: number): number {
+  const out = q.Iyz ? q.shape?.outer : undefined;
+  if (out) { const at = normalStress(q, N, My, Mz); let m = 0; for (const [y, z] of out) { const x = Math.abs(at(y, z)); if (!(x <= m)) m = x; } return m; }
+  const { Wy, Wz } = sectionModuli(q); return Math.abs(N) / q.A + (Wy > 0 ? Math.abs(My) / Wy : 0) + (Wz > 0 ? Math.abs(Mz) / Wz : 0);
 }
 export const sectionModuli = (s: Section): { Wy: number; Wz: number } => ({ Wy: s.cz > 0 ? s.Iy / s.cz : 0, Wz: s.cy > 0 ? s.Iz / s.cy : 0 });
 
@@ -145,9 +172,9 @@ export function secChannel(h: number, b: number, tw: number, tf: number): Sectio
   return { k: 'section', name: `C ${fmt(h)}x${fmt(b)}x${fmt(tw)}x${fmt(tf)}`, A, Iy: (b * h ** 3 - (b - tw) * hw ** 3) / 12, Iz, J: (2 * b * tf ** 3 + (h - tf) * tw ** 3) / 3, Asy: 5 / 6 * 2 * b * tf, Asz: h * tw, cy: Math.max(ey, b - ey), cz: h / 2, shape: { outer: o }, Zy: plasticModulus(o, 'y'), Zz: plasticModulus(o, 'z') };
 }
 /**
- * Angle with legs h (along z) and b (along y). Properties are about the
- * centroidal axes parallel to the legs; the product of inertia (principal-axis
- * rotation) is ignored, which is a simplification for unequal bending.
+ * Angle with legs h (along z) and b (along y), the heel at the lower left. Properties are about the
+ * centroidal axes parallel to the legs, with the product of inertia (negative here), so that
+ * an angle loaded along one leg also moves sideways. The shear-center offset is ignored.
  */
 export function secAngle(h: number, b: number, t: number): Section {
   const A = t * (h + b - t);
@@ -155,7 +182,8 @@ export function secAngle(h: number, b: number, t: number): Section {
   const Iy = b * t ** 3 / 12 + b * t * (ez - t / 2) ** 2 + t * (h - t) ** 3 / 12 + t * (h - t) * (t + (h - t) / 2 - ez) ** 2;
   const Iz = h * t ** 3 / 12 + h * t * (ey - t / 2) ** 2 + t * (b - t) ** 3 / 12 + t * (b - t) * (t + (b - t) / 2 - ey) ** 2;
   const o = [[-ey, -ez], [b - ey, -ez], [b - ey, t - ez], [t - ey, t - ez], [t - ey, h - ez], [-ey, h - ez]];
-  return { k: 'section', name: `L ${fmt(h)}x${fmt(b)}x${fmt(t)}`, A, Iy, Iz, J: (h + b - t) * t ** 3 / 3, Asy: 5 / 6 * b * t, Asz: 5 / 6 * h * t, cy: Math.max(ey, b - ey), cz: Math.max(ez, h - ez), shape: { outer: o }, Zy: plasticModulus(o, 'y'), Zz: plasticModulus(o, 'z') };
+  const Iyz = b * t * (b / 2 - ey) * (t / 2 - ez) + t * (h - t) * (t / 2 - ey) * (t + (h - t) / 2 - ez);
+  return { k: 'section', name: `L ${fmt(h)}x${fmt(b)}x${fmt(t)}`, A, Iy, Iz, Iyz, J: (h + b - t) * t ** 3 / 3, Asy: 5 / 6 * b * t, Asz: 5 / 6 * h * t, cy: Math.max(ey, b - ey), cz: Math.max(ez, h - ez), shape: { outer: o }, Zy: plasticModulus(o, 'y'), Zz: plasticModulus(o, 'z') };
 }
 export function secGeneric(name: string, A: number, Iy: number, Iz: number, J: number, Asy = 0, Asz = 0, cy = 0, cz = 0): Section {
   // With no fiber distances given, estimate them from an equivalent solid rectangle so stresses can still be reported.
@@ -351,6 +379,7 @@ function nearestHint(coords: number[], p: V3): string {
 
 /** Assemble geometry-level parts into a node/element model, merging coincident nodes within `tol`. */
 export function buildModel(elements: ElementPart[], supports: (SupportPart | DiaphragmPart | CouplingPart)[], loads: LoadPart[], tol = 1e-4, g = G_STANDARD): FEModel {
+  const bad = badPart(elements, supports, loads, tol, g); if (bad) throw new Error(bad);
   const merger = new NodeMerger(tol), warnings: string[] = [];
   const materials: Material[] = [], sections: Section[] = [];
   // Members share their material and section objects, so the object itself is looked up first; equal ones are joined by their contents.

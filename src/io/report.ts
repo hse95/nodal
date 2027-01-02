@@ -215,7 +215,7 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
   pdf.paragraph(o.title, { size: 20, bold: true, gap: 2 });
   pdf.paragraph(['Structural calculation report', o.by ? `prepared by ${o.by}` : '', o.date].filter(Boolean).join('  ·  '), { size: 10, color: MUTED, gap: 8 });
   if (o.notes?.trim()) for (const t of o.notes.trim().split(/\n+/)) p(t);
-  const messages = [...new Set(all.flatMap(r => r.result.messages))];
+  const messages = [...new Set(all.flatMap(r => [...(r.result.errors ?? []), ...r.result.messages]))];
   // A model that several analyses share is described once.
   const models: { m: FEModel; names: string[]; labels: Map<number, string>; reduced?: boolean }[] = [], keys: string[] = [];
   // Without an analysis (influence lines or checks alone), the assembled models are described.
@@ -254,6 +254,7 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
       h2('Members'); table(['ID', 'Type', 'Section', 'Material', 'Elements', `Total length [${u.len.label}]`], [...g.values()].slice(0, 80).map(x => [x.id, x.type, x.sec, x.mat, String(x.n), Le(x.L)]), [0.13, 0.13, 0.28, 0.2, 0.11, 0.15], { align: ['left', 'left', 'left', 'left', 'right', 'right'] });
       const used = [...new Set(m.beams.map(b => b.sec))].slice(0, 60);
       table(['Section', `$A$ [${u.area.label}]`, `$I_y$ [${u.inertia.label}]`, `$I_z$ [${u.inertia.label}]`, `$J$ [${u.inertia.label}]`], used.map(i => { const s = m.sections[i]; return [s.name, n4(s.A / u.area.f), n4(s.Iy / u.inertia.f), n4(s.Iz / u.inertia.f), n4(s.J / u.inertia.f)]; }), [0.32, 0.17, 0.17, 0.17, 0.17], { align: right(5) });
+      const skew = used.map(i => m.sections[i]).filter(s => s.Iyz); if (skew.length) p(`Product of inertia $I_{yz}$ of the unsymmetric sections: ${skew.map(s => `${s.name} ${n4(s.Iyz! / u.inertia.f)} ${u.inertia.label}`).join(', ')}. Forces and moments refer to the y and z axes of the section, not to its principal axes.`);
     }
     if (m.shells.length) { const g = new Map<string, { id: string; t: number; mat: string; n: number }>(); m.shells.forEach(s => { const key = [s.id, s.t, s.mat].join('|'), x = g.get(key) ?? { id: s.id, t: s.t, mat: m.materials[s.mat].name, n: 0 }; x.n++; g.set(key, x); }); h2('Shells'); table(['ID', `Thickness [${u.dim.label}]`, 'Material', 'Elements'], [...g.values()].slice(0, 60).map(x => [x.id, D(x.t), x.mat, String(x.n)]), [0.25, 0.25, 0.3, 0.2], { align: ['left', 'right', 'left', 'right'] }); }
     h2('Materials'); const mats = [...new Set([...m.beams.map(b => b.mat), ...m.shells.map(s => s.mat), ...(m.solids ?? []).map(s => s.mat)])];

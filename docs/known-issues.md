@@ -6,6 +6,17 @@ To report an error, open an issue at [github.com/hse95/nodal](https://github.com
 
 ## Errors in released versions
 
+### Fixed in 0.25.1
+
+Found by an independent review that used default settings and invalid inputs. The 113 benchmarks before it did not catch any of them: they used fine meshes, symmetric sections and load levels that happened to work.
+
+| Versions | What was wrong | Affected results | Not affected | How it was found |
+|---|---|---|---|---|
+| all to 0.25.0 | **The buckling load was too high with one element per member**, which is the default of the Beam component: 21.6 % for a pinned column, more for fixed ends. This is on the unsafe side | Buckling Analysis of models with fewer than about four elements per compressed member. Second-Order Analysis and Direct Analysis of such models: moments and deflections of slender members too small | Models with a *Size* of a quarter of the member length or less; the column strengths of the steel and concrete checks, which use their own formulas | Independent review |
+| all to 0.25.0 | **Angles and unsymmetric custom sections** bent as if their legs were principal axes: the deflection of a 100 × 100 × 10 mm angle was 35 % too small, its sideways movement was missing, and its stresses were too low | Every analysis with Angle Section, angles from AISC Shape, or a Custom Section without an axis of symmetry, used as beams: displacements, stresses, utilization, frequencies, buckling loads, and forces in statically indeterminate frames | Angles as truss members; forces in statically determinate beams; symmetric sections; the strengths in the steel checks, which used the principal axes | Independent review |
+| 0.6.0 to 0.25.0 | **Nonlinear Analysis stopped early on ordinary columns**, for example at 40 % of the load, with a warning but not an error. The reactions then still belonged to the full load | Nonlinear Analysis of frames with the message *did not converge*. The results shown were those of a smaller load | Results without that message | Independent review |
+| all to 0.25.0 | **A number that is not valid (0/0) gave a result with zero displacement** and the state *ok* | Any analysis with a division by zero, or an infinite value, somewhere before it | Models with valid numbers | Independent review |
+
 ### Fixed in 0.25.0
 
 | Versions | What was wrong | Affected results | Not affected | How it was found |
@@ -60,8 +71,8 @@ The complete list is in the [theory manual, Section 16](theory-manual.md#16-know
 - **The utilization** in the Result View is a stress ratio without buckling, unless the result comes from a design component.
 - **Buckling Analysis** treats tension-only, compression-only and cable members as ordinary bars.
 - **K = 1 with a linear result** is not safe for columns of unbraced frames and cantilevers. Steel Design warns; use Direct Analysis.
-- **Second-order analysis with one element per member** underestimates member curvature effects. Use four or more.
-- **Channels, tees and angles**: twist from the offset of the shear center is not computed, and angles bend about axes parallel to their legs in the analysis.
+- **Nonlinear Static and Nonlinear Time History** do not divide members. With one element per member the effect of axial force between its ends is underestimated. Use four or more.
+- **Channels, tees and angles**: twist from the offset of the shear center is not computed.
 - **Prestress** cannot be combined with an analysis that uses the geometric stiffness; it stops with an error.
 - **A beam or shell that ends on a solid is hinged there**, because solids have no rotations. A message says so.
 - **Stresses at inner corners, point loads and point supports of solids** grow without limit as the mesh is refined.

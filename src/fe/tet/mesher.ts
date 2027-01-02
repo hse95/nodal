@@ -142,7 +142,6 @@ function conform(M: SurfaceMesh, D: Delaunay3, dt: number[], S: Surface, real: (
       else add(M.splitFace(t, M.onto(M.patch[t], [0, 1, 2].map(d => (M.P[3 * a + d] + M.P[3 * b + d] + M.P[3 * c + d]) / 3))));
       seen.add(a).add(b).add(c);
     }
-    if ((globalThis as any).DBG) console.log("round", round, "missing", missing, "nt", M.nt);
     if (!missing) { const keep = dt.slice(); const order: number[] = []; M.star.forEach((s, v) => { if (s.length) order.push(v); }); M.compact(); dt.length = 0; for (const v of order) dt.push(keep[v]); backs.delete(dt); return; }
   }
   throw new SharpError('The mesh could not be fitted to the surface. Faces may meet at very small angles: use a smaller element size there, or remove the detail.');

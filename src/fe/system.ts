@@ -10,6 +10,7 @@
  * reported in the statistics. Everything else that is singular is reported as
  * a mechanism with the node and direction concerned.
  */
+import { badResult } from './finite';
 import { FEModel, FEBeam, nodeXYZ, nodeCount } from './model';
 import { BeamKin, beamKinematics, Mat, matVec, tMatVec, congruence, lineLoadVector, localDisplacements, endForces, zeros, localGeometric, localMass } from './beam';
 import { ShellGeom, shellGeometry, shellLocalK, shellTransform, shellNodalAreas, shellStress, shellGeometric, shellMass } from './shell';
@@ -60,8 +61,13 @@ export interface CaseResult {
   /** 0 where a tension-/compression-only member is slack in this case. */
   active: Uint8Array | null;
   iterations: number;
+  /** Members that were divided for this analysis: the same case on the shorter elements, for section forces and deflections inside a member (refine.ts). */
+  fine?: FineCase;
+  /** Set when the analysis stopped before the full load: what was reached. The name of the case then says so too, and `of` keeps the plain name. */
+  partial?: string; reached?: number; of?: string;
 }
-export interface ModeResult { value: number; shape: Float64Array; label: string }
+export interface ModeResult { value: number; shape: Float64Array; label: string; fine?: FineMode }
+import type { FineCase, FineMode } from './refine';
 import type { PushoverInfo } from './pushover';
 import type { SpectrumInfo, HistoryInfo } from './dynamics';
 import type { StagedInfo } from './staged';
@@ -75,6 +81,8 @@ export interface FEResult {
   stats: SolveStats;
   /** Warnings that the user should read. */
   messages: string[];
+  /** Errors that leave only a part of the results, for example a nonlinear analysis that did not reach the full load. */
+  errors?: string[];
   /** Informational remarks (not warnings). */
   notes: string[];
   /** Load-displacement history for nonlinear runs: [load factor, displacement norm]; for pushover: [load factor, base shear, control displacement]. */
@@ -96,6 +104,8 @@ export interface FEResult {
   summary: string;
 }
 export class ModelError extends Error {}
+/** For design checks: a result that did not reach its full load would show a member as safe under loads that were never applied. */
+export function refusePartial(r: FEResult): void { if (r.errors?.length) throw new ModelError(`The design check needs the full loads, but this result is only partial. ${r.errors[0]}`); }
 
 const DOF_NAMES = ['translation in X', 'translation in Y', 'translation in Z', 'rotation about X', 'rotation about Y', 'rotation about Z'];
 /** ux, uy or rz among the six directions of a node. */
@@ -528,7 +538,7 @@ export class FESystem {
     const out: CaseLoads[] = m.cases.map(() => ({ F: new Float64Array(ndof), feq: new Float64Array(12 * this.nb), w: new Float64Array(6 * this.nb) }));
     const nodal = m.cases.map(() => new Float64Array(ndof));     // loads given in global axes
     const addLine = (c: CaseLoads, e: number, w1: number[], w2: number[]) => {
-      const kin = this.kin[e], f = lineLoadVector(w1, w2, kin.L, kin.phiY, kin.phiZ, kin.axialOnly);
+      const kin = this.kin[e], f = lineLoadVector(w1, w2, kin.L, kin.phiY, kin.phiZ, kin.axialOnly, kin.pr);
       for (let i = 0; i < 12; i++) c.feq[12 * e + i] += f[i];
       for (let i = 0; i < 3; i++) { c.w[6 * e + i] += w1[i]; c.w[6 * e + 3 + i] += w2[i]; }
     };
@@ -559,7 +569,7 @@ export class FESystem {
           c.feq[o] -= fa; c.feq[o + 6] += fa;
           if (!this.kin[l.el].axialOnly) {
             // Free thermal curvature: hotter +z fiber bows the member towards +z (w'' = -alpha*gz).
-            const my = mat.E * sec.Iy * mat.alpha * l.gz, mz = mat.E * sec.Iz * mat.alpha * l.gy;
+            const p = sec.Iyz ?? 0, my = mat.E * (sec.Iy * l.gz + p * l.gy) * mat.alpha, mz = mat.E * (sec.Iz * l.gy + p * l.gz) * mat.alpha;
             c.feq[o + 4] -= my; c.feq[o + 10] += my; c.feq[o + 5] += mz; c.feq[o + 11] -= mz;
           }
           break;
@@ -790,6 +800,7 @@ export class FESystem {
     this.live = [];
     this.stats.tTotal = now() - t0; this.stats.cores = coreUse.most;
     if (coreUse.note && !this.notes.includes(coreUse.note)) this.notes.push(coreUse.note);
+    for (const q of [...cases, ...modes]) { const bad = badResult(q, ['fine']); if (bad) throw new ModelError(bad); }
     const worst = cases.reduce((mx, c) => Math.max(mx, c.equilibrium.relError), 0);
     return {
       k: 'result', kind, model: this.model, cases, modes, stats: { ...this.stats }, messages: [...this.model.warnings, ...this.messages], notes: [...this.notes],

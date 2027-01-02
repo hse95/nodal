@@ -43,9 +43,9 @@ export interface PlasticOptions {
 }
 export interface PlasticStep { factor: number; /** Monitored or largest displacement. */ u: number; /** Share of the volume that has yielded. */ yielded: number; peq: number; iterations: number }
 export interface PlasticInfo { steps: PlasticStep[]; /** Load factor of the first yield at an integration point. */ first: number; reached: number; /** The next load that could not be carried. */ failed: number | null; limit: boolean; stop: string; monitor: { node: number; dof: number } | null }
-export interface PlasticResult extends FEResult { plastic: PlasticInfo; errors?: string[] }
+export interface PlasticResult extends FEResult { plastic: PlasticInfo }
 /** Case results of this analysis also hold the equivalent plastic strain: per place of solidSlots, and the largest per element. */
-export interface PlasticCase extends CaseResult { peqN: Float64Array; peqE: Float64Array; partial?: string }
+export interface PlasticCase extends CaseResult { peqN: Float64Array; peqE: Float64Array }
 
 /** Gradients and weights of an element, the mean gradients, and the number of internal modes. */
 interface Shape { nn: number; nt: number; np: number; g: Float64Array; w: Float64Array; mean: Float64Array; V: number }
@@ -109,11 +109,11 @@ function evaluate(s: Shape, m: Mate, u: Float64Array, free: number, old: Float64
 export function* solveSolidPlasticSteps(model: FEModel, o: PlasticOptions, cancelled?: () => boolean): Steps<PlasticResult> {
   const t0 = now(), solids = model.solids ?? []; if (!solids.length) throw new ModelError('The model has no solid elements. Elastic-Plastic Solids is for bodies of solid elements; use the plastic hinges or the fiber sections for frames.');
   for (const [n, x] of Object.entries({ 'number of load steps': o.steps ?? 10, 'hardening': o.hardening ?? 0, 'tolerance': o.tol ?? 1e-6 })) if (!Number.isFinite(x) || x < 0) throw new ModelError(`The ${n} must be a number that is not negative; it is ${x}.`);
-  for (let i = 0; i < model.nodes.length; i++) if (!Number.isFinite(model.nodes[i])) throw new ModelError(`Node ${Math.floor(i / 3) + 1} has a coordinate that is not a finite number.`);
+  const warn = checkModel(model);
   const t4 = solids.filter(s => s.n.length === 4).length; if (t4) throw new ModelError(`${t4} solid element(s) are 4-node tetrahedra. They lock when they yield and carry far too much load: use 10-node tetrahedra (Mesh Solid with 10 nodes, or Quadratic) or hexahedra.`);
   const ratio = o.hardening ?? 0; if (!(ratio < 0.95)) throw new ModelError('The hardening must be less than 0.95 of Young\'s modulus.');
-  const mates = model.materials.map((m, i): Mate | null => { if (!solids.some(s => s.mat === i)) return null; for (const [k, x] of Object.entries({ 'Young\'s modulus': m.E, 'Poisson\'s ratio': m.nu, 'strength': m.fy })) if (!Number.isFinite(x)) throw new ModelError(`Material "${m.name}": ${k} is not a finite number.`); if (!(m.fy > 0)) throw new ModelError(`Material "${m.name}" has no yield strength. Give it a Strength.`); const l = lame(m); return { ka: l.lambda + 2 / 3 * l.mu, mu: l.mu, sy: m.fy, H: ratio > 0 ? m.E * ratio / (1 - ratio) : 0, alpha: m.alpha }; });
-  const warn = checkModel(model), sys = new FESystem(model, cancelled); sys.messages.push(...warn);
+  const mates = model.materials.map((m, i): Mate | null => { if (!solids.some(s => s.mat === i)) return null; if (!(m.fy > 0)) throw new ModelError(`Material "${m.name}" has no yield strength. Give it a Strength.`); const l = lame(m); return { ka: l.lambda + 2 / 3 * l.mu, mu: l.mu, sy: m.fy, H: ratio > 0 ? m.E * ratio / (1 - ratio) : 0, alpha: m.alpha }; });
+  const sys = new FESystem(model, cancelled); sys.messages.push(...warn);
   if (sys.unilateral.length) sys.messages.push('Tension-only, compression-only and cable members act in both directions in this analysis.');
   if (sys.nb || sys.ns || sys.nk) sys.notes.push('Line elements, shells, springs and links stay elastic in this analysis; only the solids yield.');
   const loads = sys.buildLoads(true), sets = [...model.cases.map((name, i) => ({ name, loads: loads[i] })), ...model.combos.map(c => ({ name: c.name, loads: sys.combine(loads, c.factors) }))], names = sets.map(s => s.name);
@@ -218,7 +218,7 @@ export function* solveSolidPlasticSteps(model: FEModel, o: PlasticOptions, cance
   if (stop === 'start') throw new ModelError('The analysis found no equilibrium even for a very small part of the load. Check the supports, and the yield strength against the load.');
   const last = record(lam >= 1 - 1e-9 ? pick.name : `${pick.name} × ${+lam.toPrecision(4)}`, lam, U, lastInt, steps[steps.length - 1].iterations); cases.push(last); cases.reverse();
   const whole = lam >= 1 - 1e-9, bracket = failed !== null && failed - lam < 0.02 * lam, errors: string[] = [];
-  if (!whole) { const text = limit ? `The load "${pick.name}" cannot be carried. The limit load is ${bracket ? `between ${lam.toPrecision(4)} and ${failed!.toPrecision(4)}` : `about ${lam.toPrecision(4)}`} times the load: plastic zones go through the whole section and the displacements grow without more load. The results are those at the factor ${lam.toPrecision(4)}, not at the full load.` : `The analysis stopped at the load factor ${lam.toPrecision(4)}. The results are those at that factor, not at the full load. Try more load steps.`; errors.push(text); last.partial = text; }
+  if (!whole) { const text = limit ? `The load "${pick.name}" cannot be carried. The limit load is ${bracket ? `between ${lam.toPrecision(4)} and ${failed!.toPrecision(4)}` : `about ${lam.toPrecision(4)}`} times the load: plastic zones go through the whole section and the displacements grow without more load. The results are those at the factor ${lam.toPrecision(4)}, not at the full load.` : `The analysis stopped at the load factor ${lam.toPrecision(4)}. The results are those at that factor, not at the full load. Try more load steps.`; errors.push(text); last.of = pick.name; last.reached = lam; last.partial = `load factor ${lam.toPrecision(4)}`; }
   if (moved) sys.notes.push('Prescribed movements of supports grow together with the load.');
   sys.notes.push(first < 1 ? `First yield at the load factor ${first.toPrecision(4)} (at an integration point). ${(100 * steps[steps.length - 1].yielded).toPrecision(3)} % of the volume has yielded at the end; the largest equivalent plastic strain is ${steps[steps.length - 1].peq.toPrecision(3)}.` : `Nothing yields: the load could be ${first.toPrecision(4)} times as large before the first point does.`);
   if (steps[steps.length - 1].peq > 0.05) sys.messages.push(`The largest plastic strain is ${(100 * steps[steps.length - 1].peq).toFixed(0)} %. The analysis assumes small strains, and the material may break before.`);
