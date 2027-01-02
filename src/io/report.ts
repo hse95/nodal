@@ -54,7 +54,7 @@ const CALCULATIONS = new Set(['fe.load.seismic', 'fe.load.wind', 'fe.story', 'fe
 const ofSection = (n: NodeData): boolean => n.type.startsWith('fe.rc.') || n.type === 'fe.composite';
 interface Named<T> { node: NodeData; name: string; value: T }
 export function reportChecks(s: ReportSource): Named<TableValue & { calc: CalcSheet }>[] {
-  return s.project.graph.nodes.filter(n => (/^(fe\.(check|design|rc)|conn|found)\./.test(n.type) || CALCULATIONS.has(n.type)) && n.enabled !== false).flatMap(node => s.outputs(node.id).flatMap(items).filter(t => t?.k === 'table' && t.calc).map((value, i, all) => ({ node, name: (node.label || registry.get(node.type)!.name) + (node.type.startsWith('fe.design.') ? `: ${value.title}` : all.length > 1 ? ` ${i + 1}` : ''), value })));
+  return s.project.graph.nodes.filter(n => (/^(fe\.(check|design|rc)|conn|found)\./.test(n.type) || CALCULATIONS.has(n.type)) && n.enabled !== false).flatMap(node => s.outputs(node.id).flatMap(items).filter(t => t?.k === 'table' && t.calc).map((value, i, all) => ({ node, name: (node.label || registry.get(node.type)!.name) + (node.type.startsWith('fe.design.') || node.type === 'found.supports' ? `: ${value.title}` : all.length > 1 ? ` ${i + 1}` : ''), value })));
 }
 /** Tables of all members from the design components. */
 export function reportDesigns(s: ReportSource): Named<TableValue>[] {
@@ -200,8 +200,9 @@ function drawSection(pdf: Pdf, s: RCSection, u: UnitSystem): void {
 }
 
 /** A drawing of a connection or a foundation (design/figure.ts), centered on the page. */
+const figureScale = (pdf: Pdf, g: Figure): number => Math.min(1.12, (pdf.width - 2 * pdf.margin) / g.w, (pdf.height - 2 * pdf.margin - 90) / g.h);
 function drawFigure(pdf: Pdf, g: Figure): void {
-  const k = Math.min(1.12, (pdf.width - 2 * pdf.margin) / g.w, (pdf.height - 2 * pdf.margin - 60) / g.h), H = g.h * k; pdf.room(H + 26); const ox = (pdf.width - g.w * k) / 2, oy = pdf.y - H, P = (q: [number, number]): [number, number] => [ox + q[0] * k, oy + q[1] * k];
+  const k = figureScale(pdf, g), H = g.h * k; pdf.room(H + 26); const ox = (pdf.width - g.w * k) / 2, oy = pdf.y - H, P = (q: [number, number]): [number, number] => [ox + q[0] * k, oy + q[1] * k];
   for (const m of g.marks) {
     if (m.t === 'text') { const s = (m.size ?? 9) * k, q = P(m.c), w = textWidth(m.s, s, m.bold); if (m.clear) pdf.rect(q[0] - (m.align === 'center' ? w / 2 : m.align === 'right' ? w : 0) - 1.5, q[1] - s * 0.2, w + 3, s, INKS.paper); pdf.text(q[0], q[1], m.s, { size: s, bold: m.bold, align: m.align, color: INKS[m.ink ?? 'ink'] }); }
     else if (m.t === 'circle') pdf.circle(...P(m.c), m.r * k, { fill: m.fill && INKS[m.fill], stroke: m.stroke && INKS[m.stroke], w: (m.w ?? 0.8) * k });
@@ -389,7 +390,7 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
   if (loadCalcs.length) {
     h1('Loads by code');
     for (const { name, value } of loadCalcs) {
-      const c = value.calc; h2(`${name}, ${c.code}`); table(['Given', ''], c.given, [0.2, 0.8]);
+      const c = value.calc; if (value.figure) pdf.room(value.figure.h * figureScale(pdf, value.figure) + 70); h2(`${name}, ${c.code}`); table(['Given', ''], c.given, [0.2, 0.8]);
       for (const s of c.steps) { pdf.room(56); pdf.paragraph(`${s.title} (${s.ref})`, { size: 9.5, bold: true, gap: 1 }); for (const t of s.lines) p(t, { size: 9, gap: 1.5 }); pdf.y -= 4; }
       table(value.head, value.rows, value.head.map((_, i) => (i ? 0.8 / (value.head.length - 1) : 0.2)), { align: right(value.head.length) });
       p(c.note, { size: 8.5, color: MUTED });
@@ -399,7 +400,7 @@ export function calculationReport(src: ReportSource, o: ReportOptions): Uint8Arr
     h1('Code checks');
     if (ratios.length > 1) table(['Check', 'Code', 'Ratio', 'Result'], ratios.map(c => [c.name, c.value.calc.code, c.value.calc.ratio.toFixed(3), c.value.calc.ok ? 'OK' : 'not OK']), [0.46, 0.24, 0.14, 0.16], { align: ['left', 'left', 'right', 'left'], mark: r => (r[3] === 'OK' ? GOOD : BAD) });
     const drawn = new Set<RCSection>(); for (const { node, name, value } of ratios) {
-      const c = value.calc; h2(`${name}, ${c.code}`); const pic = sectionBehind(src, node); if (pic && !drawn.has(pic)) { drawn.add(pic); drawSection(pdf, pic, u); caption(`${pic.name}: the concrete, the bars and the strands, with the outer dimensions in ${u.dim.label}.`); } if (value.figure) { drawFigure(pdf, value.figure); caption(`${value.figure.title}. ${value.figure.caption}`); } table(['Given', ''], c.given, [0.2, 0.8]);
+      const c = value.calc; if (value.figure) pdf.room(value.figure.h * figureScale(pdf, value.figure) + 70); h2(`${name}, ${c.code}`); const pic = sectionBehind(src, node); if (pic && !drawn.has(pic)) { drawn.add(pic); drawSection(pdf, pic, u); caption(`${pic.name}: the concrete, the bars and the strands, with the outer dimensions in ${u.dim.label}.`); } if (value.figure) { drawFigure(pdf, value.figure); caption(`${value.figure.title}. ${value.figure.caption}`); } table(['Given', ''], c.given, [0.2, 0.8]);
       for (const s of c.steps) { pdf.room(56); pdf.paragraph(`${s.title} (${s.ref})`, { size: 9.5, bold: true, gap: 1 }); for (const t of s.lines) p(t, { size: 9, gap: 1.5 }); pdf.y -= 4; }
       if (node.type === 'fe.story') table(value.head, value.rows.map(r => r.map(x => (x === '✓' ? 'OK' : x === '✗' ? 'not OK' : x))), value.head.map((_, i) => (i ? 0.86 / (value.head.length - 1) : 0.14)), { align: right(value.head.length) });
       if (!c.steps.length) p('No required strength was given, so there is nothing to check.');

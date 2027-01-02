@@ -548,9 +548,9 @@ export function PanelBody(props: { n: NodeData }): JSX.Element {
   const figure = createMemo<Figure | null>(() => { runTick(); const it = engine.inputs(n.id)[0]?.first() as any; return hasInput() && it?.k === 'figure' ? it : null; });
   return <Show when={!figure()} fallback={<div class="panel-text panel-table"><FigureView figure={figure()!} /></div>}><Show when={!table()} fallback={<div class="panel-text panel-table">
     <Show when={table()!.title}><b>{table()!.title}</b></Show>
-    <Show when={table()!.figure}>{g => <FigureView figure={g()} />}</Show>
     <table class="grid" classList={{ sheet: !!table()!.calc }}><thead><tr><For each={table()!.head}>{h => <th>{h}</th>}</For></tr></thead>
       <tbody><For each={table()!.rows}>{row => <tr classList={{ failrow: row[row.length - 1] === '✗' }}><For each={row}>{c => <td><RichText text={c} big /></td>}</For></tr>}</For></tbody></table>
+    <Show when={table()!.figure}>{g => <><FigureView figure={g()} /><For each={table()!.calc?.steps ?? []}>{q => <div class="fig-step"><b>{q.title} <small>{q.ref}</small></b><For each={q.lines}>{t => <div><RichText text={t} big /></div>}</For></div>}</For></>}</Show>
     <Show when={table()!.foot}><p class="muted">{table()!.foot}</p></Show></div>}><Show when={hasInput()} fallback={<textarea class="panel-text" placeholder="Type values, one per line…" value={n.state.text} spellcheck={false} aria-label="Panel text"
     onChange={e => mutate(p => { const x = p.graph.nodes.find(q => q.id === n.id); if (x) x.state.text = e.currentTarget.value; })} />}><pre class="panel-text">{text()}</pre></Show></Show></Show>;
 }
