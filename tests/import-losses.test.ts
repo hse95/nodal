@@ -135,7 +135,7 @@ describe('import losses: tables', () => {
   });
   it('points: decimal commas, a column with numbers, bad rows, missing z', async () => {
     const p = async (t: string) => read('p.csv', t); expect((await p('1,5;2\n2,5;3\n3,5;4\n')).points[0]).toEqual(v(1.5, 2, 0)); const n = await p('node,x,y\n1,0,0\n2,6,0\n3,6,4\n'); expect(n.points).toEqual([v(0, 0, 0), v(6, 0, 0), v(6, 4, 0)]); expect(said(take(n, { unit: 'm' }))).toMatch(/“node” is not used.*\n?/); expect(n.warnings.join()).toMatch(/no z: z = 0/);
-    const b = await p('0,0,0\n1,0,0\nabc,0,0\n3,0,\n4,0,0\n5,0,0\n'); expect(b.points.length).toBe(4); expect(b.skipped.map(s => s.why).join()).toMatch(/row 3: “abc” is not a number/); expect(b.skipped.length).toBe(2); expect((await p('1,0,0\n2,5,0\n3,5,5\n')).warnings.join()).toMatch(/counts 1, 2, 3/); await expect(p('node,x,y,z\n1,0,0,0\n2,1,0,0\n')).rejects.toThrow(/table of nodes without members/);
+    const b = await p('0,0,0\n1,0,0\nabc,0,0\n3,0,\n4,0,0\n5,0,0\n'); expect(b.points.length).toBe(4); expect(b.skipped.map(s => s.why).join()).toMatch(/row 3: “abc” is not a number/); expect(b.skipped.length).toBe(2); expect((await p('1,0,0\n2,5,0\n3,5,5\n')).warnings.join()).toMatch(/counts 1, 2, 3/); await expect(p('node,x,y,z\n1,0,0,0\n2,1,0,0\n')).rejects.toThrow(/table of nodes without members/); await expect(p('member,start,end\nA,1,2\n')).rejects.toThrow(/table of members without nodes/);
   });
 });
 

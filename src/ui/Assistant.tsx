@@ -31,10 +31,10 @@ async function readPdf(f: File): Promise<PendingFile> {
 }
 /** A model file for the next message: read here; the message carries what Nodal found in it. Of CSV and text files it also carries the text. */
 async function readModelFile(f: File): Promise<PendingFile> {
-  const kind = formatOf(f.name)!, q = new FileReading(f.name); let facts = '', note = '', open = false;
+  const kind = formatOf(f.name)!, q = new FileReading(f.name); let facts = '', note = '', open = false, why = '';
   try { const raw = await q.open(f), c = await q.convert(startOptions(raw)); if (kind !== 'CSV' || c.stats.members) { facts = modelFacts(c, raw, project.units); open = true; note = c.stats.members ? `${c.stats.members.toLocaleString('en-US')} members` : c.mesh ? `${c.mesh.closed ? 'closed' : 'open'} surface` : c.stats.plates ? `${c.stats.plates} surfaces` : ''; if (!raw.unit.known) note += ', unit not stated'; } }
-  catch (e) { if (kind !== 'CSV' || !f.size) { q.close(); throw e; } }
-  let text = facts; if (kind === 'CSV') { const t = await f.text(); if (/\u0000/.test(t.slice(0, 2000))) { q.close(); throw new Error(`${f.name} is not a text file.`); } text = [facts, `The text of the file${t.length > TEXT_LIMIT ? ` (the first ${TEXT_LIMIT.toLocaleString('en-US')} of ${t.length.toLocaleString('en-US')} characters)` : ''}:`, inert(t.slice(0, TEXT_LIMIT))].filter(Boolean).join('\n'); note = [note, 'text is sent'].filter(Boolean).join(', '); }
+  catch (e) { if (kind !== 'CSV' || !f.size) { q.close(); throw e; } why = `Nodal cannot import this file as a model: ${inert((e as Error).message)}`; }
+  let text = facts; if (kind === 'CSV') { const t = await f.text(); if (/\u0000/.test(t.slice(0, 2000))) { q.close(); throw new Error(`${f.name} is not a text file.`); } text = [facts || why, `The text of the file${t.length > TEXT_LIMIT ? ` (the first ${TEXT_LIMIT.toLocaleString('en-US')} of ${t.length.toLocaleString('en-US')} characters)` : ''}:`, inert(t.slice(0, TEXT_LIMIT))].filter(Boolean).join('\n'); note = [note, 'text is sent'].filter(Boolean).join(', '); }
   if (!open) q.close();
   return { name: f.name, size: f.size, kind: kind === 'CSV' && /\.txt$/i.test(f.name) ? 'Text' : kind, note, text: fileBlock(f.name, kind === 'CSV' ? 'table or text' : `${kind} model`, text), ...(open ? { model: { name: f.name, raw: q.raw!, options: () => startOptions(q.raw), convert: o => q.convert(o), close: () => q.close() } } : {}) };
 }

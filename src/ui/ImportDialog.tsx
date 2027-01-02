@@ -48,8 +48,10 @@ export function ImportDialog(): JSX.Element {
   const choose = async () => { const f = await pickFile(IMPORT_TYPES); if (f) setFile(() => f); };
   const uses = createMemo<Use[]>(() => { const r = raw(); if (!r) return []; const m = r.lines + r.shells > 0; return r.bodies ? ['geometry', 'shell', 'solid', ...(m ? ['structure' as Use] : [])] : m ? ['structure', 'geometry'] : ['geometry']; });
   const asks = () => !!raw() && !raw()!.unit.known && !o.unit, twice = () => !!file() && !again() && isImported(file()!.name), open = () => !!model()?.ask && !model()!.ask!.answer;
+  /** Groups that the file itself keeps out of sight, or that do not belong to the structure. */
+  const left = (m: Converted) => (m.use === 'structure' ? m.groups.filter(g => g.as === 'out') : []);
   /** Everything that is not as in the file, in a few words beside the button. */
-  const short = (m: Converted): string => [m.warnings.length && count(m.warnings.length, 'warning'), m.skipped.length && `${m.skipped.reduce((s, q) => s + q.count, 0).toLocaleString('en-US')} not imported`, changed(m).length + m.assumed.length && `${changed(m).length + m.assumed.length} changed or assumed`].filter(Boolean).join(', ');
+  const short = (m: Converted): string => [m.warnings.length && count(m.warnings.length, 'warning'), m.skipped.length + left(m).length && `${[...m.skipped, ...left(m)].reduce((s, q) => s + q.count, 0).toLocaleString('en-US')} not imported`, changed(m).length + m.assumed.length && `${changed(m).length + m.assumed.length} changed or assumed`].filter(Boolean).join(', ');
   const size = (m: Converted, f: number) => [m.stats.max.x - m.stats.min.x, m.stats.max.y - m.stats.min.y, m.stats.max.z - m.stats.min.z].map(x => nice(x / m.unit.f * f / len().f)).join(' × ') + ' ' + len().label;
   const unitKey = () => o.unit ?? (raw()?.unit.known ? '' : undefined);
   const structure = () => o.use === 'structure';
@@ -90,7 +92,7 @@ export function ImportDialog(): JSX.Element {
                 <Show when={o.use === 'solid' && !hasSolidMesher()}><p class="imp-warn">This version of Nodal cannot fill a surface with solid elements yet. The surface comes onto the canvas in the right size.</p></Show>
                 <Show when={m().warnings.length}><ul class="imp-warn" aria-label="Warnings"><For each={m().warnings}>{w => <li>{w}</li>}</For></ul></Show>
                 <Show when={structure() && o.tol < 0.05 && raw()?.format === 'IFC' && m().stats.free > 1}><button class="imp-fix" onClick={joinWide}>Join ends within {us() ? '12 in' : '300 mm'}, and split members where others meet them</button></Show>
-                <Show when={m().skipped.length}><h3>Not imported</h3><ul class="imp-list"><For each={m().skipped.slice(0, 300)}>{s => <li><b>{countOf(s)}</b>: {s.why}</li>}</For><Show when={m().skipped.length > 300}><li>and {(m().skipped.length - 300).toLocaleString('en-US')} more</li></Show></ul></Show>
+                <Show when={m().skipped.length + left(m()).length}><h3>Not imported</h3><ul class="imp-list"><For each={left(m())}>{g => <li><b>{g.label}</b> ({count(g.count, 'part')}): {g.off ?? 'left out below'}</li>}</For><For each={m().skipped.slice(0, 300)}>{s => <li><b>{countOf(s)}</b>: {s.why}</li>}</For><Show when={m().skipped.length > 300}><li>and {(m().skipped.length - 300).toLocaleString('en-US')} more</li></Show></ul></Show>
               </div>
               <div class="imp-form">
                 <Show when={raw()?.other}><label>Use<select value={o.other ? '1' : ''} onChange={e => setO({ other: !!e.currentTarget.value, as: reconcile({}) as any })}><option value="">{raw()!.label}</option><option value="1">{raw()!.other}</option></select></label></Show>

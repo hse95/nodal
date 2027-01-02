@@ -202,6 +202,7 @@ function points(raw: RawModel, all: string[][], num: (s: string | undefined) => 
     if (!titled && c.length !== 2 && c.length !== 3) { skip.add('row', `row ${r.n} has ${count(c.length, 'cell')}, a point has two or three numbers`); continue; } const bad = p.findIndex(x => !Number.isFinite(x)); if (bad >= 0) { skip.add('row', `row ${r.n}: ${c[bad] ? `“${clean(c[bad], 15)}” is not a number` : 'a coordinate is missing'}`); continue; }
     if (p.length === 2) two++; raw.points.push(v(p[0], p[1], p[2] ?? 0));
   }
+  if (!titled && names.some(x => /^(start|from|node1|i)$/.test(x)) && names.some(x => /^(end|to|node2|j)$/.test(x))) throw new ImportError('This is a table of members without nodes. Put the tables Nodes and Members into one file: the import window has an example of the layout to download.');
   if (!raw.points.length || raw.points.length * 2 < body.length) throw new ImportError(NONE);
   if (two || (titled && ix[2] < 0)) raw.warnings.push('The points have no z: z = 0 is used.'); for (const i of other) skip.add('column', `“${clean(names[i], 30) || i + 1}” is not used: a point has x, y and z only`);
   if (!titled && raw.points.length > 2 && raw.points.every((p, i) => p.x === i + 1)) raw.warnings.push('The first column counts 1, 2, 3 and so on, and is read as x. If these are the numbers of the points, put a row with the names of the columns on top: no, x, y, z.');
