@@ -25,7 +25,7 @@ import type { AnalysisOptions } from './analysis';
 import { solveAll, Steps } from './parallel';
 import { zeros, invert } from './beam';
 import type { Mat } from './beam';
-import { solidX, solidSlots, solidNodeStress, smoothMids, lame, pointGradients } from './solid';
+import { solidX, solidSlots, solidNodeStress, lame, pointGradients } from './solid';
 import { NotConvergedError } from './multigrid';
 
 export interface PlasticOptions {
@@ -174,7 +174,6 @@ export function* solveSolidPlasticSteps(model: FEModel, o: PlasticOptions, cance
       sl.el[e].forEach((q, a) => { cnt[q]++; for (let c = 0; c < 6; c++) solidN[6 * q + c] += st.nodes[6 * a + c]; peqN[q] += pn[6 * a]; });
     }
     for (let q = 0; q < sl.count; q++) { for (let c = 0; c < 6; c++) solidN[6 * q + c] /= cnt[q]; peqN[q] = Math.max(0, peqN[q] / cnt[q]); }
-    smoothMids(model, sl, solidN); smoothMids(model, sl, peqN, 1);
     // Reactions from the internal forces of this state.
     const r = Float64Array.from(fint, (v, i) => v - lam * direct[i] - (sys.spring[i] > 0 ? sys.spring[i] * U[i] : 0)), R = new Float64Array(ndof); for (let i = 0; i < ndof; i++) if (sys.fixed[i] === 1) R[i] = r[i]; else if (sys.spring[i] > 0) R[i] = -sys.spring[i] * U[i];
     for (const c of model.couplings ?? []) for (const [i, l] of c.terms) for (const [d, k] of l) if (sys.fixed[d] === 1) R[d] += k * r[i];

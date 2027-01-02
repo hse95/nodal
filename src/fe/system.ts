@@ -21,7 +21,7 @@ import { chooseOrdering, orderingOptions } from './ordering';
 import { initialStiffness, linkLength, linkPattern, linkStiffness } from './links';
 import { diaphragmTerms, heldReactions, floorStiffness, ConstraintError, DiaphragmData, Term } from './constraints';
 import { floorMassShift } from './mass';
-import { SolidOp, SolidShapeError, solidOperator, solidGaussStress, solidNodeStress, smoothMids, solidGeometric, solidMass, solidSlots, solidX, solidFaces, faceVectors, lame } from './solid';
+import { SolidOp, SolidShapeError, solidOperator, solidGaussStress, solidNodeStress, solidGeometric, solidMass, solidSlots, solidX, solidFaces, faceVectors, lame } from './solid';
 import { Tet10, LARGE_MESH } from './tet10';
 import { addCouplings, CouplingError } from './faces';
 import { wantsIterative, iterativeFactor } from './solid-solver';
@@ -752,7 +752,6 @@ export class FESystem {
         slots.el[i].forEach((q, a) => { count[q]++; for (let c = 0; c < 6; c++) solidN[6 * q + c] += st.nodes[6 * a + c]; });
       });
       for (let q = 0; q < slots.count; q++) for (let c = 0; c < 6; c++) solidN[6 * q + c] /= count[q];
-      smoothMids(m, slots, solidN);
     }
     // External loads applied directly at nodes = F minus the member-load part already inside q.
     const direct = Float64Array.from(loads.F);

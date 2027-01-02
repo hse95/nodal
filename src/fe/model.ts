@@ -305,8 +305,7 @@ export interface FEBeam {
 export interface FEShell { id: string; n: number[]; mat: number; t: number; part: number }
 /** Two-node spring; `axes` holds the spring axes as rows (identity for global axes). */
 export interface FESpring { id: string; n: [number, number]; k: number[]; axes: number[]; part: number }
-/** `free`: made by the free mesher (Mesh Solid). */
-export interface FESolid { id: string; n: number[]; mat: number; part: number; free?: true }
+export interface FESolid { id: string; n: number[]; mat: number; part: number }
 export interface FELink { id: string; n: [number, number]; laws: (LinkLaw | null)[]; axes: number[]; part: number }
 /** Rigid diaphragm: the slaves follow the master (the floor node nearest to the center of the floor) in ux, uy and rz. */
 export interface FEDiaphragm { name: string; level: number; master: number; slaves: number[]; tol?: number }
@@ -411,7 +410,7 @@ export function buildModel(elements: ElementPart[], supports: (SupportPart | Dia
       const o = orientSolid(e.pts.map(toArr), e.id), pts = o.order ? o.order.map(i => e.pts[i]) : e.pts;
       if (o.order) turned++; if (o.corner) skewed++;
       // Points of a generated mesh are shared by its elements: each is looked up once.
-      solids.push({ id: e.id, n: pts.map(p => { if (!e.near) return merger.find(p, true); let i = met.get(p); if (i === undefined) met.set(p, i = merger.find(p, true, Math.min(tol, e.near / 3))); return i; }), mat: indexOf(materials, e.mat), part, ...(e.near ? { free: true as const } : {}) });
+      solids.push({ id: e.id, n: pts.map(p => { if (!e.near) return merger.find(p, true); let i = met.get(p); if (i === undefined) met.set(p, i = merger.find(p, true, Math.min(tol, e.near / 3))); return i; }), mat: indexOf(materials, e.mat), part });
       return;
     }
     if (e.kind === 'beam') {
