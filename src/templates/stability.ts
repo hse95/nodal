@@ -16,7 +16,7 @@ function bracedBeam() {
   g.n('sec', 'fe.sec.aisc', 1, 0, { consts: { Name: 'W21x50' } });
   g.n('xs', 'math.min', 1, 1.5, { label: 'Brace inside the span' }); g.w('xb', 'xs', 'A').w('L', 'xs', 'B');
   g.n('m', 'fe.stab.member', 2, 0); g.w('sec', 'm', 'Section').w('L', 'm', 'Spans').w('w', 'm', 'Load').w('zq', 'm', 'Load Height').w('xs', 'm', 'Brace Positions').w('zb', 'm', 'Brace Height');
-  g.n('p1', 'param.panel', 3, 0, { label: 'Modes', w: 420, h: 170 }); g.w('m', 'p1', 'Data', 'Table'); g.n('p2', 'param.panel', 3, 3, { label: 'Critical moment Mcr [kN m]', w: 220, h: 46 }); g.w('m', 'p2', 'Data', 'Mcr'); g.n('p3', 'param.panel', 3, 4.3, { label: 'Equivalent Cb', w: 220, h: 46 }); g.w('m', 'p3', 'Data', 'Cb');
+  g.n('p1', 'param.panel', 3, 0, { label: 'Modes', w: 560, h: 190 }); g.w('m', 'p1', 'Data', 'Table'); g.n('p2', 'param.panel', 3, 3, { label: 'Critical moment Mcr [kN m]', w: 220, h: 46 }); g.w('m', 'p2', 'Data', 'Mcr'); g.n('p3', 'param.panel', 3, 4.3, { label: 'Equivalent Cb', w: 220, h: 46 }); g.w('m', 'p3', 'Data', 'Cb');
   g.group('Move the load or the brace and watch the beam (heights: 1 = top flange, 0 = shear center, −1 = bottom flange)', Object.keys(g.ids), BLUE);
   // Two halves braced at midspan: each with the moment gradient factor 1.30 of AISC F1-1. Load height and the brace at the top flange change this by some percent.
   const s = findShape('W21x50')!, Iz = s.Iy * IN ** 4, Lb = 4.5, M = 20e3 * 81 / 8, Mcr = 1.2987 * pi / Lb * Math.sqrt(E * Iz * (G * s.J * IN ** 4 + pi ** 2 * E * s.Cw * IN ** 6 / Lb ** 2));
@@ -27,7 +27,7 @@ function cantilever() {
   g.slider('L', 'Length [m]', 0, 0, 5, 1, 15, 0.25); g.slider('P', 'Tip load [kN]', 0, 1, 50, 1, 500, 1); g.slider('zq', 'Load height', 0, 2, 0, -1, 1, 0.1);
   g.n('sec', 'fe.sec.aisc', 1, 0, { consts: { Name: 'W21x50' } });
   g.n('m', 'fe.stab.member', 2, 0, { consts: { Start: 'fixed', End: 'free', Load: 0 } }); g.w('sec', 'm', 'Section').w('L', 'm', 'Spans').w('P', 'm', 'Point Loads').w('L', 'm', 'Point Positions').w('zq', 'm', 'Load Height');
-  g.n('p1', 'param.panel', 3, 0, { label: 'Modes', w: 420, h: 170 }); g.w('m', 'p1', 'Data', 'Table'); g.n('p2', 'param.panel', 3, 3, { label: 'Critical moment Mcr [kN m]', w: 220, h: 46 }); g.w('m', 'p2', 'Data', 'Mcr');
+  g.n('p1', 'param.panel', 3, 0, { label: 'Modes', w: 560, h: 190 }); g.w('m', 'p1', 'Data', 'Table'); g.n('p2', 'param.panel', 3, 3, { label: 'Critical moment Mcr [kN m]', w: 220, h: 46 }); g.w('m', 'p2', 'Data', 'Mcr');
   g.group('Cantilever with a tip load (height: 1 = top flange, 0 = shear center, −1 = bottom flange)', Object.keys(g.ids), BLUE);
   // Trahair's approximation for a tip load at the shear center, M = (3.95 + 3.52 K)√(EIz GJ)/L, as quoted in Dowswell, Engineering Journal (AISC) 41 (2004).
   const s = findShape('W21x50')!, Iz = s.Iy * IN ** 4, J = s.J * IN ** 4, K = pi / 5 * Math.sqrt(E * s.Cw * IN ** 6 / (G * J));
@@ -38,7 +38,7 @@ function teeColumn() {
   g.slider('L', 'Height [m]', 0, 0, 3, 0.5, 10, 0.25); g.slider('N', 'Compression [kN]', 0, 1, 200, 1, 2000, 10);
   g.n('sec', 'fe.sec.thin', 1, 0, { consts: { Shape: 5, Depth: 200, Width: 200, Thickness: 8, Flange: 12 }, label: 'Tee section' });
   g.n('m', 'fe.stab.member', 2, 0, { consts: { Load: 0 } }); g.w('sec', 'm', 'Section').w('L', 'm', 'Spans').w('N', 'm', 'Compression');
-  g.n('p1', 'param.panel', 3, 0, { label: 'Modes', w: 420, h: 170 }); g.w('m', 'p1', 'Data', 'Table'); g.n('p2', 'param.panel', 3, 3, { label: 'Critical compression [kN]', w: 220, h: 46 }); g.w('m', 'p2', 'Data', 'Ncr'); g.n('p3', 'param.panel', 2, 4.5, { label: 'Section properties', w: 430, h: 215 }); g.w('sec', 'p3', 'Data', 'Properties');
+  g.n('p1', 'param.panel', 3, 0, { label: 'Modes', w: 560, h: 190 }); g.w('m', 'p1', 'Data', 'Table'); g.n('p2', 'param.panel', 3, 3, { label: 'Critical compression [kN]', w: 220, h: 46 }); g.w('m', 'p2', 'Data', 'Ncr'); g.n('p3', 'param.panel', 2, 4.5, { label: 'Section properties', w: 430, h: 215 }); g.w('sec', 'p3', 'Data', 'Properties');
   g.group('Tee column', Object.keys(g.ids), BLUE);
   const s = plateProperties(platesT(0.2, 0.2, 0.008, 0.012)), L = 3, Pe = pi ** 2 * E * s.Iz / L ** 2, Pt = (G * s.J + pi ** 2 * E * s.Cw / L ** 2) / s.r02, H = 1 - s.zs ** 2 / s.r02;
   return { project: g.p, expected: [g.exp('Flexural-torsional load, as in AISC E4-3', 'm', 2, 'first', (Pe + Pt - Math.sqrt((Pe + Pt) ** 2 - 4 * Pe * Pt * H)) / (2 * H) / 1000, 1e-4, 'kN')] };
