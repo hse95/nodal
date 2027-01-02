@@ -202,3 +202,5 @@ Architecture and theory decisions, newest last. Each has a one-line reason. Chan
 | 195 | A partial result keeps its outputs, in the error state, with "partial" in the name of the case | The name appears in every view, table, chart and report, so none of them can show it without the label |
 | 196 | A structural component stops when a component before it has an error, also through lists and merges | A model without one of its loads solves without complaint and looks right |
 | 197 | The chords of a curve are one member for loads, releases and offsets | They are one member to the user. A release at every chord would be a mechanism |
+| 198 | Plastic steps end where the energy stops falling; a failed step does not set a ceiling (0.26.0) | The blind test found false limit loads and plastic strains of 1e20. The problem is convex, so a line search on the energy always gets closer |
+| 199 | Bodies of solids that touch without common nodes give a warning, not an automatic tie (0.26.0) | A tie would be right for some models and wrong for others, and Solid Union already makes one body |

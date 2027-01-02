@@ -56,7 +56,8 @@ Buckling with twist, steel connections, foundations, import of models, files for
 - New bodies: **Cone**, **Revolve Solid**, and **Member Solid**, which draws out any section along a line, for openings and copes in beams. Cylinder and Sphere have an input *Segments*.
 - **Pick Solid Faces** by a point, a plane, a direction or a box; then **Support On Faces** (also for symmetry), **Pressure On Faces** and **Force On Faces** (total force and moment, also from a point away from the body).
 - **Connect To Solid** and **Connect Shell To Solid**: beams and shells can pass moments into a solid.
-- **Elastic-Plastic Solids**: yielding with von Mises and hardening, the load–displacement curve, the plastic zone and the limit load.
+- **Elastic-Plastic Solids**: yielding with von Mises and hardening, the load–displacement curve, the plastic zone and the limit load. A warning comes when beams that stay elastic in it are stressed beyond their strength.
+- Warnings where a result could mislead: bodies that touch without common nodes, gaps closed by the tolerance of Assemble Model, a Poisson's ratio above 0.49, small holes with too few elements, temperature loads that reach no element or whose gradients do not act on solids.
 - Results: **Solid Summary** (largest stresses with their places, estimated error, better element size, warning at sharp inner corners), **Stress Along Line**, stress contours on section cuts, smooth contours with sharp edges, and the largest value marked.
 - Models above 60,000 equations with 10-node solids are solved by iteration, with less memory. **Solid Solver** sets the method. The residual is reported.
 - Four templates: plate with a hole, bracket, thick pipe, beam with a web opening. Nine benchmarks (B140 to B148).

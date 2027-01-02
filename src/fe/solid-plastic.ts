@@ -174,6 +174,26 @@ export function* solveSolidPlasticSteps(model: FEModel, o: PlasticOptions, cance
   const measure = (): { yielded: number; peq: number } => { let y = 0, m = 0; for (let k = 0; k < at[ne]; k++) { const p = cur[NS * k + 6]; if (p > 1e-12) y += volume[k]; if (p > m) m = p; } return { yielded: y / total, peq: m }; };
   const tol = o.tol || 1e-6, nSteps = Math.max(1, Math.round(o.steps ?? 10)), keep = Math.max(0, Math.round(o.keep ?? 8)), steps: PlasticStep[] = [{ factor: 0, u: 0, yielded: 0, peq: 0, iterations: 0 }], cases: PlasticCase[] = [];
   const commit = (): void => { const t = old; old = cur; cur = t; cur.set(old); for (const m of modes.values()) m.old.set(m.now); }, back = (): void => { for (const m of modes.values()) m.now.set(m.old); };
+  /**
+   * The mean stress is one value in each element, so the average at a node of the surface is that of a place inside the body.
+   * A linear function is fitted to the values at the middles of the elements around each node, and read at the node.
+   */
+  let around: { q: number; els: number[] }[] | null = null; const mid: number[][] = [];
+  const nodePressure = (N: Float64Array, S: Float64Array): void => {
+    const sl = solidSlots(model);
+    if (!around) {
+      const own: number[][] = Array.from({ length: sl.count }, () => []); solids.forEach((q, e) => { const X = solidX(model, q), k = q.n.length === 10 ? 4 : q.n.length; mid.push([0, 1, 2].map(d => { let x = 0; for (let a = 0; a < k; a++) x += X[a][d]; return x / k; })); sl.el[e].forEach(a => own[a].push(e)); });
+      // The elements at the node and all that share a node with them.
+      around = own.map((l, q) => { const set = new Set(l); for (const e of l) for (const a of sl.el[e]) for (const b of own[a]) set.add(b); return { q, els: [...set] }; });
+    }
+    const p = Float64Array.from({ length: ne }, (_, e) => (S[6 * e] + S[6 * e + 1] + S[6 * e + 2]) / 3);
+    for (const { q, els } of around) {
+      if (els.length < 5) continue; const n = sl.node[q], x0 = [model.nodes[3 * n], model.nodes[3 * n + 1], model.nodes[3 * n + 2]], A = zeros(4), b = [0, 0, 0, 0]; let h = 0, lo = Infinity, hi = -Infinity; for (const e of els) { h = Math.max(h, Math.hypot(mid[e][0] - x0[0], mid[e][1] - x0[1], mid[e][2] - x0[2])); lo = Math.min(lo, p[e]); hi = Math.max(hi, p[e]); } if (!(hi > lo)) continue;
+      for (const e of els) { const f = [1, (mid[e][0] - x0[0]) / h, (mid[e][1] - x0[1]) / h, (mid[e][2] - x0[2]) / h]; for (let i = 0; i < 4; i++) { b[i] += f[i] * p[e]; for (let j = 0; j < 4; j++) A[i][j] += f[i] * f[j]; } }
+      // A direction in which the elements do not spread (one layer of hexahedra) has no slope of its own.
+      for (let i = 1; i < 4; i++) A[i][i] += 1e-3 * els.length; const I = invert(A), v = Math.min(hi + 0.5 * (hi - lo), Math.max(lo - 0.5 * (hi - lo), I[0][0] * b[0] + I[0][1] * b[1] + I[0][2] * b[2] + I[0][3] * b[3])), now = (N[6 * q] + N[6 * q + 1] + N[6 * q + 2]) / 3; for (let c = 0; c < 3; c++) N[6 * q + c] += v - now;
+    }
+  };
   /** Results at the present state, with stresses from the return algorithm. */
   const record = (name: string, lam: number, U: Float64Array, fint: Float64Array, its: number): PlasticCase => {
     const sl = solidSlots(model), solidS = new Float64Array(6 * ne), solidN = new Float64Array(6 * sl.count), peqN = new Float64Array(sl.count), peqE = new Float64Array(ne), cnt = new Uint16Array(sl.count), lin = sys.recover(name, U, { F: Ld.F.map(v => v * lam), feq: Ld.feq.map(v => v * lam), w: Ld.w.map(v => v * lam), sT: Ld.sT?.map(v => v * lam) });
@@ -182,6 +202,7 @@ export function* solveSolidPlasticSteps(model: FEModel, o: PlasticOptions, cance
       sl.el[e].forEach((q, a) => { cnt[q]++; for (let c = 0; c < 6; c++) solidN[6 * q + c] += st.nodes[6 * a + c]; peqN[q] += pn[6 * a]; });
     }
     for (let q = 0; q < sl.count; q++) { for (let c = 0; c < 6; c++) solidN[6 * q + c] /= cnt[q]; peqN[q] = Math.max(0, peqN[q] / cnt[q]); }
+    nodePressure(solidN, solidS);
     // Reactions from the internal forces of this state.
     const r = Float64Array.from(fint, (v, i) => v - lam * direct[i] - (sys.spring[i] > 0 ? sys.spring[i] * U[i] : 0)), R = new Float64Array(ndof); for (let i = 0; i < ndof; i++) if (sys.fixed[i] === 1) R[i] = r[i]; else if (sys.spring[i] > 0) R[i] = -sys.spring[i] * U[i];
     for (const c of model.couplings ?? []) for (const [i, l] of c.terms) for (const [d, k] of l) if (sys.fixed[d] === 1) R[d] += k * r[i];

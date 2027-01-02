@@ -792,7 +792,11 @@ The tangent is the derivative of this formula (Simo & Taylor 1985), so Newton's 
 
 **Checks.** Limit pressure of a thick pipe in plane strain $\tfrac{2}{\sqrt3}\sigma_y\ln\tfrac ba$: 0.5 % below (B146). Limit pressure of a hollow ball $2\sigma_y\ln\tfrac ba$: 2.2 % below with 530 elements and 1.5 % with 830 (B147). Plastic moment of a square bar: 0.7 % above 1.5 times the moment of first yield. The stress–strain curve with hardening is followed to seven digits by hexahedra, wedges and 10-node tetrahedra.
 
-Before yield the results differ a little from Linear Static (by the mean volume change), by less than the error of the mesh. Yield is judged at the integration points, which lie a little inside the surface, so first yield is found 3 to 5 % late at the mesh sizes of these checks. Displacements of a body that flows freely without hardening are not unique; only the load is.
+Before yield the results differ a little from Linear Static (by the mean volume change), by less than the error of the mesh. Plastic flow is followed at the integration points, which lie a little inside the surface, so the first flow in the analysis comes 3 to 5 % after the first yield that is reported. Displacements of a body that flows freely without hardening are not unique; only the load is.
+
+**Steps.** For given loads the state in balance makes the energy of the step smallest, which is a convex problem for this material. Newton's method is therefore ended, in every iteration, where that energy stops falling along its direction; the same is done for the inner modes of hexahedra and wedges. A step that fails is made again at half its length, and longer steps are tried again after two that went well, so that one failure does not set the limit. The load is called a limit load when steps of 0.02 % of it fail.
+
+**Stresses at nodes.** The mean stress is one value in each element. At a node it is read from a linear function fitted to the values at the middles of the elements around it. In a thick sphere at the onset of full yielding (case S48 in `tests/blind`) this brings the radial stress at the bore from 8 % to 3.5 % of its exact value. First yield is the load factor at which the elastic von Mises stress at a node reaches the strength.
 
 ## 9 Results and sign conventions
 
@@ -1270,11 +1274,11 @@ Shells:
 
 Solids:
 
-- Isotropic, small strains. Linear elastic, except in Elastic-Plastic Solids (von Mises, linear isotropic hardening, one load set at a time, no unloading cycles between load sets). No cracking, crushing, contact, large displacements or incompressible material ($\nu < 0.5$; checked up to 0.4999). The yield condition is for metals, not for concrete or soil.
+- Isotropic, small strains. Linear elastic, except in Elastic-Plastic Solids (von Mises, linear isotropic hardening, one load set at a time, no unloading cycles between load sets). No cracking, crushing, contact, large displacements or incompressible material. Above $\nu = 0.49$ the mean stress, and with it the normal and principal stresses, jumps between elements and can be far off (a thick pipe with $\nu = 0.4999$: three times the pressure), while displacements and von Mises stresses stay right; a warning says so. The yield condition is for metals, not for concrete or soil.
 - Trapezoidal elements in a slender beam lock: with six trapezoids along the beam of MacNeal and Harder the deflection is a small fraction of the exact one, as they report for other 8-node bricks. Rectangular elements do not have this problem. Keep elements near-rectangular where bending matters.
 - Wedges are stiff when they bend in the plane of the triangle; 4-node tetrahedra are stiff in all bending.
 - Hexahedra do not contain the quadratic field under self-weight exactly; the error falls with the square of the element size.
-- Mesh Solid takes one closed body at a time. Bodies that touch must be united first, so that they have one material; there is no tie between different meshes and no contact. Blocks from Solid Box must have matching nodes.
+- Mesh Solid takes one closed body at a time. Bodies that touch must be united first, so that they have one material; there is no tie between different meshes and no contact. Assemble Model warns when faces touch without common nodes, and when its tolerance closes a gap between bodies. Blocks from Solid Box must have matching nodes.
 - The mesher refuses surfaces with open edges, faces that cut each other, and knife edges where two faces nearly touch. Of 80 random combinations of boxes, cylinders and balls with very thin slivers, about one in eight could not be meshed. It follows the facets of the given surface; it does not know the true cylinder behind them.
 - A part thinner than the size asked for gets *Through* elements over its thickness where that is possible. Otherwise a warning says how many it has. Thin sheets are better modeled as shells.
 - There is no adaptive refinement. The summary suggests a size; the user sets it.
