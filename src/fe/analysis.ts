@@ -313,6 +313,8 @@ function* onDivided(model: FEModel, opt: AnalysisOptions, cancelled: (() => bool
     const stopped = cases.map((c, i) => !!c.partial && c.partial !== 'unstable' && !was.cases[i].partial);
     if (stopped.some(Boolean)) { const reached = cases.map(c => c.reached); ({ p, pieces, out, cases } = was); stopped.forEach((s, i) => { if (s) { cases[i].partial = 'elements too long'; cases[i].reached = reached[i]; } }); more = wantsMore(model, q.n, p.n, 'The analysis with these pieces did not reach the full load in these load steps.'); break; }
   }
+  // A case that the repeat could not carry to the full load becomes an error.
+  out.cases = cases; if (again) markPartial(out);
   if (more) out.messages.push(more);
   if (!pieces) { if (p.left.length) out.messages.push(tooCoarse(model, p.left)); return out; }
   out.model = model; out.cases = cases;
