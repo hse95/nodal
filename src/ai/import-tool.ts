@@ -4,7 +4,7 @@
  */
 import type { As, Converted, ImportOptions } from '../io/import/types';
 import { count, countOf, UNITS } from '../io/import/types';
-import { toGraph } from '../io/import/graph';
+import { frameOf, toGraph } from '../io/import/graph';
 import { unitSystem } from '../fe/units';
 import type { GraphHost, ToolDef, ToolOutcome } from './tools';
 import type { RawFacts } from './file-text';
@@ -23,6 +23,8 @@ export const IMPORT_TOOL: ToolDef = {
     split: { type: 'string', enum: ['none', 'meet', 'cross'], description: 'Split members where an end meets them, or also where they cross' },
     stand_up: { type: 'boolean', description: 'The drawing is an elevation in the plane z = 0: turn it upright' },
     supports: { type: 'string', enum: ['file', 'pinned', 'fixed'], description: 'From the file, or at the lowest ends of the members' },
+    numbers: { type: 'string', enum: ['thousands', 'decimal'], description: 'Only when the facts ask how 1,200 is meant in a table' },
+    again: { type: 'boolean', description: 'Add a file that is on the canvas already a second time. Ask the user first' },
     groups: { type: 'object', description: `How to bring in single groups, by name: ${AS.join(', ')}` },
   } },
 };
@@ -31,7 +33,8 @@ const no = (error: string): ToolOutcome => ({ result: { error } });
 export async function importFile(h: GraphHost, a: any): Promise<ToolOutcome> {
   const files = h.files?.() ?? [], want = String(a.file ?? '').toLowerCase(), f = files.find(x => x.name.toLowerCase() === want) ?? (files.length === 1 && !a.file ? files[0] : undefined), units = h.project().units, u = unitSystem(units);
   if (!f) return no(files.length ? `There is no attached file "${String(a.file ?? '').slice(0, 80)}". Attached: ${files.map(x => x.name).join(', ')}.` : 'No model file is open in this tab any more. Ask the user to attach it again.');
-  const o = f.options();
+  if (a.again !== true && h.project().graph.groups.some(g => g.label === frameOf(f.name))) return no(`"${f.name}" is on the canvas already. A second copy would lie on top of the first one. Ask the user: delete the first copy, or import it again with again = true.`);
+  const o = f.options(); if (a.numbers !== undefined) { if (a.numbers !== 'thousands' && a.numbers !== 'decimal') return no('"numbers" must be thousands or decimal.'); o.answer = a.numbers; }
   if (a.unit !== undefined) { if (!UNITS.some(x => x.key === a.unit)) return no(`"unit" must be one of ${UNITS.map(x => x.key).join(', ')}.`); o.unit = a.unit; } else if (!f.raw.unit.known) return no('The file does not say its unit. Give `unit` (mm, cm, m, in or ft): deduce it from what the user said, or ask.');
   if (a.use === 'other') { if (!f.raw.other) return no('This file has no second model.'); o.other = true; } else if (a.use !== undefined) { if (!['structure', 'geometry', 'shell', 'solid'].includes(a.use)) return no('"use" must be structure, geometry, shell, solid or other.'); if ((a.use === 'shell' || a.use === 'solid') && !f.raw.bodies) return no('This file has no surfaces. Use "structure" or "geometry".'); o.use = a.use; }
   if (a.join_within !== undefined) { const t = Number(a.join_within) * u.dim.f; if (!(t >= 0 && t <= 2)) return no(`"join_within" must be a number from 0 to ${Math.round(2 / u.dim.f)} ${u.dim.label}.`); o.tol = t; }
@@ -46,7 +49,7 @@ export async function importFile(h: GraphHost, a: any): Promise<ToolOutcome> {
   return { touched: g.graph.nodes.map(n => n.id), action: `import ${f.name}`, result: {
     ok: true, components: main.slice(0, 60).map(n => ({ id: n.id, type: n.type, label: n.label })), more: main.length > 60 ? main.length - 60 : undefined, panels: g.graph.nodes.length - main.length,
     ...(s.members ? { members: s.members, nodes: s.nodes, total_length: L(s.length), connected_parts: s.parts, open_ends: s.free } : {}), ...(c.mesh ? { surface: { closed: c.mesh.closed, bodies: c.mesh.bodies, faces: c.mesh.faces } } : {}), supports: c.supports.length, loads: c.loads.length,
-    lowest_ends: lowest(c, u.len.f), changed: [s.merged && `${count(s.merged, 'end')} moved onto a neighbor`, s.duplicates && `${count(s.duplicates, 'duplicate member')} removed`, s.split && `${count(s.split, 'member')} split`].filter(Boolean), assumed: c.assumed, warnings: [...c.warnings, ...g.notes], not_read: c.skipped.slice(0, 10).map(q => `${countOf(q)}: ${q.why}`),
+    lowest_ends: lowest(c, u.len.f), changed: [s.merged && `${count(s.merged, 'end')} moved onto a neighbor`, s.duplicates && `${count(s.duplicates, 'duplicate member')} removed`, s.zero && `${count(s.zero, 'part')} shorter than the joining distance removed`, s.split && `${count(s.split, 'member')} split`].filter(Boolean), assumed: c.assumed, warnings: [...c.warnings, ...g.notes], not_read: [...c.skipped.slice(0, 40).map(q => `${countOf(q)}: ${q.why}`), ...(c.skipped.length > 40 ? [`and ${c.skipped.length - 40} more kinds`] : [])],
   } };
 }
 /** Where supports usually go: the lowest points of the members, at most 20 of them. */

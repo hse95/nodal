@@ -24,8 +24,8 @@ export function modelFacts(c: Converted, raw: RawFacts, units: 'SI' | 'US'): str
   if (c.mesh) o.push(`Surface with ${count(c.mesh.faces, 'face')}: ${c.mesh.closed ? 'closed' : 'NOT closed'}, ${count(c.mesh.bodies, 'body', 'bodies')}${c.mesh.closed ? `, volume ${x3(c.mesh.volume / L.f ** 3)} ${L.label}³ in the unit above${raw.unit.known ? '' : ' (taken as mm)'}` : `, ${count(c.mesh.open, 'open edge')}`}.`);
   if (c.points.length || c.loose.length) o.push(`${count(c.points.length + c.loose.length, 'loose object')} (points, lines).`);
   if (c.supports.length || c.loads.length) o.push(`In the file: ${count(c.supports.length, 'support')}, ${count(c.loads.length, 'load')}${c.loads.length ? ` in the cases ${[...new Set(c.loads.map(q => inert(q.case)))].slice(0, 10).join(', ')}` : ''}.`); else if (s.members) o.push('No supports and no loads in the file.');
-  for (const w of c.warnings) o.push(`Note: ${inert(w)}`); for (const a of c.assumed.slice(0, 8)) o.push(`Assumed: ${inert(a)}`);
-  if (c.skipped.length) o.push(`Not read: ${c.skipped.slice(0, 8).map(q => `${inert(countOf(q))} (${inert(q.why)})`).join('; ')}.`);
+  for (const w of c.warnings) o.push(`Note: ${inert(w)}`); for (const a of c.assumed.slice(0, 10)) o.push(`Assumed: ${inert(a)}`); if (c.assumed.length > 10) o.push(`and ${c.assumed.length - 10} more assumptions, which the import returns.`);
+  if (c.skipped.length) o.push(`Not read: ${c.skipped.slice(0, 8).map(q => `${inert(countOf(q))} (${inert(q.why)})`).join('; ')}${c.skipped.length > 8 ? `; and ${c.skipped.length - 8} more kinds` : ''}.`);
   if (c.blocked) o.push(`Cannot be imported as it is: ${inert(c.blocked)}`);
-  return o.join('\n').slice(0, 6000);
+  const t = o.join('\n'); return t.length > 6000 ? t.slice(0, 5900) + '\n(These facts go on. The import returns all that was assumed and not read.)' : t;
 }

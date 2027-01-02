@@ -6,23 +6,25 @@ import { createSignal } from 'solid-js';
 import { freeSpot, insertFragment, migrate, openProject, project, setSelection, setUi, toast, ui, undo } from './store';
 import { phone, setTab } from './phoneMode';
 import { formatOf, refusal } from '../io/import/kinds';
-import type { Converted, ImportOptions } from '../io/import/types';
+import type { Converted, Format, ImportOptions } from '../io/import/types';
 import type { ImportGraph } from '../io/import/graph';
 import ReaderWorker from '../io/import/worker?worker';
 
 export interface RawSummary { format: string; unit: { f: number; label: string; known: boolean }; label?: string; other?: string; lines: number; shells: number; bodies: number; points: number; arcs: number; supports: number }
-/** The choices that a file starts with. */
-export const startOptions = (r: RawSummary | null): ImportOptions => ({ tol: 0.001, split: 'none', arc: 15, standUp: false, toOrigin: true, supports: 'file', as: {}, use: r && (r.bodies || !(r.lines + r.shells)) ? 'geometry' : 'structure' });
+/** The choices that a file starts with, as in defaultOptions of io/import/convert.ts. */
+export const startOptions = (r: RawSummary | null): ImportOptions => ({ tol: 0.001, split: 'meet', arc: 15, standUp: false, toOrigin: true, supports: 'file', as: {}, use: r && (r.bodies || !(r.lines + r.shells)) ? 'geometry' : 'structure' });
+/** `readAs`: the kind that the file really is, when it can be read as that. */
+export class FileProblem extends Error { constructor(m: string, readonly readAs?: Format) { super(m); } }
 /** One open file. `close` ends the worker and frees its memory, also in the middle of reading. */
 export class FileReading {
   private worker = new ReaderWorker(); private seq = 0; private wait = new Map<number, { ok: (x: any) => void; no: (e: Error) => void }>(); closed = false;
   raw: RawSummary | null = null;
   constructor(readonly name: string) {
-    this.worker.onmessage = (ev: MessageEvent<{ id: number; ok: boolean; error?: string; raw?: RawSummary; out?: Converted }>) => { const m = ev.data, w = this.wait.get(m.id); this.wait.delete(m.id); if (m.ok) w?.ok(m.raw ?? m.out); else w?.no(new Error(m.error)); };
+    this.worker.onmessage = (ev: MessageEvent<{ id: number; ok: boolean; error?: string; readAs?: Format; raw?: RawSummary; out?: Converted }>) => { const m = ev.data, w = this.wait.get(m.id); this.wait.delete(m.id); if (m.ok) w?.ok(m.raw ?? m.out); else w?.no(new FileProblem(m.error ?? '', m.readAs)); };
     this.worker.onerror = ev => { ev.preventDefault?.(); const e = new Error('The file could not be read: the browser ran out of memory or stopped the reader. Try a smaller file.'); for (const w of this.wait.values()) w.no(e); this.wait.clear(); };
   }
   private ask<T>(msg: object, move: Transferable[] = []): Promise<T> { return new Promise((ok, no) => { if (this.closed) { no(new Error('The file was closed.')); return; } const id = ++this.seq; this.wait.set(id, { ok, no }); this.worker.postMessage({ id, ...msg }, move); }); }
-  async open(file: File): Promise<RawSummary> { const buf = await file.arrayBuffer(); return (this.raw = await this.ask<RawSummary>({ name: file.name, buf }, [buf])); }
+  async open(file: File, as?: Format): Promise<RawSummary> { const buf = await file.arrayBuffer(); return (this.raw = await this.ask<RawSummary>({ name: file.name, buf, as }, [buf])); }
   convert(options: ImportOptions): Promise<Converted> { return this.ask<Converted>({ options: JSON.parse(JSON.stringify(options)) }); }
   close(): void { this.closed = true; this.worker.terminate(); for (const w of this.wait.values()) w.no(new Error('The file was closed.')); this.wait.clear(); }
 }

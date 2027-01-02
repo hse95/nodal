@@ -6,11 +6,12 @@ import { V3, v, add, sub, mul, cross, dot, len, dist, lerp, unit } from '../../g
 import type { Mesh } from '../../geom/mesh';
 import * as cv from '../../geom/curve';
 import { boxOf, meshReport } from './poly';
-import { As, Converted, count, ImportOptions, LIMITS, OutGroup, OutMember, RawLoad, RawModel, RawSupport, unitOf, Use } from './types';
+import { As, Converted, count, ImportOptions, LIMITS, MeshReport, OutGroup, OutMember, RawLoad, RawModel, RawSupport, unitOf, Use } from './types';
 
 /** What the file can become, the usual one first. */
 export function usesOf(raw: RawModel): Use[] { const m = raw.members.length + raw.arcs.length + raw.shells.length > 0; return raw.bodies.length ? ['geometry', 'solid', 'shell', ...(m ? ['structure' as Use] : [])] : m ? ['structure', 'geometry'] : ['geometry']; }
-export const defaultOptions = (raw: RawModel): ImportOptions => ({ tol: 0.001, split: 'none', arc: 15, standUp: false, toOrigin: true, supports: 'file', as: {}, use: usesOf(raw)[0] });
+/** The choices that a file starts with. Ends that lie on another member are joined to it: left apart, the model would be much softer than the drawing means, or not stand at all. */
+export const defaultOptions = (raw: RawModel): ImportOptions => ({ tol: 0.001, split: 'meet', arc: 15, standUp: false, toOrigin: true, supports: 'file', as: {}, use: usesOf(raw)[0] });
 
 /** A grid of cells that holds numbers by position. */
 class Grid {
@@ -25,7 +26,7 @@ class Grid {
 const key2 = (a: number, b: number): string => (a < b ? `${a}_${b}` : `${b}_${a}`);
 
 export function convert(raw0: RawModel, o: ImportOptions): Converted {
-  const raw = o.other && raw0.other ? raw0.other.model : raw0, unitNow = unitOf(o.unit, raw), f = unitNow.f, warnings: string[] = [], assumed = o.use === 'structure' ? [...raw.assumed] : [], facts = [...raw.facts];
+  const chosen = raw0.ask?.choices.find(c => c.key === o.answer), raw1 = chosen?.model ?? raw0, raw = o.other && raw1.other ? raw1.other.model : raw1, unitNow = unitOf(o.unit, raw), f = unitNow.f, warnings: string[] = [...raw.warnings], assumed = raw.assumed.filter(a => o.use === 'structure' || /straight pieces/.test(a)), facts = [...raw.facts];
   // ---- size, place and turn
   const box = { min: v(Infinity, Infinity, Infinity), max: v(-Infinity, -Infinity, -Infinity) }, see = (p: V3) => boxOf([p.x * f, p.y * f, p.z * f], box.min, box.max);
   for (const m of raw.members) { see(m.a); see(m.b); } for (const a of raw.arcs) { see(a.p0); see(a.p1); } for (const s of raw.shells) for (let i = 0; i < s.mesh.v.length; i += 3) see(v(s.mesh.v[i], s.mesh.v[i + 1], s.mesh.v[i + 2])); for (const b of raw.bodies) for (let i = 0; i < b.v.length; i += 3) see(v(b.v[i], b.v[i + 1], b.v[i + 2])); raw.points.forEach(see);
@@ -70,19 +71,24 @@ export function convert(raw0: RawModel, o: ImportOptions): Converted {
     }
     if (hit && !alias.has(n)) touching++;
   }
-  const pairs = new Set<string>();
+  const pairs = new Set<string>(); let overlaps = 0;
+  /** Two members on one line that share a part of it, but not all. */
+  const along = (i: number, j: number): boolean => { const a = A(i), d = sub(B(i), a), L = len(d), t = [A(j), B(j)].map(p => dot(sub(p, a), d) / L), lo = Math.max(0, Math.min(...t)), hi = Math.min(L, Math.max(...t)), M = dist(A(j), B(j)); return hi - lo > Math.max(2 * tol, 1e-6 * L) && [A(j), B(j)].every(p => len(cross(sub(p, a), d)) / L <= Math.max(tol, 1e-9 * M)) && !(ends[i].includes(ends[j][0]) && ends[i].includes(ends[j][1])); };
   for (const l of lines.cells()) for (let x = 0; x < l.length && pairs.size < 3e6; x++) for (let y = x + 1; y < l.length; y++) {
-    const i = l[x], j = l[y], k = key2(i, j); if (pairs.has(k)) continue; pairs.add(k); if (ends[i].some(e => ends[j].includes(e))) continue;
+    const i = l[x], j = l[y], k = key2(i, j); if (pairs.has(k)) continue; pairs.add(k); if (along(i, j)) { overlaps++; continue; } if (ends[i].some(e => ends[j].includes(e))) continue;
     const r = cv.segSegClosest(A(i), B(i), A(j), B(j)), Li = dist(A(i), B(i)), Lj = dist(A(j), B(j)); if (r.d > tol || r.s * Li <= tol || (1 - r.s) * Li <= tol || r.t * Lj <= tol || (1 - r.t) * Lj <= tol) continue; if (len(cross(sub(B(i), A(i)), sub(B(j), A(j)))) < 1e-6 * Li * Lj) continue;
     // A node of one member that already lies on the other joins them.
     const known = (cuts.get(i) ?? []).find(c => dist(nodes[c.n], r.a) <= 2 * tol && (cuts.get(j) ?? []).some(q => q.n === c.n)); if (known) continue;
     crossing++; if (o.split === 'cross') { const p = vertical[j] && !vertical[i] ? r.b : r.a; let n = nearest(p); if (n < 0) n = make(p); if (!ends[i].includes(n)) put(i, r.s, n); if (!ends[j].includes(n)) put(j, r.t, n); }
   }
   // ---- pieces; the same piece twice is one
-  const pieces: { i: number; n0: number; n1: number; first: boolean; last: boolean }[] = [], have = new Set<string>(); let duplicates = 0;
+  const pieces: { i: number; n0: number; n1: number; first: boolean; last: boolean }[] = [], have = new Map<string, number>(); let duplicates = 0, unlike = 0, shared = 0; const kind = (i: number): string => { const g = raw.groups[mem[i].g]; return JSON.stringify([as(mem[i].g), g.section, g.material?.label, g.rel]); };
+  const whole = new Map<string, number>();
   for (const i of live) {
+    // The same member twice, from end to end.
+    const w = key2(ends[i][0], ends[i][1]), twin = whole.get(w); if (twin !== undefined) { duplicates++; if (kind(twin) !== kind(i)) unlike++; continue; } whole.set(w, i);
     const c = (cuts.get(i) ?? []).sort((p, q) => p.t - q.t), chain = [ends[i][0], ...c.map(q => real(q.n)), ends[i][1]].filter((n, k, l) => k === 0 || n !== l[k - 1]); if (chain.length > 2) splitN++;
-    for (let k = 0; k + 1 < chain.length; k++) { const h = key2(chain[k], chain[k + 1]); if (have.has(h)) { duplicates++; continue; } have.add(h); pieces.push({ i, n0: chain[k], n1: chain[k + 1], first: k === 0, last: k + 2 === chain.length }); }
+    for (let k = 0; k + 1 < chain.length; k++) { const h = key2(chain[k], chain[k + 1]); const old = have.get(h); if (old !== undefined) { shared++; if (kind(old) !== kind(i)) unlike++; continue; } have.set(h, i); pieces.push({ i, n0: chain[k], n1: chain[k + 1], first: k === 0, last: k + 2 === chain.length }); }
   }
   moved = merged;
   // ---- shells: corners on a node take its place
@@ -109,10 +115,10 @@ export function convert(raw0: RawModel, o: ImportOptions): Converted {
   let supports: RawSupport[] = [], loose = 0; const loads: RawLoad[] = [];
   for (const s of raw.supports) { const p = T(s.p), q = snap(p); if (!q) { loose++; continue; } supports.push({ p: q, cond: s.cond }); } if (loose) warnings.push(`${count(loose, 'support')} of the file ${loose === 1 ? 'touches' : 'touch'} no member and ${loose === 1 ? 'is' : 'are'} left out.`);
   if (o.supports !== 'file') { supports = []; const low = new Map<number, number>(); for (const p of pieces) { const d = nodes[p.n1].z - nodes[p.n0].z, L = dist(nodes[p.n0], nodes[p.n1]), b = d > 0.05 * L ? [1, -1] : d < -0.05 * L ? [-1, 1] : [0, 0]; for (const [n, x] of [[p.n0, b[0]], [p.n1, b[1]]]) low.set(n, Math.min(low.get(n) ?? 1, x)); } for (const [n, x] of low) if (x > 0) supports.push({ p: nodes[n], cond: o.supports }); if (!supports.length && pieces.length) warnings.push('No member stands on a lower end, so no supports are added.'); }
-  let lost = 0; const names = new Set(pieces.map(p => mem[p.i].name)); for (const l of raw.loads) { if (l.kind === 'point') { const q = snap(T(l.p)); if (q) loads.push({ ...l, p: q, f: turn(l.f), m: turn(l.m) }); else lost++; } else if (l.members.some(m => names.has(m))) loads.push({ ...l, q: turn(l.q) }); else lost++; } if (lost) warnings.push(`${count(lost, 'load')} of the file ${lost === 1 ? 'acts' : 'act'} on nothing that is imported and ${lost === 1 ? 'is' : 'are'} left out.`);
+  let lost = 0; const names = new Set(pieces.map(p => mem[p.i].name)); for (const l of raw.loads) { if (l.kind === 'point') { const q = snap(T(l.p)); if (q) loads.push({ ...l, p: q, f: turn(l.f), m: turn(l.m) }); else lost++; } else if (l.kind === 'weight') { if (pieces.length || meshes.size) loads.push({ ...l, g: turn(l.g) }); } else if (l.members.some(m => names.has(m))) loads.push({ ...l, q: turn(l.q) }); else lost++; } if (lost) warnings.push(`${count(lost, 'load')} of the file ${lost === 1 ? 'acts' : 'act'} on nothing that is imported and ${lost === 1 ? 'is' : 'are'} left out.`);
 
   // ---- surfaces
-  let bodies: Mesh[] = [], report = null; if (raw.bodies.length && use !== 'structure') { const scaled = raw.bodies.map(b => ({ k: 'mesh' as const, f: b.f, v: b.v.map((x, i) => x * f + (shift ? [shift.x, shift.y, shift.z][i % 3] : 0)) })), r = meshReport(scaled); report = r.report; bodies = use === 'geometry' && !r.report.closed ? scaled : r.bodies; }
+  let bodies: Mesh[] = [], report: MeshReport | null = null; if (raw.bodies.length && use !== 'structure') { const r = reported(raw.bodies), at = [shift?.x ?? 0, shift?.y ?? 0, shift?.z ?? 0]; report = { ...r.report, size: mul(r.report.size, f), volume: r.report.volume * f ** 3, area: r.report.area * f * f }; bodies = (use === 'geometry' && !report.closed ? raw.bodies : r.bodies).map(b => ({ ...b, v: b.v.map((x, i) => x * f + at[i % 3]) })); }
   const points = use === 'geometry' ? raw.points.map(T) : [], foot = new Set(pieces.filter(p => vertical[p.i]).map(p => (nodes[p.n0].z < nodes[p.n1].z ? p.n0 : p.n1))),
     free = [...memberNodes].filter(n => now[n] === 1 && !foot.has(n) && !supports.some(s => s.p === nodes[n])).length, parts = new Set([...used].map(root)).size;
   const out = { min: v(Infinity, Infinity, Infinity), max: v(-Infinity, -Infinity, -Infinity) }; for (const n of used) boxOf([nodes[n].x, nodes[n].y, nodes[n].z], out.min, out.max); for (const b of bodies) boxOf(b.v, out.min, out.max); for (const p of points) boxOf([p.x, p.y, p.z], out.min, out.max); if (!Number.isFinite(out.min.x)) { out.min = v(); out.max = v(); }
@@ -122,6 +128,10 @@ export function convert(raw0: RawModel, o: ImportOptions): Converted {
   const big = Math.max(out.max.x - out.min.x, out.max.y - out.min.y, out.max.z - out.min.z), structure = use === 'structure';
   if (big > 3000) warnings.push(`The model is ${Math.round(big).toLocaleString('en-US')} m long. Is the unit right?`); else if (big > 0 && big < (structure ? 0.2 : 0.002)) warnings.push(`The model is only ${(big * 1000).toPrecision(2)} mm long. Is the unit right?`);
   if (structure && pieces.length) {
+    if (touching && o.split !== 'none') warnings.push(`${count(touching, 'end')} ${touching === 1 ? 'lies' : 'lie'} on another member between its ends. That member is split there, so that ${touching === 1 ? 'the two are' : 'they are'} joined. If they only pass each other, choose “No” at Split members.`);
+    if (overlaps && o.split === 'none') warnings.push(`${count(overlaps, 'pair')} of members overlap: they lie on the same line over a part of their length, where the stiffness of both counts. Split members where others meet them to keep the common part once.`);
+    if (shared) warnings.push(`${count(shared, 'piece')} of members ${shared === 1 ? 'lies' : 'lie'} on top of another member on the same line (an overlap). ${shared === 1 ? 'It is' : 'They are'} kept once.`);
+    if (unlike) warnings.push(`${count(unlike, 'member')} that ${unlike === 1 ? 'was' : 'were'} removed because another one lies in the same place had another section, material or type. The first one in the file stays: check which one is meant.`);
     if (touching && o.split === 'none') warnings.push(`${count(touching, 'joint')} ${touching === 1 ? 'lies' : 'lie'} on a member between its ends, without connection. Split members where others meet them to join ${touching === 1 ? 'it' : 'them'}.`);
     if (crossing && o.split !== 'cross') warnings.push(`${count(crossing, 'pair')} of members cross without connection.`);
     if (parts > 1) warnings.push(`The model is in ${parts} separate parts. Each needs supports of its own.`);
@@ -129,21 +139,34 @@ export function convert(raw0: RawModel, o: ImportOptions): Converted {
     if (shortest < 0.02 && longest > 1) warnings.push(`The shortest member is ${(shortest * 1000).toPrecision(2)} mm long. Very short members make a model badly conditioned.`);
     if (farthest > 0.05) warnings.push(`Ends were moved by up to ${Math.round(farthest * 1000)} mm to join them: forces from eccentric joints are lost.`);
   }
+  if (use === 'geometry' && raw.supports.length + raw.loads.length + raw.groups.filter(g => g.section || g.rel).length) warnings.push('Geometry only: sections, materials, releases, supports and loads of the file are left out.');
+  if ((use === 'shell' || use === 'solid') && raw.points.length) warnings.push(`${count(raw.points.length, 'point')} of the file ${raw.points.length === 1 ? 'is' : 'are'} left out: only the surfaces are used.`);
+  if (structure && raw.points.length) warnings.push(`${count(raw.points.length, 'point')} of the file ${raw.points.length === 1 ? 'is' : 'are'} left out: a point is not a member. Choose “Geometry only” to bring ${raw.points.length === 1 ? 'it' : 'them'} in.`);
+  if (report) {
+    if (report.overlaps) warnings.push(`${count(report.overlaps, 'pair')} of bodies overlap: they fill the same space, and the volume counts it twice. Join the bodies into one in the program they come from${use === 'solid' ? ': solid elements would lie in each other there' : ''}.`);
+    if (report.selfCrossing) warnings.push(`${count(report.selfCrossing, 'body', 'bodies')} ${report.selfCrossing === 1 ? 'crosses' : 'cross'} ${report.selfCrossing === 1 ? 'itself' : 'themselves'}: the surface passes through itself, and its volume is not certain. Repair it in the program it comes from.`);
+    if (!report.checked) warnings.push('This surface is too large to look for bodies that overlap. If it has several bodies, make sure that they do not.');
+    if (report.dropped) assumed.push(`${count(report.dropped, 'face')} without area ${report.dropped === 1 ? 'is' : 'are'} left away.`);
+  }
   if ((use === 'shell' || use === 'solid') && raw.members.length) warnings.push(`${count(raw.members.length, 'line')} of the file ${raw.members.length === 1 ? 'is' : 'are'} left out: only the surfaces are used.`);
   if (structure && raw.bodies.length) warnings.push(`${count(raw.bodies.length, 'surface')} of the file ${raw.bodies.length === 1 ? 'is' : 'are'} left out: only the lines are used.`);
   if (report && use !== 'geometry' && use !== 'shell' && !report.closed) warnings.push(`The surface is not closed (${[report.open && count(report.open, 'open edge'), report.tangled && `${count(report.tangled, 'edge')} with more than two faces`, report.flipped && `${count(report.flipped, 'edge')} where the faces point to different sides`].filter(Boolean).join(', ')}). It cannot be filled with solid elements: repair it in the program it comes from.`);
-  let blocked = ''; const faces = [...meshes.values()].reduce((s, m) => s + m.f.length, 0), bf = bodies.reduce((s, b) => s + b.f.length, 0);
+  let blocked = ''; const ask = raw0.ask && { text: raw0.ask.text, choices: raw0.ask.choices.map(c => ({ key: c.key, label: c.label })), ...(chosen ? { answer: chosen.key } : {}) }; const faces = [...meshes.values()].reduce((s, m) => s + m.f.length, 0), bf = bodies.reduce((s, b) => s + b.f.length, 0);
   if (structure && pieces.length > LIMITS.members) blocked = `This is more than Nodal takes on at once: ${count(pieces.length, 'member')}, the limit is ${LIMITS.members.toLocaleString('en-US')}. Leave groups out below, or export fewer layers.`;
   else if (structure && faces > LIMITS.shellFaces) blocked = `This is more than Nodal takes on at once: ${count(faces, 'shell face')}, the limit is ${LIMITS.shellFaces.toLocaleString('en-US')}. Leave groups out below.`;
   else if (bf > LIMITS.bodyFaces) blocked = `This surface has ${count(bf, 'face')}; the limit is ${LIMITS.bodyFaces.toLocaleString('en-US')}. Make it coarser in the program it comes from.`;
   else if (structure && !pieces.length && !faces) blocked = 'Nothing is left to import: every group is left out.';
   else if (!structure && !bodies.length && !points.length && !loose2.length) blocked = 'There is nothing of this kind in the file.';
+  if (ask && !chosen) blocked = `${ask.text} Choose one of these first: ${ask.choices.map(c => c.label).join('; ')}.`;
   return {
     format: raw.format, name: raw.name, use, unit: unitNow, groups, bodies, points, loose: loose2, supports, loads, mesh: report,
-    stats: { members: pieces.length, nodes: used.size, shells: faces, plates, sections: new Set(groups.filter(g => g.members.length).map(g => JSON.stringify(g.section) ?? 'none')).size, length, shortest: Number.isFinite(shortest) ? shortest : 0, longest, min: out.min, max: out.max, parts, free, ends: 2 * pieces.length, touching, crossing, merged, moved: farthest, duplicates, zero, split: splitN },
-    facts, assumed, warnings, skipped: raw.skipped, flat, shift, blocked,
+    stats: { members: pieces.length, nodes: used.size, shells: faces, plates, sections: new Set(groups.filter(g => g.members.length).map(g => JSON.stringify(g.section) ?? 'none')).size, length, shortest: Number.isFinite(shortest) ? shortest : 0, longest, min: out.min, max: out.max, parts, free, ends: 2 * pieces.length, touching, crossing, merged, moved: farthest, duplicates, zero, split: splitN, overlaps: overlaps + shared, unlike },
+    facts, assumed, warnings, skipped: raw.skipped, flat, shift, blocked, ...(ask ? { ask } : {}),
   };
 }
+/** The report of a surface in the unit of its file. It is the same for every choice, so it is made once. */
+const reports = new WeakMap<Mesh[], ReturnType<typeof meshReport>>();
+function reported(list: Mesh[]): ReturnType<typeof meshReport> { let r = reports.get(list); if (!r) reports.set(list, r = meshReport(list, LIMITS.bodyFaces)); return r; }
 /** Corners at one place become one vertex, so that the shells of a group share their edges. */
 function joinSame(m: Mesh): Mesh { const at = new Map<string, number>(), vs: number[] = [], f = m.f.map(q => q.map(i => { const k = `${m.v[3 * i]},${m.v[3 * i + 1]},${m.v[3 * i + 2]}`; let j = at.get(k); if (j === undefined) { j = vs.length / 3; at.set(k, j); vs.push(m.v[3 * i], m.v[3 * i + 1], m.v[3 * i + 2]); } return j; })); return { k: 'mesh', v: vs, f }; }
 /** Lines, arcs, meshes and points as they are drawn, for use as loose geometry. */

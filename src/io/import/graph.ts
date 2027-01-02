@@ -16,6 +16,8 @@ import { hasSolidMesher, NO_MESHER, SOLID_MESH, solidPorts } from './solid-hando
 import { clean, Converted, count, idOf, MaterialSpec, OutGroup, OutMember, SectionSpec } from './types';
 
 export interface ImportGraph { graph: GraphDoc; notes: string[] }
+/** The name of the frame around an import on the canvas. A file whose frame is there already has been imported before. */
+export const frameOf = (name: string): string => `From ${clean(name, 40)}`;
 /** A number as a person would type it, to a hundredth of a millimeter or better. */
 const n6 = (x: number): string => { const s = String(Math.round(x * 1e6) / 1e6); return s === '-0' ? '0' : s; };
 const g5 = (x: number): number => Number(x.toPrecision(6));
@@ -24,8 +26,8 @@ export function toGraph(c: Converted, units: 'SI' | 'US'): ImportGraph {
   const u = unitSystem(units), us = units === 'US', k = 1 / u.len.f, D = 1 / u.dim.f, g: GraphDoc = { nodes: [], wires: [], groups: [] }, proj = { ...emptyProject(), units, graph: g }, notes: string[] = [], P = (p: V3): string => `${n6(p.x * k)}, ${n6(p.y * k)}, ${n6(p.z * k)}`;
   const add1 = (type: string, x: number, y: number, o: Partial<NodeData> = {}): NodeData => { const n = makeNode(type, Math.round(x / 10) * 10, Math.round(y / 10) * 10, o); g.nodes.push(n); return n; };
   const wire = (a: NodeData, out: string | number, b: NodeData, inp: string | number): void => { const oi = typeof out === 'number' ? out : portsOf(a, proj).outputs.findIndex(p => p.name === out), ii = typeof inp === 'number' ? inp : portsOf(b, proj).inputs.findIndex(p => p.name === inp); if (oi < 0 || ii < 0) throw new Error(`The component ${b.type} has no port ${inp}`); g.wires.push({ id: newId('w'), from: a.id, out: oi, to: b.id, inp: ii }); };
-  const panel = (x: number, y: number, label: string, lines: string[]): NodeData => add1('param.panel', x, y, { label, state: { text: lines.join('\n') }, h: 110, w: 220 });
-  const X = { a: 0, line: 250, mat: 430, beam: 660, rel: 830, sum: 1000, run: 1180, view: 1350 }, file = clean(c.name, 40), elements: NodeData[] = []; let y = 0;
+  const panel = (x: number, y: number, label: string, lines: string[]): NodeData => add1('param.panel', x, y, { label, state: { text: lines.join('\n') }, h: PANEL, w: 220 });
+  const X = { a: 0, line: 250, mat: 430, beam: 660, rel: 830, sum: 1000, run: 1180, view: 1350 }, file = clean(c.name, 40), /** Height of the text of a panel, and the distance from one panel to the next below it: the text, its title and a gap. */ PANEL = 110, NEXT = 150, elements: NodeData[] = []; let y = 0;
 
   // ---- surfaces and loose geometry
   const scaleMesh = (m: Mesh): Mesh => ({ k: 'mesh', v: m.v.map(x => Math.round(x * k * 1e7) / 1e7), f: m.f, ...(m.solid ? { solid: true } : {}) });
@@ -63,7 +65,7 @@ export function toGraph(c: Converted, units: 'SI' | 'US'): ImportGraph {
   /** Angle that turns the section from its usual position to where the file has it, in degrees. */
   const angle = (m: OutMember, s: SectionSpec | undefined): number => {
     if (!m.up || s?.kind === 'circle' || s?.kind === 'tube') return 0; const r = (p: V3) => v(Number(n6(p.x * k)), Number(n6(p.y * k)), Number(n6(p.z * k))), R = memberAxes(r(m.a), r(m.b), null, 0), yy = v(R[3], R[4], R[5]), z = v(R[6], R[7], R[8]); let a = Math.atan2(-dot(m.up, yy), dot(m.up, z)) * 180 / Math.PI;
-    if (!s || s.kind === 'i' || s.kind === 'rect' || s.kind === 'rhs' || (s.kind === 'aisc' && /^(W|S|M|HP|HSS)\d/i.test(s.name))) { if (a > 90 - 1e-6) a -= 180; if (a <= -90 - 1e-6) a += 180; if (a <= -90 + 1e-6) a = 90; } a = Math.round(a * 100) / 100; return a <= -179.99 ? 180 : a === 0 ? 0 : a;
+    if (!s || (s.kind === 'outline' && s.sym) || s.kind === 'i' || s.kind === 'rect' || s.kind === 'rhs' || (s.kind === 'aisc' && /^(W|S|M|HP|HSS)\d/i.test(s.name))) { if (a > 90 - 1e-6) a -= 180; if (a <= -90 - 1e-6) a += 180; if (a <= -90 + 1e-6) a = 90; } a = Math.round(a * 100) / 100; return a <= -179.99 ? 180 : a === 0 ? 0 : a;
   };
   const usedIds = new Set<string>(), lineLoads = c.loads.filter(l => l.kind === 'line'), wanted = new Set(lineLoads.flatMap(l => (l.kind === 'line' ? l.members : []))), idFor = new Map<string, string>();
   const id1 = (label: string): string => { const b = idOf(label); let i = b, q = 2; while (usedIds.has(i)) i = `${b} ${q++}`; usedIds.add(i); return i; };
@@ -73,9 +75,9 @@ export function toGraph(c: Converted, units: 'SI' | 'US'): ImportGraph {
     return [...part].map(([k, members], i) => ({ ...o, members, rel: k.split('|') as [string, string], ...(i ? { label: `${o.label}, piece ${i + 1}` } : {}) }));
   });
   for (const o of bars) {
-    if (!o.members.length) continue; const single = o.members.length === 1, id = id1(o.label), truss = o.as !== 'beam', A = panel(X.a, y, `${o.label}: starts`, o.members.map(m => P(m.a))), B = panel(X.a, y + 120, `${o.label}: ends`, o.members.map(m => P(m.b))), line = add1('crv.line', X.line, y, { label: single ? 'Line' : `${count(o.members.length, 'line')}` }); wire(A, 0, line, 'A'); wire(B, 0, line, 'B');
+    if (!o.members.length) continue; const single = o.members.length === 1, id = id1(o.label), truss = o.as !== 'beam', A = panel(X.a, y, `${o.label}: starts`, o.members.map(m => P(m.a))), B = panel(X.a, y + NEXT, `${o.label}: ends`, o.members.map(m => P(m.b))), line = add1('crv.line', X.line, y, { label: single ? 'Line' : `${count(o.members.length, 'line')}` }); wire(A, 0, line, 'A'); wire(B, 0, line, 'B');
     const el = add1(truss ? 'fe.truss' : 'fe.beam', X.beam, y, { label: o.label, consts: { ID: id, ...(truss ? { Mode: o.as === 'tension' ? 1 : o.as === 'compression' ? 2 : 0 } : {}) } }); wire(line, 0, el, 'Curve'); wire(section(o, y), 'Section', el, 'Section'); wire(material(o.material, y + 120, 'steel'), 'Material', el, 'Material');
-    let low = o.material?.custom ? 300 : 240; if (o.members.some(m => m.name && wanted.has(m.name))) { const p = panel(X.line - 10, y + 120, `${o.label}: names`, o.members.map(m => m.name ?? id)); p.w = 150; wire(p, 0, el, 'ID'); for (const m of o.members) if (m.name) idFor.set(m.name, m.name); low = Math.max(low, 250); } else for (const m of o.members) if (m.name) idFor.set(m.name, id);
+    let low = o.material?.custom ? 340 : 2 * NEXT; if (o.members.some(m => m.name && wanted.has(m.name))) { const p = panel(X.line - 10, y + 120, `${o.label}: names`, o.members.map(m => m.name ?? id)); p.w = 150; wire(p, 0, el, 'ID'); for (const m of o.members) if (m.name) idFor.set(m.name, m.name); low = Math.max(low, 250); } else for (const m of o.members) if (m.name) idFor.set(m.name, id);
     if (!truss) { const a = o.members.map(m => angle(m, o.section)); if (a.every(x => x === a[0])) { if (a[0]) el.consts.Angle = a[0]; } else { const p = panel(X.beam, y + 200, `${o.label}: angles`, a.map(String)); p.w = 150; wire(p, 0, el, 'Angle'); low = 320; } }
     if (o.section?.kind === 'outline') low = Math.max(low, 370);
     if (o.rel && !truss && (o.rel[0] || o.rel[1])) { const r = add1('fe.release', X.rel, y, { label: `${o.label}: releases`, consts: { Start: o.rel[0], End: o.rel[1] } }); wire(el, 0, r, 'Elements'); elements.push(r); } else elements.push(el);
@@ -83,7 +85,7 @@ export function toGraph(c: Converted, units: 'SI' | 'US'): ImportGraph {
   }
   // ---- shells
   for (const o of c.groups) {
-    if (!o.mesh?.f.length) continue; const vs = Array.from({ length: o.mesh.v.length / 3 }, (_, i) => P(v(o.mesh!.v[3 * i], o.mesh!.v[3 * i + 1], o.mesh!.v[3 * i + 2]))), A = panel(X.a, y, `${o.label}: corners`, vs), B = panel(X.a, y + 120, `${o.label}: faces`, o.mesh.f.map(f => f.join(';'))), m = add1('mesh.construct', X.line, y, { label: `${count(o.mesh.f.length, 'face')}` }); wire(A, 0, m, 'Vertices'); wire(B, 0, m, 'Faces');
+    if (!o.mesh?.f.length) continue; const vs = Array.from({ length: o.mesh.v.length / 3 }, (_, i) => P(v(o.mesh!.v[3 * i], o.mesh!.v[3 * i + 1], o.mesh!.v[3 * i + 2]))), A = panel(X.a, y, `${o.label}: corners`, vs), B = panel(X.a, y + NEXT, `${o.label}: faces`, o.mesh.f.map(f => f.join(';'))), m = add1('mesh.construct', X.line, y, { label: `${count(o.mesh.f.length, 'face')}` }); wire(A, 0, m, 'Vertices'); wire(B, 0, m, 'Faces');
     // About 120 elements in a group of rectangles, and none smaller than a quarter of a meter.
     const h = c.format === 'IFC' ? shellSize(o.mesh, Math.max(us ? 0.3048 : 0.25, Math.min(2, Math.sqrt(o.area / 120)))) * k : 0, el = add1('fe.shell', X.beam, y, { label: o.label, consts: { Thickness: d(o.thickness ?? (us ? 8 * 0.0254 : 0.2)), ID: id1(o.label), ...(h ? { Size: Math.ceil(h * 10) / 10 } : {}) } }); wire(m, 0, el, 'Geometry'); wire(material(o.material, y + 120, 'concrete'), 'Material', el, 'Material'); elements.push(el); y += 280;
   }
@@ -93,6 +95,7 @@ export function toGraph(c: Converted, units: 'SI' | 'US'): ImportGraph {
   const loads: NodeData[] = [], V = (q: V3, f: number) => `${n6(q.x / f)}, ${n6(q.y / f)}, ${n6(q.z / f)}`;
   for (const cs of new Set(c.loads.map(l => l.case))) {
     const pl = c.loads.flatMap(l => (l.kind === 'point' && l.case === cs ? [l] : [])); if (pl.length) { const a = panel(X.beam - 490, y, `${cs}: points`, pl.map(l => P(l.p))), b = panel(X.beam - 250, y, `${cs}: forces`, pl.map(l => V(l.f, u.force.f))), n = add1('fe.load.point', X.beam, y, { label: `Point loads ${cs}`, consts: { Case: cs } }); wire(a, 0, n, 'Point'); wire(b, 0, n, 'Force'); if (pl.some(l => len(l.m) > 0)) { const q = panel(X.beam - 730, y, `${cs}: moments`, pl.map(l => V(l.m, u.moment.f))); wire(q, 0, n, 'Moment'); } loads.push(n); y += 130; }
+    for (const l of c.loads) if (l.kind === 'weight' && l.case === cs) { loads.push(add1('fe.load.gravity', X.beam, y, { label: `Self-weight ${cs}`, consts: { Direction: [l.g.x, l.g.y, l.g.z].map(n6).join(', '), Case: cs } })); y += 130; }
     const same = new Map<string, string[]>(); for (const l of c.loads) if (l.kind === 'line' && l.case === cs) { const key = V(l.q, u.lineLoad.f), ids = l.members.map(m => idFor.get(m)).filter((x): x is string => !!x); same.set(key, [...(same.get(key) ?? []), ...ids]); }
     for (const [q, ids] of same) { const n = add1('fe.load.line', X.beam, y, { label: `Line load ${cs}`, consts: { Load: q, Case: cs, ...(ids.length === 1 ? { IDs: ids } : {}) } }); if (ids.length > 1) { const p = panel(X.beam - 250, y, `${cs}: loaded members`, [...new Set(ids)]); wire(p, 0, n, 'IDs'); } loads.push(n); y += 130; }
   }
@@ -105,6 +108,6 @@ export function toGraph(c: Converted, units: 'SI' | 'US'): ImportGraph {
 
   function finish(): ImportGraph {
     const x0 = Math.min(...g.nodes.map(n => n.x)); for (const n of g.nodes) n.x -= x0;
-    g.groups.push({ id: newId('g'), label: `From ${file}`, color: '#5b8def', nodes: g.nodes.map(n => n.id) }); return { graph: g, notes };
+    g.groups.push({ id: newId('g'), label: frameOf(c.name), color: '#5b8def', nodes: g.nodes.map(n => n.id) }); return { graph: g, notes };
   }
 }

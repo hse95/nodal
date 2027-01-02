@@ -7,7 +7,7 @@ import type { ImageBlock, Usage } from '../ai/client';
 import './attached.css';
 import { FileReading, startImport, startOptions } from './importModel';
 import { formatOf, IMPORT_TYPES, refusal } from '../io/import/kinds';
-import { pdfInfo, pdfNote } from '../ai/pdf-info';
+import { pdfInfo, pdfNote, pdfSize } from '../ai/pdf-info';
 import { fileBlock, inert, modelFacts, TEXT_LIMIT } from '../ai/file-text';
 import { project } from './store';
 import { MODELS, forgetKey, loadKey, loadModel, saveKey, saveModel } from '../ai/key';
@@ -26,7 +26,7 @@ const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name
 const dataUrl = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new Error(`${f.name} could not be read.`)); r.readAsDataURL(f); });
 /** A PDF for the next message. */
 async function readPdf(f: File): Promise<PendingFile> {
-  const { pages } = await pdfInfo(await f.arrayBuffer()), url = await dataUrl(new File([f], f.name, { type: 'application/pdf' }));
+  pdfSize(f.size); const { pages } = await pdfInfo(await f.arrayBuffer()), url = await dataUrl(new File([f], f.name, { type: 'application/pdf' }));
   return { name: f.name, size: f.size, kind: 'PDF', note: pdfNote(pages), document: { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: url.slice(url.indexOf(',') + 1) }, title: inert(f.name).slice(0, 120) } };
 }
 /** A model file for the next message: read here; the message carries what Nodal found in it. Of CSV and text files it also carries the text. */
@@ -94,8 +94,8 @@ export default function Assistant(): JSX.Element {
   const withKey = () => engine() === 'claude' && !!key();
   const attach = async (files: Iterable<File>) => {
     for (const f of files) {
-      // Some systems call a DXF drawing an image (image/vnd.dxf): the name decides first.
-      if (!formatOf(f.name) && f.type.startsWith('image/')) {
+      // Some systems call a drawing an image (image/vnd.dxf, image/vnd.dwg): the name decides first.
+      if (!formatOf(f.name) && f.type.startsWith('image/') && !/vnd\.|dwg|dxf/.test(f.type) && !/\.dwg$/i.test(f.name)) {
         if (engine() === 'connect') { toast('Attach pictures and PDFs in Claude, where you are talking to it.', 6000); continue; }
         if (pending().length >= 4) { toast('At most four images per message.'); break; }
         try { const img = await readImage(f); setPending(p => [...p, img]); } catch (e) { toast((e as Error).message); }
