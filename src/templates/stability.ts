@@ -1,7 +1,7 @@
 /**
  * Templates for buckling with twist: a beam with a top-flange load and a brace, a cantilever, a tee column, a plate in compression and a cold-formed
- * section. Each is checked against a formula by tests/stability-templates.test.ts. They are kept beside TEMPLATES because the assistant's
- * instructions list those by name; ALL_TEMPLATES holds both.
+ * section. Each is checked against a formula by tests/stability-templates.test.ts. ALL_TEMPLATES in index.ts holds
+ * these and the others.
  */
 import { GB, BLUE } from '../examples';
 import { tidy } from '../ui/untangle';

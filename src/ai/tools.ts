@@ -12,7 +12,7 @@ import { unitSystem } from '../fe/units';
 import type { FEResult } from '../fe/system';
 import { compactTable, compactValues, isTable, summarizeResult, usefulInfo } from './summary';
 import { templateGraph } from '../templates/units';
-import { TEMPLATES } from '../templates';
+import { ALL_TEMPLATES } from '../templates';
 import { EXAMPLES } from '../examples';
 import { isBlocked } from './catalogue';
 import type { Row } from '../core/compare';
@@ -385,8 +385,8 @@ async function run(h: GraphHost, name: string, a: any): Promise<ToolOutcome> {
       return { result: { source: 'Nodal solver', results: found } };
     }
     case 'load_template': {
-      const key = String(a.name ?? '').toLowerCase(), t = TEMPLATES.find(x => x.id === key || x.title.toLowerCase() === key);
-      if (!t) return a.name ? reject(`Unknown template "${a.name}". Templates: ${TEMPLATES.map(x => x.id).join(', ')}.`) : { result: { templates: TEMPLATES.map(x => ({ name: x.id, title: x.title, summary: x.summary })) } };
+      const key = String(a.name ?? '').toLowerCase(), t = ALL_TEMPLATES.find(x => x.id === key || x.title.toLowerCase() === key);
+      if (!t) return a.name ? reject(`Unknown template "${a.name}". Templates: ${ALL_TEMPLATES.map(x => x.id).join(', ')}.`) : { result: { templates: ALL_TEMPLATES.map(x => ({ name: x.id, title: x.title, summary: x.summary })) } };
       const g = templateGraph(t, p.units), map = new Map<string, string>(), dy = (p.graph.nodes.length ? Math.max(...p.graph.nodes.map(n => n.y)) + 160 : 0);
       const nodes = g.nodes.map(n => { const id = newId(); map.set(n.id, id); return { ...n, id, y: n.y + dy }; });
       h.mutate(q => { q.graph.nodes.push(...nodes); for (const w of g.wires) q.graph.wires.push({ ...w, id: newId('w'), from: map.get(w.from)!, to: map.get(w.to)! }); for (const gr of g.groups) q.graph.groups.push({ ...gr, id: newId('g'), nodes: gr.nodes.map(x => map.get(x)!) }); });

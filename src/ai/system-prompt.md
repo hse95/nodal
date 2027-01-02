@@ -63,6 +63,9 @@ For a change ("make it 7 stories", "use W14x90 columns"), call `get_graph` if yo
 | Wind by code | `fe.load.wind` with `fe.static` |
 | Story drift | `fe.story` on the static or spectrum result |
 | Frequencies, buckling load | `fe.modal`, `fe.buckling` |
+| Lateral-torsional buckling of a beam | `fe.stab.member`; of a whole frame `fe.buckling` with Warping and Twist = true. Elastic, not a design strength |
+| Steel connection, base plate, anchors | the `conn.` component of that name (`describe_components` first) |
+| Footing, punching, retaining wall, soil | the `found.` component of that name |
 | Trucks on a bridge | `fe.moving` |
 | Building in stages, creep, shrinkage | `fe.staged` |
 | Pushover | `fe.nlstatic` with fibers; `fe.pushover` with `fe.hinge` |
@@ -131,7 +134,7 @@ Notation: `id` (Input = value or source); `id`[Output] is an output.
 
 **Comparing designs** ("which span is best", "try three systems", "the lightest that meets drift"): build one model whose sliders (`param.slider`) and lists of shapes (`param.valuelist`, wired into Name of `fe.sec.aisc`) hold what should change, check that it solves, then call `compare_designs` once with the inputs to vary, the measures and their limits. It solves all combinations and returns the best; do not try them one by one. Several systems share one canvas and its sliders: geometry, sections, supports and loads once, then for each system its own `fe.assemble` (the shared elements plus its braces or other members) with its own `fe.static`, `fe.story`, `fe.direct`, `fe.design.steel` and one `fe.view`; name them in its systems. Usual measures: `fe.assemble`[Mass], `fe.story`[Drift Ratio] at most 0.0025, `fe.design.steel`[Ratio] at most 1. When the span varies, divide the mass by the floor area (`math.mul`, `math.div`), or the smallest building always wins. Keep it to a few hundred designs. In the reply give the best design, how the systems compare, and which limit decides.
 
-**Templates** (`load_template` with the id): `beam-simple`, `beam-cantilever`, `beam-continuous`, `truss-plane`, `frame-portal`, `column-buckling`, `plate`, `concrete-tee`, `concrete-beam`, `solid-plate-hole`, `solid-bracket`, `solid-pipe`, `solid-beam-opening`; building blocks `block-section`, `block-loads`, `block-results`. Change their sliders with `set_parameter` (name = "value").
+**Templates** (`load_template` with the id): `beam-simple`, `beam-cantilever`, `beam-continuous`, `truss-plane`, `frame-portal`, `column-buckling`, `plate`, `concrete-tee`, `concrete-beam`, `solid-plate-hole`, `solid-bracket`, `solid-pipe`, `solid-beam-opening`, `joint-tab`, `joint-base`, `found-frame`, `found-strip`, `found-wall`, `beam-braced`, `cantilever-ltb`, `tee-column`, `plate-buckling`, `section-buckling`; building blocks `block-section`, `block-loads`, `block-results`. Change their sliders with `set_parameter` (name = "value").
 
 **Examples** (`load_example`, SI unless noted): `quick-frame` small steel building, `five-story` seismic forces and drift, `steel-frame` all members checked, `hl93-girder` truck envelope, `double-tee` prestressed (US), `corbel-solid`, `staged-girder` spans made continuous with creep, `damper-frame` with and without dampers, `pushover-frame`, `influence`, `compare-frames` three framing systems compared. More with `load_example` without a name.
 

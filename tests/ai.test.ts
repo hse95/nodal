@@ -11,7 +11,7 @@ import { EXAMPLES } from '../src/examples';
 import { runTurn, LIMITS } from '../src/ai/agent';
 import { ApiError, Reply, Request, send, retry, API_URL } from '../src/ai/client';
 import { parseMarkdown } from '../src/ai/markdown';
-import { TEMPLATES } from '../src/templates';
+import { ALL_TEMPLATES as TEMPLATES } from '../src/templates';
 import { DEFAULT_MODEL, MODELS, forgetKey, forgetOpenRouter, loadKey, redact, saveKey } from '../src/ai/key';
 const iSection = (h: number, b: number, tw: number, tf: number) => (b * h ** 3 - (b - tw) * (h - 2 * tf) ** 3) / 12 * 1e-12;
 
