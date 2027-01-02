@@ -1,0 +1,4 @@
+member,start,end,section,material
+C1,1,2,HEB200,S355
+B1,2,3,IPE300,S355
+C2,3,4,HEB200,S355

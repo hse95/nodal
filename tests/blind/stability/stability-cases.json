@@ -1,0 +1,4360 @@
+[
+ {
+  "id": "LTB-01",
+  "feature": "lateral-torsional buckling",
+  "title": "IPE 500, 8 m, fork ends, uniform moment",
+  "basis": "published, opened",
+  "source": "Ahnlen and Westlund, Lateral Torsional Buckling of I-beams, MSc thesis 2013:59, Chalmers (LTBeam column)",
+  "url": "https://publications.lib.chalmers.se/records/fulltext/182546/182546.pdf",
+  "given": {
+   "section": {
+    "name": "IPE 500",
+    "depth_m": 0.5,
+    "A_m2": 0.0116,
+    "Ix_m4": 0.000482,
+    "Iy_m4": 2.1417e-05,
+    "J_m4": 8.9006e-07,
+    "Cw_m6": 1.2543e-06,
+    "beta_x_m": 0.0,
+    "shear_centre": "at centroid"
+   },
+   "material": {
+    "E_Pa": 210000000000.0,
+    "nu": 0.3,
+    "G_Pa": 80769231000.0
+   },
+   "length_m": 8,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "equal and opposite end moments giving constant strong-axis moment; reference moment = that moment"
+  },
+  "expected": [
+   {
+    "name": "Mcr",
+    "value": 279.3,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 279.35,
+    "basis": "published, opened"
+   }
+  ],
+  "notes": "Closed form pi/L sqrt(E Iy (G J + pi^2 E Cw/L^2)) gives the same value. Without warping the formula gives 223.3 kN m: that answer means Cw is ignored."
+ },
+ {
+  "id": "LTB-02",
+  "feature": "lateral-torsional buckling",
+  "title": "IPE 500, 8 m, mid-span point load at three heights",
+  "basis": "published, opened",
+  "source": "Ahnlen and Westlund, Lateral Torsional Buckling of I-beams, MSc thesis 2013:59, Chalmers (LTBeam column); shear-centre value also in PMC12786733 (380.89 with G = 81 GPa)",
+  "url": "https://publications.lib.chalmers.se/records/fulltext/182546/182546.pdf",
+  "given": {
+   "section": {
+    "name": "IPE 500",
+    "depth_m": 0.5,
+    "A_m2": 0.0116,
+    "Ix_m4": 0.000482,
+    "Iy_m4": 2.1417e-05,
+    "J_m4": 8.9006e-07,
+    "Cw_m6": 1.2543e-06,
+    "beta_x_m": 0.0,
+    "shear_centre": "at centroid"
+   },
+   "material": {
+    "E_Pa": 210000000000.0,
+    "nu": 0.3,
+    "G_Pa": 80769231000.0
+   },
+   "length_m": 8,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "one downward point load P at mid-span; height a above shear centre = +0.25 (top of top flange), 0, -0.25 m",
+   "reference": "report Mcr = Pcr L/4"
+  },
+  "expected": [
+   {
+    "name": "Mcr, load at top flange a=+0.25",
+    "value": 269.3,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "own_solution": 269.26,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr, load at shear centre",
+    "value": 380.4,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 380.32,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr, load at bottom flange a=-0.25",
+    "value": 534.1,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "own_solution": 533.95,
+    "basis": "published, opened"
+   }
+  ],
+  "notes": "Values in the wrong order mean the load-height sign is reversed. Three equal values mean load height is ignored."
+ },
+ {
+  "id": "LTB-03",
+  "feature": "lateral-torsional buckling",
+  "title": "IPE 500, 8 m, uniform load at three heights",
+  "basis": "published, opened (shear centre); independent numerical solution (flanges)",
+  "source": "Ahnlen and Westlund, Lateral Torsional Buckling of I-beams, MSc thesis 2013:59, Chalmers (LTBeam column); PMC12786733 gives 316.26 with G = 81 GPa; flange values own computation, scripts/calc.py",
+  "url": "https://publications.lib.chalmers.se/records/fulltext/182546/182546.pdf",
+  "given": {
+   "section": {
+    "name": "IPE 500",
+    "depth_m": 0.5,
+    "A_m2": 0.0116,
+    "Ix_m4": 0.000482,
+    "Iy_m4": 2.1417e-05,
+    "J_m4": 8.9006e-07,
+    "Cw_m6": 1.2543e-06,
+    "beta_x_m": 0.0,
+    "shear_centre": "at centroid"
+   },
+   "material": {
+    "E_Pa": 210000000000.0,
+    "nu": 0.3,
+    "G_Pa": 80769231000.0
+   },
+   "length_m": 8,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "downward uniform load q over the whole span at height a = +0.25, 0, -0.25 m from the shear centre",
+   "reference": "report Mcr = qcr L^2/8"
+  },
+  "expected": [
+   {
+    "name": "Mcr, a=+0.25",
+    "value": 238.69,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr, a=0",
+    "value": 316.0,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 315.95,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr, a=-0.25",
+    "value": 417.89,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   }
+  ],
+  "notes": "NCCI SN003b gives C1=1.127, C2=0.454 for this load; those rounded coefficients give answers within about 2%."
+ },
+ {
+  "id": "LTB-04",
+  "feature": "lateral-torsional buckling",
+  "title": "IPE 500, 8 m, ends fixed against warping and minor-axis rotation",
+  "basis": "published, opened",
+  "source": "Ahnlen and Westlund, Lateral Torsional Buckling of I-beams, MSc thesis 2013:59, Chalmers (LTBeam column) (k = 0.5)",
+  "url": "https://publications.lib.chalmers.se/records/fulltext/182546/182546.pdf",
+  "given": {
+   "section": {
+    "name": "IPE 500",
+    "depth_m": 0.5,
+    "A_m2": 0.0116,
+    "Ix_m4": 0.000482,
+    "Iy_m4": 2.1417e-05,
+    "J_m4": 8.9006e-07,
+    "Cw_m6": 1.2543e-06,
+    "beta_x_m": 0.0,
+    "shear_centre": "at centroid"
+   },
+   "material": {
+    "E_Pa": 210000000000.0,
+    "nu": 0.3,
+    "G_Pa": 80769231000.0
+   },
+   "length_m": 8,
+   "supports": "as fork supports, and additionally minor-axis rotation = 0 and warping = 0 at both ends; strong-axis rotation stays free",
+   "load": "(a) uniform moment; (b) mid-span point load at shear centre; (c) uniform load at shear centre",
+   "reference": "M, PL/4, qL^2/8"
+  },
+  "expected": [
+   {
+    "name": "Mcr (a)",
+    "value": 806.3,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 806.36,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr (b)",
+    "value": 860.0,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 859.92,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr (c)",
+    "value": 782.2,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 782.14,
+    "basis": "published, opened"
+   }
+  ],
+  "notes": "The thesis shows other programs up to 23% away for (b), so agreement with SAP2000 is not the target."
+ },
+ {
+  "id": "LTB-05",
+  "feature": "lateral-torsional buckling",
+  "title": "IPE 500, 8 m, elastic warping springs at the ends",
+  "basis": "published, opened",
+  "source": "The Elastic Critical Moment of LTB of Steel Beams with Spatially Elastically Restrained at the Support Nodes, PMC12786733 (LTBeamN values), Table 8",
+  "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12786733/",
+  "given": {
+   "section": {
+    "name": "IPE 500",
+    "depth_m": 0.5,
+    "A_m2": 0.0116,
+    "Ix_m4": 0.000482,
+    "Iy_m4": 2.1417e-05,
+    "J_m4": 8.9006e-07,
+    "Cw_m6": 1.2543e-06,
+    "beta_x_m": 0.0,
+    "shear_centre": "at centroid"
+   },
+   "material": {
+    "E_Pa": 210000000000.0,
+    "G_Pa": 81000000000.0
+   },
+   "length_m": 8,
+   "supports": "fork supports plus at each end an elastic warping spring (bimoment per unit warping phi prime) a_w = 2 E Cw k/((1-k) L), k = 0.25, 0.5, 0.75; k=0 free, k=1 fixed warping",
+   "warping_spring_Nm3": {
+    "0.25": 21950.0,
+    "0.5": 65851.0,
+    "0.75": 197550.0
+   },
+   "load": "mid-span point load at shear centre (report PL/4); uniform load at shear centre (report qL^2/8)"
+  },
+  "expected": [
+   {
+    "name": "Mcr point load, k=0",
+    "value": 380.89,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "The source and the own solution (made with G = 80.77 GPa) agree within 0.2%.",
+    "own_solution": 380.32,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr uniform load, k=0",
+    "value": 316.26,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "The source and the own solution (made with G = 80.77 GPa) agree within 0.2%.",
+    "own_solution": 315.95,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr point load, k=0.25",
+    "value": 396.1,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "The source and the own solution (made with G = 80.77 GPa) agree within 0.2%.",
+    "own_solution": 395.99,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr uniform load, k=0.25",
+    "value": 329.72,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "The source and the own solution (made with G = 80.77 GPa) agree within 0.2%.",
+    "own_solution": 329.38,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr point load, k=0.5",
+    "value": 421.19,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "The source and the own solution (made with G = 80.77 GPa) agree within 0.2%.",
+    "own_solution": 420.87,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr uniform load, k=0.5",
+    "value": 351.15,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "The source and the own solution (made with G = 80.77 GPa) agree within 0.2%.",
+    "own_solution": 350.82,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr point load, k=0.75",
+    "value": 467.05,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "The source and the own solution (made with G = 80.77 GPa) agree within 0.2%.",
+    "own_solution": 466.87,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr uniform load, k=0.75",
+    "value": 391.05,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "The source and the own solution (made with G = 80.77 GPa) agree within 0.2%.",
+    "own_solution": 390.78,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr point load, k=1",
+    "value": 584.79,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "The source and the own solution (made with G = 80.77 GPa) agree within 0.2%.",
+    "own_solution": 584.23,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr uniform load, k=1",
+    "value": 495.2,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "The source and the own solution (made with G = 80.77 GPa) agree within 0.2%.",
+    "own_solution": 494.9,
+    "basis": "published, opened"
+   }
+  ],
+  "notes": "The column headed as load type is not labelled in the text that was read; the two columns were identified by own computation."
+ },
+ {
+  "id": "LTB-06",
+  "feature": "lateral-torsional buckling",
+  "title": "IPE 400, 7.5 m, elastic end restraint of three kinds, uniform load on top flange",
+  "basis": "published, opened",
+  "source": "The Elastic Critical Moment of LTB of Steel Beams with Spatially Elastically Restrained at the Support Nodes, PMC12786733 (LTBeamN values), section 7 and Table 12",
+  "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12786733/",
+  "given": {
+   "section": {
+    "name": "IPE 400",
+    "depth_m": 0.4,
+    "Iy_m4": 1.32e-05,
+    "J_m4": 5.24e-07,
+    "Cw_m6": 4.9e-07,
+    "Ix_m4": "23130e-8 (only needed if the end moments are found by analysis)",
+    "beta_x_m": 0
+   },
+   "material": {
+    "E_Pa": 210000000000.0,
+    "G_Pa": 81000000000.0
+   },
+   "length_m": 7.5,
+   "load": "downward uniform load at a=+0.20 m (top flange)",
+   "supports": "fork supports plus at both ends: minor-axis rotation spring au=2EIy ku/((1-ku)L), warping spring aw=2ECw kw/((1-kw)L), strong-axis rotation spring av=4EIx kv/((1-kv)L). In-plane end moment m0=(qL^3/24)/(1/av+L/(2EIx)) hogging",
+   "reference": "largest absolute moment: mid-span qL^2/8-m0 or support m0"
+  },
+  "expected": [
+   {
+    "name": "Mcr (ku,kw,kv)=(0, 0, 0.72)",
+    "value": 148.01,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Source and own solution agree within 0.05% in all eight cases.",
+    "own_solution": 147.99,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr (ku,kw,kv)=(0, 0.68, 0)",
+    "value": 181.24,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Source and own solution agree within 0.05% in all eight cases.",
+    "own_solution": 181.24,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr (ku,kw,kv)=(1, 0.68, 0)",
+    "value": 267.36,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Source and own solution agree within 0.05% in all eight cases.",
+    "own_solution": 267.32,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr (ku,kw,kv)=(0.44, 0.68, 0)",
+    "value": 206.8,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Source and own solution agree within 0.05% in all eight cases.",
+    "own_solution": 206.79,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr (ku,kw,kv)=(0, 0.68, 1)",
+    "value": 257.99,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Source and own solution agree within 0.05% in all eight cases.",
+    "own_solution": 258.01,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr (ku,kw,kv)=(1, 0.68, 1)",
+    "value": 274.35,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Source and own solution agree within 0.05% in all eight cases.",
+    "own_solution": 274.28,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr (ku,kw,kv)=(0.44, 0.68, 1)",
+    "value": 264.74,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Source and own solution agree within 0.05% in all eight cases.",
+    "own_solution": 264.74,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr (ku,kw,kv)=(0.44, 0.68, 0.72)",
+    "value": 197.29,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Source and own solution agree within 0.05% in all eight cases.",
+    "own_solution": 197.29,
+    "basis": "published, opened"
+   }
+  ],
+  "notes": "Best single test of restraint springs. Note that for kv=0.72 and kv=1 the reference moment is at the support."
+ },
+ {
+  "id": "LTB-07",
+  "feature": "lateral-torsional buckling",
+  "title": "Moment gradient, doubly symmetric I, 6 m",
+  "basis": "independent numerical solution",
+  "source": "own computation, scripts/calc.py; C1 at psi=0 may be compared with 1.77 in NCCI SN003b Table 3.1",
+  "url": "https://www.steelconstruction.info/images/0/0f/SN003b.pdf",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 6,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "end moments M and psi M; psi=+1 is uniform moment, psi=-1 is double curvature; M = larger one"
+  },
+  "expected": [
+   {
+    "name": "Mcr psi=1",
+    "value": 71.689,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr psi=0.5",
+    "value": 94.556,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr psi=0",
+    "value": 131.48,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr psi=-0.5",
+    "value": 182.48,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr psi=-1",
+    "value": 194.66,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "independent numerical solution"
+   }
+  ],
+  "notes": "Ratios to psi=1: 1: 1.000, 0.5: 1.319, 0: 1.834, -0.5: 2.545, -1: 2.715. AISC Cb (2.27 for psi=-1, 1.67 for psi=0) is a lower fit and not the eigenvalue. NCCI prints 2.55 at psi=-1; the own value is 2.72 for this beam. Use the value computed here."
+ },
+ {
+  "id": "LTB-08",
+  "feature": "lateral-torsional buckling",
+  "title": "Narrow rectangular strip without warping: five classical coefficients",
+  "basis": "closed form, computed",
+  "source": "Classical results (Timoshenko and Gere; recalled, book not opened): 4.013, 12.85, 16.94, 28.3, pi. The 4.013 coefficient was seen in Virgin and Harvey (par.nsf.gov 10410704). All recomputed, own computation, scripts/calc.py",
+  "url": "https://par.nsf.gov/servlets/purl/10410704",
+  "given": {
+   "section": "solid strip depth 0.100 m, thickness 0.005 m: Iy=1.04167e-9 m4, J=4.03542e-9 m4 (d t^3/3 (1-0.63 t/d)), Cw=0, beta_x=0",
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 1.0,
+   "loads": "(a) cantilever, tip load; (b) cantilever, total uniform load qL; (c) fork beam, mid-span load; (d) fork beam, total uniform load qL; (e) fork beam, uniform moment. All loads at centroid. Cantilever root: u, u prime, twist fixed.",
+   "normalise": "B = sqrt(E Iy G J)"
+  },
+  "expected": [
+   {
+    "name": "(a) Pcr = 4.013 B/L^2",
+    "value": 1.0204,
+    "unit": "kN",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Exact for Vlasov theory with Cw=0; convergence near the free end is slower with Cw=0.",
+    "coefficient": 4.0126,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(b) (qL)cr = 12.85 B/L^2",
+    "value": 3.2688,
+    "unit": "kN",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Exact for Vlasov theory with Cw=0; convergence near the free end is slower with Cw=0.",
+    "coefficient": 12.854,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(c) Pcr = 16.94 B/L^2",
+    "value": 4.3069,
+    "unit": "kN",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Exact for Vlasov theory with Cw=0; convergence near the free end is slower with Cw=0.",
+    "coefficient": 16.936,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(d) (qL)cr = 28.3 B/L^2",
+    "value": 7.2006,
+    "unit": "kN",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Exact for Vlasov theory with Cw=0; convergence near the free end is slower with Cw=0.",
+    "coefficient": 28.315,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(e) Mcr = pi B/L",
+    "value": 0.79892,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Exact for Vlasov theory with Cw=0; convergence near the free end is slower with Cw=0.",
+    "coefficient": 3.1416,
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "Shell models may differ by a few per cent (clamped root, and bending in the stiff plane before buckling)."
+ },
+ {
+  "id": "LTB-09",
+  "feature": "lateral-torsional buckling",
+  "title": "Cantilever I-beam 4 m, warping fixed at the root, tip load and uniform load at three heights",
+  "basis": "published, opened",
+  "source": "Andrade, Camotim, Providencia e Costa, J. Constr. Steel Res. 63 (2007) 894-908, Tables 1 and 3 (fitted C1, C2); evaluated for this beam (K=1.200)",
+  "url": "https://estudogeral.uc.pt/bitstream/10316/3961/1/fileb6abf4a934344301883f286227427d6f.pdf",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 4,
+   "supports": "root: vertical displacement and strong-axis rotation = 0, lateral displacement, lateral rotation, twist and warping = 0. Tip completely free.",
+   "load": "(P) downward tip load; (q) downward uniform load; height a = +0.145 (top flange mid-line), 0, -0.145 m"
+  },
+  "expected": [
+   {
+    "name": "Pcr top flange",
+    "value": 24.25,
+    "unit": "kN",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "The published expressions are curve fits (errors up to about 5% in general); own eigenvalues differ from them by at most 0.6% here.",
+    "own_solution": 24.224,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Pcr shear centre",
+    "value": 55.845,
+    "unit": "kN",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "The published expressions are curve fits (errors up to about 5% in general); own eigenvalues differ from them by at most 0.6% here.",
+    "own_solution": 56.027,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Pcr bottom flange",
+    "value": 78.638,
+    "unit": "kN",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "The published expressions are curve fits (errors up to about 5% in general); own eigenvalues differ from them by at most 0.6% here.",
+    "own_solution": 78.781,
+    "basis": "published, opened"
+   },
+   {
+    "name": "qcr top flange",
+    "value": 22.305,
+    "unit": "kN/m",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "The published expressions are curve fits (errors up to about 5% in general); own eigenvalues differ from them by at most 0.6% here.",
+    "own_solution": 22.359,
+    "basis": "published, opened"
+   },
+   {
+    "name": "qcr shear centre",
+    "value": 55.613,
+    "unit": "kN/m",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "The published expressions are curve fits (errors up to about 5% in general); own eigenvalues differ from them by at most 0.6% here.",
+    "own_solution": 55.849,
+    "basis": "published, opened"
+   },
+   {
+    "name": "qcr bottom flange",
+    "value": 89.969,
+    "unit": "kN/m",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "The published expressions are curve fits (errors up to about 5% in general); own eigenvalues differ from them by at most 0.6% here.",
+    "own_solution": 89.849,
+    "basis": "published, opened"
+   }
+  ],
+  "notes": "Root warping must be an explicit input. Fixed-root to free-root ratio at the shear centre for the tip load is 1.76."
+ },
+ {
+  "id": "LTB-10",
+  "feature": "lateral-torsional buckling",
+  "title": "Cantilever I-beam 4 m, warping free at the root, tip load and uniform load at three heights",
+  "basis": "published, opened",
+  "source": "Andrade, Camotim, Providencia e Costa, J. Constr. Steel Res. 63 (2007) 894-908, Tables 1 and 3 (fitted C1, C2); evaluated for this beam (K=1.200)",
+  "url": "https://estudogeral.uc.pt/bitstream/10316/3961/1/fileb6abf4a934344301883f286227427d6f.pdf",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 4,
+   "supports": "root: vertical displacement and strong-axis rotation = 0, lateral displacement, lateral rotation and twist = 0; warping free. Tip completely free.",
+   "load": "(P) downward tip load; (q) downward uniform load; height a = +0.145 (top flange mid-line), 0, -0.145 m"
+  },
+  "expected": [
+   {
+    "name": "Pcr top flange",
+    "value": 14.539,
+    "unit": "kN",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "The published expressions are curve fits (errors up to about 5% in general); own eigenvalues differ from them by at most 0.6% here.",
+    "own_solution": 14.584,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Pcr shear centre",
+    "value": 31.712,
+    "unit": "kN",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "The published expressions are curve fits (errors up to about 5% in general); own eigenvalues differ from them by at most 0.6% here.",
+    "own_solution": 31.78,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Pcr bottom flange",
+    "value": 46.556,
+    "unit": "kN",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "The published expressions are curve fits (errors up to about 5% in general); own eigenvalues differ from them by at most 0.6% here.",
+    "own_solution": 46.647,
+    "basis": "published, opened"
+   },
+   {
+    "name": "qcr top flange",
+    "value": 10.535,
+    "unit": "kN/m",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "The published expressions are curve fits (errors up to about 5% in general); own eigenvalues differ from them by at most 0.6% here.",
+    "own_solution": 10.592,
+    "basis": "published, opened"
+   },
+   {
+    "name": "qcr shear centre",
+    "value": 27.706,
+    "unit": "kN/m",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "The published expressions are curve fits (errors up to about 5% in general); own eigenvalues differ from them by at most 0.6% here.",
+    "own_solution": 27.758,
+    "basis": "published, opened"
+   },
+   {
+    "name": "qcr bottom flange",
+    "value": 51.34,
+    "unit": "kN/m",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "The published expressions are curve fits (errors up to about 5% in general); own eigenvalues differ from them by at most 0.6% here.",
+    "own_solution": 51.43,
+    "basis": "published, opened"
+   }
+  ],
+  "notes": "Root warping must be an explicit input. Fixed-root to free-root ratio at the shear centre for the tip load is 1.76."
+ },
+ {
+  "id": "LTB-11",
+  "feature": "lateral-torsional buckling",
+  "title": "Unequal-flange I, mid-span load at shear centre, both directions, five spans",
+  "basis": "published, secondary source",
+  "source": "Mohri et al. (2003) as quoted in K. Mudenda, PhD thesis, University of Cape Town 2023, Table 4-4 (Mohri analytical values; S8R5 shell values in notes)",
+  "url": "https://open.uct.ac.za/bitstreams/0f1e2213-7ffd-4ea3-b32c-c0eae2bd826b/download",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300; top flange 0.150 x 0.0107, bottom flange 0.075 x 0.0107, web 0.2786 x 0.0071",
+    "A_m2": 0.0043856,
+    "Ix_m4": 6.0118e-05,
+    "Iy_m4": 3.3939e-06,
+    "J_m4": 1.2512e-07,
+    "Cw_m6": 2.7985e-08,
+    "shear_centre_above_centroid_m": 0.086037,
+    "beta_x_m": 0.20754,
+    "top_face_above_shear_centre_m": 0.037494,
+    "bottom_face_above_shear_centre_m": -0.26251
+   },
+   "material": {
+    "E_Pa": 210000000000.0,
+    "nu": 0.3,
+    "G_Pa": 80769231000.0
+   },
+   "length_m": [
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "point load at mid-span through the shear centre: downward (wide top flange compressed) and upward (narrow bottom flange compressed)",
+   "reference": "PL/4"
+  },
+  "expected": [
+   {
+    "name": "Mcr L=4 m, wide flange compressed",
+    "value": 134.43,
+    "unit": "kN m",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Own eigenvalue within 0.4%.",
+    "own_solution": 134.01,
+    "basis": "published, secondary source"
+   },
+   {
+    "name": "Mcr L=5 m, wide flange compressed",
+    "value": 98.52,
+    "unit": "kN m",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Own eigenvalue within 0.4%.",
+    "own_solution": 98.396,
+    "basis": "published, secondary source"
+   },
+   {
+    "name": "Mcr L=6 m, wide flange compressed",
+    "value": 77.48,
+    "unit": "kN m",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Own eigenvalue within 0.4%.",
+    "own_solution": 77.487,
+    "basis": "published, secondary source"
+   },
+   {
+    "name": "Mcr L=7 m, wide flange compressed",
+    "value": 63.78,
+    "unit": "kN m",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Own eigenvalue within 0.4%.",
+    "own_solution": 63.831,
+    "basis": "published, secondary source"
+   },
+   {
+    "name": "Mcr L=8 m, wide flange compressed",
+    "value": 54.17,
+    "unit": "kN m",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Own eigenvalue within 0.4%.",
+    "own_solution": 54.241,
+    "basis": "published, secondary source"
+   },
+   {
+    "name": "Mcr L=4 m, narrow flange compressed",
+    "value": 83.05,
+    "unit": "kN m",
+    "tolerance_percent": 4,
+    "why_this_tolerance": "The published one-term solution is an upper bound, 2 to 3% above the own converged eigenvalue. Prefer own_solution with 1.5%.",
+    "own_solution": 81.328,
+    "basis": "published, secondary source"
+   },
+   {
+    "name": "Mcr L=5 m, narrow flange compressed",
+    "value": 65.64,
+    "unit": "kN m",
+    "tolerance_percent": 4,
+    "why_this_tolerance": "The published one-term solution is an upper bound, 2 to 3% above the own converged eigenvalue. Prefer own_solution with 1.5%.",
+    "own_solution": 64.093,
+    "basis": "published, secondary source"
+   },
+   {
+    "name": "Mcr L=6 m, narrow flange compressed",
+    "value": 54.65,
+    "unit": "kN m",
+    "tolerance_percent": 4,
+    "why_this_tolerance": "The published one-term solution is an upper bound, 2 to 3% above the own converged eigenvalue. Prefer own_solution with 1.5%.",
+    "own_solution": 53.268,
+    "basis": "published, secondary source"
+   },
+   {
+    "name": "Mcr L=7 m, narrow flange compressed",
+    "value": 47.0,
+    "unit": "kN m",
+    "tolerance_percent": 4,
+    "why_this_tolerance": "The published one-term solution is an upper bound, 2 to 3% above the own converged eigenvalue. Prefer own_solution with 1.5%.",
+    "own_solution": 45.768,
+    "basis": "published, secondary source"
+   },
+   {
+    "name": "Mcr L=8 m, narrow flange compressed",
+    "value": 41.32,
+    "unit": "kN m",
+    "tolerance_percent": 4,
+    "why_this_tolerance": "The published one-term solution is an upper bound, 2 to 3% above the own converged eigenvalue. Prefer own_solution with 1.5%.",
+    "own_solution": 40.228,
+    "basis": "published, secondary source"
+   }
+  ],
+  "notes": "The spans could not be read in the thesis text. They were inferred: only 4, 5, 6, 7, 8 m reproduce all ten values. Shell values (wide/narrow): 4 m 130.89/78.34; 5 m 97.36/63.45; 6 m 77.41/53.99; 7 m 64.4/47.4; 8 m 55.32/42.52. beta_x is +0.2075 m here; the thesis prints 209.6 mm."
+ },
+ {
+  "id": "LTB-12",
+  "feature": "lateral-torsional buckling",
+  "title": "Unequal-flange I, 6 m, mid-span load at top face, shear centre, bottom face, both directions",
+  "basis": "published, opened",
+  "source": "K. Mudenda, PhD thesis, University of Cape Town 2023, Table 4-6, shell FEM values at zero upstand",
+  "url": "https://open.uct.ac.za/bitstreams/0f1e2213-7ffd-4ea3-b32c-c0eae2bd826b/download",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300; top flange 0.150 x 0.0107, bottom flange 0.075 x 0.0107, web 0.2786 x 0.0071",
+    "A_m2": 0.0043856,
+    "Ix_m4": 6.0118e-05,
+    "Iy_m4": 3.3939e-06,
+    "J_m4": 1.2512e-07,
+    "Cw_m6": 2.7985e-08,
+    "shear_centre_above_centroid_m": 0.086037,
+    "beta_x_m": 0.20754,
+    "top_face_above_shear_centre_m": 0.037494,
+    "bottom_face_above_shear_centre_m": -0.26251
+   },
+   "material": {
+    "E_Pa": 210000000000.0,
+    "nu": 0.3,
+    "G_Pa": 80769231000.0
+   },
+   "length_m": 6,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "mid-span point load; positive = downward; height a = +0.0375 (top face), 0, -0.2625 m (bottom face)"
+  },
+  "expected": [
+   {
+    "name": "Pcr down, top face",
+    "value": 46.89,
+    "unit": "kN",
+    "tolerance_percent": 6,
+    "why_this_tolerance": "Shell model against beam theory: 1 to 2% downward, 4 to 5% upward. Judge beam elements against own_solution with 1.5%.",
+    "own_solution": 47.496,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Pcr down, shear centre",
+    "value": 50.9,
+    "unit": "kN",
+    "tolerance_percent": 6,
+    "why_this_tolerance": "Shell model against beam theory: 1 to 2% downward, 4 to 5% upward. Judge beam elements against own_solution with 1.5%.",
+    "own_solution": 51.658,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Pcr down, bottom face",
+    "value": 84.8,
+    "unit": "kN",
+    "tolerance_percent": 6,
+    "why_this_tolerance": "Shell model against beam theory: 1 to 2% downward, 4 to 5% upward. Judge beam elements against own_solution with 1.5%.",
+    "own_solution": 85.525,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Pcr up, top face",
+    "value": 40.66,
+    "unit": "kN",
+    "tolerance_percent": 6,
+    "why_this_tolerance": "Shell model against beam theory: 1 to 2% downward, 4 to 5% upward. Judge beam elements against own_solution with 1.5%.",
+    "own_solution": 38.801,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Pcr up, shear centre",
+    "value": 37.2,
+    "unit": "kN",
+    "tolerance_percent": 6,
+    "why_this_tolerance": "Shell model against beam theory: 1 to 2% downward, 4 to 5% upward. Judge beam elements against own_solution with 1.5%.",
+    "own_solution": 35.512,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Pcr up, bottom face",
+    "value": 21.15,
+    "unit": "kN",
+    "tolerance_percent": 6,
+    "why_this_tolerance": "Shell model against beam theory: 1 to 2% downward, 4 to 5% upward. Judge beam elements against own_solution with 1.5%.",
+    "own_solution": 20.332,
+    "basis": "published, opened"
+   }
+  ],
+  "notes": "Six different values: this case finds sign errors in load height, load direction and beta_x together. The row was identified by magnitude because the upstand column was garbled."
+ },
+ {
+  "id": "LTB-13",
+  "feature": "lateral-torsional buckling",
+  "title": "Unequal-flange I, uniform moment of both signs",
+  "basis": "closed form, computed",
+  "source": "M = (pi^2 E Iy/L^2)(beta/2 + sqrt((beta/2)^2 + Cw/Iy + G J L^2/(pi^2 E Iy))), own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300; top flange 0.150 x 0.0107, bottom flange 0.075 x 0.0107, web 0.2786 x 0.0071",
+    "A_m2": 0.0043856,
+    "Ix_m4": 6.0118e-05,
+    "Iy_m4": 3.3939e-06,
+    "J_m4": 1.2512e-07,
+    "Cw_m6": 2.7985e-08,
+    "shear_centre_above_centroid_m": 0.086037,
+    "beta_x_m": 0.20754,
+    "top_face_above_shear_centre_m": 0.037494,
+    "bottom_face_above_shear_centre_m": -0.26251
+   },
+   "material": {
+    "E_Pa": 210000000000.0,
+    "nu": 0.3,
+    "G_Pa": 80769231000.0
+   },
+   "length_m": [
+    4,
+    6,
+    8
+   ],
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "uniform moment; sagging (wide top flange compressed) and hogging"
+  },
+  "expected": [
+   {
+    "name": "Mcr L=4 m sagging",
+    "value": 135.72,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error. beta_x may be entered by an approximate formula, hence 1.5%.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr L=4 m hogging",
+    "value": 44.478,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error. beta_x may be entered by an approximate formula, hence 1.5%.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr L=6 m sagging",
+    "value": 72.242,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error. beta_x may be entered by an approximate formula, hence 1.5%.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr L=6 m hogging",
+    "value": 31.691,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error. beta_x may be entered by an approximate formula, hence 1.5%.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr L=8 m sagging",
+    "value": 48.016,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error. beta_x may be entered by an approximate formula, hence 1.5%.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr L=8 m hogging",
+    "value": 25.206,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error. beta_x may be entered by an approximate formula, hence 1.5%.",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "With beta_x omitted both signs give the same value (47.8 kN m at 6 m): a clear failure."
+ },
+ {
+  "id": "LTB-14",
+  "feature": "lateral-torsional buckling",
+  "title": "Tee section, uniform moment, flange or stem compressed",
+  "basis": "closed form, computed",
+  "source": "same formula with Cw = 0, own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "tee: flange 0.150 x 0.010 on top, stem 0.190 x 0.008 below, overall depth 0.200",
+    "A_m2": 0.00302,
+    "Ix_m4": 1.2135e-05,
+    "Iy_m4": 2.8206e-06,
+    "J_m4": 8.2427e-08,
+    "Cw_m6": 0.0,
+    "shear_centre_above_centroid_m": 0.050331,
+    "beta_x_m": 0.14461
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": [
+    2,
+    4
+   ],
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "uniform moment; sagging = flange compressed"
+  },
+  "expected": [
+   {
+    "name": "Mcr L=2 m, flange compressed",
+    "value": 238.32,
+    "unit": "kN m",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Shear centre at flange mid-line and Cw = 0 are idealisations.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr L=2 m, stem compressed",
+    "value": 37.032,
+    "unit": "kN m",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Shear centre at flange mid-line and Cw = 0 are idealisations.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr L=4 m, flange compressed",
+    "value": 78.447,
+    "unit": "kN m",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Shear centre at flange mid-line and Cw = 0 are idealisations.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr L=4 m, stem compressed",
+    "value": 28.125,
+    "unit": "kN m",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Shear centre at flange mid-line and Cw = 0 are idealisations.",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "For the 2 m span the stress with the flange compressed is far above yield and a strip or shell model shows stem or flange distortion first; that value tests only the beam theory. A program should warn."
+ },
+ {
+  "id": "LTB-15",
+  "feature": "lateral-torsional buckling",
+  "title": "Channel bent about its axis of symmetry",
+  "basis": "closed form, computed",
+  "source": "own computation, scripts/calc.py; checked with own finite strip solution",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "channel, centre-line web height 0.200, centre-line flange width 0.080, thickness 0.006 throughout, sharp corners",
+    "A_m2": 0.00216,
+    "Ix_m4": 1.36e-05,
+    "Iy_m4": 1.3653e-06,
+    "J_m4": 2.592e-08,
+    "Cw_m6": 9.6376e-09,
+    "centroid_from_web_midline_m": 0.017778,
+    "shear_centre_from_web_midline_m": -0.0282353,
+    "beta_x_m": 0.0
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": [
+    3,
+    6
+   ],
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "(a) uniform moment; (b) uniform load acting through the shear centre (28.2 mm outside the web mid-line)"
+  },
+  "expected": [
+   {
+    "name": "Mcr (a) L=3 m",
+    "value": 35.072,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 34.93,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "qcr (b) L=3 m",
+    "value": 35.271,
+    "unit": "kN/m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr (a) L=6 m",
+    "value": 13.741,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 13.749,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "qcr (b) L=6 m",
+    "value": 3.4518,
+    "unit": "kN/m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "own_solution for (a) is the finite strip value. Wrong shear-centre side changes nothing in (a) but creates torsion in (b)."
+ },
+ {
+  "id": "LTB-16",
+  "feature": "lateral-torsional buckling",
+  "title": "Two equal spans of 6 m, continuous",
+  "basis": "independent numerical solution",
+  "source": "own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": [
+    6,
+    6
+   ],
+   "supports": "three supports: vertical, lateral displacement and twist = 0; warping and minor-axis rotation free at the ends and continuous over the middle support",
+   "load": "uniform load on both spans, or on the first span only; at shear centre or top face (a=+0.15 m)"
+  },
+  "expected": [
+   {
+    "name": "qcr both spans, top face",
+    "value": 20.564,
+    "unit": "kN/m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "qcr both spans, shear centre",
+    "value": 35.902,
+    "unit": "kN/m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "qcr one span, top face",
+    "value": 20.921,
+    "unit": "kN/m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "qcr one span, shear centre",
+    "value": 30.839,
+    "unit": "kN/m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   }
+  ],
+  "notes": "Moments by statics: support moment qL^2/8 (both), qL^2/16 (one). A program that treats each span alone with its own Cb gives a different value because it misses the interaction."
+ },
+ {
+  "id": "LTB-17",
+  "feature": "lateral-torsional buckling",
+  "title": "Rigid lateral and torsional brace at mid-span, 8 m",
+  "basis": "closed form, computed (uniform moment); independent numerical solution (uniform load)",
+  "source": "own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 8,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only. At mid-span lateral displacement and twist = 0.",
+   "load": "(a) uniform moment; (b) uniform load at shear centre; (c) uniform load at top face a=+0.15 m",
+   "reference": "M; qL^2/8"
+  },
+  "expected": [
+   {
+    "name": "Mcr (a) = formula for L/2",
+    "value": 131.14,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr (b)",
+    "value": 175.36,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr (c)",
+    "value": 157.74,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   }
+  ],
+  "notes": "Unbraced value for (a) is 48.97 kN m."
+ },
+ {
+  "id": "LTB-18",
+  "feature": "lateral-torsional buckling",
+  "title": "Elastic lateral brace at mid-span: stiffness and height",
+  "basis": "independent numerical solution",
+  "source": "own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 8,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "uniform sagging moment",
+   "brace": "lateral spring k at mid-span attached at height +0.145 (compression flange), 0, or -0.145 m (tension flange); no torsional stiffness"
+  },
+  "expected": [
+   {
+    "name": "Mcr k=0 kN/m, compression flange",
+    "value": 48.969,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr k=25 kN/m, compression flange",
+    "value": 61.813,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr k=25 kN/m, shear centre",
+    "value": 54.364,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr k=25 kN/m, tension flange",
+    "value": 50.153,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr k=50 kN/m, compression flange",
+    "value": 74.201,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr k=50 kN/m, shear centre",
+    "value": 59.235,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr k=50 kN/m, tension flange",
+    "value": 51.086,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr k=100 kN/m, compression flange",
+    "value": 97.757,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr k=100 kN/m, shear centre",
+    "value": 67.849,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr k=100 kN/m, tension flange",
+    "value": 52.473,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr k=1e7 kN/m, compression flange",
+    "value": 131.14,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr k=1e7 kN/m, shear centre",
+    "value": 131.14,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr k=1e7 kN/m, tension flange",
+    "value": 59.684,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "k at which the two-half-wave mode takes over, compression flange",
+    "value": 178.0,
+    "unit": "kN/m",
+    "tolerance_percent": 4,
+    "why_this_tolerance": "Crossing point of two curves, so more sensitive than the load.",
+    "basis": "independent numerical solution"
+   }
+  ],
+  "notes": "A rigid brace on the tension flange gives only 59.7 kN m, against 131.1 for the compression flange."
+ },
+ {
+  "id": "LTB-19",
+  "feature": "lateral-torsional buckling",
+  "title": "Elastic torsional brace at mid-span",
+  "basis": "independent numerical solution",
+  "source": "own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 8,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "uniform moment",
+   "brace": "torsional spring kt at mid-span, no lateral stiffness"
+  },
+  "expected": [
+   {
+    "name": "Mcr kt=0 kN m/rad",
+    "value": 48.969,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr kt=5 kN m/rad",
+    "value": 61.394,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr kt=10 kN m/rad",
+    "value": 71.189,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr kt=20 kN m/rad",
+    "value": 86.352,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr kt=40 kN m/rad",
+    "value": 107.13,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr kt=80 kN m/rad",
+    "value": 130.92,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr kt=1e7 kN m/rad",
+    "value": 131.14,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Same theory, load-height or restraint terms converge a little more slowly.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "kt at which the two-half-wave mode takes over",
+    "value": 80.512,
+    "unit": "kN m/rad",
+    "tolerance_percent": 4,
+    "why_this_tolerance": "Crossing point of two curves.",
+    "basis": "independent numerical solution"
+   }
+  ],
+  "notes": "Web distortion is excluded. Tests in Texas report 1239-4F show that it reduces the effect strongly when there is no stiffener."
+ },
+ {
+  "id": "LTB-20",
+  "feature": "lateral-torsional buckling",
+  "title": "Continuous torsional restraint along the beam",
+  "basis": "closed form, computed",
+  "source": "M^2 = E Iy k^2 (G J + E Cw k^2 + c/k^2), k = m pi/L, minimum over m, own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 8,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "uniform moment",
+   "restraint": "distributed torsional stiffness c = 0, 5, 20, 100 kN m/rad per m"
+  },
+  "expected": [
+   {
+    "name": "Mcr c=0",
+    "value": 48.969,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr c=5",
+    "value": 89.616,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 89.616,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr c=20",
+    "value": 157.89,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 157.89,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr c=100",
+    "value": 339.2,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 339.2,
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "If only nodal springs exist, use at least 32 nodes with c times tributary length. The mode keeps one half-wave."
+ },
+ {
+  "id": "LTB-21",
+  "feature": "lateral-torsional buckling",
+  "title": "The same I-beam as shells, uniform moment",
+  "basis": "independent numerical solution",
+  "source": "own finite strip solution, scripts/fsm.py and calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "centre-line model: web height 0.290 x 0.007, flanges 0.150 x 0.010"
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": [
+    2,
+    3,
+    6
+   ],
+   "supports": "ends: all in-plane displacements of the cross-section (vertical and lateral) = 0, longitudinal displacement free except one point; rotation about the member axis zero by consequence",
+   "load": "longitudinal end stress varying linearly over the depth, +sigma at top mid-line, -sigma at bottom; M = sigma Ix/0.145 with Ix=7.7302e-05 m4"
+  },
+  "expected": [
+   {
+    "name": "Mcr L=2 m",
+    "value": 427.14,
+    "unit": "kN m",
+    "tolerance_percent": 3,
+    "why_this_tolerance": "Shell mesh error; beam theory (own_solution) is higher by up to 2.2% at 2 m because the web cannot distort.",
+    "own_solution": 436.39,
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr L=3 m",
+    "value": 209.33,
+    "unit": "kN m",
+    "tolerance_percent": 3,
+    "why_this_tolerance": "Shell mesh error; beam theory (own_solution) is higher by up to 2.2% at 2 m because the web cannot distort.",
+    "own_solution": 211.27,
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr L=6 m",
+    "value": 71.715,
+    "unit": "kN m",
+    "tolerance_percent": 3,
+    "why_this_tolerance": "Shell mesh error; beam theory (own_solution) is higher by up to 2.2% at 2 m because the web cannot distort.",
+    "own_solution": 71.827,
+    "basis": "independent numerical solution"
+   }
+  ],
+  "notes": "Use at least 4 elements across each half flange and 8 over the web. Linear prebuckling only."
+ },
+ {
+  "id": "LTB-22",
+  "feature": "lateral-torsional buckling",
+  "title": "Axial compression with uniform moment",
+  "basis": "closed form, computed",
+  "source": "M^2 = r0^2 (Py-P)(Pt-P), own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 6,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "constant axial compression P applied as a fixed load, uniform moment increased to buckling",
+   "r0_squared_m2": 0.016439,
+   "Py_kN": 308.86,
+   "Pt_kN": 1012.2
+  },
+  "expected": [
+   {
+    "name": "Mcr at P=0 Py",
+    "value": 71.689,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "P-delta amplification of the strong-axis moment is excluded; a linear analysis does so too.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr at P=0.25 Py",
+    "value": 59.67,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "P-delta amplification of the strong-axis moment is excluded; a linear analysis does so too.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr at P=0.5 Py",
+    "value": 46.665,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "P-delta amplification of the strong-axis moment is excluded; a linear analysis does so too.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Mcr at P=0.75 Py",
+    "value": 31.477,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "P-delta amplification of the strong-axis moment is excluded; a linear analysis does so too.",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "Needs a constant load and a scaled load. If only one load factor exists, apply P and M in the ratio given: the factor must then come out as 1."
+ },
+ {
+  "id": "COL-01",
+  "feature": "torsional and flexural-torsional buckling of columns",
+  "title": "Doubly symmetric I, torsional buckling between flexural and torsional bracing",
+  "basis": "closed form, computed",
+  "source": "Pt=(G J + pi^2 E Cw/(Kz L)^2)/r0^2, own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 6,
+   "supports": "both ends: u, v, twist = 0, free rotations. (a) no other support, warping free; (b) lateral displacement of the shear centre also = 0 at mid-height, twist free there; (c) as (b) and warping fixed at both ends",
+   "load": "axial compression through the centroid"
+  },
+  "expected": [
+   {
+    "name": "Pcr (a), minor-axis flexure",
+    "value": 308.86,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr (b), torsional mode governs",
+    "value": 1012.2,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "torsional load in (c)",
+    "value": 2195.6,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr (c), minor-axis flexure in two half-waves",
+    "value": 1235.5,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "In (b) a program without torsional buckling gives 1235 kN."
+ },
+ {
+  "id": "COL-02",
+  "feature": "torsional and flexural-torsional buckling of columns",
+  "title": "Cruciform column",
+  "basis": "closed form, computed",
+  "source": "Pt = G J/r0^2, independent of length, own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "two plates 0.200 x 0.008 crossing at mid-width",
+    "A_m2": 0.003136,
+    "Ix_m4": 5.3415e-06,
+    "Iy_m4": 5.3415e-06,
+    "J_m4": 6.6901e-08,
+    "Cw_m6": 0,
+    "shear_centre": "at centroid"
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": [
+    2,
+    4
+   ],
+   "supports": "both ends: u, v, twist = 0, rotations free",
+   "load": "axial compression"
+  },
+  "expected": [
+   {
+    "name": "Pcr L=2 m, torsional",
+    "value": 1510.7,
+    "unit": "kN",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "The junction area is counted once in J; secondary warping is neglected.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr L=4 m, flexural",
+    "value": 658.98,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "torsional load at L=4 m (higher mode)",
+    "value": 1510.7,
+    "unit": "kN",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "as above",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "Own finite strip value for L = 2 m: 1553 kN, so allow 4% with shells. Stress is above the yield of mild steel: elastic check only."
+ },
+ {
+  "id": "COL-03",
+  "feature": "torsional and flexural-torsional buckling of columns",
+  "title": "WT7x15 and WT7x34 columns, 20 ft",
+  "basis": "published, opened",
+  "source": "AISC Design Examples v15.1, Examples E.7 and E.8",
+  "url": "https://www.aisc.org/globalassets/aisc/manual/v15.1-companion/v15.1_vol-1_design-examples.pdf",
+  "given": {
+   "section_us_units": {
+    "WT7x15": {
+     "A_in2": 4.42,
+     "rx_in": 2.07,
+     "ry_in": 1.49,
+     "J_in4": 0.19,
+     "r0_squared_in2": 8.45,
+     "H": 0.771,
+     "yo_in": 1.39
+    },
+    "WT7x34": {
+     "A_in2": 10.0,
+     "rx_in": 1.81,
+     "ry_in": 2.46,
+     "J_in4": 1.5,
+     "r0_squared_in2": 10.2,
+     "H": 0.915,
+     "yo_in": 0.93
+    }
+   },
+   "conversion": "1 in = 0.0254 m, 1 ksi = 6.894757 MPa",
+   "material": {
+    "E_ksi": 29000,
+    "G_ksi": 11200,
+    "Cw": 0
+   },
+   "length_m": 6.096,
+   "supports": "pinned for flexure about both axes, twist = 0 at ends, warping free",
+   "load": "axial compression through the centroid"
+  },
+  "expected": [
+   {
+    "name": "WT7x15 elastic flexural-torsional stress Fe",
+    "value": 72.395,
+    "unit": "MPa",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "The source rounds to three figures.",
+    "own_solution": 72.324,
+    "basis": "published, opened"
+   },
+   {
+    "name": "WT7x15 Fex",
+    "value": 146.86,
+    "unit": "MPa",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "rounding",
+    "own_solution": 146.8,
+    "basis": "published, opened"
+   },
+   {
+    "name": "WT7x34 Fex (governs)",
+    "value": 111.7,
+    "unit": "MPa",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "rounding",
+    "own_solution": 112.24,
+    "basis": "published, opened"
+   },
+   {
+    "name": "WT7x34 Fe flexural-torsional",
+    "value": 203.4,
+    "unit": "MPa",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "rounding",
+    "own_solution": 203.55,
+    "basis": "published, opened"
+   }
+  ],
+  "notes": "Only elastic Fe is compared, not the design strength. The extract calls 8.45 and 10.2 \"ro\"; they are r0 squared."
+ },
+ {
+  "id": "COL-04",
+  "feature": "torsional and flexural-torsional buckling of columns",
+  "title": "Wide channel column, flexural-torsional",
+  "basis": "closed form, computed",
+  "source": "cubic characteristic equation, own computation, scripts/calc.py; checked with own finite strip solution",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "channel, centre-line web height 0.100, centre-line flanges 0.120, thickness 0.006, sharp corners",
+    "A_m2": 0.00204,
+    "Ix_m4": 4.1e-06,
+    "Iy_m4": 3.2527e-06,
+    "J_m4": 2.448e-08,
+    "Cw_m6": 5.9005e-09,
+    "centroid_from_web_midline_m": 0.042353,
+    "shear_centre_to_centroid_m": 0.095036,
+    "r0_squared_m2": 0.012636,
+    "axes": "x = axis of symmetry"
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": [
+    2.5,
+    4
+   ],
+   "supports": "both ends: u, v, twist = 0, rotations and warping free",
+   "load": "axial compression through the centroid"
+  },
+  "expected": [
+   {
+    "name": "Pcr L=2.5 m, flexural-torsional",
+    "value": 252.7,
+    "unit": "kN",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 253.1,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "second root L=2.5 m, minor-axis flexure",
+    "value": 1027.3,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr L=4.0 m, flexural-torsional",
+    "value": 156.51,
+    "unit": "kN",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 156.64,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "second root L=4.0 m, minor-axis flexure",
+    "value": 401.29,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "Pure flexure would give 1027 kN and pure torsion 297 kN at 2.5 m, both well above the coupled value. own_solution is the finite strip value."
+ },
+ {
+  "id": "COL-05",
+  "feature": "torsional and flexural-torsional buckling of columns",
+  "title": "Equal angle column",
+  "basis": "closed form, computed",
+  "source": "cubic characteristic equation in principal axes, own computation, scripts/calc.py; checked with own finite strip solution",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "equal angle, centre-line legs 0.080 x 0.080, thickness 0.006, sharp corner",
+    "A_m2": 0.00096,
+    "I_major_m4": 1.024e-06,
+    "I_minor_m4": 2.56e-07,
+    "J_m4": 1.152e-08,
+    "Cw_m6": 0,
+    "shear_centre": "at the leg intersection",
+    "shear_centre_offset_along_minor_spread_axis_m": 0.028284,
+    "shear_centre_offset_other_principal_axis_m": 8.7781e-18,
+    "r0_squared_m2": 0.0021333
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": [
+    0.8,
+    1.5,
+    3
+   ],
+   "supports": "both ends: u, v, twist = 0, rotations about all in-plane axes and warping free",
+   "load": "axial compression through the centroid"
+  },
+  "expected": [
+   {
+    "name": "Pcr L=0.8 m",
+    "value": 394.29,
+    "unit": "kN",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Secondary warping neglected.",
+    "own_solution": 401.33,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr L=1.5 m",
+    "value": 224.59,
+    "unit": "kN",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Secondary warping neglected.",
+    "own_solution": 223.69,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr L=3.0 m",
+    "value": 56.147,
+    "unit": "kN",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Secondary warping neglected.",
+    "own_solution": 56.372,
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "own_solution is the finite strip value; it is up to 2% higher at 0.8 m, so allow 4% for shells. The mode changes from flexural-torsional at 0.8 m to minor-axis flexure at 1.5 m."
+ },
+ {
+  "id": "COL-06",
+  "feature": "torsional and flexural-torsional buckling of columns",
+  "title": "Unequal angle (no axis of symmetry) column",
+  "basis": "closed form, computed",
+  "source": "cubic characteristic equation in principal axes, own computation, scripts/calc.py; checked with own finite strip solution",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "unequal angle, centre-line legs 0.100 and 0.065, thickness 0.007, sharp corner",
+    "A_m2": 0.001155,
+    "I_major_m4": 1.4699e-06,
+    "I_minor_m4": 2.543e-07,
+    "J_m4": 1.8865e-08,
+    "Cw_m6": 0,
+    "shear_centre": "at the leg intersection",
+    "shear_centre_offset_along_minor_spread_axis_m": 0.023923,
+    "shear_centre_offset_other_principal_axis_m": 0.022581,
+    "r0_squared_m2": 0.002575
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": [
+    0.8,
+    1.5,
+    3
+   ],
+   "supports": "both ends: u, v, twist = 0, rotations about all in-plane axes and warping free",
+   "load": "axial compression through the centroid"
+  },
+  "expected": [
+   {
+    "name": "Pcr L=0.8 m",
+    "value": 440.91,
+    "unit": "kN",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Secondary warping neglected.",
+    "own_solution": 447.37,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr L=1.5 m",
+    "value": 200.63,
+    "unit": "kN",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Secondary warping neglected.",
+    "own_solution": 201.77,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr L=3.0 m",
+    "value": 54.609,
+    "unit": "kN",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Secondary warping neglected.",
+    "own_solution": 55.131,
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "own_solution is the finite strip value; it is up to 2% higher at 0.8 m, so allow 4% for shells. All three modes are coupled; at 1.5 m the minor-axis Euler load is 223.1 kN. Product of inertia ignored is a clear failure."
+ },
+ {
+  "id": "COL-07",
+  "feature": "torsional and flexural-torsional buckling of columns",
+  "title": "Column held laterally along one flange (constrained-axis torsional buckling)",
+  "basis": "closed form, computed",
+  "source": "P = ((E Cw + E Iy a^2)(m pi/L)^2 + G J)/(r0^2 + a^2), a = 0.145 m, own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 6,
+   "supports": "both ends: u, v, twist = 0, warping and rotations free. Lateral displacement = 0 along the mid-line of one flange over the whole length (at least 16 points), twist free",
+   "load": "axial compression through the centroid"
+  },
+  "expected": [
+   {
+    "name": "Pcr",
+    "value": 617.48,
+    "unit": "kN",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Discrete restraints approach the continuous case.",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "Without the brace: 309 kN. With lateral bracing at the shear centre: 1012 kN."
+ },
+ {
+  "id": "FRM-01",
+  "feature": "flexural buckling of columns and frames",
+  "title": "Single column, ideal and spring-held bases",
+  "basis": "closed form, computed",
+  "source": "Euler; x tan x = c L/EI for the cantilever with base spring, own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "member": {
+    "E_Pa": 200000000000.0,
+    "I_m4": 1e-05,
+    "A_m2": 0.005,
+    "note": "EI = 2.0e6 N m2; shear deformation off"
+   },
+   "length_m": 4,
+   "supports": "(a) pinned-pinned; (b) fixed-free; (c) fixed-fixed without sway; (d) fixed-pinned; (e) free top, base rotation spring c = 0.1, 1, 10 EI/L",
+   "load": "axial compression at the top"
+  },
+  "expected": [
+   {
+    "name": "(a)",
+    "value": 1233.7,
+    "unit": "kN",
+    "tolerance_percent": 0.5,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(b)",
+    "value": 308.43,
+    "unit": "kN",
+    "tolerance_percent": 0.5,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(c)",
+    "value": 4934.8,
+    "unit": "kN",
+    "tolerance_percent": 0.5,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(d)",
+    "value": 2523.8,
+    "unit": "kN",
+    "tolerance_percent": 0.5,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(e) c=0.1 EI/L",
+    "value": 12.094,
+    "unit": "kN",
+    "tolerance_percent": 0.5,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(e) c=1 EI/L",
+    "value": 92.522,
+    "unit": "kN",
+    "tolerance_percent": 0.5,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(e) c=10 EI/L",
+    "value": 255.21,
+    "unit": "kN",
+    "tolerance_percent": 0.5,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "Base spring values: 5e4, 5e5, 5e6 N m/rad."
+ },
+ {
+  "id": "FRM-02",
+  "feature": "flexural buckling of columns and frames",
+  "title": "Symmetric portal frame, equal column loads",
+  "basis": "closed form, computed",
+  "source": "slope-deflection with stability functions; checked with own frame elements, own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "columns": {
+    "E_Pa": 200000000000.0,
+    "I_m4": 1e-05,
+    "A_m2": 0.005,
+    "note": "EI = 2.0e6 N m2; shear deformation off"
+   },
+   "beam": "same E, I chosen so that g = (Ib/Lb)/(Ic/h) = 0.5, 1, 2; take h = 4 m, Lb = 4 m, Ib = g x 1e-5 m4; A large (0.05 m2) in all members to suppress axial shortening",
+   "supports": "column bases pinned or fixed; rigid joints",
+   "load": "equal vertical loads P on the two column tops",
+   "cases": "free to sway; sway prevented at the beam level"
+  },
+  "expected": [
+   {
+    "name": "Pcr g=0.5, pinned bases, sway",
+    "value": 177.74,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr g=0.5, fixed bases, sway",
+    "value": 753.77,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr g=0.5, pinned bases, no sway",
+    "value": 1449.8,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr g=0.5, fixed bases, no sway",
+    "value": 2871.1,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr g=1, pinned bases, sway",
+    "value": 227.66,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr g=1, fixed bases, sway",
+    "value": 922.39,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr g=1, pinned bases, no sway",
+    "value": 1611.8,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr g=1, fixed bases, no sway",
+    "value": 3147.8,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr g=2, pinned bases, sway",
+    "value": 263.0,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr g=2, fixed bases, sway",
+    "value": 1054.3,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr g=2, pinned bases, no sway",
+    "value": 1832.5,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr g=2, fixed bases, no sway",
+    "value": 3549.6,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "For g=1 in units of EI/h^2: 1.821, 7.379, 12.894, 25.182. In the no-sway symmetric mode the beam restraint is 2EIb/Lb; in sway it is 6EIb/Lb."
+ },
+ {
+  "id": "FRM-03",
+  "feature": "flexural buckling of columns and frames",
+  "title": "Cantilever column with a leaning pinned column",
+  "basis": "closed form, computed",
+  "source": "tan x/x = (1+a)/a, x = h sqrt(P/EI); checked with own frame elements, own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "columns": {
+    "E_Pa": 200000000000.0,
+    "I_m4": 1e-05,
+    "A_m2": 0.005,
+    "note": "EI = 2.0e6 N m2; shear deformation off"
+   },
+   "height_m": 4,
+   "geometry": "left column fixed at base; right column, 4 m away, pinned at both ends; tops joined by a pinned strut (A=0.05 m2)",
+   "load": "P on the left column, a P on the right, a = 0.5, 1, 3"
+  },
+  "expected": [
+   {
+    "name": "Pcr on left column, a=0.5",
+    "value": 219.19,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "own_solution": 219.19,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr on left column, a=1",
+    "value": 169.82,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "own_solution": 169.82,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr on left column, a=3",
+    "value": 89.196,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "own_solution": 89.196,
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "Without the leaning column Pcr is 308.4 kN. A program reporting K from a single column misses this."
+ },
+ {
+  "id": "FRM-04",
+  "feature": "flexural buckling of columns and frames",
+  "title": "Stepped and intermediately loaded columns, hinged ends",
+  "basis": "published, opened",
+  "source": "S. T. Dalal, Some Non-Conventional Cases of Column Design, AISC Engineering Journal, January 1969",
+  "url": "https://ej.aisc.org/index.php/engj/article/download/113/112",
+  "given": {
+   "E_Pa": 206842700000.0,
+   "columns": {
+    "ex1": "L = 5.08 m; end segments 1.016 m each I = 50 in4 (2.08116e-5 m4), middle 3.048 m I = 100 in4 (4.16231e-5 m4); load at top",
+    "ex2": "L = 5.08 m; lower 2.54 m I = 60 in4 (2.49739e-5 m4), upper 2.54 m I = 90 in4 (3.74608e-5 m4); load at top",
+    "ex3": "L = 2.54 m; lower half I = 100 in4, upper half I = 50 in4; P1 at top, 2 P1 at mid-height",
+    "mid": "prismatic, load only at mid-height, base takes the reaction"
+   },
+   "supports": "hinged, no sway at either end; shear deformation off"
+  },
+  "expected": [
+   {
+    "name": "ex1 Pcr",
+    "value": 2983.4,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Source and own exact solution agree to four figures.",
+    "own_solution": 2983.6,
+    "basis": "published, opened"
+   },
+   {
+    "name": "ex2 Pcr",
+    "value": 2346.9,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "as above",
+    "own_solution": 2347.5,
+    "basis": "published, opened"
+   },
+   {
+    "name": "ex3 (P1+P2)cr",
+    "value": 13718.0,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "as above",
+    "own_solution": 13721.0,
+    "basis": "published, opened"
+   },
+   {
+    "name": "mid: Pcr/(pi^2 EI/L^2)",
+    "value": 1.8912,
+    "unit": "-",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "as above",
+    "own_solution": 1.8912,
+    "basis": "published, opened"
+   }
+  ],
+  "notes": "Tests that axial force differs along the member."
+ },
+ {
+  "id": "FRM-05",
+  "feature": "flexural buckling of columns and frames",
+  "title": "Two-segment column, end load or end load plus step load",
+  "basis": "published, opened",
+  "source": "Buckling Resistance of Two-Segment Stepped Steel Columns, PMC7926504, Tables 2 and 6",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7926504",
+  "given": {
+   "stiffness": "first segment 0.6076 m: EI = 226.8 N m2; second segment (rest): EI = 151.2 N m2",
+   "length_m": [
+    1.0571,
+    0.9151,
+    0.7651
+   ],
+   "supports": "pinned at both ends; axial reaction at the end of the first (stiffer) segment",
+   "load": "(a) P at the far end; (b) P1 at the far end and 2 P1 at the step"
+  },
+  "expected": [
+   {
+    "name": "(a) Pcr L=1.0571 m",
+    "value": 1.686,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Exact solution in the source; own solution equal to four figures.",
+    "own_solution": 1.6856,
+    "basis": "published, opened"
+   },
+   {
+    "name": "(b) P1cr L=1.0571 m",
+    "value": 0.8706,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "as above",
+    "own_solution": 0.87063,
+    "basis": "published, opened"
+   },
+   {
+    "name": "(a) Pcr L=0.9151 m",
+    "value": 2.414,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Exact solution in the source; own solution equal to four figures.",
+    "own_solution": 2.4137,
+    "basis": "published, opened"
+   },
+   {
+    "name": "(b) P1cr L=0.9151 m",
+    "value": 1.2026,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "as above",
+    "own_solution": 1.2026,
+    "basis": "published, opened"
+   },
+   {
+    "name": "(a) Pcr L=0.7651 m",
+    "value": 3.72,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Exact solution in the source; own solution equal to four figures.",
+    "own_solution": 3.7205,
+    "basis": "published, opened"
+   },
+   {
+    "name": "(b) P1cr L=0.7651 m",
+    "value": 1.6215,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "as above",
+    "own_solution": 1.6215,
+    "basis": "published, opened"
+   }
+  ],
+  "notes": "The text of the source is inconsistent about which segment is stiffer. Only the assignment given here reproduces all six values."
+ },
+ {
+  "id": "FRM-06",
+  "feature": "flexural buckling of columns and frames",
+  "title": "Column with elastic lateral supports",
+  "basis": "closed form, computed",
+  "source": "mid-height spring: mode change at k = 16 pi^2 EI/L^3; elastic foundation: P = EI k^2 + c/k^2, k = m pi/L, own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "member": {
+    "E_Pa": 200000000000.0,
+    "I_m4": 1e-05,
+    "A_m2": 0.005,
+    "note": "EI = 2.0e6 N m2; shear deformation off"
+   },
+   "length_m": 4,
+   "supports": "pinned-pinned. (a) lateral spring at mid-height, k = r pi^2 EI/L^3, r = 4, 8, 12, 16.1; pi^2 EI/L^3 = 308.43 kN/m. (b) elastic foundation c = 100, 1000, 10000 EI/L^4; EI/L^4 = 7.8125 kN/m per m",
+   "load": "axial compression"
+  },
+  "expected": [
+   {
+    "name": "(a) Pcr r=4",
+    "value": 2219.4,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(a) Pcr r=8",
+    "value": 3171.4,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(a) Pcr r=12",
+    "value": 4080.5,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(a) Pcr r=16.1",
+    "value": 4934.8,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(b) Pcr c=100 EI/L^4, 1 half-waves",
+    "value": 2500.2,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "half_waves": 1,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(b) Pcr c=1000 EI/L^4, 2 half-waves",
+    "value": 8101.1,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "half_waves": 2,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(b) Pcr c=10000 EI/L^4, 3 half-waves",
+    "value": 25176.0,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Bernoulli-Euler columns with 8 or more elements per member; 0.5 to 1% covers mesh error and real axial stiffness.",
+    "half_waves": 3,
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "For r above 16 the load stays at four times the Euler value however stiff the spring is."
+ },
+ {
+  "id": "FRM-07",
+  "feature": "flexural buckling of columns and frames",
+  "title": "Cantilever column under its own weight",
+  "basis": "closed form, computed",
+  "source": "(qL)cr = 7.837 EI/L^2 (Bessel solution; recalled, recomputed), own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "member": {
+    "E_Pa": 200000000000.0,
+    "I_m4": 1e-05,
+    "A_m2": 0.005,
+    "note": "EI = 2.0e6 N m2; shear deformation off"
+   },
+   "length_m": 4,
+   "supports": "fixed base, free top",
+   "load": "uniform axial load q downward along the height"
+  },
+  "expected": [
+   {
+    "name": "(qL)cr",
+    "value": 979.64,
+    "unit": "kN",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "Axial force varies inside each element; 16 elements needed.",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "If the load is lumped at the top the result is 2.467 EI/L^2."
+ },
+ {
+  "id": "FRM-08",
+  "feature": "flexural buckling of columns and frames",
+  "title": "Shear-flexible column",
+  "basis": "closed form, computed",
+  "source": "Engesser: P = Pe/(1 + Pe/(k G A)), own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "length_m": 4,
+   "EI_N_m2": 2000000.0,
+   "shear_stiffness_kGA_N": {
+    "0.02": 61685000.0,
+    "0.1": 12337000.0,
+    "0.5": 2467400.0
+   },
+   "supports": "pinned-pinned",
+   "load": "axial compression"
+  },
+  "expected": [
+   {
+    "name": "Pcr at Pe/kGA = 0.02",
+    "value": 1209.5,
+    "unit": "kN",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "The Haringx form gives 1210.0 kN, a legitimate alternative; report which one is used.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr at Pe/kGA = 0.1",
+    "value": 1121.5,
+    "unit": "kN",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "The Haringx form gives 1130.2 kN, a legitimate alternative; report which one is used.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr at Pe/kGA = 0.5",
+    "value": 822.47,
+    "unit": "kN",
+    "tolerance_percent": null,
+    "why_this_tolerance": "The Haringx form gives 903.1 kN, a legitimate alternative; report which one is used.",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "If shear deformation is not supported in buckling, the program must say so. The value 0.5 only identifies the theory used."
+ },
+ {
+  "id": "PLT-01",
+  "feature": "plate and shell buckling",
+  "title": "Simply supported plates in compression",
+  "basis": "closed form, computed",
+  "source": "k = (m b/a + a/(m b))^2; k = 4 read in the steel.org.au note bk150; own computation, scripts/calc.py",
+  "url": "https://www.steel.org.au/getattachment/46f21e2b-188d-433d-b838-d5e67788d51f/Stiffened-and-unstiffened-compression-elements-Local-buckling_bk150.pdf",
+  "given": {
+   "plate": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "t_m": 0.01,
+    "b_m": 1.0
+   },
+   "sigma_e_MPa": "pi^2 E/(12(1-nu^2)) (t/b)^2 = 18.0762",
+   "cases": "a = 1, 1.5, 3 m, uniaxial compression along a; a = 1 m, equal biaxial compression",
+   "supports": "w = 0 on all edges; in-plane edges free to move so that the stress is uniform"
+  },
+  "expected": [
+   {
+    "name": "sigma_cr a=1",
+    "value": 72.305,
+    "unit": "MPa",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "sigma_cr a=1.5 (two half-waves)",
+    "value": 78.456,
+    "unit": "MPa",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "sigma_cr a=3",
+    "value": 72.305,
+    "unit": "MPa",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "sigma_cr biaxial",
+    "value": 36.152,
+    "unit": "MPa",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "Restrained in-plane edges add Poisson stress and change the answer."
+ },
+ {
+  "id": "PLT-02",
+  "feature": "plate and shell buckling",
+  "title": "Plates with free or clamped edges in compression",
+  "basis": "independent numerical solution",
+  "source": "own Ritz solution, scripts/plates.py. For comparison: 1.277 (fixed-free) and 0.425 (simple-free) in Schafer et al., AISC Eng. J. 2022",
+  "url": "https://ej.aisc.org/index.php/engj/article/download/1212/1211",
+  "given": {
+   "plate": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "t_m": 0.01,
+    "b_m": 1.0
+   },
+   "supports": "loaded edges simply supported in (a) to (e). Unloaded edges: (a) one simple, one free, a = 1, 2, 4 m; (b) both clamped, a = 0.661 m; (c) one clamped, one free, a = 1.638 m; (d) one clamped, one simple, a = 0.795 m. (e) all four edges clamped, a = 1 m"
+  },
+  "expected": [
+   {
+    "name": "(a) sigma_cr a=1",
+    "value": 25.336,
+    "unit": "MPa",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(a) sigma_cr a=2",
+    "value": 12.077,
+    "unit": "MPa",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(a) sigma_cr a=4",
+    "value": 8.7852,
+    "unit": "MPa",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(b) sigma_cr",
+    "value": 126.01,
+    "unit": "MPa",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(c) sigma_cr",
+    "value": 23.144,
+    "unit": "MPa",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(d) sigma_cr",
+    "value": 97.787,
+    "unit": "MPa",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(e) sigma_cr",
+    "value": 182.1,
+    "unit": "MPa",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "independent numerical solution"
+   }
+  ],
+  "notes": "k: a) 1.402, 0.668, 0.486; b) 6.971; c) 1.280; d) 5.410; e) 10.074. AS/NZS text prints 1.247 and 0.675 for cases with a free edge (other Poisson ratio or rounding); free-edge k depends on nu."
+ },
+ {
+  "id": "PLT-03",
+  "feature": "plate and shell buckling",
+  "title": "Plates in pure shear",
+  "basis": "independent numerical solution",
+  "source": "own Ritz solution; k = 9.34 for the square plate is quoted from Timoshenko and Gere in MIT 2.082 notes",
+  "url": "https://mitocw.ups.edu.ec/courses/mechanical-engineering/2-082-ship-structural-analysis-design-13-122-spring-2003/calendar/notes_28_plate_buckl.pdf",
+  "given": {
+   "plate": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "t_m": 0.01,
+    "b_m": 1.0
+   },
+   "cases": "(a) a=1 m, simple edges; (b) a=2 m, simple edges; (c) a=1 m, clamped edges",
+   "load": "uniform shear stress on all edges"
+  },
+  "expected": [
+   {
+    "name": "(a) tau_cr",
+    "value": 168.55,
+    "unit": "MPa",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(b) tau_cr",
+    "value": 118.33,
+    "unit": "MPa",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(c) tau_cr",
+    "value": 264.67,
+    "unit": "MPa",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "independent numerical solution"
+   }
+  ],
+  "notes": "k = 9.325, 6.546, 14.642. Older low-order solutions give 9.34 to 9.6, 6.4 to 6.6 and 14.7; the converged values here are lower. Eigenvalues occur in +/- pairs: the program must accept both signs."
+ },
+ {
+  "id": "PLT-04",
+  "feature": "plate and shell buckling",
+  "title": "Plates in in-plane bending and in combined bending and compression",
+  "basis": "independent numerical solution",
+  "source": "own Ritz solution; 23.9 read in the AS/NZS 4600 note bk150",
+  "url": "https://www.steel.org.au/getattachment/46f21e2b-188d-433d-b838-d5e67788d51f/Stiffened-and-unstiffened-compression-elements-Local-buckling_bk150.pdf",
+  "given": {
+   "plate": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "t_m": 0.01,
+    "b_m": 1.0
+   },
+   "supports": "all edges simply supported",
+   "cases": "(a) a = 0.6667 m and (b) a = 1 m: stress from +sigma to -sigma across b; (c) a = 1 m: stress from sigma to 0"
+  },
+  "expected": [
+   {
+    "name": "(a) sigma_cr",
+    "value": 431.69,
+    "unit": "MPa",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(b) sigma_cr",
+    "value": 461.46,
+    "unit": "MPa",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(c) sigma_cr",
+    "value": 141.21,
+    "unit": "MPa",
+    "tolerance_percent": 2.5,
+    "why_this_tolerance": "Shell mesh of 16 or more elements per buckle half-wave.",
+    "basis": "independent numerical solution"
+   }
+  ],
+  "notes": "k = 23.88, 25.53, 7.81. Needs at least 12 elements across b."
+ },
+ {
+  "id": "PLT-05",
+  "feature": "plate and shell buckling",
+  "title": "Cylinder under axial compression, classical load",
+  "basis": "closed form, computed",
+  "source": "sigma = E t/(R sqrt(3(1-nu^2))), formula read in NASA SP-8007 Rev. 2; Donnell search over all half-wave numbers, own computation, scripts/calc.py",
+  "url": "https://ntrs.nasa.gov/api/citations/20205011530/downloads/20205011530%20Rev%202FINALa%201-2023.pdf",
+  "given": {
+   "radius_m": 0.5,
+   "t_m": 0.005,
+   "length_m": 1.0,
+   "material": {
+    "E_Pa": 70000000000.0,
+    "nu": 0.3
+   },
+   "supports": "both ends: radial and circumferential displacement = 0, rotation free, axial displacement free (one end: average axial displacement held)",
+   "load": "uniform axial line load at the ends, membrane prebuckling state"
+  },
+  "expected": [
+   {
+    "name": "sigma_cr",
+    "value": 423.66,
+    "unit": "MPa",
+    "tolerance_percent": 5,
+    "why_this_tolerance": "Many modes lie close together; a shell mesh with at least 8 elements per circumferential half-wave is needed. Bending near the supports before buckling can lower the result.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "number of other modes within 2% of the first",
+    "value": "at least 2",
+    "unit": "-",
+    "tolerance_percent": null,
+    "why_this_tolerance": "The spectrum is dense; a program that returns one mode should still say so.",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "Donnell minimum 423.66 MPa at 5 axial half-waves and 9 circumferential waves."
+ },
+ {
+  "id": "PLT-06",
+  "feature": "warning",
+  "title": "The same cylinder: knockdown warning",
+  "basis": "published, opened",
+  "source": "NASA SP-8007 Rev. 2, Eqs. 9 and 10: gamma = 1 - 0.901(1 - exp(-sqrt(R/t)/16)), R/t < 1500",
+  "url": "https://ntrs.nasa.gov/api/citations/20205011530/downloads/20205011530%20Rev%202FINALa%201-2023.pdf",
+  "given": {
+   "as_case": "PLT-05"
+  },
+  "expected": [
+   {
+    "name": "warning shown",
+    "value": "The program must state that the linear load of a thin cylinder cannot be used for design without a knockdown factor",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   },
+   {
+    "name": "gamma, if the program offers it",
+    "value": 0.58127,
+    "unit": "-",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "direct formula",
+    "basis": "published, opened"
+   },
+   {
+    "name": "reduced stress",
+    "value": 246.26,
+    "unit": "MPa",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "direct formula",
+    "basis": "published, opened"
+   }
+  ],
+  "notes": ""
+ },
+ {
+  "id": "FSM-01",
+  "feature": "finite strip cross-section buckling",
+  "title": "Lipped channel in compression",
+  "basis": "published, opened",
+  "source": "AISI Direct Strength Method Design Guide CF06-1 (Schafer, 2006), section 3.2.1",
+  "url": "https://core.ac.uk/download/229129358.pdf",
+  "given": {
+   "section": {
+    "plates": "lipped channel 9CS2.5x059, outside dimensions: web 9.0 in (0.2286 m), flange 2.5 in (0.0635 m), lip 0.773 in (0.019634 m), t = 0.059 in (1.4986 mm), inside corner radius 0.1875 in (4.7625 mm); centre-line model with round corners (4 or more strips each)",
+    "E_Pa": 203400000000.0,
+    "nu": 0.3,
+    "Fy_MPa": 379.21
+   },
+   "load": "uniform compression; one half-wave, simply supported ends"
+  },
+  "expected": [
+   {
+    "name": "Py = A Fy",
+    "value": 215.38,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "area check",
+    "own_solution": 215.49,
+    "basis": "published, opened"
+   },
+   {
+    "name": "local minimum Pcr/Py",
+    "value": 0.12,
+    "unit": "-",
+    "tolerance_percent": 5,
+    "why_this_tolerance": "The source gives two figures; own converged value is 0.124.",
+    "own_solution": 0.12407,
+    "basis": "published, opened"
+   },
+   {
+    "name": "half-wavelength of the local minimum",
+    "value": 0.16965,
+    "unit": "m",
+    "tolerance_percent": 6,
+    "why_this_tolerance": "Minimum is flat.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Pcr/Py at half-wavelength 28 in (0.711 m), distortional",
+    "value": 0.27,
+    "unit": "-",
+    "tolerance_percent": 4,
+    "why_this_tolerance": "Source gives 0.27 for the distortional mode, chosen by mode shape.",
+    "own_solution": 0.26897,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Pcr/Py at half-wavelength 3 in (0.0762 m)",
+    "value": 0.24246,
+    "unit": "-",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "own finite strip curve",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Pcr/Py at half-wavelength 15 in (0.3810 m)",
+    "value": 0.21215,
+    "unit": "-",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "own finite strip curve",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Pcr/Py at half-wavelength 60 in (1.5240 m)",
+    "value": 0.47503,
+    "unit": "-",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "own finite strip curve",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Pcr/Py at half-wavelength 200 in (5.0800 m)",
+    "value": 0.10378,
+    "unit": "-",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "own finite strip curve",
+    "basis": "independent numerical solution"
+   }
+  ],
+  "notes": "E was not stated in the guide text; 29500 ksi is the AISI value and reproduces the results. There is no distinct distortional minimum: the program must not invent one."
+ },
+ {
+  "id": "FSM-02",
+  "feature": "finite strip cross-section buckling",
+  "title": "Lipped channel in strong-axis bending",
+  "basis": "published, opened",
+  "source": "AISI Direct Strength Method Design Guide CF06-1 (Schafer, 2006), section 3.2.1",
+  "url": "https://core.ac.uk/download/229129358.pdf",
+  "given": {
+   "section": {
+    "plates": "lipped channel 9CS2.5x059, outside dimensions: web 9.0 in (0.2286 m), flange 2.5 in (0.0635 m), lip 0.773 in (0.019634 m), t = 0.059 in (1.4986 mm), inside corner radius 0.1875 in (4.7625 mm); centre-line model with round corners (4 or more strips each)",
+    "E_Pa": 203400000000.0,
+    "nu": 0.3,
+    "Fy_MPa": 379.21
+   },
+   "load": "bending about the axis of symmetry; stress at the outer centre-line fibre is the reference"
+  },
+  "expected": [
+   {
+    "name": "My",
+    "value": 14.298,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "modulus check",
+    "own_solution": 14.305,
+    "basis": "published, opened"
+   },
+   {
+    "name": "local minimum Mcr/My",
+    "value": 0.67,
+    "unit": "-",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "two figures in source",
+    "own_solution": 0.66776,
+    "basis": "published, opened"
+   },
+   {
+    "name": "local half-wavelength",
+    "value": 0.127,
+    "unit": "m",
+    "tolerance_percent": 6,
+    "why_this_tolerance": "source says about 5 in; own 4.87 in",
+    "own_solution": 0.12359,
+    "basis": "published, opened"
+   },
+   {
+    "name": "distortional minimum Mcr/My",
+    "value": 0.85,
+    "unit": "-",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "two figures in source",
+    "own_solution": 0.8494,
+    "basis": "published, opened"
+   },
+   {
+    "name": "distortional half-wavelength",
+    "value": 0.635,
+    "unit": "m",
+    "tolerance_percent": 6,
+    "why_this_tolerance": "source says about 25 in; own 25.4 in",
+    "own_solution": 0.64518,
+    "basis": "published, opened"
+   },
+   {
+    "name": "Mcr/My at 3 in (0.076 m)",
+    "value": 0.80549,
+    "unit": "-",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "own finite strip curve",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr/My at 10 in (0.254 m)",
+    "value": 0.99699,
+    "unit": "-",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "own finite strip curve",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr/My at 60 in (1.524 m)",
+    "value": 1.6505,
+    "unit": "-",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "own finite strip curve",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr/My at 200 in (5.080 m)",
+    "value": 0.17079,
+    "unit": "-",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "own finite strip curve",
+    "basis": "independent numerical solution"
+   }
+  ],
+  "notes": "The same values are in CFSEI Tech Note G102-09 (Mcrl = 85, Mcrd = 108 kip-in)."
+ },
+ {
+  "id": "FSM-03",
+  "feature": "finite strip cross-section buckling",
+  "title": "Plain channel: one minimum only",
+  "basis": "independent numerical solution",
+  "source": "own finite strip solution, scripts/fsm.py",
+  "url": "",
+  "given": {
+   "section": "centre-line web 0.200 m, flanges 0.080 m, t = 0.002 m, sharp corners",
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "load": "(a) uniform compression; (b) strong-axis bending, reference stress at the flange mid-line",
+   "range_m": "half-wavelength 0.04 to 4"
+  },
+  "expected": [
+   {
+    "name": "(a) local stress",
+    "value": 67.812,
+    "unit": "MPa",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "strip discretisation",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(a) half-wavelength",
+    "value": 0.236,
+    "unit": "m",
+    "tolerance_percent": 6,
+    "why_this_tolerance": "flat minimum",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(b) local stress",
+    "value": 100.62,
+    "unit": "MPa",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "strip discretisation",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(b) half-wavelength",
+    "value": 0.18582,
+    "unit": "m",
+    "tolerance_percent": 6,
+    "why_this_tolerance": "flat minimum",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(a) stress at 0.1 m",
+    "value": 115.03,
+    "unit": "MPa",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "own curve",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(a) stress at 0.2 m",
+    "value": 69.181,
+    "unit": "MPa",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "own curve",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(a) stress at 0.4 m",
+    "value": 82.776,
+    "unit": "MPa",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "own curve",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(a) stress at 1.0 m",
+    "value": 251.92,
+    "unit": "MPa",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "own curve",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(a) stress at 2.0 m",
+    "value": 245.18,
+    "unit": "MPa",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "own curve",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "second minimum",
+    "value": "none; the program must report no distortional minimum",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   }
+  ],
+  "notes": ""
+ },
+ {
+  "id": "FSM-04",
+  "feature": "finite strip cross-section buckling",
+  "title": "I-section and square tube",
+  "basis": "independent numerical solution",
+  "source": "own finite strip solution; tube also closed form k = 4",
+  "url": "",
+  "given": {
+   "sections": "I: web height 0.290 (mid-line) x 0.007, flanges 0.150 x 0.010. Tube: 0.100 x 0.100 mid-line, t = 0.002",
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "load": "I: (a) compression, (b) strong-axis bending, reference at flange mid-line. Tube: (c) compression"
+  },
+  "expected": [
+   {
+    "name": "(a) local stress",
+    "value": 642.44,
+    "unit": "MPa",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "strip discretisation",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(a) half-wavelength",
+    "value": 0.23005,
+    "unit": "m",
+    "tolerance_percent": 6,
+    "why_this_tolerance": "flat minimum",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(b) local stress",
+    "value": 1792.8,
+    "unit": "MPa",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "strip discretisation",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(b) half-wavelength",
+    "value": 0.29169,
+    "unit": "m",
+    "tolerance_percent": 6,
+    "why_this_tolerance": "flat minimum",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(c) local stress",
+    "value": 288.88,
+    "unit": "MPa",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "k = 4 exactly for a square tube",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "(c) half-wavelength",
+    "value": 0.099993,
+    "unit": "m",
+    "tolerance_percent": 3,
+    "why_this_tolerance": "equal to the wall width",
+    "basis": "independent numerical solution"
+   }
+  ],
+  "notes": "These elastic stresses are above yield for mild steel: the program should show that local buckling does not govern."
+ },
+ {
+  "id": "FSM-05",
+  "feature": "finite strip cross-section buckling",
+  "title": "Long half-wavelengths join beam-column theory",
+  "basis": "independent numerical solution",
+  "source": "own finite strip and cubic equation",
+  "url": "",
+  "given": {
+   "section": "centre-line web 0.200, flanges 0.080, t = 0.006 m, sharp corners",
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "load": "compression; strong-axis bending",
+   "half_wavelength_m": [
+    3,
+    6
+   ]
+  },
+  "expected": [
+   {
+    "name": "Pcr at 3 m",
+    "value": 298.08,
+    "unit": "kN",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "strip against beam theory 0.5%",
+    "own_solution": 299.45,
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr at 3 m",
+    "value": 34.93,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "strip against beam theory 0.5%",
+    "own_solution": 35.072,
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Pcr at 6 m",
+    "value": 74.98,
+    "unit": "kN",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "strip against beam theory 0.5%",
+    "own_solution": 74.863,
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "Mcr at 6 m",
+    "value": 13.749,
+    "unit": "kN m",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "strip against beam theory 0.5%",
+    "own_solution": 13.741,
+    "basis": "independent numerical solution"
+   }
+  ],
+  "notes": "own_solution here is the beam-theory value."
+ },
+ {
+  "id": "EXP-01",
+  "feature": "comparison with experiments",
+  "title": "Deep aluminium bars in uniform bending, ends held (NACA TN 601, 1937)",
+  "basis": "experiment",
+  "source": "C. Dumont and H. N. Hill, The Lateral Instability of Deep Rectangular Beams, NACA TN 601, Table III",
+  "url": "https://ntrs.nasa.gov/api/citations/19930081361/downloads/19930081361.pdf",
+  "given": {
+   "material": "17S-T aluminium; E = 10.3e6 psi (71.016 GPa), nu = 1/3, G = 26.631 GPa",
+   "section": "solid rectangle depth d, width b; Iy = d b^3/12, J = (d b^3/3)(1 - 0.63 b/d), Cw = 0",
+   "bars_mm_and_m": {
+    "9": {
+     "depth_mm": 101.42,
+     "width_mm": 12.725,
+     "unsupported_length_m": 2.4384
+    },
+    "13": {
+     "depth_mm": 152.98,
+     "width_mm": 12.7,
+     "unsupported_length_m": 2.4384
+    },
+    "14": {
+     "depth_mm": 152.65,
+     "width_mm": 12.7,
+     "unsupported_length_m": 1.8288
+    },
+    "17": {
+     "depth_mm": 101.52,
+     "width_mm": 9.5504,
+     "unsupported_length_m": 2.4384
+    },
+    "18": {
+     "depth_mm": 101.65,
+     "width_mm": 9.5758,
+     "unsupported_length_m": 1.8288
+    },
+    "21": {
+     "depth_mm": 101.24,
+     "width_mm": 6.4262,
+     "unsupported_length_m": 2.4384
+    },
+    "22": {
+     "depth_mm": 102.01,
+     "width_mm": 6.4516,
+     "unsupported_length_m": 1.8288
+    },
+    "23": {
+     "depth_mm": 101.6,
+     "width_mm": 6.4516,
+     "unsupported_length_m": 1.2192
+    }
+   },
+   "supports": "over the unsupported length: lateral displacement, minor-axis rotation and twist = 0 at both ends (coefficient 2 pi); strong-axis rotation free",
+   "load": "uniform moment; stress = M/(b d^2/6)"
+  },
+  "expected": [
+   {
+    "name": "bar 9: measured critical stress",
+    "value": 170.85,
+    "unit": "MPa",
+    "tolerance_percent": 10,
+    "why_this_tolerance": "Own theory against test: ratio test/theory 0.995. Over the eight bars the ratio runs from 0.93 to 1.02.",
+    "own_solution": 171.7,
+    "basis": "experiment"
+   },
+   {
+    "name": "bar 13: measured critical stress",
+    "value": 117.56,
+    "unit": "MPa",
+    "tolerance_percent": 10,
+    "why_this_tolerance": "Own theory against test: ratio test/theory 1.022. Over the eight bars the ratio runs from 0.93 to 1.02.",
+    "own_solution": 115.01,
+    "basis": "experiment"
+   },
+   {
+    "name": "bar 14: measured critical stress",
+    "value": 153.48,
+    "unit": "MPa",
+    "tolerance_percent": 10,
+    "why_this_tolerance": "Own theory against test: ratio test/theory 0.999. Over the eight bars the ratio runs from 0.93 to 1.02.",
+    "own_solution": 153.67,
+    "basis": "experiment"
+   },
+   {
+    "name": "bar 17: measured critical stress",
+    "value": 90.804,
+    "unit": "MPa",
+    "tolerance_percent": 10,
+    "why_this_tolerance": "Own theory against test: ratio test/theory 0.930. Over the eight bars the ratio runs from 0.93 to 1.02.",
+    "own_solution": 97.646,
+    "basis": "experiment"
+   },
+   {
+    "name": "bar 18: measured critical stress",
+    "value": 131.83,
+    "unit": "MPa",
+    "tolerance_percent": 10,
+    "why_this_tolerance": "Own theory against test: ratio test/theory 1.008. Over the eight bars the ratio runs from 0.93 to 1.02.",
+    "own_solution": 130.72,
+    "basis": "experiment"
+   },
+   {
+    "name": "bar 21: measured critical stress",
+    "value": 45.368,
+    "unit": "MPa",
+    "tolerance_percent": 10,
+    "why_this_tolerance": "Own theory against test: ratio test/theory 1.013. Over the eight bars the ratio runs from 0.93 to 1.02.",
+    "own_solution": 44.784,
+    "basis": "experiment"
+   },
+   {
+    "name": "bar 22: measured critical stress",
+    "value": 56.468,
+    "unit": "MPa",
+    "tolerance_percent": 10,
+    "why_this_tolerance": "Own theory against test: ratio test/theory 0.945. Over the eight bars the ratio runs from 0.93 to 1.02.",
+    "own_solution": 59.74,
+    "basis": "experiment"
+   },
+   {
+    "name": "bar 23: measured critical stress",
+    "value": 90.804,
+    "unit": "MPa",
+    "tolerance_percent": 10,
+    "why_this_tolerance": "Own theory against test: ratio test/theory 1.009. Over the eight bars the ratio runs from 0.93 to 1.02.",
+    "own_solution": 89.961,
+    "basis": "experiment"
+   },
+   {
+    "name": "mean of test/theory over the eight bars",
+    "value": 0.99024,
+    "unit": "-",
+    "tolerance_percent": 3,
+    "why_this_tolerance": "The average removes most of the scatter.",
+    "basis": "experiment"
+   }
+  ],
+  "notes": "Only bars that failed below about 25 ksi are used; the others were inelastic. Text recognition of the table is poor: each stress was checked against the listed maximum moment and the section modulus, except bar 23, whose moment was not legible. The lateral deflection break defined the critical load in the tests. Failure labels for bars 21 to 23 read \"yielding\" in one extraction, which cannot be right at 6.6 to 13 ksi."
+ },
+ {
+  "id": "EXP-02",
+  "feature": "comparison with experiments",
+  "title": "Twin W12x14 beams, 24 ft, unbraced",
+  "basis": "experiment",
+  "source": "Yura and others, Bracing of Steel Beams in Bridges, reports 1239-1 and 1239-4F, University of Texas at Austin, 1992",
+  "url": "https://library.ctr.utexas.edu/digitized/TexasArchive/phase2/1239-4f.pdf",
+  "given": {
+   "section": {
+    "name": "W12x14, measured",
+    "depth_m": 0.29743,
+    "Iy_m4": 9.6566e-07,
+    "J_m4": 2.7055e-08,
+    "Cw_m6": 2.0562e-08,
+    "Ix_m4": 3.6087e-05,
+    "Cw_note": "Cw = Iy (d - tf)^2/4 with tf = 0.22 in; not in the report"
+   },
+   "material": {
+    "E_Pa": 199950000000.0,
+    "G_Pa": 77221000000.0
+   },
+   "length_m": 7.3152,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "point load per beam at mid-span on the top flange, a = +0.14872 m",
+   "fixture": "lateral restraint of the loading device: spring 0.042 kip/in per beam (7.355 kN/m) at mid-span, top flange"
+  },
+  "expected": [
+   {
+    "name": "Pcr without fixture spring; program BASP of the authors",
+    "value": 5.7382,
+    "unit": "kN",
+    "tolerance_percent": 5,
+    "why_this_tolerance": "BASP includes web distortion and probably slightly different properties; own value is 3% lower.",
+    "own_solution": 5.573,
+    "basis": "published, opened (program of the authors)"
+   },
+   {
+    "name": "Pcr with fixture spring; BASP",
+    "value": 7.3396,
+    "unit": "kN",
+    "tolerance_percent": 4,
+    "why_this_tolerance": "as above",
+    "own_solution": 7.2642,
+    "basis": "published, opened (program of the authors)"
+   },
+   {
+    "name": "mean measured load, seven tests (range 6.81 to 7.52 kN)",
+    "value": 7.1172,
+    "unit": "kN",
+    "tolerance_percent": 8,
+    "why_this_tolerance": "Test scatter is about 5%; compare with the run that includes the spring.",
+    "own_solution": 7.2642,
+    "basis": "experiment"
+   }
+  ],
+  "notes": "Test loads were found from Meek plots. Without the spring the theory is about 20% below the tests: this is a fixture effect, not an error."
+ },
+ {
+  "id": "EXP-03",
+  "feature": "comparison with experiments",
+  "title": "Twin W12x14 beams with a lateral brace on the top flange at mid-span",
+  "basis": "experiment",
+  "source": "Yura and others, Bracing of Steel Beams in Bridges, reports 1239-1 and 1239-4F, University of Texas at Austin, 1992, Table 3.3; BASP 5.34 and ABAQUS 5.18 kip for 0.65 kip/in in report 1239-1",
+  "url": "https://library.ctr.utexas.edu/digitized/TexasArchive/phase2/1239-4f.pdf",
+  "given": {
+   "section": {
+    "name": "W12x14, measured",
+    "depth_m": 0.29743,
+    "Iy_m4": 9.6566e-07,
+    "J_m4": 2.7055e-08,
+    "Cw_m6": 2.0562e-08,
+    "Ix_m4": 3.6087e-05,
+    "Cw_note": "Cw = Iy (d - tf)^2/4 with tf = 0.22 in; not in the report"
+   },
+   "material": {
+    "E_Pa": 199950000000.0,
+    "G_Pa": 77221000000.0
+   },
+   "length_m": 7.3152,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "point load per beam at mid-span on the top flange, a = +0.14872 m",
+   "brace": "lateral spring at the top flange (+0.14872 m) at mid-span, stiffness per beam in kip/in; 1 kip/in = 175.127 kN/m; no fixture spring (as the authors recommend for this series)"
+  },
+  "expected": [
+   {
+    "name": "measured load, brace 0.22 kip/in (38.5 kN/m)",
+    "value": 14.101,
+    "unit": "kN",
+    "tolerance_percent": 12,
+    "why_this_tolerance": "tests 3.17 kip; own theory / mean test = 0.94",
+    "own_solution": 13.243,
+    "basis": "experiment"
+   },
+   {
+    "name": "measured load, brace 0.36 kip/in (63.0 kN/m)",
+    "value": 17.971,
+    "unit": "kN",
+    "tolerance_percent": 12,
+    "why_this_tolerance": "tests 4.11, 3.97 kip; own theory / mean test = 0.95",
+    "own_solution": 17.15,
+    "basis": "experiment"
+   },
+   {
+    "name": "measured load, brace 0.65 kip/in (113.8 kN/m)",
+    "value": 24.154,
+    "unit": "kN",
+    "tolerance_percent": 12,
+    "why_this_tolerance": "tests 5.39, 5.47 kip; own theory / mean test = 0.99",
+    "own_solution": 23.828,
+    "basis": "experiment"
+   },
+   {
+    "name": "measured load, brace 0.75 kip/in (131.3 kN/m)",
+    "value": 26.778,
+    "unit": "kN",
+    "tolerance_percent": 12,
+    "why_this_tolerance": "tests 6.02 kip; own theory / mean test = 0.96",
+    "own_solution": 25.767,
+    "basis": "experiment"
+   },
+   {
+    "name": "measured load, brace 1.2 kip/in (210.2 kN/m)",
+    "value": 29.514,
+    "unit": "kN",
+    "tolerance_percent": 12,
+    "why_this_tolerance": "tests 6.54, 6.73 kip; own theory / mean test = 0.92",
+    "own_solution": 27.247,
+    "basis": "experiment"
+   },
+   {
+    "name": "measured load, brace 1.9 kip/in (332.7 kN/m)",
+    "value": 29.736,
+    "unit": "kN",
+    "tolerance_percent": 12,
+    "why_this_tolerance": "tests 6.62, 6.75 kip; own theory / mean test = 0.92",
+    "own_solution": 27.247,
+    "basis": "experiment"
+   },
+   {
+    "name": "BASP at 0.65 kip/in",
+    "value": 23.754,
+    "unit": "kN",
+    "tolerance_percent": 3,
+    "why_this_tolerance": "program against program",
+    "own_solution": 23.828,
+    "basis": "published, opened (program of the authors)"
+   }
+  ],
+  "notes": "The load stops growing once the beam buckles in two half-waves (own limit 27.25 kN). Tests in that range lie 7 to 10% above theory."
+ },
+ {
+  "id": "EXP-04",
+  "feature": "comparison with experiments",
+  "title": "3D-printed cantilevers of five cross-sections (Virgin and Harvey)",
+  "basis": "experiment",
+  "source": "L. N. Virgin and P. S. Harvey Jr., A lateral-torsional buckling demonstration model using 3D printing, Table 3 (Southwell plots)",
+  "url": "https://par.nsf.gov/servlets/purl/10410704",
+  "given": {
+   "material": "ABS, E = 2.1 GPa, G = 0.76 GPa (authors call E approximate)",
+   "length_m": 0.2,
+   "section": "web 0.020 x 0.001 m; flanges 0.004 x 0.001 m; printed thickness about 1.05 mm, use 1.05 mm for all plates. Distance between flange mid-lines 0.021 m (assumed: flanges outside the 20 mm web). T: flange on top or below",
+   "supports": "root fully fixed including warping; tip free",
+   "load": "tip load at the centroid; channel: at the shear centre"
+  },
+  "expected": [
+   {
+    "name": "measured Pcr, rectangle",
+    "value": 0.49,
+    "unit": "N",
+    "tolerance_percent": 25,
+    "why_this_tolerance": "Printed models: E is approximate, thickness enters with the third power, and the flange position and tip warping restraint are not stated. Authors own finite element value 0.441 N.",
+    "own_solution": 0.48087,
+    "basis": "experiment"
+   },
+   {
+    "name": "measured Pcr, T, flange up",
+    "value": 1.08,
+    "unit": "N",
+    "tolerance_percent": 25,
+    "why_this_tolerance": "Printed models: E is approximate, thickness enters with the third power, and the flange position and tip warping restraint are not stated. Authors own finite element value 0.957 N.",
+    "own_solution": 0.88294,
+    "basis": "experiment"
+   },
+   {
+    "name": "measured Pcr, T, flange down",
+    "value": 1.26,
+    "unit": "N",
+    "tolerance_percent": 25,
+    "why_this_tolerance": "Printed models: E is approximate, thickness enters with the third power, and the flange position and tip warping restraint are not stated. Authors own finite element value 1.15 N.",
+    "own_solution": 1.2214,
+    "basis": "experiment"
+   },
+   {
+    "name": "measured Pcr, I",
+    "value": 1.72,
+    "unit": "N",
+    "tolerance_percent": 25,
+    "why_this_tolerance": "Printed models: E is approximate, thickness enters with the third power, and the flange position and tip warping restraint are not stated. Authors own finite element value 1.87 N.",
+    "own_solution": 1.8313,
+    "basis": "experiment"
+   },
+   {
+    "name": "measured Pcr, channel",
+    "value": 2.35,
+    "unit": "N",
+    "tolerance_percent": 25,
+    "why_this_tolerance": "Printed models: E is approximate, thickness enters with the third power, and the flange position and tip warping restraint are not stated. Authors own finite element value 2.64 N.",
+    "own_solution": 2.6536,
+    "basis": "experiment"
+   },
+   {
+    "name": "order of strength",
+    "value": "rectangle < T up < T down < I < channel",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   }
+  ],
+  "notes": "The Z-section is left out: the authors report 41% disagreement. Good for ranking of shapes, weak for absolute values. Flange position is an assumption."
+ },
+ {
+  "id": "EXP-05",
+  "feature": "comparison with experiments",
+  "title": "Pin-ended stepped steel columns",
+  "basis": "experiment",
+  "source": "Buckling Resistance of Two-Segment Stepped Steel Columns, PMC7926504, Tables 2 and 6",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7926504",
+  "given": {
+   "as_case": "FRM-05 (a)",
+   "tests": "mean experimental loads; specimens laser-cut from 6 mm sheet"
+  },
+  "expected": [
+   {
+    "name": "measured load L=1.0571 m",
+    "value": 1.532,
+    "unit": "kN",
+    "tolerance_percent": 12,
+    "why_this_tolerance": "Measured loads are 6 to 9% below the elastic value because of crookedness; theory must be above the test.",
+    "own_solution": 1.6856,
+    "basis": "experiment"
+   },
+   {
+    "name": "measured load L=0.9151 m",
+    "value": 2.253,
+    "unit": "kN",
+    "tolerance_percent": 12,
+    "why_this_tolerance": "Measured loads are 6 to 9% below the elastic value because of crookedness; theory must be above the test.",
+    "own_solution": 2.4137,
+    "basis": "experiment"
+   },
+   {
+    "name": "measured load L=0.7651 m",
+    "value": 3.49,
+    "unit": "kN",
+    "tolerance_percent": 12,
+    "why_this_tolerance": "Measured loads are 6 to 9% below the elastic value because of crookedness; theory must be above the test.",
+    "own_solution": 3.7205,
+    "basis": "experiment"
+   }
+  ],
+  "notes": "The elastic load must exceed every test value but by no more than 12%."
+ },
+ {
+  "id": "REF-01",
+  "feature": "refusal or warning",
+  "title": "Member in tension only",
+  "basis": "closed form, computed",
+  "source": "statics",
+  "url": "",
+  "given": {
+   "member": {
+    "E_Pa": 200000000000.0,
+    "I_m4": 1e-05,
+    "A_m2": 0.005,
+    "note": "EI = 2.0e6 N m2; shear deformation off"
+   },
+   "length_m": 4,
+   "supports": "pinned-pinned",
+   "load": "axial tension 100 kN"
+  },
+  "expected": [
+   {
+    "name": "result",
+    "value": "no positive load factor; message that the load does not cause buckling. A negative factor (-3.08 x 100 kN) may be shown only if labelled as reversed load",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   }
+  ],
+  "notes": "The same for a plate under uniform tension."
+ },
+ {
+  "id": "REF-02",
+  "feature": "refusal or warning",
+  "title": "Bending about the weak axis, and a square tube",
+  "basis": "closed form, computed",
+  "source": "no lateral-torsional buckling when bending stiffness in the load plane is the smaller one",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "tube": "square tube 0.1 x 0.1 x 0.005 m",
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 6,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "uniform moment about the weak axis of the I; any axis of the tube"
+  },
+  "expected": [
+   {
+    "name": "result",
+    "value": "no lateral-torsional buckling reported as governing; message that it does not occur or is not relevant",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   }
+  ],
+  "notes": "Linear theory without prebuckling curvature gives a large finite value for the tube; the program must not present it as a limit."
+ },
+ {
+  "id": "REF-03",
+  "feature": "refusal or warning",
+  "title": "Supports that do not prevent twist",
+  "basis": "closed form, computed",
+  "source": "rigid-body roll mode",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 6,
+   "supports": "vertical and lateral displacement of the shear centre = 0 at both ends; twist free everywhere",
+   "load": "uniform load at top face"
+  },
+  "expected": [
+   {
+    "name": "result",
+    "value": "refuse or warn: twist is not restrained, Mcr = 0. No large number, no crash",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   }
+  ],
+  "notes": "A singular matrix hidden by a small artificial stiffness gives a false value."
+ },
+ {
+  "id": "REF-04",
+  "feature": "refusal or warning",
+  "title": "Elastic critical moment above yield",
+  "basis": "closed form, computed",
+  "source": "own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0,
+    "Fy_Pa": 235000000.0
+   },
+   "length_m": 2,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "uniform moment"
+  },
+  "expected": [
+   {
+    "name": "elastic Mcr",
+    "value": 436.42,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "My",
+    "value": 118.92,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "modulus check",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "result",
+    "value": "warn that the elastic value exceeds the yield moment and is not a strength",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   }
+  ],
+  "notes": ""
+ },
+ {
+  "id": "REF-05",
+  "feature": "refusal or warning",
+  "title": "Channel loaded through its web",
+  "basis": "closed form, computed",
+  "source": "statics: torque per unit length = q x 0.02824 m about the shear centre",
+  "url": "",
+  "given": {
+   "as_case": "LTB-15",
+   "length_m": 3,
+   "load": "uniform load acting in the web mid-plane"
+  },
+  "expected": [
+   {
+    "name": "torque per length / q",
+    "value": 0.028235,
+    "unit": "m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "position of shear centre",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "result",
+    "value": "warn: the beam twists from the start of loading, so there is no bifurcation load; an eigenvalue may be given only with this remark",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   }
+  ],
+  "notes": ""
+ },
+ {
+  "id": "REF-06",
+  "feature": "refusal or warning",
+  "title": "Shallow two-bar truss: snap-through",
+  "basis": "closed form, computed",
+  "source": "limit load 2EA(H/L0)^3/(3 sqrt 3) for small strains; linear eigenvalue 2EA(H/L0)^3, own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "geometry": "two pin-jointed bars, half-span 1.0 m, rise 0.05 m",
+   "EA_N": 200000000.0,
+   "EI": "large, no member buckling",
+   "load": "vertical load at the apex",
+   "supports": "both ends pinned"
+  },
+  "expected": [
+   {
+    "name": "true limit load",
+    "value": 9.5865,
+    "unit": "kN",
+    "tolerance_percent": 3,
+    "why_this_tolerance": "small-strain approximation",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "linear eigenvalue (must not be reported as safe)",
+    "value": 49.813,
+    "unit": "kN",
+    "tolerance_percent": 3,
+    "why_this_tolerance": "bar elements",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "result",
+    "value": "warn that displacements before buckling are large and that a nonlinear analysis is needed",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   }
+  ],
+  "notes": "The linear value is 5.2 times too high."
+ },
+ {
+  "id": "REF-07",
+  "feature": "refusal or warning",
+  "title": "Section without warping constant",
+  "basis": "closed form, computed",
+  "source": "own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": "missing",
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 6,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "uniform moment"
+  },
+  "expected": [
+   {
+    "name": "result",
+    "value": "ask for Cw, compute it from the plates, or warn. It must not silently use zero",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   },
+   {
+    "name": "value obtained if Cw is silently zero (wrong)",
+    "value": 56.004,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "to recognise the error",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "correct value",
+    "value": 71.689,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": ""
+ },
+ {
+  "id": "INV-01",
+  "feature": "invariance and limits",
+  "title": "Mesh independence",
+  "basis": "independent numerical solution",
+  "source": "own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 6,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "uniform load at top face a=+0.15 m",
+   "elements": [
+    1,
+    2,
+    4,
+    8,
+    16
+   ]
+  },
+  "expected": [
+   {
+    "name": "qcr converged",
+    "value": 13.461,
+    "unit": "kN/m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "independent numerical solution"
+   },
+   {
+    "name": "change between 8 and 16 elements",
+    "value": "less than 0.5%",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   },
+   {
+    "name": "change between 16 and 32 elements",
+    "value": "less than 0.1%",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   }
+  ],
+  "notes": "Own cubic elements: 1: 16.341, 2: 13.499, 4: 13.474, 8: 13.461, 16: 13.461 kN/m. Values approach from above with consistent matrices. A program that runs on one element must refine or warn."
+ },
+ {
+  "id": "INV-02",
+  "feature": "invariance and limits",
+  "title": "Units, orientation, numbering",
+  "basis": "closed form, computed",
+  "source": "own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "as_case": "LTB-12, load downward at top face and bottom face",
+   "variants": "(a) member along global X; (b) along Y; (c) along the direction (1,2,3) with the section rotated so that the load stays in the web plane; (d) node order reversed (local axis reversed, same physical load); (e) model in kip and inch; (f) load entered with 10 times the magnitude"
+  },
+  "expected": [
+   {
+    "name": "Pcr top face, all variants",
+    "value": 47.496,
+    "unit": "kN",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "theory",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "Pcr bottom face, all variants",
+    "value": 85.525,
+    "unit": "kN",
+    "tolerance_percent": 1.5,
+    "why_this_tolerance": "theory",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "spread between variants (a) to (e)",
+    "value": "less than 0.01%",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   },
+   {
+    "name": "(f) load factor",
+    "value": "one tenth, same Pcr",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   }
+  ],
+  "notes": "Reversing a member with unequal flanges must not swap the flanges. Vertical members need the same check."
+ },
+ {
+  "id": "INV-03",
+  "feature": "invariance and limits",
+  "title": "Sign of the moment",
+  "basis": "closed form, computed",
+  "source": "own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "sections": "S1 doubly symmetric (LTB-07) and unequal-flange I (LTB-13)",
+   "length_m": 6,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only.",
+   "load": "uniform moment +M and -M; then double curvature (psi = -1) with both signs"
+  },
+  "expected": [
+   {
+    "name": "S1, +M and -M",
+    "value": 71.689,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error. Both signs equal.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "unequal flanges, +M / -M ratio",
+    "value": 2.2796,
+    "unit": "-",
+    "tolerance_percent": 2,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "unequal flanges, double curvature, +M and -M",
+    "value": "equal to each other",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   },
+   {
+    "name": "unequal flanges turned upside down with -M",
+    "value": "same as upright with +M",
+    "unit": "behaviour",
+    "tolerance_percent": null,
+    "why_this_tolerance": "no behaviour tolerance: pass or fail",
+    "basis": "required behaviour"
+   }
+  ],
+  "notes": ""
+ },
+ {
+  "id": "INV-04",
+  "feature": "invariance and limits",
+  "title": "Many restraints",
+  "basis": "closed form, computed",
+  "source": "own computation, scripts/calc.py",
+  "url": "",
+  "given": {
+   "section": {
+    "plates_m": "I-section, overall depth 0.300, both flanges 0.150 x 0.010, web 0.280 x 0.007, no fillets",
+    "A_m2": 0.00496,
+    "Ix_m4": 7.5905e-05,
+    "Iy_m4": 5.633e-06,
+    "J_m4": 1.3201e-07,
+    "Cw_m6": 1.1827e-07,
+    "shear_centre_above_centroid_m": 0.0,
+    "beta_x_m": 0.0,
+    "distance_between_flange_midlines_m": 0.29
+   },
+   "material": {
+    "E_Pa": 200000000000.0,
+    "nu": 0.3,
+    "G_Pa": 76923077000.0
+   },
+   "length_m": 8,
+   "supports": "Fork supports at both ends: vertical and lateral displacement of the shear centre = 0, twist = 0; rotation about the strong axis, rotation about the weak axis and warping free; axial displacement fixed at one end only. Extra rigid supports against lateral displacement and twist at equal spacing",
+   "load": "(a) uniform moment, 2, 4 and 8 equal segments; (b) axial compression with 16 segments"
+  },
+  "expected": [
+   {
+    "name": "(a) Mcr, 2 segments = formula for 4 m",
+    "value": 131.14,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 131.14,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(a) Mcr, 4 segments = formula for 2 m",
+    "value": 436.42,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 436.42,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(a) Mcr, 8 segments = formula for 1 m",
+    "value": 1645.8,
+    "unit": "kN m",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Thin-walled beam elements with warping on a converged mesh reproduce this theory almost exactly; 1% leaves room for mesh error.",
+    "own_solution": 1645.8,
+    "basis": "closed form, computed"
+   },
+   {
+    "name": "(b) Pcr = strong-axis Euler load",
+    "value": 2341.1,
+    "unit": "kN",
+    "tolerance_percent": 1,
+    "why_this_tolerance": "Flexure about the strong axis is the only mode left; shear deformation off.",
+    "basis": "closed form, computed"
+   }
+  ],
+  "notes": "Equal segments under uniform moment do not help each other, so the formula is exact. The stresses are far above yield; this is a check of the algebra only."
+ }
+]
