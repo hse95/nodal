@@ -6,6 +6,12 @@ To report an error, open an issue at [github.com/hse95/nodal](https://github.com
 
 ## Errors in released versions
 
+### Fixed in 0.26.0
+
+| Versions | What was wrong | Affected results | Not affected | How it was found |
+|---|---|---|---|---|
+| all to 0.25.0 | **Cap Holes and extruded solids filled concave outlines, such as an L or an I, wrongly**: triangles of the cap lay outside of the outline | Volume, drawing and solid meshes of bodies with such a cap | Convex outlines, beams, shells, and solids from Solid Box | While Member Solid was built |
+
 ### Fixed in 0.25.1
 
 Found by two independent reviews that used default settings and invalid inputs, the second one on the corrections of the first. The 113 benchmarks before it did not catch any of them: they used fine meshes, symmetric sections and load levels that happened to work.

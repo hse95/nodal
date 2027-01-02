@@ -20,7 +20,7 @@ Buckling with twist, steel connections, foundations, import of models, files for
 
 **Steel connections and foundations**
 
-- New tab *Connections*: *Bolt Group*, *Weld Group*, *Shear Tab*, *Double Angle*, *Flange Plate Moment Connection*, *Concentrated Forces* (AISC 360, J10), *Brace Gusset*, *Base Plate* and *Anchor Group* (ACI 318-19, Chapter 17), by AISC 360-22 or 360-16, LRFD or ASD. *Design Forces* takes the forces of a member end or a support in all combinations.
+- New tab *Connections*: *Bolt Group*, *Weld Group*, *Shear Tab*, *Double Angle*, *Flange Plate Moment Connection*, *Concentrated Forces* (AISC 360, J10), *Brace Gusset*, *Base Plate* and *Anchor Group* (ACI 318-19, Chapter 17), by AISC 360-22 or 360-16, LRFD or ASD. *Design Forces* takes the forces at the ends of a member, of all members with one ID (as an import gives them), or of a support, in all combinations.
 - New tab *Foundations*: *Spread Footing* (moments about both axes, exact pressure without tension, finds its size), *Punching Shear* (edges, corners, openings, studs), *Retaining Wall*, *Bearing Capacity* with settlement, *Soil Springs* and *Soil Pressure* for mats and strip footings, and *Design All Supports*: a footing or base plate for every support over all combinations.
 - Each of them gives a drawing to scale with bolts, welds, bars, dimensions and pressures, a table of every limit state, and the written-out calculation. Drawings appear in Panels, in the Inspector and in the calculation report.
 - Five templates: shear tab, base plate, footings under a frame, strip footing on soil springs, retaining wall. They work in SI and US units.

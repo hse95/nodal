@@ -60,10 +60,10 @@ type Names = 'all' | 'main' | 'few' | 'none';
 const MAIN: Record<string, string[]> = {
   'Materials and sections': ['fe.material', 'fe.sec.i', 'fe.sec.precast'], Elements: ['fe.beam', 'fe.truss', 'fe.shell'], Supports: ['fe.support', 'fe.support.spring', 'fe.support.disp'],
   Loads: ['fe.load.point', 'fe.load.line', 'fe.load.gravity'], Analysis: ['fe.assemble', 'fe.static', 'fe.modal'], Results: ['fe.view', 'fe.res.forces', 'fe.res.react'], Generators: [], 'Code checks': [], Verification: [],
-  Input: ['param.slider', 'param.panel', 'param.toggle'],
+  Input: ['param.slider', 'param.panel', 'param.toggle'], 'Solid elements': ['fe.solid.mesh'],
 };
 const FEW = new Set(['Elements', 'Supports', 'Loads', 'Analysis', 'Input', 'Create', 'Points and vectors', 'Arithmetic', 'Lists', 'Surfaces', 'Meshes']);
-const SHORT: Record<string, string> = { 'fe.rc.section': 'Reinforced Section', 'fe.rc.cracked': 'Cracked Section', 'fe.sec.rect': 'Rectangle', 'fe.sec.rhs': 'Hollow Rectangle', 'fe.sec.circle': 'Circle', 'fe.sec.i': 'I Section', 'fe.sec.tee': 'Tee', 'fe.sec.doubletee': 'Double Tee', 'fe.sec.precast': 'Precast Girder', 'fe.support.disp': 'Moved Support', 'fe.res.forces': 'Member Forces', 'math.dedomain': 'Split Domain', 'math.domain': 'Domain', 'math.ln': 'Natural Log' };
+const SHORT: Record<string, string> = { 'fe.solid.mesh': 'Mesh Solid', 'fe.rc.section': 'Reinforced Section', 'fe.rc.cracked': 'Cracked Section', 'fe.sec.rect': 'Rectangle', 'fe.sec.rhs': 'Hollow Rectangle', 'fe.sec.circle': 'Circle', 'fe.sec.i': 'I Section', 'fe.sec.tee': 'Tee', 'fe.sec.doubletee': 'Double Tee', 'fe.sec.precast': 'Precast Girder', 'fe.support.disp': 'Moved Support', 'fe.res.forces': 'Member Forces', 'math.dedomain': 'Split Domain', 'math.domain': 'Domain', 'math.ln': 'Natural Log' };
 const shortName = (d: ComponentDef): string => SHORT[d.id] ?? d.name.replace(/ (Section|Analysis)$/, '');
 
 /** How a verification model is opened from the ribbon: as its single component, or built from ordinary components. */
